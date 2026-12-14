@@ -1,0 +1,239 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getStripeServerClient } from "@/lib/stripe/server";
+import {
+  PLAN_PRICING_MATRIX,
+  isValidBillingInterval,
+  isValidPlanSlug,
+  type BillingInterval,
+} from "@/lib/billing/plan-catalog";
+
+const ALLOWED_CURRENCIES = new Set(["usd", "brl", "eur"]);
+
+export async function POST(req: NextRequest) {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const admin = createSupabaseAdminClient();
+    const stripe = getStripeServerClient();
+
+    if (!supabase || !admin) {
+      return NextResponse.json(
+        { error: "Supabase credentials are not configured in this environment." },
+        { status: 503 }
+      );
+    }
+
+    if (!stripe) {
+      return NextResponse.json(
+        { error: "Stripe secret key is not configured in this environment." },
+        { status: 503 }
+      );
+    }
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const planSlug = typeof body?.planSlug === "string" ? body.planSlug.trim().toLowerCase() : "";
+    const rawInterval =
+      typeof body?.billingInterval === "string"
+        ? body.billingInterval.trim().toLowerCase()
+        : "annual";
+    const billingInterval: BillingInterval = isValidBillingInterval(rawInterval)
+      ? rawInterval
+      : "annual";
+
+    const rawCurrency =
+      typeof body?.currency === "string" ? body.currency.trim().toLowerCase() : "usd";
+    const currency = ALLOWED_CURRENCIES.has(rawCurrency) ? rawCurrency : "usd";
+
+    if (!isValidPlanSlug(planSlug)) {
+      return NextResponse.json({ error: "Invalid plan selection" }, { status: 400 });
+    }
+
+    // Validate plan from trusted database catalog (never trust client-supplied price or Price ID)
+    const { data: plan, error: planError } = await admin
+      .from("plans")
+      .select("*")
+      .eq("slug", planSlug)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (planError || !plan) {
+      return NextResponse.json({ error: "Plan not found in catalog" }, { status: 404 });
+    }
+
+    // Resolve exact Stripe Price ID for the selected interval
+    const limitsPrices = (plan.limits as { stripe_prices?: Record<string, string> } | null)
+      ?.stripe_prices;
+    const envKey = `STRIPE_PRICE_${planSlug.toUpperCase()}_${billingInterval.toUpperCase()}`;
+    const legacyMonthlyEnvMap: Record<string, string | undefined> = {
+      starter: process.env.STRIPE_PRICE_STARTER_MONTHLY,
+      professional: process.env.STRIPE_PRICE_PROFESSIONAL_MONTHLY,
+      business: process.env.STRIPE_PRICE_BUSINESS_MONTHLY,
+    };
+
+    let stripePriceId =
+      limitsPrices?.[billingInterval] ||
+      process.env[envKey] ||
+      (billingInterval === "monthly" ? legacyMonthlyEnvMap[planSlug] : undefined);
+
+    if (!stripePriceId || stripePriceId.includes("placeholder")) {
+      const lookupKey = `flowik_${planSlug}_${billingInterval}`;
+      const lookedUp = await stripe.prices.list({
+        lookup_keys: [lookupKey],
+        active: true,
+        limit: 1,
+      });
+      stripePriceId =
+        lookedUp.data[0]?.id ||
+        PLAN_PRICING_MATRIX[planSlug].stripePrices[billingInterval] ||
+        plan.stripe_price_id;
+    }
+
+    if (!stripePriceId || stripePriceId.includes("placeholder")) {
+      return NextResponse.json(
+        {
+          error:
+            "Stripe Price ID is not configured for this plan. Configure STRIPE_PRICE_* or the plans table.",
+          code: "stripe_price_not_configured",
+        },
+        { status: 422 }
+      );
+    }
+
+    // Ensure user has an organization (prevent duplicates)
+    let organizationId: string | null = null;
+    const { data: membership } = await admin
+      .from("organization_members")
+      .select("organization_id, role")
+      .eq("user_id", user.id)
+      .in("role", ["owner", "admin"])
+      .limit(1)
+      .maybeSingle();
+
+    if (membership?.organization_id) {
+      organizationId = membership.organization_id;
+    } else {
+      const displayName = user.user_metadata?.full_name
+        ? `${user.user_metadata.full_name}'s Workspace`
+        : "My FLOWIK Workspace";
+      const slug = `org-${user.id.slice(0, 8)}-${Date.now().toString(36)}`;
+      const { data: newOrg, error: orgErr } = await admin
+        .from("organizations")
+        .insert({
+          name: displayName,
+          slug,
+          owner_id: user.id,
+          onboarding_completed: false,
+          onboarding_step: 1,
+        })
+        .select("id")
+        .single();
+
+      if (orgErr || !newOrg) {
+        return NextResponse.json({ error: "Failed to initialize organization" }, { status: 500 });
+      }
+      organizationId = newOrg.id;
+      await admin.from("organization_members").insert({
+        organization_id: organizationId,
+        user_id: user.id,
+        role: "owner",
+      });
+    }
+
+    // Create or reuse Stripe Customer
+    const { data: existingCustomer } = await admin
+      .from("stripe_customers")
+      .select("stripe_customer_id")
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+
+    let stripeCustomerId = existingCustomer?.stripe_customer_id;
+    if (!stripeCustomerId) {
+      const customer = await stripe.customers.create({
+        email: user.email,
+        name: user.user_metadata?.full_name ?? undefined,
+        metadata: {
+          user_id: user.id,
+          organization_id: organizationId,
+        },
+      });
+      stripeCustomerId = customer.id;
+      await admin.from("stripe_customers").upsert(
+        {
+          user_id: user.id,
+          organization_id: organizationId,
+          stripe_customer_id: stripeCustomerId,
+        },
+        { onConflict: "organization_id" }
+      );
+    }
+
+    // Record pending subscription intent
+    await admin.from("subscriptions").upsert(
+      {
+        organization_id: organizationId,
+        plan_id: plan.id,
+        stripe_customer_id: stripeCustomerId,
+        stripe_price_id: stripePriceId,
+        status: "pending",
+      },
+      { onConflict: "organization_id" }
+    );
+
+    const origin = (
+      process.env.NEXT_PUBLIC_APP_URL ||
+      req.nextUrl.origin ||
+      "http://localhost:3000"
+    ).replace(/\/$/, "");
+
+    const session = await stripe.checkout.sessions.create({
+      mode: "subscription",
+      customer: stripeCustomerId,
+      currency,
+      line_items: [{ price: stripePriceId, quantity: 1 }],
+      payment_method_collection: "always",
+      allow_promotion_codes: false,
+      billing_address_collection: "required",
+      client_reference_id: organizationId ?? undefined,
+      metadata: {
+        user_id: user.id,
+        organization_id: organizationId,
+        plan_id: plan.id,
+        plan_slug: plan.slug,
+        billing_interval: billingInterval,
+        currency,
+      },
+      subscription_data: {
+        trial_period_days: PLAN_PRICING_MATRIX[planSlug].trialDays,
+        metadata: {
+          user_id: user.id,
+          organization_id: organizationId,
+          plan_id: plan.id,
+          plan_slug: plan.slug,
+          billing_interval: billingInterval,
+          currency,
+        },
+      },
+      success_url: `${origin}/crm/onboarding?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/billing?checkout=canceled`,
+    });
+
+    return NextResponse.json({
+      checkoutUrl: session.url,
+      sessionId: session.id,
+      organizationId,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Checkout creation failed";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

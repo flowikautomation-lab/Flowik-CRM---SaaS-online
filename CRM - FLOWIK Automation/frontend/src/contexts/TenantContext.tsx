@@ -1,0 +1,177 @@
+import React, { createContext, useContext, useEffect, useState } from 'react'
+import { supabase } from '@/lib/supabase'
+import { useAuth } from '@/contexts/AuthContext'
+import type { Tables } from '@/types/database'
+
+export type Tenant = Tables<'tenants'> & {
+  organization_id?: string | null
+  business_segment?: string | null
+  team_size?: string | null
+  onboarding_completed?: boolean
+  onboarding_step?: number
+  commercial_info?: Record<string, unknown> | null
+  crm_preferences?: Record<string, unknown> | null
+}
+
+export interface TenantSubscription {
+  id: string
+  status: string
+  stripe_customer_id: string | null
+  current_period_end: string | null
+  plan_name: string | null
+  plan_slug: string | null
+}
+
+interface TenantContextType {
+  currentTenant: Tenant | null
+  tenants: Tenant[]
+  subscription: TenantSubscription | null
+  hasActiveSubscription: boolean
+  loading: boolean
+  switchTenant: (tenantId: string) => void
+  refreshTenants: () => Promise<void>
+}
+
+const TenantContext = createContext<TenantContextType | undefined>(undefined)
+
+export function TenantProvider({ children }: { children: React.ReactNode }) {
+  const { user, profile } = useAuth()
+  const [currentTenant, setCurrentTenant] = useState<Tenant | null>(null)
+  const [tenants, setTenants] = useState<Tenant[]>([])
+  const [subscription, setSubscription] = useState<TenantSubscription | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  const loadSubscriptionForTenant = async (tenant: Tenant | null) => {
+    if (!tenant?.organization_id) {
+      setSubscription(null)
+      return
+    }
+    try {
+      const { data } = await (supabase as unknown as {
+        from: (t: string) => {
+          select: (s: string) => {
+            eq: (c: string, v: string) => {
+              maybeSingle: () => Promise<{
+                data: {
+                  id: string
+                  status: string
+                  stripe_customer_id: string | null
+                  current_period_end: string | null
+                  plan?: { name?: string; slug?: string } | Array<{ name?: string; slug?: string }> | null
+                } | null
+              }>
+            }
+          }
+        }
+      })
+        .from('subscriptions')
+        .select('id, status, stripe_customer_id, current_period_end, plan:plans(name, slug)')
+        .eq('organization_id', tenant.organization_id)
+        .maybeSingle()
+
+      if (data) {
+        const planObj = Array.isArray(data.plan) ? data.plan[0] : data.plan
+        setSubscription({
+          id: data.id,
+          status: data.status,
+          stripe_customer_id: data.stripe_customer_id,
+          current_period_end: data.current_period_end,
+          plan_name: planObj?.name ?? null,
+          plan_slug: planObj?.slug ?? null,
+        })
+      } else {
+        setSubscription(null)
+      }
+    } catch {
+      setSubscription(null)
+    }
+  }
+
+  const fetchTenants = async () => {
+    if (!user) {
+      setTenants([])
+      setCurrentTenant(null)
+      setSubscription(null)
+      setLoading(false)
+      return
+    }
+    try {
+      setLoading(true)
+      const { data, error } = await supabase
+        .from('tenants')
+        .select('*')
+        .order('criado_em', { ascending: true })
+
+      if (error) {
+        console.warn('Aviso ao buscar tenants:', error.message)
+        setTenants([])
+        setCurrentTenant(null)
+        setSubscription(null)
+        return
+      }
+
+      const tenantList = (data || []) as Tenant[]
+      setTenants(tenantList)
+
+      const savedTenantId = localStorage.getItem('tenant-id')
+      let active: Tenant | null = null
+      if (savedTenantId && tenantList.some((t) => t.id === savedTenantId)) {
+        active = tenantList.find((t) => t.id === savedTenantId) || null
+      } else if (tenantList.length > 0) {
+        active = tenantList[0]
+        localStorage.setItem('tenant-id', tenantList[0].id)
+      }
+      setCurrentTenant(active)
+      await loadSubscriptionForTenant(active)
+    } catch (err) {
+      console.error('Erro inesperado ao buscar tenants:', err)
+      setTenants([])
+      setCurrentTenant(null)
+      setSubscription(null)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchTenants()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id])
+
+  const switchTenant = (tenantId: string) => {
+    const found = tenants.find((t) => t.id === tenantId)
+    if (found) {
+      setCurrentTenant(found)
+      localStorage.setItem('tenant-id', found.id)
+      loadSubscriptionForTenant(found)
+    }
+  }
+
+  const hasActiveSubscription = Boolean(
+    profile?.is_super_admin || subscription?.status === 'active'
+  )
+
+  return (
+    <TenantContext.Provider
+      value={{
+        currentTenant,
+        tenants,
+        subscription,
+        hasActiveSubscription,
+        loading,
+        switchTenant,
+        refreshTenants: fetchTenants,
+      }}
+    >
+      {children}
+    </TenantContext.Provider>
+  )
+}
+
+export function useTenant() {
+  const context = useContext(TenantContext)
+  if (!context) {
+    throw new Error('useTenant deve ser usado dentro de TenantProvider')
+  }
+  return context
+}

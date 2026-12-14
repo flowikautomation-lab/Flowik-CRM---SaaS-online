@@ -1,16 +1,40 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "lh3.googleusercontent.com",
       },
-    },
+      {
+        protocol: "https",
+        hostname: "*.supabase.co",
+      },
+    ],
+  },
+  async redirects() {
+    return [
+      {
+        source: "/crm/login",
+        destination: "/login",
+        permanent: false,
+      },
+    ];
+  },
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: "/crm",
+          destination: "/crm/index.html",
+        },
+        {
+          source: "/crm/:path((?!assets/|.*\\..*).*)",
+          destination: "/crm/index.html",
+        },
+      ],
+    };
   },
 };
 

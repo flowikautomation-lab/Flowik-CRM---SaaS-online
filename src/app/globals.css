@@ -1,26 +1,157 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --flowik-bg: #060609;
+  --flowik-surface: #0b0b0f;
+  --flowik-card: #0e0e13;
+  --flowik-input: #141419;
+  --flowik-elevated: #18181f;
+  --flowik-offwhite: #f5f5f7;
+  --flowik-violet: #8b5cf6;
+  --flowik-violet-deep: #7c3aed;
+  --flowik-violet-light: #a78bfa;
+  --flowik-border: rgba(255, 255, 255, 0.08);
+  --flowik-border-strong: rgba(255, 255, 255, 0.16);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--flowik-bg);
+  --color-foreground: var(--flowik-offwhite);
+  --color-graphite: var(--flowik-surface);
+  --color-carbon: var(--flowik-elevated);
+  --color-electric: var(--flowik-violet);
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
+  background-color: #060609;
+  color: #f5f5f7;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: #060609;
+  color: #f5f5f7;
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Chemicly Atmospheric Multi-Ray Diagonal Volumetric Spotlight Beam */
+.chemicly-spotlight {
+  background-image:
+    linear-gradient(
+      132deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.05) 14%,
+      transparent 34%
+    ),
+    linear-gradient(
+      142deg,
+      rgba(255, 255, 255, 0.09) 0%,
+      rgba(255, 255, 255, 0.025) 22%,
+      transparent 48%
+    ),
+    linear-gradient(
+      124deg,
+      rgba(255, 255, 255, 0.07) 0%,
+      rgba(255, 255, 255, 0.015) 18%,
+      transparent 40%
+    );
+}
+
+/* Chemicly Dual-Layer Subtle Starfield Dots */
+.chemicly-starfield {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px),
+    radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 26px 26px, 42px 42px;
+  background-position: 0 0, 13px 19px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 24%, black 18%, transparent 84%);
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 24%, black 18%, transparent 84%);
+}
+
+/* Chemicly Pixelated Dot-Matrix Halo behind Hero Headlines & 404 */
+.chemicly-dot-halo {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.18) 1.25px, transparent 1.25px);
+  background-size: 8px 8px;
+  -webkit-mask-image: radial-gradient(ellipse 58% 48% at 50% 42%, black 5%, rgba(0, 0, 0, 0.35) 42%, transparent 74%);
+  mask-image: radial-gradient(ellipse 58% 48% at 50% 42%, black 5%, rgba(0, 0, 0, 0.35) 42%, transparent 74%);
+}
+
+/* Chemicly Hero Violet Radiant Orb behind Inbox Window */
+.chemicly-hero-orb {
+  background: radial-gradient(
+    ellipse 58% 46% at 50% 54%,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(233, 213, 255, 0.88) 16%,
+    rgba(168, 85, 247, 0.72) 34%,
+    rgba(124, 58, 237, 0.28) 58%,
+    transparent 80%
+  );
+}
+
+/* Chemicly Headline Bicolor Gradient Accent */
+.chemicly-headline-accent {
+  background: linear-gradient(90deg, #a78bfa 0%, #8b5cf6 48%, #c4b5fd 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Chemicly Pro Pricing Card Radiant Violet Bottom Glow */
+.chemicly-pro-card {
+  background: linear-gradient(
+    180deg,
+    #08080c 0%,
+    #0c0a16 48%,
+    #2e1065 76%,
+    #6d28d9 92%,
+    #a855f7 100%
+  );
+  box-shadow:
+    0 28px 80px -12px rgba(139, 92, 246, 0.58),
+    inset 0 -1px 0 rgba(233, 213, 255, 0.65);
+}
+
+/* Harmonized utility aliases for internal app/billing/onboarding views */
+.glass-surface {
+  background: linear-gradient(
+    180deg,
+    rgba(20, 20, 25, 0.72) 0%,
+    rgba(11, 11, 15, 0.88) 100%
+  );
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.glass-card {
+  background: rgba(14, 14, 19, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ambient-blue-radial {
+  background: radial-gradient(
+    ellipse 60% 50% at 50% 0%,
+    rgba(139, 92, 246, 0.16),
+    rgba(139, 92, 246, 0.03) 55%,
+    transparent 80%
+  );
+}
+
+.subtle-grid {
+  background-size: 24px 24px;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }

@@ -1,0 +1,166 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --background: 240 20% 3%;
+    --foreground: 0 0% 96%;
+    --card: 240 16% 6%;
+    --card-foreground: 0 0% 96%;
+    --popover: 240 16% 6%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 263 89% 66%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 240 12% 10%;
+    --secondary-foreground: 0 0% 96%;
+    --muted: 240 12% 10%;
+    --muted-foreground: 240 5% 65%;
+    --accent: 263 89% 66%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 10% 14%;
+    --input: 240 10% 14%;
+    --ring: 263 89% 66%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 240 20% 3%;
+    --foreground: 0 0% 96%;
+    --card: 240 16% 6%;
+    --card-foreground: 0 0% 96%;
+    --popover: 240 16% 6%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 263 89% 66%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 240 12% 10%;
+    --secondary-foreground: 0 0% 96%;
+    --muted: 240 12% 10%;
+    --muted-foreground: 240 5% 65%;
+    --accent: 263 89% 66%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 10% 14%;
+    --input: 240 10% 14%;
+    --ring: 263 89% 66%;
+  }
+}
+
+* {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+html {
+  color-scheme: dark;
+  background-color: #060609;
+  color: #f5f5f7;
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background-color: #060609;
+  color: #f5f5f7;
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "rlig" 1, "calt" 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-serif-display {
+  font-family: 'Instrument Serif', ui-serif, Georgia, serif;
+}
+
+.font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.flowik-glass {
+  background: linear-gradient(180deg, rgba(20, 20, 25, 0.85) 0%, rgba(11, 11, 15, 0.94) 100%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.flowik-ambient-blue {
+  background: radial-gradient(
+    ellipse 60% 45% at 50% 0%,
+    rgba(139, 92, 246, 0.14),
+    rgba(139, 92, 246, 0.02) 55%,
+    transparent 80%
+  );
+}
+
+/* Harmonizar classes existentes de todas as páginas internas para a estética Chemicly / FLOWIK */
+.dark .bg-white,
+.bg-white {
+  background-color: #0e0e13;
+  color: #f5f5f7;
+}
+
+.dark .bg-slate-50,
+.bg-slate-50 {
+  background-color: #0b0b0f;
+}
+
+.dark .bg-slate-100,
+.bg-slate-100 {
+  background-color: #141419;
+}
+
+.dark .text-slate-900,
+.dark .text-\[\#1E232B\],
+.text-\[\#1E232B\] {
+  color: #f5f5f7;
+}
+
+.dark .text-slate-600,
+.dark .text-slate-500 {
+  color: #a1a1aa;
+}
+
+.dark .border-slate-200,
+.border-slate-200 {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.dark .dark\:bg-slate-950 {
+  background-color: #060609;
+}
+
+.dark .dark\:bg-slate-900,
+.dark .dark\:bg-slate-900\/70 {
+  background-color: #0b0b0f;
+}
+
+.dark .dark\:bg-slate-800 {
+  background-color: #141419;
+}
+
+.dark .dark\:border-slate-800,
+.dark .dark\:border-slate-700 {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 92, 246, 0.5);
+}

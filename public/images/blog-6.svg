@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750" width="1200" height="750">
+  <defs>
+    <linearGradient id="silk1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4F46E5" stop-opacity="0.85" />
+      <stop offset="45%" stop-color="#7C3AED" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#9F1239" stop-opacity="0.7" />
+    </linearGradient>
+    <linearGradient id="silk2" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#C026D3" stop-opacity="0.75" />
+      <stop offset="50%" stop-color="#7C3AED" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#050508" stop-opacity="0.1" />
+    </linearGradient>
+    <linearGradient id="silk3" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#9F1239" stop-opacity="0.75" />
+      <stop offset="55%" stop-color="#C026D3" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#4F46E5" stop-opacity="0.7" />
+    </linearGradient>
+    <filter id="silkGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="32" />
+    </filter>
+    <radialGradient id="edgeFade" cx="50%" cy="50%" r="68%">
+      <stop offset="58%" stop-color="#050508" stop-opacity="0" />
+      <stop offset="100%" stop-color="#050508" stop-opacity="0.96" />
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="750" fill="#050508" />
+  <g filter="url(#silkGlow)">
+    <path d="M-80 560 C 220 260, 520 680, 840 300 C 1020 110, 1180 180, 1280 280 L 1280 780 L -80 780 Z" fill="url(#silk1)" opacity="0.6" />
+    <path d="M-60 220 C 260 520, 580 80, 920 420 C 1080 560, 1200 480, 1280 340 L 1280 780 L -60 780 Z" fill="url(#silk2)" opacity="0.55" />
+  </g>
+  <path d="M-60 490 C 240 190, 540 590, 860 250 C 1030 90, 1180 170, 1280 260 C 1180 390, 960 520, 680 430 C 420 350, 180 540, -60 640 Z" fill="url(#silk1)" opacity="0.78" />
+  <path d="M-40 180 C 280 450, 590 120, 910 380 C 1060 510, 1190 450, 1270 360 C 1140 540, 880 620, 580 490 C 310 370, 140 420, -40 310 Z" fill="url(#silk3)" opacity="0.72" />
+  <path d="M80 700 C 360 440, 620 560, 940 210 C 1060 80, 1190 110, 1260 150" stroke="#E879F9" stroke-opacity="0.35" stroke-width="5" fill="none" />
+  <rect width="1200" height="750" fill="url(#edgeFade)" />
+</svg>

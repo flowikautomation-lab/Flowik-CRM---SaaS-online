@@ -1,0 +1,50 @@
+{
+  "source": "Chemicly - Landing Page AI Business Website UI Kit (Preview)",
+  "figmaFileKey": "t7RhOscKj1WvJxTAtDGVBD",
+  "extractionMethod": "visual_screenshot_analysis",
+  "surfaces": {
+    "bgCanvas": "#060609",
+    "bgSurface": "#0B0B0F",
+    "bgCard": "#0E0E13",
+    "bgInput": "#141419",
+    "bgElevated": "#18181F"
+  },
+  "atmosphereAndGlows": {
+    "spotlightBeam": "linear-gradient(135deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.03) 26%, transparent 55%)",
+    "starfieldDots": "radial-gradient(rgba(255,255,255,0.09) 1px, transparent 1px)",
+    "starfieldSize": "24px 24px",
+    "heroVioletOrb": "radial-gradient(ellipse 55% 40% at 50% 42%, rgba(233,213,255,0.85) 0%, rgba(168,85,247,0.55) 25%, rgba(124,58,237,0.22) 55%, transparent 78%)",
+    "pricingCardGlow": "linear-gradient(180deg, rgba(14,14,19,0.95) 0%, rgba(28,16,52,0.85) 68%, rgba(124,58,237,0.55) 100%)",
+    "pricingCardShadow": "0 24px 70px -12px rgba(139,92,246,0.45)"
+  },
+  "accentsAndCtas": {
+    "accentViolet": "#8B5CF6",
+    "accentVioletLight": "#A78BFA",
+    "accentVioletDeep": "#7C3AED",
+    "headlineAccentGradient": "linear-gradient(90deg, #A78BFA 0%, #8B5CF6 50%, #C4B5FD 100%)",
+    "ctaPrimaryBg": "#FFFFFF",
+    "ctaPrimaryText": "#09090B",
+    "ctaPrimaryHover": "#E4E4E7",
+    "ctaSecondaryBg": "rgba(255,255,255,0.05)",
+    "ctaSecondaryBorder": "rgba(255,255,255,0.12)",
+    "ctaSecondaryText": "#F4F4F5"
+  },
+  "typography": {
+    "fontDisplay": "Plus Jakarta Sans",
+    "fontSans": "Inter",
+    "headingTracking": "-0.03em",
+    "serifUsed": false
+  },
+  "bordersAndRadii": {
+    "borderHairline": "rgba(255,255,255,0.08)",
+    "borderStrong": "rgba(255,255,255,0.16)",
+    "radiusButton": "8px",
+    "radiusCard": "16px",
+    "radiusBadge": "9999px"
+  },
+  "layout": {
+    "maxWidth": "1200px",
+    "sectionPaddingY": "96px",
+    "bentoGap": "16px"
+  }
+}
