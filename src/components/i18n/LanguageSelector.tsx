@@ -28,6 +28,7 @@ export function LanguageSelector({
   }, []);
 
   const currentMeta = LOCALE_META[locale];
+  const shortCode = currentMeta.code === "pt-BR" ? "PT" : currentMeta.code.toUpperCase();
 
   return (
     <div ref={containerRef} className="relative inline-block">
@@ -40,11 +41,7 @@ export function LanguageSelector({
         className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.05] backdrop-blur-md px-3 py-1.5 text-xs font-medium text-[#F5F5F5]/90 hover:text-white hover:bg-white/[0.09] hover:border-white/[0.22] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
       >
         <Globe className="w-3.5 h-3.5 text-[#A78BFA]" />
-        <span>
-          {compact
-            ? `${currentMeta.code.toUpperCase()} · ${currentMeta.defaultCurrency}`
-            : `${currentMeta.nativeLabel} · ${currentMeta.defaultCurrency}`}
-        </span>
+        <span>{compact ? shortCode : currentMeta.nativeLabel}</span>
         <ChevronDown className={`w-3 h-3 text-white/50 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
@@ -74,12 +71,7 @@ export function LanguageSelector({
                     : "text-white/75 hover:bg-white/5 hover:text-white"
                 }`}
               >
-                <span>
-                  {meta.nativeLabel}{" "}
-                  <span className="text-[10px] font-mono text-zinc-400">
-                    · {meta.defaultCurrency}
-                  </span>
-                </span>
+                <span>{meta.nativeLabel}</span>
                 {active && <Check className="w-3.5 h-3.5 text-[#A78BFA]" />}
               </button>
             );

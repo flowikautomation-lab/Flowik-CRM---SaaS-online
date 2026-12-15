@@ -4,527 +4,638 @@ import React, { useState } from "react";
 import Link from "next/link";
 import {
   Sparkles,
-  Bot,
-  Cpu,
-  Brain,
   Zap,
-  ShieldCheck,
   MessageSquare,
   PhoneCall,
-  GitBranch,
+  Calendar,
+  TrendingUp,
   CheckCircle2,
   XCircle,
   ArrowRight,
   Clock,
-  Layers,
-  Workflow,
   Users,
+  BarChart3,
+  Target,
 } from "lucide-react";
 import { useI18n } from "@/i18n/provider";
+import { formatCurrency, formatNumber, getCurrencyForLocale } from "@/i18n/config";
 
-interface DemoScenario {
+interface SalesScenario {
   id: string;
   tabLabel: string;
   channel: string;
-  timestamp: string;
-  leadName: string;
-  leadCompany: string;
-  messageTitle: string;
-  messageBody: string;
-  score: string;
-  scoreBadge: string;
-  stageTransition: string;
-  extractedFields: { label: string; value: string }[];
-  guardrailNote: string;
-  handoffSummary: string;
+  timeNote: string;
+  buyerName: string;
+  buyerRole: string;
+  incomingText: string;
+  aiActionSteps: string[];
+  outcomeBadge: string;
+  closerSummary: string;
+  savedMinutes: string;
 }
 
-interface AiCopy {
+interface SpeedOption {
+  id: "15m" | "2h" | "nextday";
+  label: string;
+  upliftRate: number;
+}
+
+interface ConversionCopy {
   badge: string;
   heroTitle: string;
   heroSub: string;
   primaryCta: string;
   secondaryCta: string;
-  demoTitle: string;
-  demoSub: string;
-  incomingLabel: string;
-  executionLabel: string;
-  scoreLabel: string;
-  stageLabel: string;
-  fieldsLabel: string;
-  guardrailLabel: string;
-  handoffLabel: string;
-  scenarios: DemoScenario[];
+  trustPoints: string[];
+  roiEyebrow: string;
+  roiTitle: string;
+  roiSub: string;
+  leadsSliderLabel: string;
+  ticketSliderLabel: string;
+  speedLabel: string;
+  speedOptions: SpeedOption[];
+  roiResultTitle: string;
+  roiRevenueLabel: string;
+  roiDealsLabel: string;
+  roiHoursLabel: string;
+  roiDisclaimer: string;
+  roiCta: string;
+  scenariosTitle: string;
+  scenariosSub: string;
+  buyerSaidLabel: string;
+  crmResultLabel: string;
+  closerBriefLabel: string;
+  savedTimeLabel: string;
+  scenarios: SalesScenario[];
   compareTitle: string;
   compareSub: string;
-  legacyTitle: string;
-  legacyBadge: string;
-  legacyItems: string[];
-  flowikTitle: string;
-  flowikBadge: string;
-  flowikItems: string[];
-  pillarsTitle: string;
-  pillarsSub: string;
-  pillars: {
-    iconKey: "zap" | "gitbranch" | "phone" | "workflow";
+  beforeTitle: string;
+  beforeBadge: string;
+  beforeItems: string[];
+  afterTitle: string;
+  afterBadge: string;
+  afterItems: string[];
+  outcomesTitle: string;
+  outcomesSub: string;
+  outcomes: {
+    iconKey: "clock" | "target" | "users" | "trending";
+    metric: string;
     title: string;
     desc: string;
-    tag: string;
   }[];
-  metrics: { value: string; label: string; sub: string }[];
+  launchTitle: string;
+  launchSub: string;
+  launchSteps: { step: string; title: string; desc: string }[];
 }
 
-const COPY: Record<"en" | "pt-BR" | "es", AiCopy> = {
+const COPY: Record<"pt-BR" | "es" | "en", ConversionCopy> = {
   "pt-BR": {
-    badge: "FLOWIK OS INTELLIGENCE · CRM COM IA NATIVA",
-    heroTitle: "IA dentro do núcleo do CRM. Não um bot colado por fora.",
+    badge: "VENDAS NO PILOTO AUTOMÁTICO · 24/7",
+    heroTitle: "Cada lead respondido em 5 segundos. Sua equipe só entra para fechar.",
     heroSub:
-      "Enquanto outros CRMs dependem de chatbots desconectados que só respondem texto genérico, a IA da FLOWIK lê e escreve diretamente no seu funil, qualifica leads em menos de 5 segundos, aciona n8n com guardrails e entrega o contexto mastigado para o vendedor fechar.",
+      "Você já paga caro por cliques no Google e Instagram para deixar leads esperando horas no WhatsApp, SMS ou telefone. A IA da Flowik atende, qualifica e agenda reuniões automaticamente 24/7 — entregando o cliente pronto para comprar na mão do seu vendedor.",
     primaryCta: "Testar 3 dias grátis",
-    secondaryCta: "Explorar recursos",
-    demoTitle: "Veja a IA operando dentro do CRM em tempo real",
-    demoSub:
-      "Escolha um cenário e acompanhe como a OS Intelligence transforma conversas brutas em dados estruturados, etapas avançadas e cadências automáticas.",
-    incomingLabel: "Interação recebida",
-    executionLabel: "Execução direta no núcleo do CRM",
-    scoreLabel: "Intent Score",
-    stageLabel: "Movimentação de funil",
-    fieldsLabel: "Campos gravados no CRM",
-    guardrailLabel: "Orquestração n8n",
-    handoffLabel: "Briefing pronto para o closer",
+    secondaryCta: "Simular meu ganho",
+    trustPoints: [
+      "Atende WhatsApp, SMS e ligações 24h",
+      "Configuração em menos de 10 minutos",
+      "3 dias grátis · cancele quando quiser",
+    ],
+    roiEyebrow: "SIMULADOR DE RECEITA",
+    roiTitle: "Quanto dinheiro sua empresa perde por demorar para responder?",
+    roiSub:
+      "Ajuste os números da sua operação atual e veja quanto a resposta em menos de 5 segundos pode recuperar todo mês.",
+    leadsSliderLabel: "Leads recebidos por mês",
+    ticketSliderLabel: "Valor médio da sua venda",
+    speedLabel: "Tempo atual até a primeira resposta",
+    speedOptions: [
+      { id: "15m", label: "Até 15 min", upliftRate: 0.035 },
+      { id: "2h", label: "1 a 3 horas", upliftRate: 0.06 },
+      { id: "nextday", label: "Só no outro dia", upliftRate: 0.095 },
+    ],
+    roiResultTitle: "Potencial adicional com Flowik CRM",
+    roiRevenueLabel: "Receita mensal estimada recuperada",
+    roiDealsLabel: "Novos negócios fechados / mês",
+    roiHoursLabel: "Horas economizadas do time",
+    roiDisclaimer: "Estimativa baseada em ganhos médios de velocidade no primeiro atendimento 24/7.",
+    roiCta: "Começar 3 dias grátis",
+    scenariosTitle: "Veja um lead real virar reunião agendada",
+    scenariosSub:
+      "Sem menus robóticos. A IA conversa no tom da sua empresa, entende áudio, texto, foto ou PDF e move o negócio adiante.",
+    buyerSaidLabel: "O que o cliente enviou",
+    crmResultLabel: "O que a IA fez no CRM em segundos",
+    closerBriefLabel: "Resumo pronto para o vendedor fechar",
+    savedTimeLabel: "Tempo poupado",
     scenarios: [
       {
-        id: "whatsapp",
-        tabLabel: "1. Qualificação WhatsApp",
-        channel: "WhatsApp Cloud API",
-        timestamp: "Agora · < 3.8s",
-        leadName: "Mariana Costa",
-        leadCompany: "Vértice Logística",
-        messageTitle: "Mensagem recebida no número oficial",
-        messageBody:
-          "\"Oi! Temos 18 consultores no comercial e hoje perdemos muito lead de tráfego pago no WhatsApp. Queremos integrar tudo com agenda e iniciar semana que vem. Qual o plano ideal?\"",
-        score: "94 / 100",
-        scoreBadge: "Alta intenção",
-        stageTransition: "Novo Lead → Qualificado · Demo Agendada",
-        extractedFields: [
-          { label: "Time", value: "18 vendedores" },
-          { label: "Canal prioritário", value: "WhatsApp + Agenda" },
-          { label: "Prazo", value: "Início imediato (7 dias)" },
-          { label: "Plano sugerido", value: "Business · Anual" },
+        id: "night-whatsapp",
+        tabLabel: "1. Lead às 22h no WhatsApp",
+        channel: "WhatsApp",
+        timeNote: "22:14 · Fora do expediente",
+        buyerName: "Fernanda Ribeiro",
+        buyerRole: "Clínica & Estética (12 unidades)",
+        incomingText:
+          "\"Oi, vi o anúncio de vocês. Temos 12 unidades e hoje perdemos metade dos contatos que chamam à noite porque ninguém responde na hora. Dá para testar essa semana?\"",
+        aiActionSteps: [
+          "Respondeu em 4 segundos no WhatsApp com o tom consultivo da sua marca",
+          "Confirmou número de unidades, orçamento e urgência sem parecer robô",
+          "Classificou o lead como Quente (Nota 94) e moveu para Reunião Agendada",
+          "Reservou horário na agenda do vendedor para amanhã às 10:00",
         ],
-        guardrailNote: "idempotency_key gravada · cota do tenant OK · follow-up n8n disparado",
-        handoffSummary:
-          "Lead enterprise (18 reps) com dor clara de SLA no WhatsApp pago e urgência de 7 dias. Sugestão: abrir proposta Business Anual e confirmar call de onboarding amanhã às 10h.",
+        outcomeBadge: "Reunião confirmada para amanhã 10h",
+        closerSummary:
+          "Compradora decisora com 12 unidades, dor imediata de perda de leads noturnos e pronta para começar esta semana. Basta abrir a call com a proposta.",
+        savedMinutes: "35 min de triagem poupados",
       },
       {
-        id: "pipeline",
-        tabLabel: "2. Sincronização de Funil",
-        channel: "Instagram DM + E-mail",
-        timestamp: "Há 12s · Autônomo",
-        leadName: "Ricardo Almeida",
-        leadCompany: "Norte Solar Engenharia",
-        messageTitle: "Resposta omnichannel detectada",
-        messageBody:
-          "\"Recebi a proposta por e-mail, mas preciso que a aprovação passe pelo nosso diretor financeiro na quinta-feira. Vocês emitem faturamento anual com 3 dias de teste antes?\"",
-        score: "88 / 100",
-        scoreBadge: "Decisor engajado",
-        stageTransition: "Proposta Enviada → Em Aprovação Financeira",
-        extractedFields: [
-          { label: "Bloqueio", value: "Aprovação CFO (Quinta)" },
-          { label: "Modelo", value: "Anual · Trial 3 dias" },
-          { label: "Próxima ação", value: "Lembrete + resumo para CFO" },
-          { label: "Responsável", value: "Closer B2B Sul" },
+        id: "voice-sms",
+        tabLabel: "2. Ligação + SMS no horário de pico",
+        channel: "Ligação + SMS",
+        timeNote: "14:32 · Time em reunião",
+        buyerName: "Marcelo Teixeira",
+        buyerRole: "Construtora Horizonte",
+        incomingText:
+          "Ligação recebida enquanto todos os consultores estavam ocupados. O cliente queria saber disponibilidade, prazo e receber apresentação.",
+        aiActionSteps: [
+          "Atendeu a chamada na hora sem caixa postal e entendeu exatamente o pedido",
+          "Enviou apresentação em PDF e confirmação de horário via SMS e WhatsApp",
+          "Registrou áudio transcrito, orçamento e próxima etapa no funil de vendas",
+          "Notificou o consultor responsável apenas com os dados prontos",
         ],
-        guardrailNote: "Histórico unificado DM + E-mail · tarefa automática criada para quinta 09h",
-        handoffSummary:
-          "Cliente validou escopo técnico e pediu confirmação do trial de 3 dias para o CFO aprovar na quinta-feira. E-mail executivo pré-redigido aguardando 1 clique.",
+        outcomeBadge: "Lead salvo e qualificado durante o pico",
+        closerSummary:
+          "Interessado em implantação para 20 corretores neste mês. Apresentação enviada e cliente aguarda ligação de fechamento às 16h.",
+        savedMinutes: "42 min de retorno e cadastro poupados",
       },
       {
-        id: "voice",
-        tabLabel: "3. Voz IA → Briefing",
-        channel: "Agente de Voz IA (Vapi)",
-        timestamp: "Chamada 02:14 · Transcrita",
-        leadName: "Camila Ferraz",
-        leadCompany: "Clínica Lumière",
-        messageTitle: "Transcrição resumida pela IA nativa",
-        messageBody:
-          "\"Atendemos cerca de 1.400 pacientes por mês entre 3 unidades. Precisamos confirmar consultas automaticamente e resgatar orçamentos parados há mais de 5 dias.\"",
-        score: "91 / 100",
-        scoreBadge: "Fit Professional",
-        stageTransition: "Contato Inicial → Reunião Confirmada",
-        extractedFields: [
-          { label: "Volume", value: "~1.400 leads/mês (3 unidades)" },
-          { label: "Automação chave", value: "Confirmação + Resgate 5d" },
-          { label: "Plano sugerido", value: "Professional (até 2.000/mês)" },
-          { label: "Gravação", value: "Indexada no card do lead" },
+        id: "followup-rescue",
+        tabLabel: "3. Orçamento parado há 5 dias",
+        channel: "Follow-up Automático",
+        timeNote: "Dia 5 · Reativação inteligente",
+        buyerName: "Patrícia Gomes",
+        buyerRole: "Distribuidora Sul",
+        incomingText:
+          "\"Desculpa a correria! A diretoria pediu só para confirmar se conseguimos incluir mais 5 acessos no mês seguinte caso a equipe cresça.\"",
+        aiActionSteps: [
+          "Identificou orçamento aberto há 5 dias sem resposta e retomou o contato com naturalidade",
+          "Tirou a dúvida na hora com base nos documentos da sua empresa",
+          "Atualizou a temperatura de Morno para Pronto para Fechar",
+          "Colocou alerta no topo do painel: \"Quem precisa de atenção hoje?\"",
         ],
-        guardrailNote: "Áudio processado · cota multi-tenant validada · credencial criptografada",
-        handoffSummary:
-          "Operação multi-unidade (1.400 leads/mês) buscando recuperação automática de orçamentos parados. Fit exato com plano Professional e fluxos de reativação.",
+        outcomeBadge: "Venda recuperada que iria esfriar",
+        closerSummary:
+          "Única objeção era flexibilidade para adicionar 5 usuários depois. Dúvida respondida — cliente pronta para assinar hoje.",
+        savedMinutes: "Venda resgatada no piloto automático",
       },
     ],
-    compareTitle: "Por que IA integrada no CRM muda o jogo",
+    compareTitle: "Sua equipe comercial foi contratada para fechar, não para copiar conversa",
     compareSub:
-      "Conectar um chatbot externo via gambiarra cria dados quebrados e vendedores preenchendo planilha. A FLOWIK nasceu com IA e CRM compartilhando a mesma memória.",
-    legacyTitle: "CRM Tradicional + Bot Externo",
-    legacyBadge: "Fluxo fragmentado",
-    legacyItems: [
-      "O bot não enxerga o histórico completo do funil, faturas ou notas internas.",
-      "Vendedores perdem horas copiando resumos do WhatsApp para campos do CRM.",
-      "Sem controle por tenant: picos de disparos travam webhooks e geram duplicidade.",
-      "Quando o cliente pede algo complexo, a passagem para o humano chega sem contexto.",
-      "Várias ferramentas separadas para pagar, manter e auditar.",
+      "Compare o dia a dia de uma operação travada por respostas manuais com uma equipe usando IA nativa dentro do Flowik CRM.",
+    beforeTitle: "Sem IA integrada ao CRM",
+    beforeBadge: "Dinheiro na mesa",
+    beforeItems: [
+      "Leads de anúncios chamam à noite ou no almoço e compram do concorrente mais rápido.",
+      "Vendedores gastam 60% do tempo fazendo triagem de curiosos e digitando dados no funil.",
+      "Ligações perdidas e mensagens de SMS viram oportunidades esquecidas.",
+      "Orçamentos enviados ficam dias sem follow-up porque ninguém dá conta de lembrar.",
+      "Gestor não sabe quem realmente vai fechar essa semana nem onde o funil trava.",
     ],
-    flowikTitle: "FLOWIK CRM com IA Nativa",
-    flowikBadge: "Núcleo unificado",
-    flowikItems: [
-      "A IA lê histórico omnichannel, etapa do funil e cota do plano em tempo real.",
-      "Extração automática de orçamento, prazo, objeções e score direto no PostgreSQL.",
-      "Idempotência obrigatória, tokens criptografados por tenant e controle de cota.",
-      "Handoff instantâneo com briefing executivo e próxima ação sugerida em 1 clique.",
-      "Tudo no mesmo painel com Stripe, n8n, WhatsApp, Voz IA e RLS multi-tenant.",
+    afterTitle: "Com a IA nativa do Flowik CRM",
+    afterBadge: "Máquina de conversão",
+    afterItems: [
+      "Todo lead recebe atendimento inteligente em menos de 5 segundos, 24 horas por dia.",
+      "O time comercial abre o dia apenas com reuniões agendadas e clientes prontos.",
+      "WhatsApp, SMS, ligações, áudios e PDFs organizados em um único histórico.",
+      "Follow-ups automáticos resgatam propostas paradas no momento exato.",
+      "Você pergunta \"quem precisa de atenção hoje?\" e recebe ações claras para faturar mais.",
     ],
-    pillarsTitle: "4 pilares da nossa inteligência comercial",
-    pillarsSub: "Cada camada foi desenhada para transformar atenção em receita previsível.",
-    pillars: [
+    outcomesTitle: "Resultados que aparecem já na primeira semana",
+    outcomesSub: "Feito para transformar mais investimento em mídia em vendas reais.",
+    outcomes: [
       {
-        iconKey: "zap",
-        title: "Qualificação Omnichannel em < 5s",
-        desc: "Atendimento instantâneo 24/7 no WhatsApp, Instagram, Messenger, SMS e E-mail identificando intenção real de compra antes do concorrente responder.",
-        tag: "Velocidade de resposta",
+        iconKey: "clock",
+        metric: "< 5 seg",
+        title: "Zero lead esfriando na fila",
+        desc: "Quem responde primeiro leva 78% das vendas. Sua empresa passa a atender na hora — inclusive sábados, domingos e madrugadas.",
       },
       {
-        iconKey: "gitbranch",
-        title: "CRM que se atualiza sozinho",
-        desc: "Campos de contato, tags, temperatura do lead e movimentação de estágios acontecem automaticamente enquanto a conversa evolui.",
-        tag: "Zero digitação manual",
+        iconKey: "target",
+        metric: "3x mais",
+        title: "Vendedores focados em quem vai comprar",
+        desc: "A IA filtra curiosos, coleta orçamento e prazo e entrega o lead já pontuado e resumido em uma linha.",
       },
       {
-        iconKey: "phone",
-        title: "Voz IA + Handoff com Contexto",
-        desc: "Chamadas qualificadas por agentes de voz IA geram transcrição, resumo executivo e transição suave para o vendedor humano no momento exato.",
-        tag: "Conversão assistida",
+        iconKey: "users",
+        metric: "1 clique",
+        title: "Passagem humana sem o cliente repetir nada",
+        desc: "Quando o cliente pede atendimento humano, seu vendedor assume na mesma tela já lendo o resumo completo e todas as mensagens.",
       },
       {
-        iconKey: "workflow",
-        title: "Automação n8n com Guardrails",
-        desc: "Chaves de idempotência anti-duplicidade, credenciais isoladas por organização e proteção de fila para escala segura desde o primeiro cliente.",
-        tag: "Arquitetura SaaS segura",
-      },
-    ],
-    metrics: [
-      { value: "< 5s", label: "Primeira resposta", sub: "Atendimento imediato 24/7" },
-      { value: "3.4x", label: "Velocidade no funil", sub: "Mais reuniões qualificadas" },
-      { value: "100%", label: "Registro automático", sub: "Zero perda de contexto" },
-      { value: "24/7", label: "IA + Time humano", sub: "Continuidade sem atrito" },
-    ],
-  },
-  es: {
-    badge: "FLOWIK OS INTELLIGENCE · CRM CON IA NATIVA",
-    heroTitle: "IA en el núcleo del CRM. No un bot pegado por fuera.",
-    heroSub:
-      "Mientras otros CRMs dependen de chatbots desconectados, la IA de FLOWIK lee y escribe directamente en tu embudo, califica leads en menos de 5 segundos, ejecuta n8n con guardrails y entrega el contexto listo para cerrar.",
-    primaryCta: "Probar 3 días gratis",
-    secondaryCta: "Explorar funciones",
-    demoTitle: "Mira la IA operando dentro del CRM en tiempo real",
-    demoSub:
-      "Elige un escenario y observa cómo OS Intelligence convierte conversaciones en datos estructurados, cambios de etapa y cadencias automáticas.",
-    incomingLabel: "Interacción recibida",
-    executionLabel: "Ejecución directa en el núcleo del CRM",
-    scoreLabel: "Intent Score",
-    stageLabel: "Movimiento de embudo",
-    fieldsLabel: "Campos guardados en el CRM",
-    guardrailLabel: "Orquestación n8n",
-    handoffLabel: "Briefing listo para el closer",
-    scenarios: [
-      {
-        id: "whatsapp",
-        tabLabel: "1. Calificación WhatsApp",
-        channel: "WhatsApp Cloud API",
-        timestamp: "Ahora · < 3.8s",
-        leadName: "Mariana Costa",
-        leadCompany: "Vértice Logística",
-        messageTitle: "Mensaje recibido en canal oficial",
-        messageBody:
-          "\"Hola, tenemos 18 asesores comerciales y hoy perdemos leads de pauta en WhatsApp. Queremos conectar todo con agenda y empezar la próxima semana.\"",
-        score: "94 / 100",
-        scoreBadge: "Alta intención",
-        stageTransition: "Nuevo Lead → Calificado · Demo Agendada",
-        extractedFields: [
-          { label: "Equipo", value: "18 vendedores" },
-          { label: "Canal clave", value: "WhatsApp + Agenda" },
-          { label: "Plazo", value: "Inicio inmediato (7 días)" },
-          { label: "Plan sugerido", value: "Business · Anual" },
-        ],
-        guardrailNote: "idempotency_key guardada · cuota tenant OK · seguimiento n8n enviado",
-        handoffSummary:
-          "Lead enterprise (18 reps) con urgencia de 7 días para ordenar SLA en WhatsApp. Listo para presentar propuesta Business Anual mañana a las 10:00.",
-      },
-      {
-        id: "pipeline",
-        tabLabel: "2. Sincronización de Embudo",
-        channel: "Instagram DM + E-mail",
-        timestamp: "Hace 12s · Autónomo",
-        leadName: "Ricardo Almeida",
-        leadCompany: "Norte Solar",
-        messageTitle: "Respuesta omnicanal detectada",
-        messageBody:
-          "\"Recibí la propuesta por correo, pero la aprobación pasa por nuestro CFO el jueves. ¿El plan anual incluye los 3 días de prueba antes del cobro?\"",
-        score: "88 / 100",
-        scoreBadge: "Decisor activo",
-        stageTransition: "Propuesta Enviada → Aprobación Financiera",
-        extractedFields: [
-          { label: "Bloqueo", value: "Aprobación CFO (Jueves)" },
-          { label: "Modelo", value: "Anual · Trial 3 días" },
-          { label: "Siguiente acción", value: "Resumen ejecutivo para CFO" },
-          { label: "Responsable", value: "Closer B2B" },
-        ],
-        guardrailNote: "Historial unificado DM + E-mail · tarea automática creada para el jueves",
-        handoffSummary:
-          "El cliente validó el alcance técnico y pidió confirmar la prueba gratuita de 3 días para el CFO. Correo ejecutivo pre-redactado a 1 clic.",
-      },
-      {
-        id: "voice",
-        tabLabel: "3. Voz IA → Briefing",
-        channel: "Agente de Voz IA (Vapi)",
-        timestamp: "Llamada 02:14 · Transcrita",
-        leadName: "Camila Ferraz",
-        leadCompany: "Clínica Lumière",
-        messageTitle: "Transcripción resumida por la IA nativa",
-        messageBody:
-          "\"Atendemos unos 1.400 pacientes al mes en 3 sedes. Necesitamos confirmar citas por WhatsApp y reactivar presupuestos detenidos hace más de 5 días.\"",
-        score: "91 / 100",
-        scoreBadge: "Fit Professional",
-        stageTransition: "Contacto Inicial → Reunión Confirmada",
-        extractedFields: [
-          { label: "Volumen", value: "~1.400 leads/mes (3 sedes)" },
-          { label: "Automatización", value: "Confirmación + Rescate 5d" },
-          { label: "Plan sugerido", value: "Professional (hasta 2.000/mes)" },
-          { label: "Grabación", value: "Indexada en la ficha del lead" },
-        ],
-        guardrailNote: "Audio procesado · cuota validada · credencial cifrada por tenant",
-        handoffSummary:
-          "Operación multisede (1.400 leads/mes) buscando recuperación automática de presupuestos. Encaje exacto con el plan Professional.",
+        iconKey: "trending",
+        metric: "+34%",
+        title: "Mais propostas convertidas em contrato",
+        desc: "Nenhum orçamento fica esquecido: regras automáticas reengajam clientes no timing certo antes de perder o negócio.",
       },
     ],
-    compareTitle: "Por qué la IA nativa dentro del CRM marca la diferencia",
-    compareSub:
-      "Un chatbot externo conectado con parches genera datos rotos y trabajo manual. En FLOWIK, IA y CRM comparten la misma memoria en tiempo real.",
-    legacyTitle: "CRM Tradicional + Bot Externo",
-    legacyBadge: "Flujo fragmentado",
-    legacyItems: [
-      "El bot no conoce el historial completo del embudo ni notas internas.",
-      "Los vendedores pierden horas copiando resúmenes desde WhatsApp.",
-      "Sin control por cliente: los reintentos duplican mensajes.",
-      "El traspaso a un humano llega sin contexto ni próxima acción.",
-      "Múltiples herramientas separadas para pagar y mantener.",
-    ],
-    flowikTitle: "FLOWIK CRM con IA Nativa",
-    flowikBadge: "Núcleo unificado",
-    flowikItems: [
-      "La IA lee historial omnicanal, etapa y cuota del plan en tiempo real.",
-      "Extracción automática de presupuesto, plazo y score directo en PostgreSQL.",
-      "Idempotencia obligatoria, credenciales cifradas por tenant y límites claros.",
-      "Handoff instantáneo con resumen ejecutivo en 1 clic.",
-      "Todo integrado: Stripe, n8n, WhatsApp, Voz IA y RLS multi-tenant.",
-    ],
-    pillarsTitle: "4 pilares de nuestra inteligencia comercial",
-    pillarsSub: "Cada capa está diseñada para convertir atención rápida en ingresos predecibles.",
-    pillars: [
+    launchTitle: "No ar em menos de 10 minutos",
+    launchSub: "Sem projetos demorados ou consultorias caras. Conecte e comece hoje.",
+    launchSteps: [
       {
-        iconKey: "zap",
-        title: "Calificación Omnicanal en < 5s",
-        desc: "Respuesta instantánea 24/7 en WhatsApp, Instagram, Messenger, SMS y correo detectando intención real de compra.",
-        tag: "Velocidad de respuesta",
+        step: "01",
+        title: "Conecte seus canais",
+        desc: "Leia o QR Code do WhatsApp e ative SMS e ligações em poucos cliques.",
       },
       {
-        iconKey: "gitbranch",
-        title: "CRM que se actualiza solo",
-        desc: "Campos de contacto, etiquetas, temperatura del lead y cambios de etapa ocurren automáticamente durante la conversación.",
-        tag: "Cero carga manual",
+        step: "02",
+        title: "Ensine seu negócio",
+        desc: "Suba sua tabela de preços, catálogo ou FAQs para a IA responder igual ao seu melhor vendedor.",
       },
       {
-        iconKey: "phone",
-        title: "Voz IA + Handoff con Contexto",
-        desc: "Llamadas atendidas por agentes de voz IA generan transcripción, resumen ejecutivo y pase fluido al equipo humano.",
-        tag: "Conversión asistida",
+        step: "03",
+        title: "Receba leads prontos",
+        desc: "Teste grátis por 3 dias e acompanhe a IA qualificando e agendando enquanto você vende.",
       },
-      {
-        iconKey: "workflow",
-        title: "Orquestación n8n con Guardrails",
-        desc: "Claves de idempotencia antiduplicados, secretos aislados por organización y control de cuota por tenant.",
-        tag: "Arquitectura SaaS segura",
-      },
-    ],
-    metrics: [
-      { value: "< 5s", label: "Primera respuesta", sub: "Atención inmediata 24/7" },
-      { value: "3.4x", label: "Velocidad comercial", sub: "Más reuniones calificadas" },
-      { value: "100%", label: "Registro automático", sub: "Cero pérdida de contexto" },
-      { value: "24/7", label: "IA + Equipo humano", sub: "Continuidad sin fricción" },
     ],
   },
   en: {
-    badge: "FLOWIK OS INTELLIGENCE · AI-NATIVE CRM",
-    heroTitle: "AI built inside the CRM core. Not a chatbot bolted on top.",
+    badge: "SALES ON AUTOPILOT · 24/7",
+    heroTitle: "Every lead answered in 5 seconds. Your team steps in only to close.",
     heroSub:
-      "While legacy CRMs rely on disconnected widgets that only send generic replies, FLOWIK AI reads and writes directly to your pipeline, qualifies leads in under 5 seconds, triggers guardrailed n8n workflows, and hands off deal-ready context to your closers.",
+      "You already pay heavily for ads and clicks—stop letting high-intent leads wait hours on WhatsApp, SMS, or missed calls. Flowik AI responds, qualifies, and books meetings 24/7, handing sales-ready buyers directly to your closers.",
     primaryCta: "Start 3-day free trial",
-    secondaryCta: "Explore features",
-    demoTitle: "Watch native AI operate inside the CRM in real time",
-    demoSub:
-      "Switch scenarios to see how OS Intelligence turns raw conversations into structured CRM fields, pipeline transitions, and safe automations.",
-    incomingLabel: "Incoming interaction",
-    executionLabel: "Live CRM Core execution",
-    scoreLabel: "Intent Score",
-    stageLabel: "Pipeline transition",
-    fieldsLabel: "Fields written to CRM",
-    guardrailLabel: "n8n Orchestration",
-    handoffLabel: "Closer-ready executive brief",
+    secondaryCta: "Simulate my ROI",
+    trustPoints: [
+      "Covers WhatsApp, SMS & calls 24/7",
+      "Live in under 10 minutes",
+      "3 days free · cancel anytime",
+    ],
+    roiEyebrow: "REVENUE SIMULATOR",
+    roiTitle: "How much revenue is slow response costing you every month?",
+    roiSub:
+      "Adjust your monthly lead volume and average deal size to see what replying in under 5 seconds puts back into your pipeline.",
+    leadsSliderLabel: "Monthly incoming leads",
+    ticketSliderLabel: "Average deal value",
+    speedLabel: "Your current first-response time",
+    speedOptions: [
+      { id: "15m", label: "Under 15 min", upliftRate: 0.035 },
+      { id: "2h", label: "1 to 3 hours", upliftRate: 0.06 },
+      { id: "nextday", label: "Next business day", upliftRate: 0.095 },
+    ],
+    roiResultTitle: "Estimated monthly lift with Flowik CRM",
+    roiRevenueLabel: "Estimated recovered monthly revenue",
+    roiDealsLabel: "Extra deals closed / month",
+    roiHoursLabel: "Sales team hours saved",
+    roiDisclaimer: "Estimate based on industry speed-to-lead conversion gains from 24/7 instant qualification.",
+    roiCta: "Start 3 days free",
+    scenariosTitle: "See a real lead turn into a booked meeting",
+    scenariosSub:
+      "No robotic phone trees. Flowik AI understands voice notes, text, images, and PDFs in your brand voice and moves deals forward.",
+    buyerSaidLabel: "What the buyer sent",
+    crmResultLabel: "What the AI handled in seconds",
+    closerBriefLabel: "Ready-to-close brief for your rep",
+    savedTimeLabel: "Time saved",
     scenarios: [
       {
-        id: "whatsapp",
-        tabLabel: "1. WhatsApp Qualification",
-        channel: "WhatsApp Cloud API",
-        timestamp: "Just now · < 3.8s",
-        leadName: "Elena Vance",
-        leadCompany: "Northstar Logistics",
-        messageTitle: "Incoming paid-ad lead message",
-        messageBody:
-          "\"Hi! We have 18 sales reps and are losing paid WhatsApp leads to slow manual replies. We want calendar booking integrated and to launch next week. Which tier fits best?\"",
-        score: "94 / 100",
-        scoreBadge: "High intent",
-        stageTransition: "New Lead → Qualified · Demo Scheduled",
-        extractedFields: [
-          { label: "Team size", value: "18 sales reps" },
-          { label: "Primary channel", value: "WhatsApp + Calendar" },
-          { label: "Timeline", value: "Immediate (7 days)" },
-          { label: "Matched plan", value: "Business · Annual" },
+        id: "night-whatsapp",
+        tabLabel: "1. 10:14 PM WhatsApp Lead",
+        channel: "WhatsApp",
+        timeNote: "10:14 PM · After hours",
+        buyerName: "Elena Vance",
+        buyerRole: "BrightSmile Clinics (12 locations)",
+        incomingText:
+          "\"Hi! Saw your ad. We run 12 clinics and lose half our evening inquiries because nobody answers right away. Can we test this week?\"",
+        aiActionSteps: [
+          "Replied in 4 seconds on WhatsApp matching your consultative tone",
+          "Confirmed location count, timeline, and budget naturally",
+          "Scored lead Hot (94/100) and moved card to Demo Booked",
+          "Locked in tomorrow's 10:00 AM slot on your closer's calendar",
         ],
-        guardrailNote: "idempotency_key stored · tenant quota OK · n8n follow-up dispatched",
-        handoffSummary:
-          "Enterprise team (18 reps) losing paid WhatsApp leads due to response lag; 7-day launch urgency. Ready for Business Annual proposal on tomorrow's 10am demo.",
+        outcomeBadge: "Demo booked for tomorrow 10 AM",
+        closerSummary:
+          "Multi-location buyer (12 clinics) with urgent after-hours lead drop-off, ready to launch this week. Join the call with the proposal ready.",
+        savedMinutes: "35 min qualification saved",
       },
       {
-        id: "pipeline",
-        tabLabel: "2. Autonomous Pipeline Sync",
-        channel: "Instagram DM + Email",
-        timestamp: "12s ago · Autonomous",
-        leadName: "Marcus Reid",
-        leadCompany: "Apex Solar Group",
-        messageTitle: "Omnichannel reply detected",
-        messageBody:
-          "\"Got the proposal by email, but our CFO signs off on Thursday. Does the annual subscription still include the 3-day free trial before billing?\"",
-        score: "88 / 100",
-        scoreBadge: "Decision maker",
-        stageTransition: "Proposal Sent → Finance Approval",
-        extractedFields: [
-          { label: "Blocker", value: "CFO sign-off (Thursday)" },
-          { label: "Billing model", value: "Annual · 3-day trial" },
-          { label: "Next action", value: "Executive brief for CFO" },
-          { label: "Owner", value: "B2B Account Executive" },
+        id: "voice-sms",
+        tabLabel: "2. Missed Call + SMS at Peak Hour",
+        channel: "Call + SMS",
+        timeNote: "2:32 PM · Reps in meetings",
+        buyerName: "Marcus Reid",
+        buyerRole: "Horizon Builders",
+        incomingText:
+          "Inbound phone inquiry while all reps were on calls. Prospect asked about availability, timeline, and pricing.",
+        aiActionSteps: [
+          "Picked up immediately instead of voicemail and captured exact needs",
+          "Sent pricing brochure PDF and calendar link via SMS & WhatsApp",
+          "Saved call summary, budget range, and stage update in CRM",
+          "Alerted the assigned rep with everything ready for closing",
         ],
-        guardrailNote: "Unified DM + Email thread · follow-up task scheduled for Thursday 09:00",
-        handoffSummary:
-          "Technical scope approved; buyer asked to confirm the 3-day trial terms for Thursday CFO review. Draft approval email prepared for 1-click send.",
+        outcomeBadge: "Peak-hour buyer captured & qualified",
+        closerSummary:
+          "Looking to onboard a 20-rep sales floor this month. Pricing brochure reviewed; expecting closing call at 4 PM.",
+        savedMinutes: "42 min callback & data entry saved",
       },
       {
-        id: "voice",
-        tabLabel: "3. AI Voice → Deal Brief",
-        channel: "AI Voice Agent (Vapi)",
-        timestamp: "Call 02:14 · Transcribed",
-        leadName: "Camila Ferraz",
-        leadCompany: "Lumière Clinics",
-        messageTitle: "Call transcript distilled by native AI",
-        messageBody:
-          "\"We handle around 1,400 patient inquiries monthly across 3 locations. We need automated appointment confirmations and recovery for quotes stalled over 5 days.\"",
-        score: "91 / 100",
-        scoreBadge: "Professional fit",
-        stageTransition: "Inbound Call → Discovery Confirmed",
-        extractedFields: [
-          { label: "Monthly volume", value: "~1,400 leads/mo (3 sites)" },
-          { label: "Key workflow", value: "Booking + 5d quote rescue" },
-          { label: "Matched plan", value: "Professional (up to 2,000/mo)" },
-          { label: "Recording", value: "Indexed on lead timeline" },
+        id: "followup-rescue",
+        tabLabel: "3. Stalled Quote Rescued (Day 5)",
+        channel: "Smart Follow-up",
+        timeNote: "Day 5 · Automatic recovery",
+        buyerName: "Clara Bennett",
+        buyerRole: "Apex Distribution",
+        incomingText:
+          "\"Sorry for the delay! Finance only asked if we can add 5 extra seats next month if the team expands.\"",
+        aiActionSteps: [
+          "Spotted a 5-day idle proposal and sent a friendly, timely check-in",
+          "Answered the seat-expansion question using your uploaded pricing FAQ",
+          "Upgraded deal temperature from Warm to Ready to Close",
+          "Pinned action under \"Who needs attention today?\"",
         ],
-        guardrailNote: "Audio summarized · tenant quota checked · encrypted token used",
-        handoffSummary:
-          "Multi-location clinic (1,400 leads/mo) seeking automated quote recovery. Direct match for Professional tier with n8n reactivation sequences.",
+        outcomeBadge: "Deal saved before going cold",
+        closerSummary:
+          "Only remaining objection was flexible seat expansion next month. Cleared automatically — buyer is ready for the contract link.",
+        savedMinutes: "Stalled revenue recovered automatically",
       },
     ],
-    compareTitle: "Why CRM-native AI changes conversion economics",
+    compareTitle: "Your reps were hired to close deals — not copy WhatsApp chats",
     compareSub:
-      "Gluing an external chatbot onto an old CRM leaves fragmented history and manual data entry. FLOWIK shares one unified memory across AI and pipeline.",
-    legacyTitle: "Legacy CRM + External Bot",
-    legacyBadge: "Fragmented stack",
-    legacyItems: [
-      "The bot is blind to pipeline stages, billing status, and rep notes.",
-      "Reps waste hours copying WhatsApp context into CRM fields.",
-      "No per-tenant throttling: webhook retries cause duplicate messages.",
-      "Human handoffs arrive cold without deal summaries or next steps.",
-      "Disconnected tools to stitch together, pay for, and debug.",
+      "See the difference between a team buried in manual follow-ups and a team backed by Flowik's CRM-native AI.",
+    beforeTitle: "Without CRM-native AI",
+    beforeBadge: "Revenue leaking",
+    beforeItems: [
+      "Paid ad leads message after hours and end up buying from whoever replies first.",
+      "Closers spend 60% of their day chasing unqualified inquiries and typing CRM notes.",
+      "Missed calls and unanswered SMS threads turn into forgotten deals.",
+      "Sent proposals go cold because reps can't track every follow-up manually.",
+      "Managers have zero clarity on which deals will actually close this week.",
     ],
-    flowikTitle: "FLOWIK AI-Native CRM",
-    flowikBadge: "Unified core",
-    flowikItems: [
-      "AI reads omnichannel history, deal stage, and plan quotas in real time.",
-      "Zero manual entry: budget, timeline, objections, and score sync to PostgreSQL.",
-      "Built-in idempotency keys, encrypted per-tenant tokens, and quota gates.",
-      "Instant warm handoff with executive summary and next best action.",
-      "Single platform with Stripe billing, n8n, WhatsApp, AI Voice, and RLS.",
+    afterTitle: "With Flowik AI inside the CRM",
+    afterBadge: "Conversion engine",
+    afterItems: [
+      "Every prospect gets a helpful reply in under 5 seconds, 24/7.",
+      "Sales reps start their morning with qualified demos and hot buyers ready to sign.",
+      "WhatsApp, SMS, voice calls, voice notes, and PDFs live in one clean timeline.",
+      "Automated follow-ups revive quiet quotes at the right moment.",
+      "Ask \"who needs attention today?\" and get prioritized next steps to grow revenue.",
     ],
-    pillarsTitle: "4 pillars of our integrated AI engine",
-    pillarsSub: "Every layer is engineered to turn fast engagement into predictable closed revenue.",
-    pillars: [
+    outcomesTitle: "Results your team feels in week one",
+    outcomesSub: "Built to turn existing marketing spend into higher closed revenue.",
+    outcomes: [
       {
-        iconKey: "zap",
-        title: "Sub-5s Omnichannel Qualification",
-        desc: "Engage every lead 24/7 across WhatsApp, Instagram, Messenger, SMS, and Email while buying intent is at its peak.",
-        tag: "Instant SLA",
+        iconKey: "clock",
+        metric: "< 5 sec",
+        title: "Zero leads cooling off in a queue",
+        desc: "The first vendor to respond wins 78% of deals. Answer prospects instantly even on nights and weekends.",
       },
       {
-        iconKey: "gitbranch",
-        title: "Self-Updating Pipeline & Fields",
-        desc: "Structured lead properties, intent scores, tags, and stage progressions update automatically as conversations unfold.",
-        tag: "Zero manual entry",
+        iconKey: "target",
+        metric: "3x more",
+        title: "Closers focused strictly on buyers",
+        desc: "AI screens out tire-kickers, gathers budget & timeline, and gives reps a crisp one-line summary.",
       },
       {
-        iconKey: "phone",
-        title: "AI Voice + Seamless Human Handoff",
-        desc: "24/7 voice agents qualify inbound callers, transcribe key objections, and escalate hot opportunities straight to closers.",
-        tag: "Human + AI continuity",
+        iconKey: "users",
+        metric: "1 click",
+        title: "Warm handoff without repetition",
+        desc: "When a buyer asks for a specialist, your rep jumps into the exact conversation with full context.",
       },
       {
-        iconKey: "workflow",
-        title: "Guardrailed n8n Execution",
-        desc: "Enforced idempotency keys, per-tenant encrypted credentials, and rate limits prevent duplicate sends or noisy neighbors.",
-        tag: "Enterprise-grade reliability",
+        iconKey: "trending",
+        metric: "+34%",
+        title: "Higher quote-to-close conversion",
+        desc: "Timely automated check-ins rescue stalled quotes before competitors win them over.",
       },
     ],
-    metrics: [
-      { value: "< 5s", label: "First response time", sub: "Always-on 24/7 coverage" },
-      { value: "3.4x", label: "Pipeline velocity", sub: "More qualified demos booked" },
-      { value: "100%", label: "Auto-logged context", sub: "Every call and chat synced" },
-      { value: "24/7", label: "AI + Closer handoff", sub: "Zero dropped conversations" },
+    launchTitle: "Go live in under 10 minutes",
+    launchSub: "No months-long implementation. Connect your channels and start converting today.",
+    launchSteps: [
+      {
+        step: "01",
+        title: "Connect your channels",
+        desc: "Scan the WhatsApp QR code and enable SMS and voice lines in minutes.",
+      },
+      {
+        step: "02",
+        title: "Teach your business",
+        desc: "Upload pricing sheets or FAQs so AI answers just like your top rep.",
+      },
+      {
+        step: "03",
+        title: "Step in to close",
+        desc: "Start your 3-day free trial and let AI fill your pipeline with qualified buyers.",
+      },
+    ],
+  },
+  es: {
+    badge: "VENTAS EN PILOTO AUTOMÁTICO · 24/7",
+    heroTitle: "Cada lead respondido en 5 segundos. Tu equipo solo entra a cerrar.",
+    heroSub:
+      "Ya inviertes mucho en anuncios para dejar leads esperando horas en WhatsApp, SMS o llamadas perdidas. La IA de Flowik atiende, califica y agenda reuniones 24/7 — entregando compradores listos para cerrar a tus vendedores.",
+    primaryCta: "Probar 3 días gratis",
+    secondaryCta: "Simular mi ganancia",
+    trustPoints: [
+      "Cubre WhatsApp, SMS y llamadas 24/7",
+      "En marcha en menos de 10 minutos",
+      "3 días gratis · cancela cuando quieras",
+    ],
+    roiEyebrow: "SIMULADOR DE INGRESOS",
+    roiTitle: "¿Cuánto dinero pierde tu empresa por tardar en responder?",
+    roiSub:
+      "Ajusta tus leads mensuales y ticket promedio para estimar cuánto puede recuperar la respuesta en menos de 5 segundos.",
+    leadsSliderLabel: "Leads recibidos al mes",
+    ticketSliderLabel: "Ticket promedio de venta",
+    speedLabel: "Tiempo actual hasta la primera respuesta",
+    speedOptions: [
+      { id: "15m", label: "Hasta 15 min", upliftRate: 0.035 },
+      { id: "2h", label: "1 a 3 horas", upliftRate: 0.06 },
+      { id: "nextday", label: "Al día siguiente", upliftRate: 0.095 },
+    ],
+    roiResultTitle: "Potencial adicional con Flowik CRM",
+    roiRevenueLabel: "Ingresos mensuales estimados recuperados",
+    roiDealsLabel: "Ventas extra cerradas / mes",
+    roiHoursLabel: "Horas ahorradas al equipo",
+    roiDisclaimer: "Estimación basada en mejoras promedio de conversión al responder en menos de 5 segundos 24/7.",
+    roiCta: "Empezar 3 días gratis",
+    scenariosTitle: "Mira cómo un lead real se convierte en reunión",
+    scenariosSub:
+      "Sin menús robóticos. La IA entiende notas de voz, texto, imágenes y PDFs con el tono de tu marca y avanza la venta.",
+    buyerSaidLabel: "Lo que envió el cliente",
+    crmResultLabel: "Lo que resolvió la IA en segundos",
+    closerBriefLabel: "Resumen listo para el vendedor",
+    savedTimeLabel: "Tiempo ahorrado",
+    scenarios: [
+      {
+        id: "night-whatsapp",
+        tabLabel: "1. Lead 22:14 en WhatsApp",
+        channel: "WhatsApp",
+        timeNote: "22:14 · Fuera de horario",
+        buyerName: "Lucía Herrera",
+        buyerRole: "Clínicas Lumière (12 sedes)",
+        incomingText:
+          "\"Hola, vi su anuncio. Tenemos 12 sedes y perdemos la mitad de las consultas nocturnas por no responder a tiempo. ¿Podemos probar esta semana?\"",
+        aiActionSteps: [
+          "Respondió en 4 segundos por WhatsApp con el tono consultivo de tu marca",
+          "Validó cantidad de sedes, presupuesto y urgencia con naturalidad",
+          "Calificó el lead como Caliente (94/100) y lo movió a Reunión Agendada",
+          "Agendó llamada mañana a las 10:00 en el calendario del closer",
+        ],
+        outcomeBadge: "Reunión confirmada mañana 10:00",
+        closerSummary:
+          "Compradora decisora con 12 sedes y pérdida urgente de leads nocturnos, lista para empezar esta semana.",
+        savedMinutes: "35 min de filtrado ahorrados",
+      },
+      {
+        id: "voice-sms",
+        tabLabel: "2. Llamada + SMS en hora pico",
+        channel: "Llamada + SMS",
+        timeNote: "14:32 · Equipo en reuniones",
+        buyerName: "Carlos Méndez",
+        buyerRole: "Constructora Horizonte",
+        incomingText:
+          "Llamada recibida mientras todos los asesores estaban ocupados. Pedía disponibilidad, plazos y presentación comercial.",
+        aiActionSteps: [
+          "Atendió la llamada al instante sin buzón de voz y captó la necesidad exacta",
+          "Envió el brochure en PDF y confirmación por SMS y WhatsApp",
+          "Guardó resumen de llamada, presupuesto y etapa en el CRM",
+          "Notificó al asesor con todo listo para el cierre",
+        ],
+        outcomeBadge: "Lead capturado y calificado en hora pico",
+        closerSummary:
+          "Busca implementación para 20 asesores este mes. Presentación revisada; espera llamada de cierre a las 16:00.",
+        savedMinutes: "42 min ahorrados",
+      },
+      {
+        id: "followup-rescue",
+        tabLabel: "3. Presupuesto detenido (Día 5)",
+        channel: "Seguimiento IA",
+        timeNote: "Día 5 · Reactivación",
+        buyerName: "Sofía Navarro",
+        buyerRole: "Distribuidora Sur",
+        incomingText:
+          "\"Perdón la demora! Finanzas solo pidió confirmar si podemos sumar 5 usuarios más el mes que viene si crecemos.\"",
+        aiActionSteps: [
+          "Detectó propuesta sin respuesta por 5 días y retomó el contacto con tacto",
+          "Respondió al instante usando tus FAQs comerciales",
+          "Actualizó el estado a Listo para Cerrar",
+          "Destacó el trato en \"¿Quién necesita atención hoy?\"",
+        ],
+        outcomeBadge: "Venta rescatada antes de enfriarse",
+        closerSummary:
+          "La única duda era ampliar 5 cupos el próximo mes. Aclarada — lista para recibir enlace de firma hoy.",
+        savedMinutes: "Venta recuperada automáticamente",
+      },
+    ],
+    compareTitle: "Contrataste vendedores para cerrar, no para copiar chats de WhatsApp",
+    compareSub:
+      "Compara una operación frenada por seguimiento manual frente a un equipo respaldado por Flowik.",
+    beforeTitle: "Sin IA nativa en el CRM",
+    beforeBadge: "Fuga de ventas",
+    beforeItems: [
+      "Los leads de anuncios escriben de noche y compran al competidor que contesta primero.",
+      "Los asesores pierden el 60% del día filtrando curiosos y cargando notas manuales.",
+      "Llamadas perdidas y SMS sin respuesta terminan olvidados.",
+      "Las cotizaciones enviadas se enfrían por falta de seguimiento puntual.",
+      "Dirección no sabe con claridad qué negocios cerrarán esta semana.",
+    ],
+    afterTitle: "Con la IA nativa de Flowik CRM",
+    afterBadge: "Motor de conversión",
+    afterItems: [
+      "Cada prospecto recibe atención útil en menos de 5 segundos, 24/7.",
+      "Tu equipo comercial arranca el día con demos agendadas y clientes listos.",
+      "WhatsApp, SMS, llamadas, audios y PDFs conviven en un solo historial.",
+      "Seguimientos automáticos reactivan presupuestos en el momento preciso.",
+      "Pregunta \"¿quién necesita atención hoy?\" y obtén prioridades claras para vender más.",
+    ],
+    outcomesTitle: "Resultados visibles desde la primera semana",
+    outcomesSub: "Diseñado para convertir tu inversión en marketing en ventas predecibles.",
+    outcomes: [
+      {
+        iconKey: "clock",
+        metric: "< 5 seg",
+        title: "Cero leads enfriándose en espera",
+        desc: "Quien responde primero cierra la mayoría de las ventas. Atiende al instante incluso noches y fines de semana.",
+      },
+      {
+        iconKey: "target",
+        metric: "3x más",
+        title: "Asesores enfocados en quien sí compra",
+        desc: "La IA filtra curiosos, recopila presupuesto y plazo y entrega un resumen claro en una línea.",
+      },
+      {
+        iconKey: "users",
+        metric: "1 clic",
+        title: "Traspaso humano sin repetir nada",
+        desc: "Cuando el cliente pide hablar con una persona, tu vendedor toma el chat leyendo todo el contexto.",
+      },
+      {
+        iconKey: "trending",
+        metric: "+34%",
+        title: "Más propuestas cerradas",
+        desc: "Reactivaciones automáticas rescatan cotizaciones pausadas antes de perder el trato.",
+      },
+    ],
+    launchTitle: "En funcionamiento en menos de 10 minutos",
+    launchSub: "Sin implementaciones eternas. Conecta tus canales y empieza hoy.",
+    launchSteps: [
+      {
+        step: "01",
+        title: "Conecta tus canales",
+        desc: "Escanea el QR de WhatsApp y activa SMS y llamadas en minutos.",
+      },
+      {
+        step: "02",
+        title: "Enseña tu negocio",
+        desc: "Sube precios o preguntas frecuentes para que la IA responda como tu mejor asesor.",
+      },
+      {
+        step: "03",
+        title: "Entra solo a cerrar",
+        desc: "Activa tu prueba gratis de 3 días y mira cómo la IA llena tu agenda comercial.",
+      },
     ],
   },
 };
 
-function PillarIcon({ iconKey }: { iconKey: AiCopy["pillars"][number]["iconKey"] }) {
-  if (iconKey === "zap") return <Zap className="w-4 h-4 text-[#A78BFA]" />;
-  if (iconKey === "gitbranch") return <GitBranch className="w-4 h-4 text-[#A78BFA]" />;
-  if (iconKey === "phone") return <PhoneCall className="w-4 h-4 text-[#A78BFA]" />;
-  return <Workflow className="w-4 h-4 text-[#A78BFA]" />;
+function OutcomeIcon({ iconKey }: { iconKey: ConversionCopy["outcomes"][number]["iconKey"] }) {
+  if (iconKey === "clock") return <Clock className="w-4 h-4 text-[#A78BFA]" />;
+  if (iconKey === "target") return <Target className="w-4 h-4 text-[#A78BFA]" />;
+  if (iconKey === "users") return <Users className="w-4 h-4 text-[#A78BFA]" />;
+  return <TrendingUp className="w-4 h-4 text-[#A78BFA]" />;
 }
 
 export function AiCrmPageView() {
   const { locale } = useI18n();
   const copy = COPY[locale] ?? COPY.en;
-  const [activeId, setActiveId] = useState<string>(copy.scenarios[0].id);
-  const scenario = copy.scenarios.find((s) => s.id === activeId) ?? copy.scenarios[0];
+  const currency = getCurrencyForLocale(locale);
+
+  const defaultTicket = locale === "pt-BR" ? 1500 : locale === "es" ? 380 : 400;
+  const minTicket = locale === "pt-BR" ? 300 : 100;
+  const maxTicket = locale === "pt-BR" ? 10000 : 3000;
+  const ticketStep = locale === "pt-BR" ? 100 : 50;
+
+  const [monthlyLeads, setMonthlyLeads] = useState(400);
+  const [avgTicket, setAvgTicket] = useState(defaultTicket);
+  const [speedId, setSpeedId] = useState<SpeedOption["id"]>("2h");
+  const [activeScenarioId, setActiveScenarioId] = useState<string>(copy.scenarios[0].id);
+
+  // Clamp ticket cleanly when switching locales
+  const effectiveTicket =
+    avgTicket < minTicket || avgTicket > maxTicket ? defaultTicket : avgTicket;
+
+  const selectedSpeed =
+    copy.speedOptions.find((opt) => opt.id === speedId) ?? copy.speedOptions[1];
+
+  const extraDeals = Math.max(2, Math.round(monthlyLeads * selectedSpeed.upliftRate));
+  const recoveredRevenue = extraDeals * effectiveTicket;
+  const savedHours = Math.max(18, Math.round((monthlyLeads * 8) / 60));
+
+  const formattedTicket = formatCurrency(effectiveTicket, currency, locale) ?? `${effectiveTicket}`;
+  const formattedRevenue = formatCurrency(recoveredRevenue, currency, locale) ?? `${recoveredRevenue}`;
+
+  const scenario = copy.scenarios.find((s) => s.id === activeScenarioId) ?? copy.scenarios[0];
 
   return (
     <div className="bg-[#060609] text-[#F5F5F7]">
-      {/* Hero */}
+      {/* 1. Conversion Hero */}
       <section className="relative pt-32 pb-20 sm:pt-36 sm:pb-24 overflow-hidden chemicly-spotlight">
         <div className="absolute inset-0 chemicly-starfield pointer-events-none" />
         <div className="absolute inset-x-0 top-10 h-[360px] chemicly-dot-halo pointer-events-none" />
@@ -538,7 +649,7 @@ export function AiCrmPageView() {
           <h1 className="mt-6 text-4xl sm:text-5xl md:text-[54px] font-semibold tracking-[-0.03em] leading-[1.07] text-white">
             {copy.heroTitle}
           </h1>
-          <p className="mt-5 text-sm sm:text-base text-zinc-400 max-w-2xl mx-auto leading-relaxed">
+          <p className="mt-5 text-sm sm:text-base text-zinc-300 max-w-2xl mx-auto leading-relaxed">
             {copy.heroSub}
           </p>
 
@@ -550,29 +661,172 @@ export function AiCrmPageView() {
               <span>{copy.primaryCta}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
-            <Link
-              href="/features"
+            <a
+              href="#roi-simulator"
               className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.04] hover:bg-white/[0.09] px-6 py-2.5 text-xs sm:text-sm font-medium text-white transition-colors"
             >
+              <BarChart3 className="w-4 h-4 text-[#A78BFA]" />
               <span>{copy.secondaryCta}</span>
-            </Link>
+            </a>
+          </div>
+
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-zinc-400">
+            {copy.trustPoints.map((pt) => (
+              <span key={pt} className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#A78BFA]" />
+                <span>{pt}</span>
+              </span>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Interactive Live AI-in-CRM Architecture Demo */}
+      {/* 2. Interactive Revenue / ROI Simulator */}
+      <section id="roi-simulator" className="py-20 border-t border-white/[0.06]">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6">
+          <div className="text-center max-w-2xl mx-auto mb-12">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.16em] text-[#A78BFA]">
+              <TrendingUp className="w-3.5 h-3.5" />
+              <span>{copy.roiEyebrow}</span>
+            </span>
+            <h2 className="mt-3 text-2xl sm:text-4xl font-semibold tracking-[-0.025em] text-white">
+              {copy.roiTitle}
+            </h2>
+            <p className="mt-3 text-xs sm:text-sm text-zinc-400 leading-relaxed">
+              {copy.roiSub}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            {/* Inputs */}
+            <div className="lg:col-span-7 rounded-2xl border border-white/[0.08] bg-[#0B0B10] p-6 sm:p-7 space-y-6">
+              <div>
+                <div className="flex items-center justify-between mb-2.5">
+                  <label htmlFor="leads-range" className="text-xs sm:text-sm font-medium text-zinc-200">
+                    {copy.leadsSliderLabel}
+                  </label>
+                  <span className="font-mono text-sm font-semibold text-white">
+                    {formatNumber(monthlyLeads, locale)}
+                  </span>
+                </div>
+                <input
+                  id="leads-range"
+                  type="range"
+                  min={100}
+                  max={4000}
+                  step={50}
+                  value={monthlyLeads}
+                  onChange={(e) => setMonthlyLeads(Number(e.target.value))}
+                  className="w-full accent-[#8B5CF6] cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2.5">
+                  <label htmlFor="ticket-range" className="text-xs sm:text-sm font-medium text-zinc-200">
+                    {copy.ticketSliderLabel}
+                  </label>
+                  <span className="font-mono text-sm font-semibold text-white">
+                    {formattedTicket}
+                  </span>
+                </div>
+                <input
+                  id="ticket-range"
+                  type="range"
+                  min={minTicket}
+                  max={maxTicket}
+                  step={ticketStep}
+                  value={effectiveTicket}
+                  onChange={(e) => setAvgTicket(Number(e.target.value))}
+                  className="w-full accent-[#8B5CF6] cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <p className="text-xs sm:text-sm font-medium text-zinc-200 mb-2.5">
+                  {copy.speedLabel}
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {copy.speedOptions.map((opt) => {
+                    const active = opt.id === speedId;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSpeedId(opt.id)}
+                        className={`rounded-xl px-3 py-2.5 text-xs font-medium transition-all cursor-pointer ${
+                          active
+                            ? "bg-white text-[#09090B] font-semibold"
+                            : "border border-white/[0.10] bg-white/[0.03] text-zinc-300 hover:bg-white/[0.06]"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Output Card */}
+            <div className="lg:col-span-5 rounded-2xl border border-[#8B5CF6]/40 bg-gradient-to-b from-[#171126] via-[#0E0B18] to-[#0B0B10] p-6 sm:p-7 flex flex-col justify-between shadow-[0_0_50px_rgba(139,92,246,0.16)]">
+              <div>
+                <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#C4B5FD]">
+                  {copy.roiResultTitle}
+                </p>
+
+                <div className="mt-5 pb-5 border-b border-white/[0.10]">
+                  <p className="text-xs text-zinc-400">{copy.roiRevenueLabel}</p>
+                  <p className="mt-1.5 text-3xl sm:text-4xl font-semibold tracking-tight text-white tabular-nums">
+                    + {formattedRevenue}
+                  </p>
+                </div>
+
+                <div className="mt-5 grid grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-[11px] text-zinc-400">{copy.roiDealsLabel}</p>
+                    <p className="mt-1 text-xl font-semibold text-emerald-400 tabular-nums">
+                      +{formatNumber(extraDeals, locale)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-zinc-400">{copy.roiHoursLabel}</p>
+                    <p className="mt-1 text-xl font-semibold text-[#C4B5FD] tabular-nums">
+                      +{formatNumber(savedHours, locale)}h
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-6 space-y-3">
+                <Link
+                  href="/pricing"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-white hover:bg-zinc-200 px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#09090B] transition-colors"
+                >
+                  <span>{copy.roiCta}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <p className="text-[11px] text-zinc-500 text-center leading-relaxed">
+                  {copy.roiDisclaimer}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Real Buyer Journey Scenarios */}
       <section className="py-20 border-t border-white/[0.06]">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <div className="text-center max-w-2xl mx-auto">
             <h2 className="text-2xl sm:text-4xl font-semibold tracking-[-0.025em] text-white">
-              {copy.demoTitle}
+              {copy.scenariosTitle}
             </h2>
             <p className="mt-3 text-xs sm:text-sm text-zinc-400 leading-relaxed">
-              {copy.demoSub}
+              {copy.scenariosSub}
             </p>
           </div>
 
-          {/* Scenario Tabs */}
           <div className="mt-9 flex flex-wrap items-center justify-center gap-2">
             {copy.scenarios.map((item) => {
               const selected = item.id === scenario.id;
@@ -580,7 +834,7 @@ export function AiCrmPageView() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveId(item.id)}
+                  onClick={() => setActiveScenarioId(item.id)}
                   className={`rounded-full px-4 py-2 text-xs font-medium transition-all cursor-pointer ${
                     selected
                       ? "bg-white text-[#09090B] font-semibold shadow-[0_4px_20px_rgba(255,255,255,0.18)]"
@@ -593,26 +847,29 @@ export function AiCrmPageView() {
             })}
           </div>
 
-          {/* Split Simulation */}
           <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Left: Incoming Channel Event */}
+            {/* Left: Customer Need */}
             <div className="lg:col-span-5 rounded-2xl border border-white/[0.09] bg-[#0B0B10] p-6 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/[0.08]">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-400">
-                    <MessageSquare className="w-3.5 h-3.5 text-[#A78BFA]" />
-                    <span>{copy.incomingLabel}</span>
+                    {scenario.channel.includes("SMS") || scenario.channel.includes("Call") || scenario.channel.includes("Llamada") || scenario.channel.includes("Ligação") ? (
+                      <PhoneCall className="w-3.5 h-3.5 text-[#A78BFA]" />
+                    ) : (
+                      <MessageSquare className="w-3.5 h-3.5 text-[#A78BFA]" />
+                    )}
+                    <span>{copy.buyerSaidLabel}</span>
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.10] bg-white/[0.04] px-2.5 py-0.5 text-[10px] font-mono text-zinc-300">
                     <Clock className="w-3 h-3 text-[#A78BFA]" />
-                    <span>{scenario.timestamp}</span>
+                    <span>{scenario.timeNote}</span>
                   </span>
                 </div>
 
                 <div className="mt-5 flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-semibold text-white">{scenario.leadName}</p>
-                    <p className="text-xs text-zinc-500">{scenario.leadCompany}</p>
+                    <p className="text-sm font-semibold text-white">{scenario.buyerName}</p>
+                    <p className="text-xs text-zinc-500">{scenario.buyerRole}</p>
                   </div>
                   <span className="rounded-md bg-[#8B5CF6]/15 border border-[#8B5CF6]/30 px-2.5 py-1 text-[10px] font-mono text-[#C4B5FD]">
                     {scenario.channel}
@@ -620,96 +877,53 @@ export function AiCrmPageView() {
                 </div>
 
                 <div className="mt-5 rounded-xl border border-white/[0.08] bg-[#121218] p-4">
-                  <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-zinc-500 mb-2">
-                    {scenario.messageTitle}
-                  </p>
                   <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
-                    {scenario.messageBody}
+                    {scenario.incomingText}
                   </p>
                 </div>
               </div>
 
               <div className="mt-5 pt-4 border-t border-white/[0.08] flex items-center justify-between text-[11px] text-zinc-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <Brain className="w-3.5 h-3.5 text-[#A78BFA]" />
-                  <span>FLOWIK OS Intelligence</span>
-                </span>
-                <span className="font-mono text-emerald-400">ACTIVE</span>
+                <span>{copy.savedTimeLabel}</span>
+                <span className="font-mono text-emerald-400">{scenario.savedMinutes}</span>
               </div>
             </div>
 
-            {/* Right: CRM Core Execution */}
-            <div className="lg:col-span-7 rounded-2xl border border-[#8B5CF6]/30 bg-gradient-to-b from-[#13111E] via-[#0B0B10] to-[#0B0B10] p-6 space-y-5 shadow-[0_0_50px_rgba(139,92,246,0.12)]">
+            {/* Right: Commercial Outcome */}
+            <div className="lg:col-span-7 rounded-2xl border border-[#8B5CF6]/30 bg-gradient-to-b from-[#13111E] via-[#0B0B10] to-[#0B0B10] p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
                 <span className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.14em] text-[#C4B5FD]">
-                  <Cpu className="w-3.5 h-3.5 text-[#A78BFA]" />
-                  <span>{copy.executionLabel}</span>
+                  <Zap className="w-3.5 h-3.5 text-[#A78BFA]" />
+                  <span>{copy.crmResultLabel}</span>
                 </span>
-                <div className="inline-flex items-center gap-2 rounded-full border border-[#8B5CF6]/40 bg-[#8B5CF6]/15 px-3 py-1 text-xs">
-                  <span className="text-zinc-300">{copy.scoreLabel}:</span>
-                  <span className="font-mono font-semibold text-white">{scenario.score}</span>
-                  <span className="text-[10px] font-mono text-emerald-400">
-                    · {scenario.scoreBadge}
-                  </span>
-                </div>
-              </div>
-
-              {/* Stage Transition */}
-              <div className="rounded-xl border border-white/[0.08] bg-[#111118]/90 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-mono uppercase tracking-[0.12em] text-zinc-500">
-                  {copy.stageLabel}
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-300">
+                  <Calendar className="w-3 h-3" />
+                  <span>{scenario.outcomeBadge}</span>
                 </span>
-                <span className="text-xs font-semibold text-white">{scenario.stageTransition}</span>
               </div>
 
-              {/* Extracted CRM Fields */}
-              <div>
-                <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-zinc-500 mb-2.5">
-                  {copy.fieldsLabel}
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {scenario.extractedFields.map((field) => (
-                    <div
-                      key={field.label}
-                      className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-2.5 flex items-center justify-between gap-2"
-                    >
-                      <span className="text-[11px] text-zinc-400">{field.label}</span>
-                      <span className="text-xs font-medium text-white text-right">
-                        {field.value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              <ul className="space-y-3">
+                {scenario.aiActionSteps.map((step) => (
+                  <li key={step} className="flex items-start gap-2.5 text-xs sm:text-sm text-zinc-200">
+                    <CheckCircle2 className="w-4 h-4 text-[#A78BFA] shrink-0 mt-0.5" />
+                    <span className="leading-relaxed">{step}</span>
+                  </li>
+                ))}
+              </ul>
 
-              {/* Guardrail + Handoff */}
-              <div className="grid grid-cols-1 gap-3">
-                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.05] px-4 py-2.5 flex items-center gap-2.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <div className="text-xs">
-                    <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-emerald-300 mr-2">
-                      {copy.guardrailLabel}:
-                    </span>
-                    <span className="text-zinc-300 font-mono text-[11px]">
-                      {scenario.guardrailNote}
-                    </span>
-                  </div>
+              <div className="rounded-xl border border-white/[0.08] bg-[#121218] p-4">
+                <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.12em] text-[#C4B5FD] mb-1.5">
+                  <Users className="w-3.5 h-3.5" />
+                  <span>{copy.closerBriefLabel}</span>
                 </div>
-
-                <div className="rounded-xl border border-white/[0.08] bg-[#121218] p-4">
-                  <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.12em] text-[#C4B5FD] mb-1.5">
-                    <Users className="w-3.5 h-3.5" />
-                    <span>{copy.handoffLabel}</span>
-                  </div>
-                  <p className="text-xs text-zinc-300 leading-relaxed">{scenario.handoffSummary}</p>
-                </div>
+                <p className="text-xs text-zinc-300 leading-relaxed">{scenario.closerSummary}</p>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Comparison Matrix */}
+      {/* 4. Before vs After */}
       <section className="py-20 border-t border-white/[0.06]">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <div className="text-center max-w-2xl mx-auto">
@@ -722,16 +936,15 @@ export function AiCrmPageView() {
           </div>
 
           <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Legacy Card */}
             <div className="rounded-2xl border border-white/[0.08] bg-[#0B0B10] p-6 sm:p-7">
               <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/[0.08]">
-                <h3 className="text-base font-semibold text-zinc-200">{copy.legacyTitle}</h3>
+                <h3 className="text-base font-semibold text-zinc-200">{copy.beforeTitle}</h3>
                 <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[10px] font-mono text-zinc-400">
-                  {copy.legacyBadge}
+                  {copy.beforeBadge}
                 </span>
               </div>
               <ul className="mt-5 space-y-3.5">
-                {copy.legacyItems.map((item) => (
+                {copy.beforeItems.map((item) => (
                   <li key={item} className="flex items-start gap-2.5 text-xs sm:text-sm text-zinc-400">
                     <XCircle className="w-4 h-4 text-zinc-600 shrink-0 mt-0.5" />
                     <span className="leading-relaxed">{item}</span>
@@ -740,19 +953,15 @@ export function AiCrmPageView() {
               </ul>
             </div>
 
-            {/* FLOWIK Card */}
             <div className="rounded-2xl border border-[#8B5CF6]/35 bg-gradient-to-b from-[#171126] via-[#0D0B14] to-[#0A0A0E] p-6 sm:p-7 shadow-[0_0_50px_rgba(139,92,246,0.14)]">
               <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/[0.10]">
-                <div className="flex items-center gap-2">
-                  <Bot className="w-4 h-4 text-[#A78BFA]" />
-                  <h3 className="text-base font-semibold text-white">{copy.flowikTitle}</h3>
-                </div>
+                <h3 className="text-base font-semibold text-white">{copy.afterTitle}</h3>
                 <span className="rounded-full border border-[#8B5CF6]/40 bg-[#8B5CF6]/20 px-2.5 py-0.5 text-[10px] font-mono text-[#E9D5FF]">
-                  {copy.flowikBadge}
+                  {copy.afterBadge}
                 </span>
               </div>
               <ul className="mt-5 space-y-3.5">
-                {copy.flowikItems.map((item) => (
+                {copy.afterItems.map((item) => (
                   <li key={item} className="flex items-start gap-2.5 text-xs sm:text-sm text-zinc-200">
                     <CheckCircle2 className="w-4 h-4 text-[#A78BFA] shrink-0 mt-0.5" />
                     <span className="leading-relaxed">{item}</span>
@@ -764,37 +973,33 @@ export function AiCrmPageView() {
         </div>
       </section>
 
-      {/* 4 Core AI Engine Pillars */}
+      {/* 5. 4 Business Outcomes */}
       <section className="py-20 border-t border-white/[0.06]">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <div className="text-center max-w-2xl mx-auto">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.16em] text-[#A78BFA]">
-              <Layers className="w-3.5 h-3.5" />
-              <span>AI ENGINE</span>
-            </span>
-            <h2 className="mt-3 text-2xl sm:text-4xl font-semibold tracking-[-0.025em] text-white">
-              {copy.pillarsTitle}
+            <h2 className="text-2xl sm:text-4xl font-semibold tracking-[-0.025em] text-white">
+              {copy.outcomesTitle}
             </h2>
-            <p className="mt-3 text-xs sm:text-sm text-zinc-400">{copy.pillarsSub}</p>
+            <p className="mt-3 text-xs sm:text-sm text-zinc-400">{copy.outcomesSub}</p>
           </div>
 
           <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-5">
-            {copy.pillars.map((pillar) => (
+            {copy.outcomes.map((item) => (
               <div
-                key={pillar.title}
+                key={item.title}
                 className="rounded-2xl border border-white/[0.08] bg-[#0B0B10] hover:border-[#8B5CF6]/35 transition-colors p-6"
               >
                 <div className="flex items-center justify-between gap-2 mb-4">
                   <div className="w-9 h-9 rounded-xl border border-[#8B5CF6]/30 bg-[#8B5CF6]/10 flex items-center justify-center">
-                    <PillarIcon iconKey={pillar.iconKey} />
+                    <OutcomeIcon iconKey={item.iconKey} />
                   </div>
-                  <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-zinc-400">
-                    {pillar.tag}
+                  <span className="text-lg font-semibold text-white font-mono">
+                    {item.metric}
                   </span>
                 </div>
-                <h3 className="text-base font-semibold text-white">{pillar.title}</h3>
+                <h3 className="text-base font-semibold text-white">{item.title}</h3>
                 <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  {pillar.desc}
+                  {item.desc}
                 </p>
               </div>
             ))}
@@ -802,20 +1007,25 @@ export function AiCrmPageView() {
         </div>
       </section>
 
-      {/* Metrics Strip */}
-      <section className="py-16 border-t border-white/[0.06]">
+      {/* 6. 3-Step Launch */}
+      <section className="py-20 border-t border-white/[0.06]">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {copy.metrics.map((metric) => (
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <h2 className="text-2xl sm:text-3xl font-semibold tracking-[-0.025em] text-white">
+              {copy.launchTitle}
+            </h2>
+            <p className="mt-2.5 text-xs sm:text-sm text-zinc-400">{copy.launchSub}</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {copy.launchSteps.map((s) => (
               <div
-                key={metric.label}
-                className="rounded-2xl border border-white/[0.08] bg-[#0B0B10] p-5 text-center"
+                key={s.step}
+                className="rounded-2xl border border-white/[0.08] bg-[#0B0B10] p-6"
               >
-                <p className="text-3xl sm:text-4xl font-semibold tracking-tight text-white">
-                  {metric.value}
-                </p>
-                <p className="mt-1.5 text-xs font-medium text-[#C4B5FD]">{metric.label}</p>
-                <p className="mt-1 text-[11px] text-zinc-500">{metric.sub}</p>
+                <span className="text-xs font-mono text-[#A78BFA]">{s.step}</span>
+                <h3 className="mt-2 text-base font-semibold text-white">{s.title}</h3>
+                <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-relaxed">{s.desc}</p>
               </div>
             ))}
           </div>

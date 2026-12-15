@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, Instrument_Serif, JetBrains_Mono, Syne } from "next/font/google";
 import "./globals.css";
 import { AppProviders } from "@/components/providers";
 import { DEFAULT_LOCALE, LOCALE_META } from "@/i18n/config";
@@ -23,6 +23,13 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
   subsets: ["latin"],
   weight: ["400", "500"],
+  display: "swap",
+});
+
+const syne = Syne({
+  variable: "--font-syne",
+  subsets: ["latin"],
+  weight: ["600", "700"],
   display: "swap",
 });
 
@@ -64,7 +71,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang={LOCALE_META[DEFAULT_LOCALE].htmlLang}
-      className={`${plusJakarta.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable} dark h-full`}
+      className={`${plusJakarta.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable} ${syne.variable} dark h-full`}
     >
       <body className="min-h-full flex flex-col bg-[#060609] text-[#F5F5F7] selection:bg-[#8B5CF6]/30 selection:text-white">
         <AppProviders initialLocale={DEFAULT_LOCALE}>{children}</AppProviders>

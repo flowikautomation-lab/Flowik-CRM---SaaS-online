@@ -38,7 +38,7 @@ export const LOCALE_META: Record<Locale, LocaleMeta> = {
   "pt-BR": {
     code: "pt-BR",
     label: "Portuguese (Brazil)",
-    nativeLabel: "Português (BR)",
+    nativeLabel: "Português",
     htmlLang: "pt-BR",
     hreflang: "pt-BR",
     defaultCurrency: "BRL",
