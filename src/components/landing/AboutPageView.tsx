@@ -1,7 +1,9 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
+import { ArrowRight, Sparkles } from "lucide-react";
 import { MetricsSection } from "@/components/landing/MetricsSection";
 import { useI18n } from "@/i18n/provider";
 
@@ -73,32 +75,90 @@ export function AboutPageView() {
           titleLine1: "Revolucionando a Conversão",
           titleLine2: "Comercial com IA",
           subtitle:
-            "Na FLOWIK, capacitamos equipes de receita com agentes de IA e automação omnichannel para qualificar, atender e fechar negócios em escala.",
-          storyLabel: "Nossa História",
-          storyHighlight1:
-            "Fundada com paixão pela inovação em IA, a FLOWIK nasceu para ajudar empresas a elevar interações comerciais, ",
-          storyMuted1: "aumentar eficiência e acelerar receita. ",
-          storyHighlight2: "Com especialistas em IA, automação e arquitetura multi-tenant, ",
-          storyMuted2: "estamos moldando o futuro do relacionamento B2B.",
+            "Na Flowik, devolvemos tempo, clareza e velocidade às equipes comerciais para que nenhuma grande oportunidade morra esperando resposta.",
+          storyEyebrow: "COMO A FLOWIK NASCEU",
+          storyHeadline:
+            "Tudo começou em uma segunda-feira às 8h, diante de 47 leads que esfriaram no domingo à noite.",
+          storyLead:
+            "Não faltava produto bom nem esforço de marketing. O que quebrava as vendas era o abismo entre o segundo em que o cliente demonstrava interesse e a hora em que alguém conseguia responder.",
+          chapters: [
+            {
+              step: "01",
+              tag: "A Faísca",
+              title: "O dinheiro invisível ficando na mesa",
+              body: "Vimos empresas sérias investindo alto em anúncios no Google e Instagram, mas deixando metade das mensagens sem resposta após as 18h ou nos fins de semana. Na segunda de manhã, o cliente já havia fechado com quem atendeu primeiro.",
+            },
+            {
+              step: "02",
+              tag: "A Frustração",
+              title: "Cansados de robôs frios e planilhas manuais",
+              body: "Tentamos ligar chatbots comuns em CRMs tradicionais. O resultado era frustrante: clientes presos em menus de \"digite 1\", áudios ignorados e vendedores perdendo horas copiando resumos do WhatsApp para dentro do funil.",
+            },
+            {
+              step: "03",
+              tag: "A Virada",
+              title: "E se a IA morasse dentro do próprio CRM?",
+              body: "Reconstruímos a experiência do zero. Criamos um CRM em que a inteligência artificial lê conversas, áudios, imagens e PDFs em menos de 5 segundos, qualifica com naturalidade, move etapas sozinha e entrega o contexto mastigado.",
+            },
+            {
+              step: "04",
+              tag: "O Movimento Hoje",
+              title: "Tecnologia fazendo o peso, humanos fechando relações",
+              body: "Hoje, a Flowik opera 24/7 em múltiplos idiomas pelo WhatsApp, SMS e ligações para que times comerciais parem de apagar incêndio e voltem a fazer o que fazem de melhor: construir confiança e fechar grandes negócios.",
+            },
+          ],
+          manifestoQuote:
+            "\"Não criamos a Flowik para substituir vendedores. Criamos para que nenhum vendedor brilhante perca o melhor negócio do mês porque estava ocupado demais respondendo perguntas repetidas.\"",
+          manifestoAuthor: "Rafael Mendes · Fundador da Flowik CRM",
+          storyCta: "Começar minha história com a Flowik",
           backedBy: "Apoiado por",
-          mindsTitle: "Conheça as mentes por trás da FLOWIK",
+          mindsTitle: "Conheça as mentes por trás da Flowik",
           mindsSubtitle:
             "Um time de engenheiros, designers e especialistas dedicados a transformar o atendimento comercial.",
         }
       : locale === "es"
       ? {
-          titleLine1: "Revolucionando la Relación",
-          titleLine2: "con Clientes mediante IA",
+          titleLine1: "Revolucionando la Conversión",
+          titleLine2: "Comercial con IA",
           subtitle:
-            "En FLOWIK, impulsamos a los equipos comerciales con soluciones de IA para automatizar, personalizar y optimizar cada interacción.",
-          storyLabel: "Nuestra Historia",
-          storyHighlight1:
-            "Fundada con pasión por la innovación en IA, FLOWIK nació para ayudar a las empresas a mejorar sus conversaciones, ",
-          storyMuted1: "aumentar la eficiencia y escalar ventas. ",
-          storyHighlight2: "Con un equipo experto en IA, automatización y experiencia de cliente, ",
-          storyMuted2: "construimos el futuro del CRM omnicanal.",
+            "En Flowik devolvemos velocidad, claridad y foco a los equipos de ventas para que ninguna buena oportunidad se pierda esperando respuesta.",
+          storyEyebrow: "CÓMO NACIÓ FLOWIK",
+          storyHeadline:
+            "Todo comenzó un lunes a las 8:00 AM, frente a 47 leads que se enfriaron el domingo por la noche.",
+          storyLead:
+            "No faltaba buen producto ni inversión en marketing. Lo que rompía las ventas era la brecha entre el segundo en que un cliente mostraba interés y la hora en que alguien podía contestarle.",
+          chapters: [
+            {
+              step: "01",
+              tag: "La Chispa",
+              title: "El ingreso invisible perdido cada noche",
+              body: "Vimos empresas excelentes pagando caro por anuncios, pero dejando la mitad de los mensajes sin atender después de las 6 PM o los fines de semana. El lunes, el comprador ya había elegido a otro proveedor.",
+            },
+            {
+              step: "02",
+              tag: "La Frustración",
+              title: "Harto de bots robóticos y carga manual",
+              body: "Probamos conectar chatbots externos a CRMs clásicos. Los clientes quedaban atrapados en menús rígidos y los asesores perdían horas copiando chats de WhatsApp a mano.",
+            },
+            {
+              step: "03",
+              tag: "El Punto de Inflexión",
+              title: "¿Y si la IA viviera dentro del corazón del CRM?",
+              body: "Rediseñamos todo desde cero para que la IA escuche notas de voz, lea PDFs, atienda WhatsApp, SMS y llamadas en menos de 5 segundos y actualice el embudo sola.",
+            },
+            {
+              step: "04",
+              tag: "Hoy",
+              title: "La IA hace el filtro, las personas cierran acuerdos",
+              body: "Hoy Flowik acompaña operaciones comerciales 24/7 en varios idiomas para que los equipos dejen de perseguir mensajes atrasados y se concentren en cerrar negocios reales.",
+            },
+          ],
+          manifestoQuote:
+            "\"No creamos Flowik para reemplazar vendedores. La creamos para que ningún gran vendedor pierda la mejor venta del mes por estar saturado respondiendo lo básico.\"",
+          manifestoAuthor: "Rafael Mendes · Fundador de Flowik CRM",
+          storyCta: "Probar Flowik 3 días gratis",
           backedBy: "Respaldado por",
-          mindsTitle: "Conoce al equipo detrás de FLOWIK",
+          mindsTitle: "Conoce al equipo detrás de Flowik",
           mindsSubtitle:
             "Un equipo de innovadores, diseñadores e ingenieros dedicados a transformar el crecimiento comercial.",
         }
@@ -106,15 +166,44 @@ export function AboutPageView() {
           titleLine1: "Revolutionizing Customer",
           titleLine2: "Engagement with AI",
           subtitle:
-            "At FLOWIK, we empower revenue teams with cutting-edge AI solutions to automate, personalize, and optimize customer interactions effortlessly.",
-          storyLabel: "Our Story",
-          storyHighlight1:
-            "Founded with a passion for AI innovation, FLOWIK was built to help businesses enhance customer interactions, ",
-          storyMuted1: "boost efficiency, and drive growth. ",
-          storyHighlight2: "With a team of experts in AI, automation, and customer experience, ",
-          storyMuted2: "we\u2019re shaping the future of digital engagement.",
+            "At Flowik, we give revenue teams speed, clarity, and 24/7 coverage so high-intent opportunities never go cold waiting for a reply.",
+          storyEyebrow: "HOW FLOWIK BEGAN",
+          storyHeadline:
+            "It started on a Monday at 8 AM, staring at 47 leads that went cold on Sunday night.",
+          storyLead:
+            "The bottleneck wasn't demand or marketing spend. Deals were slipping away in the gap between the moment a buyer reached out and the hours it took someone to reply.",
+          chapters: [
+            {
+              step: "01",
+              tag: "The Spark",
+              title: "The hidden revenue slipping away after hours",
+              body: "We watched great companies pour budgets into ads only to leave half their inquiries waiting after 6 PM and on weekends. By Monday morning, eager buyers had already booked with a faster competitor.",
+            },
+            {
+              step: "02",
+              tag: "The Frustration",
+              title: "Tired of robotic menus and manual data entry",
+              body: "Bolting external chatbots onto legacy CRMs only created friction: prospects hated \"press 1\" trees, voice notes went ignored, and sales reps wasted half their week copying WhatsApp chats into CRM fields.",
+            },
+            {
+              step: "03",
+              tag: "The Breakthrough",
+              title: "What if AI lived inside the CRM core?",
+              body: "We rebuilt the workflow from the ground up so native AI reads texts, voice notes, images, and PDFs in under 5 seconds, qualifies buyers naturally across WhatsApp, SMS, and calls, and updates the pipeline automatically.",
+            },
+            {
+              step: "04",
+              tag: "The Movement",
+              title: "Automation handles the busywork. People close deals.",
+              body: "Today, Flowik runs 24/7 across languages so commercial teams stop firefighting queues and focus on what humans do best: building trust and closing high-value relationships.",
+            },
+          ],
+          manifestoQuote:
+            "\"We didn't build Flowik to replace salespeople. We built it so no great closer ever loses their best deal of the month because they couldn't reply in five seconds.\"",
+          manifestoAuthor: "Rafael Mendes · Founder of Flowik CRM",
+          storyCta: "Start your 3-day free trial",
           backedBy: "Backed by",
-          mindsTitle: "Meet the Minds Behind FLOWIK",
+          mindsTitle: "Meet the Minds Behind Flowik",
           mindsSubtitle:
             "A team of AI innovators, designers, and engineers dedicated to transforming customer engagement.",
         };
@@ -142,7 +231,7 @@ export function AboutPageView() {
           <div className="mt-12 rounded-2xl overflow-hidden border border-white/[0.10] shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
             <img
               src="/images/about-team.png"
-              alt="FLOWIK founding team collaborating"
+              alt="Flowik founding team collaborating"
               className="w-full h-auto max-h-[520px] object-cover"
             />
           </div>
@@ -152,19 +241,64 @@ export function AboutPageView() {
       {/* Metrics */}
       <MetricsSection />
 
-      {/* Editorial 2-Column Our Story */}
+      {/* Origin Storytelling Section */}
       <section className="py-24 border-t border-white/[0.06]">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-4">
-            <p className="text-xs font-medium text-zinc-400">{copy.storyLabel}</p>
-          </div>
-          <div className="lg:col-span-8">
-            <p className="text-xl sm:text-2xl lg:text-[26px] font-medium tracking-[-0.02em] leading-[1.38]">
-              <span className="text-white">{copy.storyHighlight1}</span>
-              <span className="text-zinc-500">{copy.storyMuted1}</span>
-              <span className="text-white">{copy.storyHighlight2}</span>
-              <span className="text-zinc-500">{copy.storyMuted2}</span>
+        <div className="mx-auto max-w-5xl px-4 sm:px-6">
+          <div className="max-w-3xl">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#8B5CF6]/30 bg-[#8B5CF6]/10 px-3.5 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-[#C4B5FD]">
+              <Sparkles className="w-3 h-3 text-[#A78BFA]" />
+              <span>{copy.storyEyebrow}</span>
+            </span>
+            <h2 className="mt-5 text-2xl sm:text-4xl font-semibold tracking-[-0.03em] text-white leading-[1.16]">
+              {copy.storyHeadline}
+            </h2>
+            <p className="mt-4 text-sm sm:text-base text-zinc-400 leading-relaxed">
+              {copy.storyLead}
             </p>
+          </div>
+
+          <div className="mt-12 grid grid-cols-1 md:grid-cols-2 gap-5">
+            {copy.chapters.map((chapter) => (
+              <div
+                key={chapter.step}
+                className="rounded-2xl border border-white/[0.08] bg-[#0B0B10] hover:border-[#8B5CF6]/35 transition-colors p-6 sm:p-7 flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#C4B5FD]">
+                      {chapter.tag}
+                    </span>
+                    <span className="text-xs font-mono text-zinc-600">{chapter.step}</span>
+                  </div>
+                  <h3 className="text-base sm:text-lg font-semibold text-white">
+                    {chapter.title}
+                  </h3>
+                  <p className="mt-2.5 text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                    {chapter.body}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Founder Manifesto Quote */}
+          <div className="mt-8 relative rounded-2xl border border-[#8B5CF6]/30 bg-gradient-to-b from-[#2E1065]/40 via-[#120D1D]/70 to-[#0A0A0E] p-7 sm:p-9 overflow-hidden">
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#C4B5FD]/60 to-transparent" />
+            <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="max-w-2xl">
+                <p className="text-base sm:text-lg font-medium text-white leading-relaxed">
+                  {copy.manifestoQuote}
+                </p>
+                <p className="mt-3 text-xs font-mono text-[#C4B5FD]">{copy.manifestoAuthor}</p>
+              </div>
+              <Link
+                href="/pricing"
+                className="inline-flex items-center justify-center gap-2 self-start lg:self-auto rounded-full bg-white hover:bg-zinc-200 px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#09090B] transition-colors shrink-0"
+              >
+                <span>{copy.storyCta}</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
           </div>
         </div>
       </section>

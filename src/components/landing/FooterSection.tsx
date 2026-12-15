@@ -86,26 +86,34 @@ export function FooterSection({ showCta = true }: { showCta?: boolean }) {
     <>
       {showCta && (
         <section className="py-24 border-t border-white/[0.06] bg-[#060609] relative overflow-hidden">
-          <div className="relative mx-auto max-w-2xl px-4 sm:px-6 text-center">
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">
-              {dict.finalCta.title}
-            </h2>
-            <p className="mt-4 text-sm sm:text-base text-zinc-400 max-w-xl mx-auto leading-relaxed">
-              {dict.finalCta.subtitle}
-            </p>
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <Link
-                href="/pricing"
-                className="inline-flex items-center justify-center rounded-lg bg-white hover:bg-zinc-200 px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#09090B] transition-colors"
-              >
-                {dict.finalCta.primaryCta}
-              </Link>
-              <Link
-                href="/ai"
-                className="inline-flex items-center justify-center rounded-lg border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.09] px-5 py-2.5 text-xs sm:text-sm font-medium text-white transition-colors"
-              >
-                {labels.secondaryAiCta}
-              </Link>
+          <div className="mx-auto max-w-5xl px-4 sm:px-6">
+            <div className="relative rounded-3xl border border-[#8B5CF6]/30 bg-gradient-to-b from-[#4C1D95]/45 via-[#1C1033]/55 to-[#09090D] px-6 py-16 sm:px-12 sm:py-20 text-center overflow-hidden shadow-[0_24px_90px_-18px_rgba(124,58,237,0.42)]">
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#C4B5FD]/80 to-transparent" />
+              <div className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[720px] max-w-[95%] h-[300px] rounded-full bg-gradient-to-b from-[#A855F7]/65 via-[#7C3AED]/35 to-transparent blur-3xl" />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#8B5CF6]/15 via-transparent to-[#060609]/80" />
+
+              <div className="relative mx-auto max-w-2xl">
+                <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">
+                  {dict.finalCta.title}
+                </h2>
+                <p className="mt-4 text-sm sm:text-base text-zinc-300 max-w-xl mx-auto leading-relaxed">
+                  {dict.finalCta.subtitle}
+                </p>
+                <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+                  <Link
+                    href="/pricing"
+                    className="inline-flex items-center justify-center rounded-full bg-white hover:bg-zinc-200 px-6 py-2.5 text-xs sm:text-sm font-semibold text-[#09090B] transition-colors shadow-lg"
+                  >
+                    {dict.finalCta.primaryCta}
+                  </Link>
+                  <Link
+                    href="/ai"
+                    className="inline-flex items-center justify-center rounded-full border border-white/[0.16] bg-white/[0.06] hover:bg-white/[0.12] backdrop-blur-md px-6 py-2.5 text-xs sm:text-sm font-medium text-white transition-colors"
+                  >
+                    {labels.secondaryAiCta}
+                  </Link>
+                </div>
+              </div>
             </div>
           </div>
         </section>

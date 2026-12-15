@@ -28,12 +28,14 @@ interface ComparisonRow {
 export function PricingSection({
   initialPlans,
   showBillingToggle = true,
-  showComparisonTable = true,
+  showComparisonTable = false,
+  showIncludedStrip = false,
   standalone = false,
 }: {
   initialPlans?: Plan[];
   showBillingToggle?: boolean;
   showComparisonTable?: boolean;
+  showIncludedStrip?: boolean;
   standalone?: boolean;
 }) {
   const { locale, dict } = useI18n();
@@ -497,22 +499,24 @@ export function PricingSection({
         )}
 
         {/* Included in every plan strip (below comparison table) */}
-        <div className="mt-10 rounded-2xl border border-white/[0.08] bg-[#0B0B10]/90 backdrop-blur-md p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <Sparkles className="w-3.5 h-3.5 text-[#A78BFA]" />
-            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#C4B5FD]">
-              {includedTitle}
-            </p>
+        {showIncludedStrip && (
+          <div className="mt-10 rounded-2xl border border-white/[0.08] bg-[#0B0B10]/90 backdrop-blur-md p-6">
+            <div className="flex items-center gap-2 mb-4">
+              <Sparkles className="w-3.5 h-3.5 text-[#A78BFA]" />
+              <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#C4B5FD]">
+                {includedTitle}
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3">
+              {includedItems.map((item) => (
+                <div key={item} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-zinc-200">
+                  <Check className="w-4 h-4 text-[#A78BFA] shrink-0 mt-0.5" />
+                  <span className="leading-snug">{item}</span>
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3">
-            {includedItems.map((item) => (
-              <div key={item} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-zinc-200">
-                <Check className="w-4 h-4 text-[#A78BFA] shrink-0 mt-0.5" />
-                <span className="leading-snug">{item}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+        )}
       </div>
     </section>
   );

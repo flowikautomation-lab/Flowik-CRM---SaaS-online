@@ -17,7 +17,7 @@ export default function PricingPage() {
       <div className="absolute inset-0 chemicly-starfield pointer-events-none" />
       <Navbar />
       <main className="relative">
-        <PricingSection showBillingToggle standalone />
+        <PricingSection showBillingToggle showComparisonTable showIncludedStrip standalone />
         <FAQSection />
       </main>
       <FooterSection showCta />
