@@ -146,6 +146,12 @@ export async function proxy(request: NextRequest) {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
+    if (isProtected) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      loginUrl.searchParams.set("redirect", pathname);
+      return applySecurityHeaders(NextResponse.redirect(loginUrl), request, nonce, requestId);
+    }
     return applySecurityHeaders(response, request, nonce, requestId);
   }
 
