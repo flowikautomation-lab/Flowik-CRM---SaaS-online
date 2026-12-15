@@ -29,10 +29,12 @@ export function PricingSection({
   initialPlans,
   showBillingToggle = true,
   showComparisonTable = true,
+  standalone = false,
 }: {
   initialPlans?: Plan[];
   showBillingToggle?: boolean;
   showComparisonTable?: boolean;
+  standalone?: boolean;
 }) {
   const { locale, dict } = useI18n();
   const router = useRouter();
@@ -72,40 +74,40 @@ export function PricingSection({
     locale === "pt-BR"
       ? {
           annual: "Anual",
-          annualBadge: "16,7% off",
+          annualBadge: "16% off",
           monthly: "Mensal",
           biennial: "24 meses",
           biennialBadge: "20% off",
           trialBadge: "3 dias grátis",
           upToPrefix: "até",
           billedMonthly: "Cobrança mensal após 3 dias grátis",
-          billedAnnually: (total: string) => `3 dias grátis · Depois ${total}/ano (16,7% real)`,
-          billedBiennially: (total: string) => `3 dias grátis · Depois ${total} / 24 meses (20% real)`,
+          billedAnnually: (total: string) => `3 dias grátis · Depois ${total}/ano (16% off)`,
+          billedBiennially: (total: string) => `3 dias grátis · Depois ${total} / 24 meses (20% off)`,
         }
       : locale === "es"
       ? {
           annual: "Anual",
-          annualBadge: "16,7% dto",
+          annualBadge: "16% dto",
           monthly: "Mensual",
           biennial: "24 meses",
           biennialBadge: "20% dto",
           trialBadge: "3 días gratis",
           upToPrefix: "hasta",
           billedMonthly: "Facturación mensual tras 3 días gratis",
-          billedAnnually: (total: string) => `3 días gratis · Luego ${total}/año (16,7% real)`,
-          billedBiennially: (total: string) => `3 días gratis · Luego ${total} / 24 meses (20% real)`,
+          billedAnnually: (total: string) => `3 días gratis · Luego ${total}/año (16% dto)`,
+          billedBiennially: (total: string) => `3 días gratis · Luego ${total} / 24 meses (20% dto)`,
         }
       : {
           annual: "Annual",
-          annualBadge: "16.7% off",
+          annualBadge: "16% off",
           monthly: "Monthly",
           biennial: "24 months",
           biennialBadge: "20% off",
           trialBadge: "3 days free",
           upToPrefix: "Up to",
           billedMonthly: "3 days free · Then billed monthly",
-          billedAnnually: (total: string) => `3 days free · Then ${total} billed annually`,
-          billedBiennially: (total: string) => `3 days free · Then ${total} every 24 months`,
+          billedAnnually: (total: string) => `3 days free · Then ${total} billed annually (16% off)`,
+          billedBiennially: (total: string) => `3 days free · Then ${total} every 24 months (20% off)`,
         };
 
   const includedTitle =
@@ -118,26 +120,26 @@ export function PricingSection({
   const includedItems =
     locale === "pt-BR"
       ? [
-          "A IA responde 24/7, no idioma do seu cliente",
+          "A IA responde e qualifica 24/7 no WhatsApp, SMS e ligações, no idioma do seu cliente",
           "Entende texto, áudios, imagens e PDFs",
-          "Conecte o WhatsApp escaneando um QR code",
+          "Conecte WhatsApp (QR code), SMS e ligações em poucos minutos",
           "Nota instantânea do lead com resumo de intenção em uma linha",
           "Passagem inteligente para sua equipe, com toda a conversa",
           "Seus dados continuam seus: ambiente privado, exportação a qualquer momento",
         ]
       : locale === "es"
       ? [
-          "La IA responde 24/7, en el idioma de tu cliente",
+          "La IA responde y califica 24/7 en WhatsApp, SMS y llamadas, en el idioma de tu cliente",
           "Entiende texto, notas de voz, imágenes y PDFs",
-          "Conecta WhatsApp escaneando un código QR",
+          "Conecta WhatsApp (código QR), SMS y llamadas en minutos",
           "Puntuación instantánea del lead con resumen de intención en una línea",
           "Traspaso inteligente a tu equipo, con toda la conversación",
           "Tus datos siguen siendo tuyos: espacio privado, exportación en cualquier momento",
         ]
       : [
-          "AI replies 24/7, in your customer's language",
+          "AI replies & qualifies 24/7 across WhatsApp, SMS and calls, in your customer's language",
           "Understands text, voice notes, images and PDFs",
-          "Connect WhatsApp by scanning a QR code",
+          "Connect WhatsApp (QR code), SMS and calls in minutes",
           "Instant lead score with a one-line intent summary",
           "Smart handoff to your team, with the full conversation",
           "Your data stays yours: private workspace, export anytime",
@@ -155,7 +157,7 @@ export function PricingSection({
       ? "Veja em detalhes o que cada plano entrega para sua operação comercial."
       : locale === "es"
       ? "Revisa en detalle qué incluye cada plan para tu operación comercial."
-      : "See how Start, Professional, and Business scale from 24/7 WhatsApp capture to multi-region governance.";
+      : "See how Start, Professional, and Business scale from 24/7 omnichannel capture to multi-region governance.";
 
   const comparisonFeatureHeader =
     locale === "pt-BR" ? "Recurso" : locale === "es" ? "Capacidad" : "Capability";
@@ -166,7 +168,7 @@ export function PricingSection({
           { label: "Leads por mês", start: "500", professional: "2.000", business: "6.000", isNumeric: true },
           { label: "Usuários", start: "3", professional: "15", business: "50", isNumeric: true },
           { label: "Créditos de IA por mês", start: "500", professional: "3.000", business: "15.000", isNumeric: true },
-          { label: "IA 24/7 no WhatsApp", start: true, professional: true, business: true },
+          { label: "IA 24/7 no WhatsApp, SMS e ligações", start: true, professional: true, business: true },
           { label: "Texto, áudio, imagem e PDF", start: true, professional: true, business: true },
           { label: "Pontuação e resumo de leads", start: true, professional: true, business: true },
           { label: "Fluxos de qualificação automáticos", start: "Básico", professional: true, business: true },
@@ -181,7 +183,7 @@ export function PricingSection({
           { label: "Leads por mes", start: "500", professional: "2.000", business: "6.000", isNumeric: true },
           { label: "Usuarios", start: "3", professional: "15", business: "50", isNumeric: true },
           { label: "Créditos de IA por mes", start: "500", professional: "3.000", business: "15.000", isNumeric: true },
-          { label: "IA 24/7 en WhatsApp", start: true, professional: true, business: true },
+          { label: "IA 24/7 en WhatsApp, SMS y llamadas", start: true, professional: true, business: true },
           { label: "Texto, audio, imagen y PDF", start: true, professional: true, business: true },
           { label: "Puntuación y resumen de leads", start: true, professional: true, business: true },
           { label: "Flujos automáticos de calificación", start: "Básico", professional: true, business: true },
@@ -195,7 +197,7 @@ export function PricingSection({
           { label: "Leads per month", start: "500", professional: "2,000", business: "6,000", isNumeric: true },
           { label: "Seats", start: "3", professional: "15", business: "50", isNumeric: true },
           { label: "AI credits per month", start: "500", professional: "3,000", business: "15,000", isNumeric: true },
-          { label: "24/7 AI on WhatsApp", start: true, professional: true, business: true },
+          { label: "24/7 AI on WhatsApp, SMS & calls", start: true, professional: true, business: true },
           { label: "Text, voice notes, image & PDF", start: true, professional: true, business: true },
           { label: "Lead scoring & intent summary", start: true, professional: true, business: true },
           { label: "Automated qualification flows", start: "Basic", professional: true, business: true },
@@ -226,7 +228,14 @@ export function PricingSection({
   };
 
   return (
-    <section id="pricing" className="py-24 border-t border-white/[0.06] bg-[#060609]">
+    <section
+      id="pricing"
+      className={
+        standalone
+          ? "pt-32 sm:pt-36 pb-24 bg-transparent"
+          : "py-24 border-t border-white/[0.06] bg-[#060609]"
+      }
+    >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
           <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">
@@ -238,6 +247,18 @@ export function PricingSection({
 
           {showBillingToggle && (
             <div className="mt-8 inline-flex flex-wrap items-center justify-center gap-1 rounded-xl border border-white/[0.10] bg-[#0E0E13] p-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setBillingInterval("monthly")}
+                className={`px-3.5 py-2 rounded-lg font-medium transition-colors cursor-pointer ${
+                  billingInterval === "monthly"
+                    ? "bg-white text-[#09090B] font-semibold"
+                    : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                {toggleCopy.monthly}
+              </button>
+
               <button
                 type="button"
                 onClick={() => setBillingInterval("annual")}
@@ -257,18 +278,6 @@ export function PricingSection({
                 >
                   {toggleCopy.annualBadge}
                 </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setBillingInterval("monthly")}
-                className={`px-3.5 py-2 rounded-lg font-medium transition-colors cursor-pointer ${
-                  billingInterval === "monthly"
-                    ? "bg-white text-[#09090B] font-semibold"
-                    : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                {toggleCopy.monthly}
               </button>
 
               <button
@@ -295,26 +304,8 @@ export function PricingSection({
           )}
         </div>
 
-        {/* Included in every plan strip */}
-        <div className="mt-12 rounded-2xl border border-white/[0.08] bg-[#0B0B10]/90 backdrop-blur-md p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <Sparkles className="w-3.5 h-3.5 text-[#A78BFA]" />
-            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#C4B5FD]">
-              {includedTitle}
-            </p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3">
-            {includedItems.map((item) => (
-              <div key={item} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-zinc-200">
-                <Check className="w-4 h-4 text-[#A78BFA] shrink-0 mt-0.5" />
-                <span className="leading-snug">{item}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
         {/* Plan Cards */}
-        <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+        <div className="mt-12 grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
           {plans.map((plan, idx) => {
             const localizedPlan = dict.pricing.plans[plan.slug];
             const isRecommended = plan.slug === "professional" || plan.is_recommended;
@@ -504,6 +495,24 @@ export function PricingSection({
             </div>
           </div>
         )}
+
+        {/* Included in every plan strip (below comparison table) */}
+        <div className="mt-10 rounded-2xl border border-white/[0.08] bg-[#0B0B10]/90 backdrop-blur-md p-6">
+          <div className="flex items-center gap-2 mb-4">
+            <Sparkles className="w-3.5 h-3.5 text-[#A78BFA]" />
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#C4B5FD]">
+              {includedTitle}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3">
+            {includedItems.map((item) => (
+              <div key={item} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-zinc-200">
+                <Check className="w-4 h-4 text-[#A78BFA] shrink-0 mt-0.5" />
+                <span className="leading-snug">{item}</span>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </section>
   );

@@ -219,7 +219,7 @@ export const ptBR: Dictionary = {
     eyebrow: "PLANOS DE ASSINATURA",
     title: "Planos mensais previsíveis para equipes comerciais em crescimento.",
     subtitle:
-      "Comece com 3 dias grátis. Escolha cobrança Anual (16,7% off), Mensal ou 24 meses (20% off) em BRL, USD ou EUR.",
+      "Comece com 3 dias grátis. Escolha cobrança Mensal, Anual com 16% off ou 24 meses com 20% off.",
     billingCycle: "/ mês",
     recommendedBadge: "Recomendado",
     pricePendingLabel: "Configuração Pendente",
@@ -244,7 +244,7 @@ export const ptBR: Dictionary = {
         name: "START",
         description: "Seu primeiro assistente de vendas com IA. Responde seus leads enquanto você dorme.",
         features: [
-          "A IA responde cada novo lead no WhatsApp, de dia e de noite",
+          "A IA responde e qualifica cada novo lead no WhatsApp, SMS e ligações, de dia e de noite",
           "Entende texto, áudios, imagens e PDFs",
           "Nota do lead (quente, morno, frio) e resumo da intenção",
           "Uma caixa de entrada compartilhada para a equipe",
@@ -259,6 +259,7 @@ export const ptBR: Dictionary = {
         name: "PROFESSIONAL",
         description: "Tudo do Start, mais automação que avança os leads sem você.",
         features: [
+          "Tudo do plano Start",
           "Fluxos de qualificação automáticos: a IA pergunta, pontua e encaminha",
           "Vários funis e etapas personalizadas",
           "Regras de horário: IA fora do expediente, sua equipe durante o dia",
@@ -272,6 +273,7 @@ export const ptBR: Dictionary = {
         name: "BUSINESS",
         description: "Tudo do Professional, para equipes grandes e várias regiões.",
         features: [
+          "Tudo do plano Professional",
           "Capacidade de 6.000 leads, 50 usuários e 15.000 créditos de IA por mês",
           "IA multilíngue para operações em várias regiões",
           "Trilha de auditoria: quem fez o quê e quando",

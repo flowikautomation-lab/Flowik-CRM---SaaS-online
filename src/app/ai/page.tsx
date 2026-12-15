@@ -15,7 +15,7 @@ export default function AiCrmPage() {
   return (
     <div className="min-h-screen bg-[#060609] text-[#F5F5F7]">
       <Navbar />
-      <main className="pt-16">
+      <main>
         <AiCrmPageView />
         <IntegrationsStrip />
       </main>

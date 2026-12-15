@@ -125,7 +125,7 @@ export function AboutPageView() {
       <div className="absolute inset-x-0 top-10 h-[360px] chemicly-dot-halo pointer-events-none" />
 
       {/* Hero + Full-width Rounded Team Photo */}
-      <section className="relative pt-20 pb-20">
+      <section className="relative pt-32 sm:pt-36 pb-20">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 text-center">
           <motion.h1
             initial={{ opacity: 0, y: 12 }}

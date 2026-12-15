@@ -303,7 +303,7 @@ export function BlogPageView() {
       <div className="absolute inset-0 chemicly-starfield pointer-events-none" />
       <div className="absolute inset-x-0 top-10 h-[340px] chemicly-dot-halo pointer-events-none" />
 
-      <div className="relative mx-auto max-w-6xl px-4 sm:px-6 pt-20 pb-24">
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-6 pt-32 sm:pt-36 pb-24">
         {/* Centered Header */}
         <div className="mx-auto max-w-2xl text-center mb-16">
           <h1 className="text-3xl sm:text-5xl font-semibold tracking-[-0.03em] text-white leading-[1.12]">

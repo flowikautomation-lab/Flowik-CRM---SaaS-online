@@ -217,7 +217,7 @@ export const en = {
     eyebrow: "SUBSCRIPTION PLANS",
     title: "Predictable monthly plans built for growing revenue teams.",
     subtitle:
-      "Start with 3 days free. Choose Annual (16.7% off), Monthly, or 24-month (20% off) billing in USD, EUR, or BRL.",
+      "Start with 3 days free. Choose Monthly, Annual with 16% off, or 24-month with 20% off.",
     billingCycle: "/ month",
     recommendedBadge: "Recommended",
     pricePendingLabel: "Custom / Pending Configuration",
@@ -242,7 +242,7 @@ export const en = {
         name: "START",
         description: "Your first AI sales assistant. It answers leads while you sleep.",
         features: [
-          "AI answers every new lead on WhatsApp, day and night",
+          "AI answers and qualifies every new lead on WhatsApp, SMS and calls, day and night",
           "Understands text, voice notes, images and PDFs",
           "Lead score (hot, warm, cold) and intent summary",
           "One shared inbox for the whole team",
@@ -257,6 +257,7 @@ export const en = {
         name: "PROFESSIONAL",
         description: "Everything in Start, plus automation that moves leads forward without you.",
         features: [
+          "Everything in Start",
           "Automated qualification flows: the AI asks, scores and routes",
           "Multiple pipelines and custom stages",
           "Business-hours rules: AI after hours, your team by day",
@@ -270,6 +271,7 @@ export const en = {
         name: "BUSINESS",
         description: "Everything in Professional, built for large teams and multiple regions.",
         features: [
+          "Everything in Professional",
           "Capacity for 6,000 leads, 50 seats and 15,000 AI credits per month",
           "Multilingual AI for multi-region operations",
           "Audit trail: who did what, and when",

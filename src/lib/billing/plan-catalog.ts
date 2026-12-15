@@ -152,7 +152,7 @@ export const DEFAULT_CONFIGURABLE_PLANS: Plan[] = [
       stripe_prices: PLAN_PRICING_MATRIX.starter.stripePrices,
     },
     features: [
-      "AI answers every new lead on WhatsApp, day and night",
+      "AI answers and qualifies every new lead on WhatsApp, SMS and calls, day and night",
       "Understands text, voice notes, images and PDFs",
       "Lead score (hot, warm, cold) and intent summary",
       "One shared inbox for the whole team",
@@ -185,6 +185,7 @@ export const DEFAULT_CONFIGURABLE_PLANS: Plan[] = [
       stripe_prices: PLAN_PRICING_MATRIX.professional.stripePrices,
     },
     features: [
+      "Everything in Start",
       "Automated qualification flows: the AI asks, scores and routes",
       "Multiple pipelines and custom stages",
       "Business-hours rules: AI after hours, your team by day",
@@ -216,6 +217,7 @@ export const DEFAULT_CONFIGURABLE_PLANS: Plan[] = [
       stripe_prices: PLAN_PRICING_MATRIX.business.stripePrices,
     },
     features: [
+      "Everything in Professional",
       "Capacity for 6,000 leads, 50 seats and 15,000 AI credits per month",
       "Multilingual AI for multi-region operations",
       "Audit trail: who did what, and when",

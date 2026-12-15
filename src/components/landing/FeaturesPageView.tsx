@@ -155,7 +155,7 @@ export function FeaturesPageView() {
   return (
     <div className="bg-[#060609] chemicly-spotlight relative overflow-hidden">
       {/* Hero with 3D Tilted Perspective Inbox Preview (matching 4. Features.png) */}
-      <section className="relative pt-24 pb-20 overflow-hidden">
+      <section className="relative pt-32 sm:pt-36 pb-20 overflow-hidden">
         <div className="absolute inset-0 chemicly-starfield pointer-events-none" />
         <div className="absolute inset-x-0 top-10 h-[340px] chemicly-dot-halo pointer-events-none" />
 

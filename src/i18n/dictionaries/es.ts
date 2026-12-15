@@ -219,7 +219,7 @@ export const es: Dictionary = {
     eyebrow: "PLANES DE SUSCRIPCIÓN",
     title: "Planes mensuales predecibles para equipos comerciales en crecimiento.",
     subtitle:
-      "Empieza con 3 días gratis. Elige facturación Anual (16,7% dto), Mensual o 24 meses (20% dto) en EUR, USD o BRL.",
+      "Empieza con 3 días gratis. Elige facturación Mensual, Anual con 16% dto o 24 meses con 20% dto.",
     billingCycle: "/ mes",
     recommendedBadge: "Recomendado",
     pricePendingLabel: "Configuración Pendiente",
@@ -244,7 +244,7 @@ export const es: Dictionary = {
         name: "START",
         description: "Tu primer asistente de ventas con IA. Responde a tus leads mientras duermes.",
         features: [
-          "La IA responde cada nuevo lead en WhatsApp, día y noche",
+          "La IA responde y califica cada nuevo lead en WhatsApp, SMS y llamadas, día y noche",
           "Entiende texto, notas de voz, imágenes y PDFs",
           "Puntuación del lead (caliente, tibio, frío) y resumen de intención",
           "Una bandeja de entrada compartida para todo el equipo",
@@ -259,6 +259,7 @@ export const es: Dictionary = {
         name: "PROFESSIONAL",
         description: "Todo lo de Start, más automatización que hace avanzar tus leads sin ti.",
         features: [
+          "Todo lo del plan Start",
           "Flujos automáticos de calificación: la IA pregunta, puntúa y deriva",
           "Múltiples embudos y etapas personalizadas",
           "Reglas de horario: IA fuera de horario, tu equipo durante el día",
@@ -272,6 +273,7 @@ export const es: Dictionary = {
         name: "BUSINESS",
         description: "Todo lo de Professional, diseñado para equipos grandes y múltiples regiones.",
         features: [
+          "Todo lo del plan Professional",
           "Capacidad para 6.000 leads, 50 usuarios y 15.000 créditos de IA al mes",
           "IA multilingüe para operaciones en varias regiones",
           "Registro de auditoría: quién hizo qué y cuándo",

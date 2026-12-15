@@ -525,7 +525,7 @@ export function AiCrmPageView() {
   return (
     <div className="bg-[#060609] text-[#F5F5F7]">
       {/* Hero */}
-      <section className="relative pt-24 pb-20 sm:pt-28 sm:pb-24 overflow-hidden chemicly-spotlight">
+      <section className="relative pt-32 pb-20 sm:pt-36 sm:pb-24 overflow-hidden chemicly-spotlight">
         <div className="absolute inset-0 chemicly-starfield pointer-events-none" />
         <div className="absolute inset-x-0 top-10 h-[360px] chemicly-dot-halo pointer-events-none" />
 

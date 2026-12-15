@@ -190,7 +190,7 @@ export function IntegrationsPageView() {
     <div className="bg-[#060609] chemicly-spotlight relative overflow-hidden min-h-[85vh]">
       <div className="absolute inset-0 chemicly-starfield pointer-events-none" />
 
-      <div className="relative mx-auto max-w-6xl px-4 sm:px-6 py-20">
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-6 pt-32 sm:pt-36 pb-20">
         {/* Top Row: Title + Search */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-10 border-b border-white/[0.08]">
           <h1 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">

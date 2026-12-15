@@ -16,8 +16,8 @@ export default function PricingPage() {
     <div className="min-h-screen bg-[#060609] text-[#F5F5F7] chemicly-spotlight relative overflow-hidden">
       <div className="absolute inset-0 chemicly-starfield pointer-events-none" />
       <Navbar />
-      <main className="relative pt-16">
-        <PricingSection showBillingToggle />
+      <main className="relative">
+        <PricingSection showBillingToggle standalone />
         <FAQSection />
       </main>
       <FooterSection showCta />

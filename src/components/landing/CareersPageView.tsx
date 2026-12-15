@@ -89,7 +89,7 @@ export function CareersPageView() {
       <div className="absolute inset-x-0 top-10 h-[360px] chemicly-dot-halo pointer-events-none" />
 
       {/* Hero + Team Office Photo */}
-      <section className="relative pt-20 pb-20">
+      <section className="relative pt-32 sm:pt-36 pb-20">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 text-center">
           <h1 className="text-3xl sm:text-5xl font-semibold tracking-[-0.03em] text-white leading-[1.12]">
             <span className="block">{copy.titleLine1}</span>

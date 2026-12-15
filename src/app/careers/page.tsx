@@ -13,7 +13,7 @@ export default function CareersPage() {
   return (
     <div className="min-h-screen bg-[#060609] text-[#F5F5F7]">
       <Navbar />
-      <main className="pt-16">
+      <main>
         <CareersPageView />
       </main>
       <FooterSection showCta />
