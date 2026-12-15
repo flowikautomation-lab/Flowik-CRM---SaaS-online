@@ -98,17 +98,37 @@ export function HeroSection() {
       <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
         {/* 4 Floating Glassmorphic Icons flanking Headline (matching Chemicly Hero) */}
         <div className="hidden lg:block pointer-events-none">
-          <div className="absolute top-8 left-10 w-12 h-12 rounded-xl bg-[#101016]/90 border border-white/[0.11] shadow-[0_16px_40px_rgba(0,0,0,0.85)] flex items-center justify-center -rotate-12 text-zinc-400">
-            <MessageSquare className="w-5 h-5" />
+          <div
+            className="absolute top-8 left-10 hero-float"
+            style={{ "--float-duration": "5.8s", "--float-delay": "0s" } as React.CSSProperties}
+          >
+            <div className="w-12 h-12 rounded-xl bg-[#101016]/90 border border-white/[0.11] shadow-[0_16px_40px_rgba(0,0,0,0.85)] flex items-center justify-center -rotate-12 text-zinc-400">
+              <MessageSquare className="w-5 h-5" />
+            </div>
           </div>
-          <div className="absolute top-44 left-24 w-12 h-12 rounded-xl bg-[#101016]/90 border border-white/[0.11] shadow-[0_16px_40px_rgba(0,0,0,0.85)] flex items-center justify-center rotate-12 text-zinc-400">
-            <PhoneCall className="w-5 h-5" />
+          <div
+            className="absolute top-44 left-24 hero-float"
+            style={{ "--float-duration": "6.6s", "--float-delay": "-1.7s" } as React.CSSProperties}
+          >
+            <div className="w-12 h-12 rounded-xl bg-[#101016]/90 border border-white/[0.11] shadow-[0_16px_40px_rgba(0,0,0,0.85)] flex items-center justify-center rotate-12 text-zinc-400">
+              <PhoneCall className="w-5 h-5" />
+            </div>
           </div>
-          <div className="absolute top-8 right-10 w-12 h-12 rounded-xl bg-[#101016]/90 border border-white/[0.11] shadow-[0_16px_40px_rgba(0,0,0,0.85)] flex items-center justify-center rotate-12 text-zinc-400">
-            <Zap className="w-5 h-5" />
+          <div
+            className="absolute top-8 right-10 hero-float"
+            style={{ "--float-duration": "6.2s", "--float-delay": "-3.1s" } as React.CSSProperties}
+          >
+            <div className="w-12 h-12 rounded-xl bg-[#101016]/90 border border-white/[0.11] shadow-[0_16px_40px_rgba(0,0,0,0.85)] flex items-center justify-center rotate-12 text-zinc-400">
+              <Zap className="w-5 h-5" />
+            </div>
           </div>
-          <div className="absolute top-44 right-24 w-12 h-12 rounded-xl bg-[#101016]/90 border border-white/[0.11] shadow-[0_16px_40px_rgba(0,0,0,0.85)] flex items-center justify-center -rotate-12 text-zinc-400">
-            <ShieldCheck className="w-5 h-5" />
+          <div
+            className="absolute top-44 right-24 hero-float"
+            style={{ "--float-duration": "7.0s", "--float-delay": "-4.4s" } as React.CSSProperties}
+          >
+            <div className="w-12 h-12 rounded-xl bg-[#101016]/90 border border-white/[0.11] shadow-[0_16px_40px_rgba(0,0,0,0.85)] flex items-center justify-center -rotate-12 text-zinc-400">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
           </div>
         </div>
 
@@ -180,8 +200,12 @@ export function HeroSection() {
           className="mt-20 relative mx-auto max-w-5xl"
         >
           {/* Radiant Bright Lavender-Violet Dome Glow rising behind top edge */}
-          <div className="absolute -top-16 left-1/2 -translate-x-1/2 w-[480px] max-w-[90vw] h-[210px] rounded-full chemicly-hero-orb blur-2xl pointer-events-none" />
-          <div className="absolute -top-6 left-1/2 -translate-x-1/2 w-[240px] h-[90px] rounded-full bg-white/75 blur-xl opacity-80 pointer-events-none" />
+          <div className="absolute -top-16 left-1/2 -translate-x-1/2 w-[480px] max-w-[90vw] h-[210px] pointer-events-none">
+            <div className="w-full h-full rounded-full chemicly-hero-orb blur-2xl hero-glow-breathe" />
+          </div>
+          <div className="absolute -top-6 left-1/2 -translate-x-1/2 w-[240px] h-[90px] pointer-events-none">
+            <div className="w-full h-full rounded-full bg-white/75 blur-xl hero-glow-breathe-core" />
+          </div>
 
           <div className="relative rounded-xl border border-white/[0.14] bg-[#0B0B0F] shadow-[0_32px_96px_rgba(0,0,0,0.95)] overflow-hidden">
             {/* 3-Column Inbox Interface (matching Chemicly reference) */}

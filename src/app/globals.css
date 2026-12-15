@@ -94,12 +94,67 @@ body {
   );
 }
 
-/* Chemicly Headline Bicolor Gradient Accent */
+@keyframes hero-gradient-flow {
+  0% {
+    background-position: 200% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+/* Chemicly Headline Bicolor Gradient Accent (Animated) */
 .chemicly-headline-accent {
-  background: linear-gradient(90deg, #a78bfa 0%, #8b5cf6 48%, #c4b5fd 100%);
+  background: linear-gradient(
+    90deg,
+    #a78bfa 0%,
+    #7c3aed 25%,
+    #e9d5ff 50%,
+    #8b5cf6 75%,
+    #a78bfa 100%
+  );
+  background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  animation: hero-gradient-flow 7s linear infinite;
+}
+
+@keyframes hero-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+.hero-float {
+  animation: hero-float var(--float-duration, 6s) ease-in-out var(--float-delay, 0s) infinite;
+  will-change: transform;
+}
+
+@keyframes hero-glow-breathe {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+.hero-glow-breathe {
+  animation: hero-glow-breathe 6.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.hero-glow-breathe-core {
+  animation: hero-glow-breathe 6.5s ease-in-out -1.2s infinite;
+  will-change: transform, opacity;
 }
 
 /* Chemicly Pro Pricing Card Radiant Violet Bottom Glow */
@@ -153,5 +208,12 @@ body {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .hero-float,
+  .chemicly-headline-accent,
+  .hero-glow-breathe,
+  .hero-glow-breathe-core {
+    animation: none;
   }
 }
