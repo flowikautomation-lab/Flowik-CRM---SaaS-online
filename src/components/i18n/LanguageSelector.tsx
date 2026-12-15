@@ -37,7 +37,7 @@ export function LanguageSelector({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label="Select language"
-        className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#111214]/80 px-2.5 py-1.5 text-xs font-medium text-[#F5F5F5]/85 hover:text-white hover:border-white/20 transition-colors cursor-pointer"
+        className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.05] backdrop-blur-md px-3 py-1.5 text-xs font-medium text-[#F5F5F5]/90 hover:text-white hover:bg-white/[0.09] hover:border-white/[0.22] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
       >
         <Globe className="w-3.5 h-3.5 text-[#A78BFA]" />
         <span>
@@ -51,7 +51,7 @@ export function LanguageSelector({
       {open && (
         <div
           role="listbox"
-          className={`absolute z-50 mt-2 w-52 rounded-xl border border-white/10 bg-[#111214]/95 backdrop-blur-xl p-1 shadow-2xl ${
+          className={`absolute z-50 mt-2 w-52 rounded-xl border border-white/[0.14] bg-[#0B0B12]/80 backdrop-blur-2xl p-1 shadow-2xl ${
             align === "right" ? "right-0" : "left-0"
           }`}
         >

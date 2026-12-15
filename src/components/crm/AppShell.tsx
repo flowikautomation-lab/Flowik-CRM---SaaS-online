@@ -110,7 +110,7 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-[#080A10] text-[#F5F5F5] flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col border-r border-white/10 bg-[#111214]/90 p-5 justify-between">
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col border-r border-white/[0.10] bg-[#0B0B12]/45 backdrop-blur-2xl backdrop-saturate-150 shadow-[inset_-1px_0_0_rgba(255,255,255,0.06)] p-5 justify-between">
         <div className="space-y-8">
           <div className="flex items-center justify-between">
             <FlowikLogo href="/dashboard" size="sm" />
@@ -168,7 +168,7 @@ export function AppShell({
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Mobile topbar */}
-        <header className="lg:hidden flex items-center justify-between px-4 py-3.5 border-b border-white/10 bg-[#111214]">
+        <header className="lg:hidden flex items-center justify-between px-4 py-3.5 border-b border-white/[0.10] bg-[#0B0B12]/60 backdrop-blur-2xl">
           <FlowikLogo href="/dashboard" size="sm" />
           <div className="flex items-center gap-2">
             <LanguageSelector compact />
@@ -184,7 +184,7 @@ export function AppShell({
         </header>
 
         {mobileMenuOpen && (
-          <div className="lg:hidden border-b border-white/10 bg-[#111214] p-4 space-y-2">
+          <div className="lg:hidden border-b border-white/[0.10] bg-[#0B0B12]/60 backdrop-blur-2xl p-4 space-y-2">
             {navItems.map((item) => {
               const Icon = item.icon;
               return (

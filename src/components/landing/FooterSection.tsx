@@ -53,6 +53,8 @@ export function FooterSection({ showCta = true }: { showCta?: boolean }) {
           careers: "Carreiras",
           blog: "Blog",
           integrations: "Integrações",
+          aiCrm: "IA no CRM",
+          secondaryAiCta: "Conhecer IA no CRM",
           privacy: "Privacidade",
           terms: "Termos",
         }
@@ -63,6 +65,8 @@ export function FooterSection({ showCta = true }: { showCta?: boolean }) {
           careers: "Carreras",
           blog: "Blog",
           integrations: "Integraciones",
+          aiCrm: "IA en CRM",
+          secondaryAiCta: "Explorar IA en CRM",
           privacy: "Privacidad",
           terms: "Términos",
         }
@@ -72,6 +76,8 @@ export function FooterSection({ showCta = true }: { showCta?: boolean }) {
           careers: "Careers",
           blog: "Blog",
           integrations: "Integrations",
+          aiCrm: "AI CRM",
+          secondaryAiCta: "Explore AI CRM",
           privacy: "Privacy Policy",
           terms: "Terms of Service",
         };
@@ -95,10 +101,10 @@ export function FooterSection({ showCta = true }: { showCta?: boolean }) {
                 {dict.finalCta.primaryCta}
               </Link>
               <Link
-                href="/contact"
+                href="/ai"
                 className="inline-flex items-center justify-center rounded-lg border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.09] px-5 py-2.5 text-xs sm:text-sm font-medium text-white transition-colors"
               >
-                {dict.finalCta.secondaryCta}
+                {labels.secondaryAiCta}
               </Link>
             </div>
           </div>
@@ -122,7 +128,7 @@ export function FooterSection({ showCta = true }: { showCta?: boolean }) {
             >
               <LinkedinIcon className="w-4 h-4" />
             </a>
-            <Link href="/contact" aria-label="Discord" className="hover:text-white transition-colors">
+            <Link href="/ai" aria-label="AI CRM" className="hover:text-white transition-colors">
               <DiscordIcon className="w-4 h-4" />
             </Link>
           </div>
@@ -150,8 +156,8 @@ export function FooterSection({ showCta = true }: { showCta?: boolean }) {
             <Link href="/integrations" className="hover:text-white transition-colors">
               {labels.integrations}
             </Link>
-            <Link href="/contact" className="hover:text-white transition-colors">
-              {dict.footer.contact}
+            <Link href="/ai" className="hover:text-white transition-colors">
+              {labels.aiCrm}
             </Link>
           </nav>
 

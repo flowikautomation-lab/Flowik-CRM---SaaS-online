@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Menu, X, ArrowRight } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { FlowikLogo } from "@/components/brand/FlowikLogo";
@@ -10,6 +11,7 @@ import { useI18n } from "@/i18n/provider";
 
 export function Navbar() {
   const { locale, dict } = useI18n();
+  const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -21,110 +23,130 @@ export function Navbar() {
 
   const homeLabel = locale === "pt-BR" ? "Início" : locale === "es" ? "Inicio" : "Home";
   const aboutLabel = locale === "pt-BR" ? "Sobre" : locale === "es" ? "Nosotros" : "About";
+  const aiLabel = locale === "pt-BR" ? "IA no CRM" : locale === "es" ? "IA en CRM" : "AI CRM";
 
   const navLinks = [
     { href: "/", label: homeLabel },
     { href: "/features", label: dict.nav.features },
     { href: "/pricing", label: dict.nav.pricing },
     { href: "/about", label: aboutLabel },
-    { href: "/contact", label: dict.footer.contact },
+    { href: "/ai", label: aiLabel },
   ];
 
   return (
-    <header
-      className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${
-        scrolled
-          ? "bg-[#060609]/85 backdrop-blur-xl border-b border-white/[0.08]"
-          : "bg-transparent border-b border-transparent"
-      }`}
-    >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="flex items-center justify-between h-16">
-          <FlowikLogo href="/" size="sm" />
+    <header className="fixed top-0 inset-x-0 z-50 px-3 sm:px-6 pt-3.5 sm:pt-4 pointer-events-none">
+      <div className="mx-auto max-w-5xl pointer-events-auto">
+        <div
+          className={`flex items-center justify-between gap-3 sm:gap-4 h-14 px-4 sm:px-5 rounded-full border backdrop-blur-xl backdrop-saturate-150 transition-all duration-300 ${
+            scrolled
+              ? "bg-[#09090F]/65 border-white/[0.16] shadow-[0_12px_40px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.12)]"
+              : "bg-[#0B0B12]/45 border-white/[0.12] shadow-[0_8px_32px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.09)]"
+          }`}
+        >
+          <div className="shrink-0 flex items-center whitespace-nowrap">
+            <FlowikLogo href="/" size="sm" />
+          </div>
 
-          <nav className="hidden lg:flex items-center gap-7" aria-label="Main navigation">
-            {navLinks.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="text-[13px] font-medium text-zinc-400 hover:text-white transition-colors"
-              >
-                {item.label}
-              </Link>
-            ))}
+          <nav
+            className="hidden lg:flex items-center justify-center gap-1 shrink-0"
+            aria-label="Main navigation"
+          >
+            {navLinks.map((item) => {
+              const active = pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`whitespace-nowrap px-3 py-1.5 rounded-full text-[13px] font-medium transition-colors ${
+                    active
+                      ? "bg-white/[0.09] text-white"
+                      : "text-zinc-300/85 hover:text-white hover:bg-white/[0.05]"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
           </nav>
 
-          <div className="hidden lg:flex items-center gap-3">
+          <div className="hidden lg:flex items-center gap-2.5 shrink-0 whitespace-nowrap">
             <LanguageSelector compact />
             <Link
               href="/login"
-              className="px-2.5 py-1.5 text-[13px] font-medium text-zinc-400 hover:text-white transition-colors"
+              className="px-2.5 py-1.5 text-[13px] font-medium text-zinc-300 hover:text-white whitespace-nowrap transition-colors"
             >
               {dict.nav.login}
             </Link>
             <Link
               href="/pricing"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-zinc-200 px-3.5 py-1.5 text-xs font-semibold text-[#09090B] transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-zinc-200 px-4 py-1.5 text-xs font-semibold text-[#09090B] whitespace-nowrap shrink-0 transition-colors"
             >
               <span>{dict.nav.getStarted}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
-          <div className="flex lg:hidden items-center gap-2">
+          <div className="flex lg:hidden items-center gap-2 shrink-0">
             <LanguageSelector compact />
             <button
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
               aria-label="Toggle navigation menu"
               aria-expanded={mobileOpen}
-              className="p-2 rounded-lg border border-white/10 bg-[#0E0E13] text-white/80 hover:text-white"
+              className="p-2 rounded-full border border-white/[0.12] bg-white/[0.06] backdrop-blur-md text-white/85 hover:text-white transition-colors"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
           </div>
         </div>
-      </div>
 
-      <AnimatePresence>
-        {mobileOpen && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="lg:hidden overflow-hidden border-t border-white/[0.08] bg-[#0B0B0F]"
-          >
-            <div className="px-4 py-4 space-y-2.5">
-              {navLinks.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  className="block py-2 text-sm text-zinc-300 hover:text-white"
-                >
-                  {item.label}
-                </Link>
-              ))}
-              <div className="pt-3 border-t border-white/[0.08] flex flex-col gap-2">
-                <Link
-                  href="/login"
-                  onClick={() => setMobileOpen(false)}
-                  className="w-full text-center py-2.5 rounded-lg border border-white/12 text-sm font-medium text-white"
-                >
-                  {dict.nav.login}
-                </Link>
-                <Link
-                  href="/pricing"
-                  onClick={() => setMobileOpen(false)}
-                  className="w-full text-center py-2.5 rounded-lg bg-white text-sm font-semibold text-[#09090B]"
-                >
-                  {dict.nav.getStarted}
-                </Link>
+        <AnimatePresence>
+          {mobileOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="mt-2 lg:hidden overflow-hidden rounded-2xl border border-white/[0.14] bg-[#0B0B12]/75 backdrop-blur-2xl shadow-[0_16px_48px_rgba(0,0,0,0.65)]"
+            >
+              <div className="px-4 py-4 space-y-2">
+                {navLinks.map((item) => {
+                  const active = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileOpen(false)}
+                      className={`block px-3 py-2 rounded-xl text-sm transition-colors ${
+                        active
+                          ? "bg-white/[0.09] text-white font-medium"
+                          : "text-zinc-300 hover:text-white hover:bg-white/[0.05]"
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
+                <div className="pt-3 border-t border-white/[0.08] flex flex-col gap-2">
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileOpen(false)}
+                    className="w-full text-center py-2.5 rounded-full border border-white/15 bg-white/[0.04] text-sm font-medium text-white hover:bg-white/[0.08] transition-colors"
+                  >
+                    {dict.nav.login}
+                  </Link>
+                  <Link
+                    href="/pricing"
+                    onClick={() => setMobileOpen(false)}
+                    className="w-full text-center py-2.5 rounded-full bg-white text-sm font-semibold text-[#09090B] hover:bg-zinc-200 transition-colors"
+                  >
+                    {dict.nav.getStarted}
+                  </Link>
+                </div>
               </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </header>
   );
 }

@@ -20,6 +20,11 @@ const nextConfig: NextConfig = {
         destination: "/login",
         permanent: false,
       },
+      {
+        source: "/contact",
+        destination: "/ai",
+        permanent: true,
+      },
     ];
   },
   async rewrites() {

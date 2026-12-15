@@ -12,7 +12,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${baseUrl}/about`, lastModified, changeFrequency: "monthly", priority: 0.7 },
     { url: `${baseUrl}/careers`, lastModified, changeFrequency: "monthly", priority: 0.7 },
     { url: `${baseUrl}/blog`, lastModified, changeFrequency: "weekly", priority: 0.8 },
-    { url: `${baseUrl}/contact`, lastModified, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${baseUrl}/ai`, lastModified, changeFrequency: "weekly", priority: 0.9 },
     { url: `${baseUrl}/privacy`, lastModified, changeFrequency: "monthly", priority: 0.3 },
     { url: `${baseUrl}/terms`, lastModified, changeFrequency: "monthly", priority: 0.3 },
   ];
