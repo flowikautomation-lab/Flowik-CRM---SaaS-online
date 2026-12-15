@@ -1,0 +1,82 @@
+name: Security, Supply Chain & Authorization CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  secret-scan:
+    name: Gitleaks Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  supply-chain-and-tests:
+    name: Audit, OSV, SBOM, Typecheck & AuthZ Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install exact dependencies
+        run: npm ci --ignore-scripts
+
+      - name: NPM Security Audit
+        run: npm audit --audit-level=high
+
+      - name: TypeScript Typecheck
+        run: npm run typecheck
+
+      - name: Authorization, Isolation & Security Tests
+        run: npm test
+
+      - name: Production Build Verification
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: example-anon-key-ci-build
+
+      - name: Generate CycloneDX SBOM
+        run: npx --yes @cyclonedx/cyclonedx-npm --output-file sbom.cdx.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flowik-sbom
+          path: sbom.cdx.json
+
+  osv-scanner:
+    name: Google OSV Vulnerability Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google/osv-scanner-action/osv-scanner-action@v1.9.2
+        with:
+          scan-args: |-
+            --lockfile=package-lock.json
+
+  sast-semgrep:
+    name: Semgrep & CodeQL SAST
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: returntocorp/semgrep-action@v1
+        with:
+          config: >-
+            p/security-audit
+            p/typescript
+            p/nextjs
+            p/owasp-top-ten

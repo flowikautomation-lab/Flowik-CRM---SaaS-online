@@ -11,6 +11,7 @@ import {
   PLAN_PRICING_MATRIX,
   getPlanPriceForLocale,
   isValidPlanSlug,
+  toDbPlanSlug,
   type BillingInterval,
 } from "@/lib/billing/plan-catalog";
 import type { Plan } from "@/types/saas";
@@ -122,26 +123,26 @@ export function PricingSection({
   const includedItems =
     locale === "pt-BR"
       ? [
-          "A IA responde e qualifica 24/7 no WhatsApp, SMS e ligações, no idioma do seu cliente",
+          "A IA responde 24/7 no WhatsApp, no idioma do seu cliente",
           "Entende texto, áudios, imagens e PDFs",
-          "Conecte WhatsApp (QR code), SMS e ligações em poucos minutos",
+          "Conecte o WhatsApp escaneando um QR code",
           "Nota instantânea do lead com resumo de intenção em uma linha",
           "Passagem inteligente para sua equipe, com toda a conversa",
           "Seus dados continuam seus: ambiente privado, exportação a qualquer momento",
         ]
       : locale === "es"
       ? [
-          "La IA responde y califica 24/7 en WhatsApp, SMS y llamadas, en el idioma de tu cliente",
+          "La IA responde 24/7 en WhatsApp, en el idioma de tu cliente",
           "Entiende texto, notas de voz, imágenes y PDFs",
-          "Conecta WhatsApp (código QR), SMS y llamadas en minutos",
+          "Conecta WhatsApp escaneando un código QR",
           "Puntuación instantánea del lead con resumen de intención en una línea",
           "Traspaso inteligente a tu equipo, con toda la conversación",
           "Tus datos siguen siendo tuyos: espacio privado, exportación en cualquier momento",
         ]
       : [
-          "AI replies & qualifies 24/7 across WhatsApp, SMS and calls, in your customer's language",
+          "AI replies 24/7 on WhatsApp, in your customer's language",
           "Understands text, voice notes, images and PDFs",
-          "Connect WhatsApp (QR code), SMS and calls in minutes",
+          "Connect WhatsApp by scanning a QR code",
           "Instant lead score with a one-line intent summary",
           "Smart handoff to your team, with the full conversation",
           "Your data stays yours: private workspace, export anytime",
@@ -170,7 +171,7 @@ export function PricingSection({
           { label: "Leads por mês", start: "500", professional: "2.000", business: "6.000", isNumeric: true },
           { label: "Usuários", start: "3", professional: "15", business: "50", isNumeric: true },
           { label: "Créditos de IA por mês", start: "500", professional: "3.000", business: "15.000", isNumeric: true },
-          { label: "IA 24/7 no WhatsApp, SMS e ligações", start: true, professional: true, business: true },
+          { label: "IA 24/7 no WhatsApp", start: true, professional: true, business: true },
           { label: "Texto, áudio, imagem e PDF", start: true, professional: true, business: true },
           { label: "Pontuação e resumo de leads", start: true, professional: true, business: true },
           { label: "Fluxos de qualificação automáticos", start: "Básico", professional: true, business: true },
@@ -185,7 +186,7 @@ export function PricingSection({
           { label: "Leads por mes", start: "500", professional: "2.000", business: "6.000", isNumeric: true },
           { label: "Usuarios", start: "3", professional: "15", business: "50", isNumeric: true },
           { label: "Créditos de IA por mes", start: "500", professional: "3.000", business: "15.000", isNumeric: true },
-          { label: "IA 24/7 en WhatsApp, SMS y llamadas", start: true, professional: true, business: true },
+          { label: "IA 24/7 en WhatsApp", start: true, professional: true, business: true },
           { label: "Texto, audio, imagen y PDF", start: true, professional: true, business: true },
           { label: "Puntuación y resumen de leads", start: true, professional: true, business: true },
           { label: "Flujos automáticos de calificación", start: "Básico", professional: true, business: true },
@@ -199,7 +200,7 @@ export function PricingSection({
           { label: "Leads per month", start: "500", professional: "2,000", business: "6,000", isNumeric: true },
           { label: "Seats", start: "3", professional: "15", business: "50", isNumeric: true },
           { label: "AI credits per month", start: "500", professional: "3,000", business: "15,000", isNumeric: true },
-          { label: "24/7 AI on WhatsApp, SMS & calls", start: true, professional: true, business: true },
+          { label: "24/7 AI on WhatsApp", start: true, professional: true, business: true },
           { label: "Text, voice notes, image & PDF", start: true, professional: true, business: true },
           { label: "Lead scoring & intent summary", start: true, professional: true, business: true },
           { label: "Automated qualification flows", start: "Basic", professional: true, business: true },
@@ -309,8 +310,9 @@ export function PricingSection({
         {/* Plan Cards */}
         <div className="mt-10 sm:mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
           {plans.map((plan, idx) => {
-            const localizedPlan = dict.pricing.plans[plan.slug];
-            const isRecommended = plan.slug === "professional" || plan.is_recommended;
+            const dbSlug = toDbPlanSlug(plan.slug);
+            const localizedPlan = dict.pricing.plans[dbSlug];
+            const isRecommended = dbSlug === "professional" || plan.is_recommended;
             const validSlug = isValidPlanSlug(plan.slug);
             const localizedPricing = validSlug
               ? getPlanPriceForLocale(plan.slug, billingInterval, locale)
@@ -323,7 +325,7 @@ export function PricingSection({
             const formattedMonthly = formatCurrency(monthlyEquivalent, currency, locale);
             const formattedTotal = formatCurrency(totalAmount, currency, locale);
             const maxLeads = validSlug
-              ? PLAN_PRICING_MATRIX[plan.slug].maxLeads
+              ? PLAN_PRICING_MATRIX[dbSlug].maxLeads
               : plan.limits.max_leads;
 
             const billingSubline =

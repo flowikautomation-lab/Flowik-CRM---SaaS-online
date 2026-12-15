@@ -1,20 +1,27 @@
-import { NextResponse } from "next/server";
+import crypto from "crypto";
+import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { evaluateOrganizationAccess } from "@/lib/billing/subscription-state";
+import { getServerWorkspaceEntitlements } from "@/lib/security/authorize";
+import { checkRateLimit, buildRateLimitResponse } from "@/lib/security/rate-limit";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const requestId = req.headers.get("x-request-id") || crypto.randomUUID();
   const supabase = await createSupabaseServerClient();
   const admin = createSupabaseAdminClient();
 
   if (!supabase || !admin) {
     return NextResponse.json(
-      evaluateOrganizationAccess({
-        isAuthenticated: false,
-        hasOrganization: false,
-        onboardingCompleted: false,
-        subscription: null,
-      }),
+      {
+        ...evaluateOrganizationAccess({
+          isAuthenticated: false,
+          hasOrganization: false,
+          onboardingCompleted: false,
+          subscription: null,
+        }),
+        requestId,
+      },
       { status: 503 }
     );
   }
@@ -25,14 +32,32 @@ export async function GET() {
 
   if (!user) {
     return NextResponse.json(
-      evaluateOrganizationAccess({
-        isAuthenticated: false,
-        hasOrganization: false,
-        onboardingCompleted: false,
-        subscription: null,
-      }),
+      {
+        ...evaluateOrganizationAccess({
+          isAuthenticated: false,
+          hasOrganization: false,
+          onboardingCompleted: false,
+          subscription: null,
+        }),
+        requestId,
+      },
       { status: 401 }
     );
+  }
+
+  const rl = await checkRateLimit("api", `access:${user.id}`);
+  if (!rl.allowed) {
+    return buildRateLimitResponse(rl);
+  }
+
+  let mfaLevel: "aal1" | "aal2" = "aal1";
+  try {
+    const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aalData?.currentLevel === "aal2") {
+      mfaLevel = "aal2";
+    }
+  } catch {
+    mfaLevel = "aal1";
   }
 
   const { data: membership } = await admin
@@ -56,9 +81,13 @@ export async function GET() {
         onboardingCompleted: false,
         subscription: null,
       }),
+      requestId,
+      mfaLevel,
       user: { id: user.id, email: user.email },
       organization: null,
       subscription: null,
+      entitlements: null,
+      usageCounters: null,
       role: null,
     });
   }
@@ -67,6 +96,21 @@ export async function GET() {
     .from("subscriptions")
     .select("*, plan:plans(*)")
     .eq("organization_id", membership.organization_id)
+    .maybeSingle();
+
+  const entitlements = await getServerWorkspaceEntitlements(membership.organization_id);
+
+  const periodStart = new Date(
+    Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)
+  )
+    .toISOString()
+    .slice(0, 10);
+
+  const { data: usageCounters } = await admin
+    .from("usage_counters")
+    .select("*")
+    .eq("organization_id", membership.organization_id)
+    .eq("period_start", periodStart)
     .maybeSingle();
 
   const access = evaluateOrganizationAccess({
@@ -78,9 +122,19 @@ export async function GET() {
 
   return NextResponse.json({
     ...access,
+    requestId,
+    mfaLevel,
     user: { id: user.id, email: user.email, full_name: user.user_metadata?.full_name ?? null },
     organization: org,
     subscription: subscription ?? null,
+    entitlements,
+    usageCounters: usageCounters ?? {
+      leads_used: 0,
+      ai_credits_used: 0,
+      ai_credits_reserved: 0,
+      active_users: 1,
+      whatsapp_numbers: 0,
+    },
     role: membership.role,
   });
 }

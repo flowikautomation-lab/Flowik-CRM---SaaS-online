@@ -12,6 +12,7 @@ import {
   getPlanPriceForLocale,
   isValidBillingInterval,
   isValidPlanSlug,
+  toDbPlanSlug,
   type BillingInterval,
 } from "@/lib/billing/plan-catalog";
 import { canManageBilling } from "@/lib/billing/subscription-state";
@@ -278,7 +279,8 @@ function BillingContent({ ctx }: { ctx: AppContextData }) {
       {/* Select / Subscribe to a Plan */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         {plans.map((plan) => {
-          const localizedPlan = dict.pricing.plans[plan.slug];
+          const dbSlug = toDbPlanSlug(plan.slug);
+          const localizedPlan = dict.pricing.plans[dbSlug];
           const validSlug = isValidPlanSlug(plan.slug);
           const localizedPricing = validSlug
             ? getPlanPriceForLocale(plan.slug, billingInterval, locale)
@@ -295,7 +297,7 @@ function BillingContent({ ctx }: { ctx: AppContextData }) {
             locale
           );
           const maxLeads = validSlug
-            ? PLAN_PRICING_MATRIX[plan.slug].maxLeads
+            ? PLAN_PRICING_MATRIX[dbSlug].maxLeads
             : plan.limits.max_leads;
           const isCurrent = sub?.plan?.slug === plan.slug && sub?.status === "active";
           const billingSubline =

@@ -1,0 +1,26 @@
+# FLOWIK CRM — Caddy TLS 1.2+/1.3 Reverse Proxy for n8n + Private WAHA
+
+n8n.flowik.com {
+    encode zstd gzip
+    tls {
+        protocols tls1.2 tls1.3
+    }
+    header {
+        Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+    reverse_proxy 127.0.0.1:5678
+}
+
+# WAHA endpoint allowed ONLY from trusted Flowik App / WireGuard CIDR
+waha-internal.flowik.com {
+    @blocked not remote_ip 10.8.0.0/24 127.0.0.1/32
+    respond @blocked 403
+    tls {
+        protocols tls1.2 tls1.3
+    }
+    reverse_proxy 127.0.0.1:3001
+}

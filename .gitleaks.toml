@@ -1,0 +1,16 @@
+title = "FLOWIK CRM Gitleaks Rules"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow documentation examples and Stripe public test placeholders"
+paths = [
+  '''\.env\.example$''',
+  '''tests/.*\.test\.ts$''',
+  '''e2e/.*\.spec\.ts$''',
+]
+regexes = [
+  '''price_1UmgA[a-zA-Z0-9]+''',
+  '''replace_with_.*''',
+]

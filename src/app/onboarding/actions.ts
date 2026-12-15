@@ -1,0 +1,1128 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import {
+  ONBOARDING_REWARD_CONFIG,
+  ONBOARDING_STEPS,
+  getNextStepKey,
+  getStepDefinition,
+  getVisibleStepsForPlan,
+  type OnboardingBadgeKey,
+  type OnboardingStepKey,
+} from "@config/onboarding";
+import { PLAN_CATALOG, planMeetsMinimum } from "@config/plans";
+import { routeLlmCompletion } from "@/lib/ai/llm-router";
+import { emitSecurityEvent } from "@/lib/security/audit";
+import { sanitizeHtmlServer } from "@/lib/security/validation";
+import { recordServerOnboardingAnalytics } from "@/lib/onboarding/analytics";
+import {
+  completeE2EStep,
+  getActiveE2ESessionFromCookies,
+  getOrCreateE2ESnapshot,
+} from "@/lib/onboarding/e2e-harness";
+import {
+  buildOnboardingSnapshot,
+  markStepCompletedServer,
+  resolveServerOnboardingContext,
+  syncWorkspaceGamification,
+  type OnboardingSnapshot,
+} from "@/lib/onboarding/server";
+
+export interface OnboardingActionResult<T = unknown> {
+  ok: boolean;
+  error?: string;
+  code?: string;
+  requiredPlan?: string;
+  snapshot?: OnboardingSnapshot;
+  unlockedBadge?: OnboardingBadgeKey | null;
+  data?: T;
+}
+
+const welcomeSchema = z
+  .object({
+    goal: z.enum(["attend", "qualify", "schedule"]),
+    segment: z.enum(["saas", "ecommerce", "clinic", "real_estate", "agency", "education"]),
+    timezone: z.string().trim().min(3).max(64),
+    language: z.enum(["pt-BR", "en", "es"]),
+  })
+  .strict();
+
+const whatsappQrSchema = z
+  .object({
+    riskAcknowledged: z.literal(true),
+  })
+  .strict();
+
+const knowledgeSchema = z
+  .object({
+    description: z.string().trim().min(10).max(2000),
+    tone: z.enum(["consultative", "friendly", "executive"]),
+    faqs: z.string().trim().max(4000).default(""),
+  })
+  .strict();
+
+const qualificationSchema = z
+  .object({
+    questions: z.array(z.string().trim().min(4).max(240)).min(3).max(5),
+  })
+  .strict();
+
+const funnelSchema = z
+  .object({
+    pipelineName: z.string().trim().min(2).max(80),
+    stages: z
+      .array(
+        z.object({
+          name: z.string().trim().min(2).max(48),
+          color: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).default("#8B5CF6"),
+        })
+      )
+      .min(3)
+      .max(12),
+    extraFunnelsRequested: z.number().int().min(0).max(5).optional(),
+  })
+  .strict();
+
+const teamInviteSchema = z
+  .object({
+    invites: z
+      .array(
+        z.object({
+          email: z.string().trim().email().max(160),
+          role: z.enum(["admin", "manager", "agent", "viewer", "member"]),
+        })
+      )
+      .max(25),
+  })
+  .strict();
+
+const sandboxMessageSchema = z
+  .object({
+    message: z.string().trim().min(2).max(500),
+  })
+  .strict();
+
+const launchSchema = z
+  .object({
+    aiDisclosureEnabled: z.literal(true),
+    humanHandoffEnabled: z.literal(true),
+    businessHoursConfirmed: z.literal(true),
+  })
+  .strict();
+
+const stepKeySchema = z.enum([
+  "welcome",
+  "whatsapp",
+  "knowledge",
+  "qualification",
+  "funnel",
+  "team",
+  "sandbox",
+  "launch",
+  "bonus_flows",
+  "bonus_hours",
+]);
+
+function handleActionError(err: unknown): OnboardingActionResult {
+  const msg = err instanceof Error ? err.message : "Operation failed";
+  if (msg === "UNAUTHENTICATED") return { ok: false, error: "Authentication required", code: "unauthenticated" };
+  if (msg === "RATE_LIMITED") return { ok: false, error: "Rate limit exceeded. Wait a moment.", code: "rate_limited" };
+  if (msg.includes("FORBIDDEN") || msg.includes("lacks permission")) {
+    return { ok: false, error: "Only Workspace Owners or Admins can complete onboarding steps.", code: "forbidden" };
+  }
+  return { ok: false, error: msg };
+}
+
+export async function loadOnboardingSnapshotAction(): Promise<OnboardingActionResult> {
+  try {
+    const e2e = await getActiveE2ESessionFromCookies();
+    if (e2e) {
+      return { ok: true, snapshot: getOrCreateE2ESnapshot(e2e) };
+    }
+    const ctx = await resolveServerOnboardingContext(false);
+    const snapshot = await buildOnboardingSnapshot(ctx);
+    return { ok: true, snapshot };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}
+
+export async function selectOnboardingStepAction(rawStep: OnboardingStepKey): Promise<OnboardingActionResult> {
+  try {
+    const parsed = stepKeySchema.safeParse(rawStep);
+    if (!parsed.success) return { ok: false, error: "Invalid onboarding step" };
+
+    const e2e = await getActiveE2ESessionFromCookies();
+    if (e2e) {
+      const snap = getOrCreateE2ESnapshot(e2e);
+      if (!snap.steps.some((s) => s.stepKey === parsed.data)) {
+        return {
+          ok: false,
+          error: "This step requires Professional plan or higher.",
+          code: "plan_required",
+          requiredPlan: "professional",
+        };
+      }
+      snap.currentStepKey = parsed.data;
+      return { ok: true, snapshot: { ...snap } };
+    }
+
+    const ctx = await resolveServerOnboardingContext(false);
+    const visible = getVisibleStepsForPlan(ctx.planSlug);
+    const targetDef = visible.find((s) => s.key === parsed.data);
+    if (!targetDef) {
+      return {
+        ok: false,
+        error: "This step requires Professional plan or higher.",
+        code: "plan_required",
+        requiredPlan: "professional",
+      };
+    }
+
+    if (ctx.canMutate) {
+      await ctx.admin
+        .from("onboarding_workspace_state")
+        .update({ current_step_key: parsed.data })
+        .eq("workspace_id", ctx.workspaceId);
+    }
+
+    const snapshot = await buildOnboardingSnapshot(ctx);
+    snapshot.currentStepKey = parsed.data;
+    return { ok: true, snapshot };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}
+
+export async function skipOnboardingStepAction(rawStep: OnboardingStepKey): Promise<OnboardingActionResult> {
+  try {
+    const parsed = stepKeySchema.safeParse(rawStep);
+    if (!parsed.success) return { ok: false, error: "Invalid step key" };
+
+    const def = getStepDefinition(parsed.data);
+    if (!def.skippable) {
+      return { ok: false, error: "This essential step cannot be skipped.", code: "step_required" };
+    }
+
+    const e2e = await getActiveE2ESessionFromCookies();
+    if (e2e) {
+      const snap = getOrCreateE2ESnapshot(e2e);
+      if (!snap.canMutate) return { ok: false, error: "Only Workspace Owners or Admins can complete onboarding steps.", code: "forbidden" };
+      completeE2EStep(snap, parsed.data, true);
+      await recordServerOnboardingAnalytics({
+        workspaceId: snap.workspaceId,
+        userId: snap.userId,
+        eventName: "step_skipped",
+        stepKey: parsed.data,
+        e2eMode: true,
+      });
+      return { ok: true, snapshot: { ...snap } };
+    }
+
+    const ctx = await resolveServerOnboardingContext(true);
+    await ctx.admin.from("onboarding_progress").upsert(
+      {
+        workspace_id: ctx.workspaceId,
+        user_id: ctx.userId,
+        step_key: parsed.data,
+        status: "skipped",
+        xp: 0,
+      },
+      { onConflict: "workspace_id,step_key" }
+    );
+
+    const nextKey = getNextStepKey(parsed.data, ctx.planSlug);
+    await syncWorkspaceGamification(ctx, nextKey);
+
+    await emitSecurityEvent({
+      organizationId: ctx.workspaceId,
+      requestId: ctx.requestId,
+      actorUserId: ctx.userId,
+      eventType: `onboarding_step_skipped:${parsed.data}`,
+      resource: "route:/onboarding",
+      severity: "info",
+      ipAddress: ctx.ipAddress,
+    });
+
+    await recordServerOnboardingAnalytics({
+      workspaceId: ctx.workspaceId,
+      userId: ctx.userId,
+      eventName: "step_skipped",
+      stepKey: parsed.data,
+    });
+
+    const snapshot = await buildOnboardingSnapshot(ctx);
+    revalidatePath("/onboarding");
+    return { ok: true, snapshot };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}
+
+export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSchema>): Promise<OnboardingActionResult> {
+  try {
+    const parsed = welcomeSchema.safeParse(rawInput);
+    if (!parsed.success) return { ok: false, error: "Invalid welcome preferences" };
+
+    const e2e = await getActiveE2ESessionFromCookies();
+    if (e2e) {
+      const snap = getOrCreateE2ESnapshot(e2e);
+      if (!snap.canMutate) return { ok: false, error: "Forbidden", code: "forbidden" };
+      snap.personalization = parsed.data;
+      const badge = completeE2EStep(snap, "welcome");
+      await recordServerOnboardingAnalytics({
+        workspaceId: snap.workspaceId,
+        userId: snap.userId,
+        eventName: "step_completed",
+        stepKey: "welcome",
+        e2eMode: true,
+      });
+      return { ok: true, snapshot: { ...snap }, unlockedBadge: badge };
+    }
+
+    const ctx = await resolveServerOnboardingContext(true);
+    const { goal, segment, timezone, language } = parsed.data;
+
+    await Promise.all([
+      ctx.admin
+        .from("organizations")
+        .update({ business_segment: segment, onboarding_step: 1 })
+        .eq("id", ctx.workspaceId),
+      ctx.admin
+        .from("tenants")
+        .update({ business_segment: segment, timezone })
+        .eq("id", ctx.tenantId),
+      ctx.admin
+        .from("onboarding_workspace_state")
+        .update({
+          personalization: { goal, segment, timezone, language },
+        })
+        .eq("workspace_id", ctx.workspaceId),
+    ]);
+
+    const unlockedBadge = await markStepCompletedServer(ctx, "welcome", { goal, segment, timezone, language });
+    const snapshot = await buildOnboardingSnapshot(ctx);
+    revalidatePath("/onboarding");
+    return { ok: true, snapshot, unlockedBadge };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}
+
+export async function requestWhatsappQrAction(
+  rawInput: z.infer<typeof whatsappQrSchema>
+): Promise<OnboardingActionResult<{ qrDataUrl: string | null; sessionName: string; status: string }>> {
+  try {
+    const parsed = whatsappQrSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: "You must acknowledge the unofficial QR connection notice before generating a QR code.",
+      };
+    }
+
+    const ctx = await resolveServerOnboardingContext(true);
+    const sessionName = `flowik-${ctx.workspaceId.slice(0, 8)}`;
+
+    // Record server-side acknowledgment and session initialization
+    await ctx.admin.from("whatsapp_sessions").upsert(
+      {
+        tenant_id: ctx.tenantId,
+        session_name: sessionName,
+        status: "SCAN_QR_CODE",
+      },
+      { onConflict: "session_name" }
+    );
+
+    let qrDataUrl: string | null = null;
+    const wahaBaseUrl = process.env.WAHA_BASE_URL;
+    const wahaApiKey = process.env.WAHA_API_KEY;
+
+    // Fetch short-lived QR from WAHA purely server-side when VPS env is configured
+    if (wahaBaseUrl && wahaApiKey) {
+      try {
+        const cleanBase = wahaBaseUrl.replace(/\/$/, "");
+        await fetch(`${cleanBase}/api/sessions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Api-Key": wahaApiKey },
+          body: JSON.stringify({ name: sessionName, start: true }),
+          cache: "no-store",
+        });
+
+        const qrRes = await fetch(`${cleanBase}/api/${encodeURIComponent(sessionName)}/auth/qr?format=image`, {
+          headers: { "X-Api-Key": wahaApiKey },
+          cache: "no-store",
+        });
+
+        if (qrRes.ok) {
+          const buf = Buffer.from(await qrRes.arrayBuffer());
+          qrDataUrl = `data:image/png;base64,${buf.toString("base64")}`;
+        }
+      } catch {
+        // Return safely without exposing internal endpoints or API keys
+        qrDataUrl = null;
+      }
+    }
+
+    await emitSecurityEvent({
+      organizationId: ctx.workspaceId,
+      requestId: ctx.requestId,
+      actorUserId: ctx.userId,
+      eventType: "onboarding_whatsapp_qr_requested",
+      resource: "route:/onboarding",
+      severity: "info",
+      ipAddress: ctx.ipAddress,
+      metadata: { sessionName, riskAcknowledged: true, liveQrFetched: Boolean(qrDataUrl) },
+    });
+
+    const snapshot = await buildOnboardingSnapshot(ctx);
+    return {
+      ok: true,
+      snapshot,
+      data: {
+        qrDataUrl,
+        sessionName,
+        status: snapshot.whatsapp.status,
+      },
+    };
+  } catch (err) {
+    return handleActionError(err) as OnboardingActionResult<{
+      qrDataUrl: string | null;
+      sessionName: string;
+      status: string;
+    }>;
+  }
+}
+
+export async function verifyWhatsappStepAction(): Promise<OnboardingActionResult> {
+  try {
+    const ctx = await resolveServerOnboardingContext(true);
+
+    // Server-side verification: WhatsApp step is ONLY completed if DB session status is WORKING
+    const { data: sessionRow } = await ctx.admin
+      .from("whatsapp_sessions")
+      .select("status, session_name, numero")
+      .eq("tenant_id", ctx.tenantId)
+      .limit(1)
+      .maybeSingle();
+
+    let liveStatus = sessionRow?.status || "STOPPED";
+
+    // Optionally poll WAHA server-to-server if configured and DB hasn't flipped yet
+    const wahaBaseUrl = process.env.WAHA_BASE_URL;
+    const wahaApiKey = process.env.WAHA_API_KEY;
+    if (liveStatus !== "WORKING" && wahaBaseUrl && wahaApiKey && sessionRow?.session_name) {
+      try {
+        const res = await fetch(
+          `${wahaBaseUrl.replace(/\/$/, "")}/api/sessions/${encodeURIComponent(sessionRow.session_name)}`,
+          {
+            headers: { "X-Api-Key": wahaApiKey },
+            cache: "no-store",
+          }
+        );
+        if (res.ok) {
+          const json = (await res.json()) as { status?: string; me?: { id?: string; pushName?: string } };
+          if (json.status === "WORKING") {
+            liveStatus = "WORKING";
+            await ctx.admin
+              .from("whatsapp_sessions")
+              .update({
+                status: "WORKING",
+                numero: json.me?.id?.replace(/@.*/, "") ?? null,
+                nome_perfil: json.me?.pushName ?? null,
+              })
+              .eq("session_name", sessionRow.session_name);
+          }
+        }
+      } catch {
+        // Ignore transient network errors and rely on DB state
+      }
+    }
+
+    if (liveStatus !== "WORKING") {
+      const snapshot = await buildOnboardingSnapshot(ctx);
+      return {
+        ok: false,
+        code: "whatsapp_not_connected",
+        error: "WhatsApp session is not WORKING yet on the server.",
+        snapshot,
+      };
+    }
+
+    const unlockedBadge = await markStepCompletedServer(ctx, "whatsapp", {
+      verifiedSession: sessionRow?.session_name,
+      verifiedAt: new Date().toISOString(),
+    });
+    await recordServerOnboardingAnalytics({
+      workspaceId: ctx.workspaceId,
+      userId: ctx.userId,
+      eventName: "whatsapp_connected",
+      stepKey: "whatsapp",
+      metadata: { session: sessionRow?.session_name },
+    });
+    const snapshot = await buildOnboardingSnapshot(ctx);
+    revalidatePath("/onboarding");
+    return { ok: true, snapshot, unlockedBadge };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}
+
+export async function saveKnowledgeStepAction(
+  rawInput: z.infer<typeof knowledgeSchema>
+): Promise<OnboardingActionResult> {
+  try {
+    const parsed = knowledgeSchema.safeParse(rawInput);
+    if (!parsed.success) return { ok: false, error: "Please describe your business (min 10 chars)." };
+
+    const e2e = await getActiveE2ESessionFromCookies();
+    if (e2e) {
+      const snap = getOrCreateE2ESnapshot(e2e);
+      if (!snap.canMutate) return { ok: false, error: "Forbidden", code: "forbidden" };
+      snap.knowledge.description = sanitizeHtmlServer(parsed.data.description);
+      snap.knowledge.tone = parsed.data.tone;
+      snap.knowledge.faqs = sanitizeHtmlServer(parsed.data.faqs);
+      const badge = completeE2EStep(snap, "knowledge");
+      await recordServerOnboardingAnalytics({
+        workspaceId: snap.workspaceId,
+        userId: snap.userId,
+        eventName: "ai_trained",
+        stepKey: "knowledge",
+        e2eMode: true,
+      });
+      return { ok: true, snapshot: { ...snap }, unlockedBadge: badge };
+    }
+
+    const ctx = await resolveServerOnboardingContext(true);
+    const cleanDesc = sanitizeHtmlServer(parsed.data.description);
+    const cleanFaqs = sanitizeHtmlServer(parsed.data.faqs);
+
+    let { data: agent } = await ctx.admin
+      .from("ai_agents")
+      .select("id")
+      .eq("tenant_id", ctx.tenantId)
+      .limit(1)
+      .maybeSingle();
+
+    if (agent?.id) {
+      await ctx.admin
+        .from("ai_agents")
+        .update({
+          personalidade: parsed.data.tone,
+          prompt: cleanDesc,
+        })
+        .eq("id", agent.id);
+    } else {
+      const { data: created } = await ctx.admin
+        .from("ai_agents")
+        .insert({
+          tenant_id: ctx.tenantId,
+          tipo: "atendimento",
+          nome: "Flo Sales AI",
+          ativo: false,
+          personalidade: parsed.data.tone,
+          prompt: cleanDesc,
+          transferir_apos_minutos: 15,
+          horarios: { business_hours_confirmed: false },
+        })
+        .select("id")
+        .single();
+      agent = created;
+    }
+
+    if (agent?.id && cleanFaqs.length > 0) {
+      const { data: existingFaq } = await ctx.admin
+        .from("agent_knowledge")
+        .select("id")
+        .eq("tenant_id", ctx.tenantId)
+        .eq("titulo", "FAQs Rápidas")
+        .maybeSingle();
+
+      if (existingFaq?.id) {
+        await ctx.admin
+          .from("agent_knowledge")
+          .update({ conteudo: cleanFaqs })
+          .eq("id", existingFaq.id);
+      } else {
+        await ctx.admin.from("agent_knowledge").insert({
+          agent_id: agent.id,
+          tenant_id: ctx.tenantId,
+          titulo: "FAQs Rápidas",
+          conteudo: cleanFaqs,
+        });
+      }
+    }
+
+    const unlockedBadge = await markStepCompletedServer(ctx, "knowledge", {
+      tone: parsed.data.tone,
+      hasFaqs: cleanFaqs.length > 0,
+    });
+    await recordServerOnboardingAnalytics({
+      workspaceId: ctx.workspaceId,
+      userId: ctx.userId,
+      eventName: "ai_trained",
+      stepKey: "knowledge",
+    });
+    const snapshot = await buildOnboardingSnapshot(ctx);
+    revalidatePath("/onboarding");
+    return { ok: true, snapshot, unlockedBadge };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}
+
+export async function saveQualificationStepAction(
+  rawInput: z.infer<typeof qualificationSchema>
+): Promise<OnboardingActionResult> {
+  try {
+    const parsed = qualificationSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return { ok: false, error: "Select between 3 and 5 qualification questions." };
+    }
+
+    const e2e = await getActiveE2ESessionFromCookies();
+    if (e2e) {
+      const snap = getOrCreateE2ESnapshot(e2e);
+      if (!snap.canMutate) return { ok: false, error: "Forbidden", code: "forbidden" };
+      snap.qualification.questions = parsed.data.questions.map((q) => sanitizeHtmlServer(q));
+      const badge = completeE2EStep(snap, "qualification");
+      await recordServerOnboardingAnalytics({
+        workspaceId: snap.workspaceId,
+        userId: snap.userId,
+        eventName: "step_completed",
+        stepKey: "qualification",
+        e2eMode: true,
+      });
+      return { ok: true, snapshot: { ...snap }, unlockedBadge: badge };
+    }
+
+    const ctx = await resolveServerOnboardingContext(true);
+    const cleanQuestions = parsed.data.questions.map((q) => sanitizeHtmlServer(q));
+
+    await ctx.admin
+      .from("tenants")
+      .update({
+        crm_preferences: { qualification_questions: cleanQuestions },
+      })
+      .eq("id", ctx.tenantId);
+
+    const unlockedBadge = await markStepCompletedServer(ctx, "qualification", {
+      questions: cleanQuestions,
+    });
+    const snapshot = await buildOnboardingSnapshot(ctx);
+    revalidatePath("/onboarding");
+    return { ok: true, snapshot, unlockedBadge };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}
+
+export async function saveFunnelStepAction(
+  rawInput: z.infer<typeof funnelSchema>
+): Promise<OnboardingActionResult> {
+  try {
+    const parsed = funnelSchema.safeParse(rawInput);
+    if (!parsed.success) return { ok: false, error: "Invalid funnel configuration (min 3 stages)." };
+
+    const e2e = await getActiveE2ESessionFromCookies();
+    if (e2e) {
+      const snap = getOrCreateE2ESnapshot(e2e);
+      if (!snap.canMutate) return { ok: false, error: "Forbidden", code: "forbidden" };
+      const planDef = PLAN_CATALOG[snap.planSlug];
+      if (!planDef.limits.customStages && parsed.data.stages.length > 6) {
+        return { ok: false, code: "plan_required", requiredPlan: "professional", error: "Plan upgrade required." };
+      }
+      snap.funnel = {
+        pipelineName: sanitizeHtmlServer(parsed.data.pipelineName),
+        stages: parsed.data.stages.map((s, idx) => ({ id: `e2e-${idx}`, name: sanitizeHtmlServer(s.name), color: s.color, order: idx + 1 })),
+      };
+      const badge = completeE2EStep(snap, "funnel");
+      await recordServerOnboardingAnalytics({
+        workspaceId: snap.workspaceId,
+        userId: snap.userId,
+        eventName: "step_completed",
+        stepKey: "funnel",
+        e2eMode: true,
+      });
+      return { ok: true, snapshot: { ...snap }, unlockedBadge: badge };
+    }
+
+    const ctx = await resolveServerOnboardingContext(true);
+    const planDef = PLAN_CATALOG[ctx.planSlug];
+
+    // Server enforcement of Start single-funnel & stage customization limit
+    if (
+      (parsed.data.extraFunnelsRequested && parsed.data.extraFunnelsRequested > 0) ||
+      (!planDef.limits.customStages && parsed.data.stages.length > 6)
+    ) {
+      return {
+        ok: false,
+        code: "plan_required",
+        requiredPlan: "professional",
+        error: "Multiple funnels and custom stage expansion require the Professional plan.",
+      };
+    }
+
+    const cleanPipelineName = sanitizeHtmlServer(parsed.data.pipelineName);
+
+    const { data: existingPipeline } = await ctx.admin
+      .from("pipelines")
+      .select("id")
+      .eq("organization_id", ctx.workspaceId)
+      .limit(1)
+      .maybeSingle();
+
+    if (existingPipeline?.id) {
+      await ctx.admin
+        .from("pipelines")
+        .update({ name: cleanPipelineName })
+        .eq("id", existingPipeline.id);
+    } else {
+      await ctx.admin.from("pipelines").insert({
+        organization_id: ctx.workspaceId,
+        name: cleanPipelineName,
+      });
+    }
+
+    // Replace tenant pipeline stages cleanly in server-ordered sequence
+    await ctx.admin.from("pipeline_stages").delete().eq("tenant_id", ctx.tenantId);
+
+    const stageRows = parsed.data.stages.map((st, idx) => ({
+      tenant_id: ctx.tenantId,
+      nome: sanitizeHtmlServer(st.name),
+      ordem: idx + 1,
+      cor: st.color,
+      is_inicial: idx === 0,
+      tipo: idx === parsed.data.stages.length - 1 ? "ganho" : "aberto",
+    }));
+
+    const { error: stageErr } = await ctx.admin.from("pipeline_stages").insert(stageRows);
+    if (stageErr) {
+      return { ok: false, error: stageErr.message };
+    }
+
+    const unlockedBadge = await markStepCompletedServer(ctx, "funnel", {
+      pipelineName: cleanPipelineName,
+      stageCount: stageRows.length,
+    });
+    const snapshot = await buildOnboardingSnapshot(ctx);
+    revalidatePath("/onboarding");
+    return { ok: true, snapshot, unlockedBadge };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}
+
+export async function saveTeamStepAction(
+  rawInput: z.infer<typeof teamInviteSchema>
+): Promise<OnboardingActionResult> {
+  try {
+    const parsed = teamInviteSchema.safeParse(rawInput);
+    if (!parsed.success) return { ok: false, error: "Invalid email or role in invite list." };
+
+    const e2e = await getActiveE2ESessionFromCookies();
+    if (e2e) {
+      const snap = getOrCreateE2ESnapshot(e2e);
+      if (!snap.canMutate) return { ok: false, error: "Forbidden", code: "forbidden" };
+      if (snap.seatsUsed + parsed.data.invites.length > snap.limits.maxUsers) {
+        return { ok: false, code: "plan_required", requiredPlan: "professional", error: "Seat limit reached" };
+      }
+      snap.pendingInvites = [
+        ...snap.pendingInvites,
+        ...parsed.data.invites.map((inv, idx) => ({
+          id: `inv-${Date.now()}-${idx}`,
+          email: inv.email.toLowerCase(),
+          role: inv.role,
+          status: "pending",
+          createdAt: new Date().toISOString(),
+        })),
+      ];
+      snap.seatsUsed = 1 + snap.pendingInvites.length;
+      const badge = completeE2EStep(snap, "team");
+      await recordServerOnboardingAnalytics({
+        workspaceId: snap.workspaceId,
+        userId: snap.userId,
+        eventName: "step_completed",
+        stepKey: "team",
+        e2eMode: true,
+      });
+      return { ok: true, snapshot: { ...snap }, unlockedBadge: badge };
+    }
+
+    const ctx = await resolveServerOnboardingContext(true);
+    const snapshotBefore = await buildOnboardingSnapshot(ctx);
+
+    const planDef = PLAN_CATALOG[ctx.planSlug];
+    for (const inv of parsed.data.invites) {
+      if (ctx.planSlug === "start" && inv.role !== "member") {
+        return {
+          ok: false,
+          code: "plan_required",
+          requiredPlan: "professional",
+          error: "Granular RBAC roles require the Professional plan.",
+        };
+      }
+      if (!planDef.limits.allowedRoles.includes(inv.role)) {
+        return { ok: false, code: "role_forbidden", error: `Role ${inv.role} is not permitted on your plan.` };
+      }
+    }
+
+    if (parsed.data.invites.length > 0) {
+      const { count: currentMembers } = await ctx.admin
+        .from("organization_members")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", ctx.workspaceId);
+
+      const totalProjected = Number(currentMembers || 1) + parsed.data.invites.length;
+      if (totalProjected > snapshotBefore.limits.maxUsers) {
+        return {
+          ok: false,
+          code: "plan_required",
+          requiredPlan: ctx.planSlug === "start" ? "professional" : "business",
+          error: `Team seat limit (${snapshotBefore.limits.maxUsers}) exceeded for your plan.`,
+        };
+      }
+
+      await ctx.admin.from("workspace_invites").upsert(
+        parsed.data.invites.map((inv) => ({
+          workspace_id: ctx.workspaceId,
+          email: inv.email.toLowerCase(),
+          role: inv.role,
+          invited_by: ctx.userId,
+          status: "pending",
+        })),
+        { onConflict: "workspace_id,email" }
+      );
+    }
+
+    const unlockedBadge = await markStepCompletedServer(ctx, "team", {
+      invitesCount: parsed.data.invites.length,
+    });
+    const snapshot = await buildOnboardingSnapshot(ctx);
+    revalidatePath("/onboarding");
+    return { ok: true, snapshot, unlockedBadge };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}
+
+export interface SandboxReplyData {
+  reply: string;
+  leadScore: number;
+  leadTemp: "hot" | "warm" | "cold";
+  intentSummary: string;
+}
+
+export async function sendSandboxChatAction(
+  rawInput: z.infer<typeof sandboxMessageSchema>
+): Promise<OnboardingActionResult<SandboxReplyData>> {
+  try {
+    const parsed = sandboxMessageSchema.safeParse(rawInput);
+    if (!parsed.success) return { ok: false, error: "Message must be between 2 and 500 characters." };
+
+    const e2e = await getActiveE2ESessionFromCookies();
+    if (e2e) {
+      const snap = getOrCreateE2ESnapshot(e2e);
+      if (!snap.canMutate) return { ok: false, error: "Forbidden", code: "forbidden" };
+      if (snap.sandbox.messagesUsed >= snap.sandbox.maxMessages) {
+        return { ok: false, code: "sandbox_cap_reached", error: "Sandbox limit reached" };
+      }
+      snap.sandbox.messagesUsed += 1;
+      snap.sandbox.creditsUsed += 1;
+      const badge = completeE2EStep(snap, "sandbox");
+      snap.currentStepKey = "sandbox"; // keep user inside sandbox preview until clicking approve
+      const replyData: SandboxReplyData = {
+        reply: `${snap.launch.aiDisclosureText} Excelente! Recebi sua mensagem (${sanitizeHtmlServer(parsed.data.message)}).`,
+        leadScore: 91,
+        leadTemp: "hot",
+        intentSummary: "Alta intenção comercial — busca implementação imediata.",
+      };
+      await recordServerOnboardingAnalytics({
+        workspaceId: snap.workspaceId,
+        userId: snap.userId,
+        eventName: "step_completed",
+        stepKey: "sandbox",
+        e2eMode: true,
+      });
+      return { ok: true, snapshot: { ...snap }, unlockedBadge: badge, data: replyData };
+    }
+
+    const ctx = await resolveServerOnboardingContext(true);
+    const snap = await buildOnboardingSnapshot(ctx);
+
+    if (
+      snap.sandbox.messagesUsed >= ONBOARDING_REWARD_CONFIG.sandboxMaxMessagesPerWorkspace ||
+      snap.sandbox.creditsUsed >= ONBOARDING_REWARD_CONFIG.sandboxMaxCreditsPerWorkspace
+    ) {
+      return {
+        ok: false,
+        code: "sandbox_cap_reached",
+        error: "Sandbox message cap reached for onboarding.",
+      };
+    }
+
+    const cleanMessage = sanitizeHtmlServer(parsed.data.message);
+    const lower = cleanMessage.toLowerCase();
+
+    // Score intent heuristically as baseline and refine via isolated LLM when configured
+    let leadScore = 58;
+    if (/preço|preco|orçamento|orcamento|proposta|contratar|equipe|vendedor|hoje|semana|price|quote|buy|team/i.test(lower)) {
+      leadScore = 91;
+    } else if (/dúvida|duvida|como funciona|teste|demo|trial|info/i.test(lower)) {
+      leadScore = 72;
+    } else if (/curios|só vendo|so olhando|later|just looking/i.test(lower)) {
+      leadScore = 34;
+    }
+    const leadTemp: "hot" | "warm" | "cold" = leadScore >= 80 ? "hot" : leadScore >= 55 ? "warm" : "cold";
+
+    let reply = `${snap.launch.aiDisclosureText} Obrigado pelo contato! ${
+      snap.knowledge.description ? `Sobre nossa solução (${snap.knowledge.description.slice(0, 90)}): ` : ""
+    }${
+      snap.qualification.questions[0] ||
+      "Para encaminhar ao especialista certo, qual o tamanho da sua equipe e urgência?"
+    }`;
+
+    try {
+      const llm = await routeLlmCompletion(
+        {
+          organizationId: ctx.workspaceId,
+          systemPolicy: `You are Flo Sales AI for "${snap.organizationName}". Answer briefly in ${snap.personalization.language}, respect tone=${snap.knowledge.tone}, include AI disclosure "${snap.launch.aiDisclosureText}", business summary="${snap.knowledge.description}", and ask one relevant question from: ${snap.qualification.questions.join(" | ")}.`,
+          untrustedLeadMessage: cleanMessage,
+          allowedTools: ["qualify_lead", "handoff_human"],
+          maxTokens: 220,
+        },
+        async ({ systemPrompt, userPrompt, provider, apiKey }) => {
+          // Real LLM call when OpenAI key is present; otherwise trigger safe deterministic fallback
+          if (provider === "openai") {
+            const res = await fetch("https://api.openai.com/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${apiKey}`,
+              },
+              body: JSON.stringify({
+                model: "gpt-4o-mini",
+                max_tokens: 220,
+                messages: [
+                  { role: "system", content: systemPrompt },
+                  { role: "user", content: userPrompt },
+                ],
+              }),
+            });
+            if (res.ok) {
+              const json = (await res.json()) as {
+                choices?: Array<{ message?: { content?: string } }>;
+              };
+              const text = json.choices?.[0]?.message?.content?.trim();
+              if (text) return text;
+            }
+          }
+          throw new Error("No live LLM provider response");
+        }
+      );
+      if (llm.text) {
+        reply = sanitizeHtmlServer(llm.text);
+      }
+    } catch {
+      // Safe deterministic sandbox response already constructed above when no LLM keys exist in env
+    }
+
+    const intentSummary =
+      leadTemp === "hot"
+        ? "Alta intenção comercial — busca implementação/orçamento no curto prazo."
+        : leadTemp === "warm"
+          ? "Interesse ativo — avaliando encaixe e recursos do produto."
+          : "Exploração inicial — precisa de nutrição antes da passagem humana.";
+
+    await ctx.admin
+      .from("onboarding_workspace_state")
+      .update({
+        sandbox_messages_used: snap.sandbox.messagesUsed + 1,
+        sandbox_credits_used: snap.sandbox.creditsUsed + 1,
+      })
+      .eq("workspace_id", ctx.workspaceId);
+
+    const unlockedBadge = await markStepCompletedServer(ctx, "sandbox", {
+      messagesTested: snap.sandbox.messagesUsed + 1,
+      lastLeadTemp: leadTemp,
+      lastLeadScore: leadScore,
+    });
+
+    const updatedSnapshot = await buildOnboardingSnapshot(ctx);
+    revalidatePath("/onboarding");
+
+    return {
+      ok: true,
+      snapshot: updatedSnapshot,
+      unlockedBadge,
+      data: { reply, leadScore, leadTemp, intentSummary },
+    };
+  } catch (err) {
+    return handleActionError(err) as OnboardingActionResult<SandboxReplyData>;
+  }
+}
+
+export async function activateOnboardingAction(
+  rawInput: z.infer<typeof launchSchema>
+): Promise<OnboardingActionResult<{ extraCreditsRewarded: number }>> {
+  try {
+    const parsed = launchSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return { ok: false, error: "Please confirm all three go-live compliance and handoff checks." };
+    }
+
+    const e2e = await getActiveE2ESessionFromCookies();
+    if (e2e) {
+      const snap = getOrCreateE2ESnapshot(e2e);
+      if (!snap.canMutate) return { ok: false, error: "Forbidden", code: "forbidden" };
+      snap.onboardingCompleted = true;
+      snap.founderBadgeUnlocked = true;
+      const badge = completeE2EStep(snap, "launch");
+      await recordServerOnboardingAnalytics({
+        workspaceId: snap.workspaceId,
+        userId: snap.userId,
+        eventName: "onboarding_completed",
+        stepKey: "launch",
+        e2eMode: true,
+      });
+      return { ok: true, snapshot: { ...snap }, unlockedBadge: badge, data: { extraCreditsRewarded: 0 } };
+    }
+
+    const ctx = await resolveServerOnboardingContext(true);
+    const nowIso = new Date().toISOString();
+
+    await Promise.all([
+      ctx.admin.from("workspace_privacy_settings").upsert(
+        {
+          organization_id: ctx.workspaceId,
+          ai_disclosure_enabled: true,
+          opt_out_model_training: true,
+          updated_at: nowIso,
+        },
+        { onConflict: "organization_id" }
+      ),
+      ctx.admin
+        .from("ai_agents")
+        .update({
+          ativo: true,
+          horarios: {
+            business_hours_confirmed: true,
+            human_handoff_enabled: true,
+          },
+        })
+        .eq("tenant_id", ctx.tenantId),
+      ctx.admin
+        .from("organizations")
+        .update({
+          onboarding_completed: true,
+          onboarding_step: 4,
+        })
+        .eq("id", ctx.workspaceId),
+      ctx.admin
+        .from("tenants")
+        .update({
+          ia_ativa: true,
+          onboarding_completed: true,
+          onboarding_step: 4,
+        })
+        .eq("id", ctx.tenantId),
+    ]);
+
+    const unlockedBadge = await markStepCompletedServer(ctx, "launch", {
+      aiDisclosureEnabled: true,
+      humanHandoffEnabled: true,
+      businessHoursConfirmed: true,
+      activatedAt: nowIso,
+    });
+
+    // Optional extra AI credits reward — STRICTLY OFF (0) by default and capped per workspace
+    const { data: stateRow } = await ctx.admin
+      .from("onboarding_workspace_state")
+      .select("extra_credits_rewarded")
+      .eq("workspace_id", ctx.workspaceId)
+      .single();
+
+    const alreadyRewarded = Number(stateRow?.extra_credits_rewarded || 0);
+    let grantedCredits = 0;
+    if (
+      ONBOARDING_REWARD_CONFIG.extraAiCreditsEnabled &&
+      ONBOARDING_REWARD_CONFIG.extraAiCreditsAmount > 0 &&
+      alreadyRewarded === 0
+    ) {
+      grantedCredits = Math.min(
+        ONBOARDING_REWARD_CONFIG.extraAiCreditsAmount,
+        ONBOARDING_REWARD_CONFIG.maxExtraAiCreditsPerWorkspace
+      );
+    }
+
+    await ctx.admin
+      .from("onboarding_workspace_state")
+      .update({
+        founder_badge_unlocked: true,
+        completed_at: nowIso,
+        extra_credits_rewarded: alreadyRewarded + grantedCredits,
+      })
+      .eq("workspace_id", ctx.workspaceId);
+
+    await emitSecurityEvent({
+      organizationId: ctx.workspaceId,
+      requestId: ctx.requestId,
+      actorUserId: ctx.userId,
+      eventType: "onboarding_completed",
+      resource: "route:/onboarding",
+      severity: "info",
+      ipAddress: ctx.ipAddress,
+      metadata: { founderBadgeUnlocked: true, extraCreditsRewarded: grantedCredits },
+    });
+
+    await recordServerOnboardingAnalytics({
+      workspaceId: ctx.workspaceId,
+      userId: ctx.userId,
+      eventName: "onboarding_completed",
+      stepKey: "launch",
+      metadata: { founderBadgeUnlocked: true, extraCreditsRewarded: grantedCredits },
+    });
+
+    const snapshot = await buildOnboardingSnapshot(ctx);
+    revalidatePath("/onboarding");
+    revalidatePath("/settings");
+    revalidatePath("/dashboard");
+
+    return {
+      ok: true,
+      snapshot,
+      unlockedBadge,
+      data: { extraCreditsRewarded: grantedCredits },
+    };
+  } catch (err) {
+    return handleActionError(err) as OnboardingActionResult<{ extraCreditsRewarded: number }>;
+  }
+}
+
+export async function saveBonusStepAction(params: {
+  stepKey: "bonus_flows" | "bonus_hours";
+  enabled: boolean;
+}): Promise<OnboardingActionResult> {
+  try {
+    const def = ONBOARDING_STEPS.find((s) => s.key === params.stepKey);
+    if (!def) return { ok: false, error: "Invalid bonus step" };
+
+    const ctx = await resolveServerOnboardingContext(true);
+    if (!planMeetsMinimum(ctx.planSlug, def.minimumPlan)) {
+      return {
+        ok: false,
+        code: "plan_required",
+        requiredPlan: def.minimumPlan,
+        error: "This bonus step requires the Professional plan or higher.",
+      };
+    }
+
+    await markStepCompletedServer(ctx, params.stepKey, { enabled: Boolean(params.enabled) });
+    const snapshot = await buildOnboardingSnapshot(ctx);
+    revalidatePath("/onboarding");
+    return { ok: true, snapshot };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}

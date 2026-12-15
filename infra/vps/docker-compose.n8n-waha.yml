@@ -1,0 +1,56 @@
+services:
+  n8n:
+    image: n8nio/n8n:1.80.3
+    container_name: flowik-n8n
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      - N8N_HOST=${N8N_HOST:-n8n.flowik.com}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=https
+      - NODE_ENV=production
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_USER_MANAGEMENT_JWT_SECRET=${N8N_JWT_SECRET:?required}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:?required}
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=${N8N_PG_HOST:?required}
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=${N8N_PG_DB:-n8n}
+      - DB_POSTGRESDB_USER=${N8N_PG_USER:?required}
+      - DB_POSTGRESDB_PASSWORD=${N8N_PG_PASSWORD:?required}
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - flowik_internal
+
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: flowik-waha
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3000"
+    environment:
+      - WAHA_API_KEY=${WAHA_API_KEY:?required}
+      - WAHA_DASHBOARD_ENABLED=false
+      - WHATSAPP_HOOK_URL=${APP_WAHA_WEBHOOK_URL:?required}
+      - WHATSAPP_HOOK_EVENTS=message,session.status
+      - WHATSAPP_HOOK_HMAC_KEY=${WAHA_WEBHOOK_HMAC_SECRET:?required}
+      - WHATSAPP_RESTART_ALL_SESSIONS=true
+    volumes:
+      - waha_sessions:/app/.sessions
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --header=\"X-Api-Key: $${WAHA_API_KEY}\" http://127.0.0.1:3000/api/sessions || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - flowik_internal
+
+volumes:
+  n8n_data:
+  waha_sessions:
+
+networks:
+  flowik_internal:
+    driver: bridge

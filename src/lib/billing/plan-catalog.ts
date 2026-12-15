@@ -1,15 +1,27 @@
-import { getCurrencyForLocale } from "@/i18n/config";
-import type { Locale, Plan, PlanSlug, SupportedCurrency } from "@/types/saas";
+import {
+  PLAN_CATALOG,
+  getPlanPriceForLocale,
+  isValidBillingInterval,
+  isValidPlanSlug,
+  normalizePlanSlug,
+  toDbPlanSlug,
+  type BillingInterval,
+  type CanonicalPlanSlug,
+  type CurrencyPriceSet,
+} from "@config/plans";
+import type { Plan, PlanSlug, SupportedCurrency } from "@/types/saas";
 
-export type BillingInterval = "monthly" | "annual" | "biennial";
-
-export interface CurrencyPriceSet {
-  monthly: number;
-  annualTotal: number;
-  annualMonthly: number;
-  biennialTotal: number;
-  biennialMonthly: number;
-}
+export {
+  PLAN_CATALOG,
+  getPlanPriceForLocale,
+  isValidBillingInterval,
+  isValidPlanSlug,
+  normalizePlanSlug,
+  toDbPlanSlug,
+  type BillingInterval,
+  type CanonicalPlanSlug,
+  type CurrencyPriceSet,
+};
 
 export interface PlanPricingTier {
   name: string;
@@ -20,112 +32,29 @@ export interface PlanPricingTier {
   prices: Record<SupportedCurrency, CurrencyPriceSet>;
 }
 
-export const PLAN_PRICING_MATRIX: Record<PlanSlug, PlanPricingTier> = {
-  starter: {
-    name: "START",
-    maxLeads: 500,
+function mapDefinitionToTier(slug: CanonicalPlanSlug): PlanPricingTier {
+  const def = PLAN_CATALOG[slug];
+  return {
+    name: def.displayName,
+    maxLeads: def.limits.maxLeadsPerMonth,
     trialDays: 3,
-    stripeProductId: "prod_VoIlhaZJJNNjyt",
-    stripePrices: {
-      monthly: "price_1UmgAcGLp4Yurzo6MtnlLMU1",
-      annual: "price_1UmgAdGLp4Yurzo6ufl5djHv",
-      biennial: "price_1UmgAdGLp4Yurzo6XUTOmUav",
-    },
-    prices: {
-      USD: {
-        monthly: 150,
-        annualTotal: 1500,
-        annualMonthly: 125,
-        biennialTotal: 2880,
-        biennialMonthly: 120,
-      },
-      BRL: {
-        monthly: 825,
-        annualTotal: 8250,
-        annualMonthly: 688,
-        biennialTotal: 15840,
-        biennialMonthly: 660,
-      },
-      EUR: {
-        monthly: 138,
-        annualTotal: 1380,
-        annualMonthly: 115,
-        biennialTotal: 2650,
-        biennialMonthly: 110,
-      },
-    },
-  },
-  professional: {
-    name: "PROFESSIONAL",
-    maxLeads: 2000,
-    trialDays: 3,
-    stripeProductId: "prod_VoIl5V6bfKvyzm",
-    stripePrices: {
-      monthly: "price_1UmgAeGLp4Yurzo6eXgKZjb4",
-      annual: "price_1UmgAfGLp4Yurzo6y8PRXv4l",
-      biennial: "price_1UmgAfGLp4Yurzo6EaBc2WEz",
-    },
-    prices: {
-      USD: {
-        monthly: 499,
-        annualTotal: 4990,
-        annualMonthly: 416,
-        biennialTotal: 9580,
-        biennialMonthly: 399,
-      },
-      BRL: {
-        monthly: 2745,
-        annualTotal: 27445,
-        annualMonthly: 2287,
-        biennialTotal: 52690,
-        biennialMonthly: 2195,
-      },
-      EUR: {
-        monthly: 459,
-        annualTotal: 4591,
-        annualMonthly: 383,
-        biennialTotal: 8814,
-        biennialMonthly: 367,
-      },
-    },
-  },
-  business: {
-    name: "BUSINESS",
-    maxLeads: 6000,
-    trialDays: 3,
-    stripeProductId: "prod_VoIlRDF4Z8KYga",
-    stripePrices: {
-      monthly: "price_1UmgAgGLp4Yurzo6i7pQDGtF",
-      annual: "price_1UmgAgGLp4Yurzo6PNj1s9Mh",
-      biennial: "price_1UmgAhGLp4Yurzo641zSEJv6",
-    },
-    prices: {
-      USD: {
-        monthly: 1100,
-        annualTotal: 11000,
-        annualMonthly: 917,
-        biennialTotal: 21120,
-        biennialMonthly: 880,
-      },
-      BRL: {
-        monthly: 6050,
-        annualTotal: 60500,
-        annualMonthly: 5042,
-        biennialTotal: 116160,
-        biennialMonthly: 4840,
-      },
-      EUR: {
-        monthly: 1012,
-        annualTotal: 10120,
-        annualMonthly: 843,
-        biennialTotal: 19430,
-        biennialMonthly: 810,
-      },
-    },
-  },
+    stripeProductId: def.stripeProductId,
+    stripePrices: def.stripePrices,
+    prices: def.prices,
+  };
+}
+
+export const PLAN_PRICING_MATRIX: Record<
+  "starter" | "professional" | "business",
+  PlanPricingTier
+> = {
+  starter: mapDefinitionToTier("start"),
+  professional: mapDefinitionToTier("professional"),
+  business: mapDefinitionToTier("business"),
 };
 
-export const PLAN_ORDER: Record<PlanSlug, number> = {
+export const PLAN_ORDER: Record<"start" | "starter" | "professional" | "business", number> = {
+  start: 0,
   starter: 0,
   professional: 1,
   business: 2,
@@ -134,25 +63,27 @@ export const PLAN_ORDER: Record<PlanSlug, number> = {
 export const DEFAULT_CONFIGURABLE_PLANS: Plan[] = [
   {
     id: "starter",
-    name: "START",
+    name: PLAN_CATALOG.start.displayName,
     slug: "starter",
-    description:
-      "Your first AI sales assistant. It answers leads while you sleep.",
-    stripe_product_id: PLAN_PRICING_MATRIX.starter.stripeProductId,
-    stripe_price_id: PLAN_PRICING_MATRIX.starter.stripePrices.monthly,
+    description: "Your first AI sales assistant. It answers leads while you sleep.",
+    stripe_product_id: PLAN_CATALOG.start.stripeProductId,
+    stripe_price_id: PLAN_CATALOG.start.stripePrices.monthly,
     currency: "USD",
-    monthly_price: PLAN_PRICING_MATRIX.starter.prices.USD.monthly,
+    monthly_price: PLAN_CATALOG.start.prices.USD.monthly,
     limits: {
-      max_users: 3,
-      max_leads: PLAN_PRICING_MATRIX.starter.maxLeads,
-      ai_credits_monthly: 500,
-      automations_enabled: false,
-      max_pipelines: 1,
-      support_level: "standard",
-      stripe_prices: PLAN_PRICING_MATRIX.starter.stripePrices,
+      max_users: PLAN_CATALOG.start.limits.maxUsers,
+      max_leads: PLAN_CATALOG.start.limits.maxLeadsPerMonth,
+      ai_credits_monthly: PLAN_CATALOG.start.limits.aiCreditsMonthly,
+      automations_enabled: PLAN_CATALOG.start.limits.automationsEnabled,
+      max_pipelines: PLAN_CATALOG.start.limits.maxPipelines,
+      max_whatsapp_numbers: PLAN_CATALOG.start.limits.maxWhatsappNumbers,
+      custom_stages: PLAN_CATALOG.start.limits.customStages,
+      rbac_mode: PLAN_CATALOG.start.limits.rbacMode,
+      support_level: PLAN_CATALOG.start.limits.supportLevel,
+      stripe_prices: PLAN_CATALOG.start.stripePrices,
     },
     features: [
-      "AI answers and qualifies every new lead on WhatsApp, SMS and calls, day and night",
+      "AI answers every new lead on WhatsApp, day and night",
       "Understands text, voice notes, images and PDFs",
       "Lead score (hot, warm, cold) and intent summary",
       "One shared inbox for the whole team",
@@ -167,22 +98,25 @@ export const DEFAULT_CONFIGURABLE_PLANS: Plan[] = [
   },
   {
     id: "professional",
-    name: "PROFESSIONAL",
+    name: PLAN_CATALOG.professional.displayName,
     slug: "professional",
     description:
       "Everything in Start, plus automation that moves leads forward without you.",
-    stripe_product_id: PLAN_PRICING_MATRIX.professional.stripeProductId,
-    stripe_price_id: PLAN_PRICING_MATRIX.professional.stripePrices.monthly,
+    stripe_product_id: PLAN_CATALOG.professional.stripeProductId,
+    stripe_price_id: PLAN_CATALOG.professional.stripePrices.monthly,
     currency: "USD",
-    monthly_price: PLAN_PRICING_MATRIX.professional.prices.USD.monthly,
+    monthly_price: PLAN_CATALOG.professional.prices.USD.monthly,
     limits: {
-      max_users: 15,
-      max_leads: PLAN_PRICING_MATRIX.professional.maxLeads,
-      ai_credits_monthly: 3000,
-      automations_enabled: true,
-      max_pipelines: 5,
-      support_level: "priority",
-      stripe_prices: PLAN_PRICING_MATRIX.professional.stripePrices,
+      max_users: PLAN_CATALOG.professional.limits.maxUsers,
+      max_leads: PLAN_CATALOG.professional.limits.maxLeadsPerMonth,
+      ai_credits_monthly: PLAN_CATALOG.professional.limits.aiCreditsMonthly,
+      automations_enabled: PLAN_CATALOG.professional.limits.automationsEnabled,
+      max_pipelines: PLAN_CATALOG.professional.limits.maxPipelines,
+      max_whatsapp_numbers: PLAN_CATALOG.professional.limits.maxWhatsappNumbers,
+      custom_stages: PLAN_CATALOG.professional.limits.customStages,
+      rbac_mode: PLAN_CATALOG.professional.limits.rbacMode,
+      support_level: PLAN_CATALOG.professional.limits.supportLevel,
+      stripe_prices: PLAN_CATALOG.professional.stripePrices,
     },
     features: [
       "Everything in Start",
@@ -199,22 +133,24 @@ export const DEFAULT_CONFIGURABLE_PLANS: Plan[] = [
   },
   {
     id: "business",
-    name: "BUSINESS",
+    name: PLAN_CATALOG.business.displayName,
     slug: "business",
-    description:
-      "Everything in Professional, built for large teams and multiple regions.",
-    stripe_product_id: PLAN_PRICING_MATRIX.business.stripeProductId,
-    stripe_price_id: PLAN_PRICING_MATRIX.business.stripePrices.monthly,
+    description: "Everything in Professional, built for large teams and multiple regions.",
+    stripe_product_id: PLAN_CATALOG.business.stripeProductId,
+    stripe_price_id: PLAN_CATALOG.business.stripePrices.monthly,
     currency: "USD",
-    monthly_price: PLAN_PRICING_MATRIX.business.prices.USD.monthly,
+    monthly_price: PLAN_CATALOG.business.prices.USD.monthly,
     limits: {
-      max_users: 50,
-      max_leads: PLAN_PRICING_MATRIX.business.maxLeads,
-      ai_credits_monthly: 15000,
-      automations_enabled: true,
-      max_pipelines: 20,
-      support_level: "dedicated",
-      stripe_prices: PLAN_PRICING_MATRIX.business.stripePrices,
+      max_users: PLAN_CATALOG.business.limits.maxUsers,
+      max_leads: PLAN_CATALOG.business.limits.maxLeadsPerMonth,
+      ai_credits_monthly: PLAN_CATALOG.business.limits.aiCreditsMonthly,
+      automations_enabled: PLAN_CATALOG.business.limits.automationsEnabled,
+      max_pipelines: PLAN_CATALOG.business.limits.maxPipelines,
+      max_whatsapp_numbers: PLAN_CATALOG.business.limits.maxWhatsappNumbers,
+      custom_stages: PLAN_CATALOG.business.limits.customStages,
+      rbac_mode: PLAN_CATALOG.business.limits.rbacMode,
+      support_level: PLAN_CATALOG.business.limits.supportLevel,
+      stripe_prices: PLAN_CATALOG.business.stripePrices,
     },
     features: [
       "Everything in Professional",
@@ -231,69 +167,30 @@ export const DEFAULT_CONFIGURABLE_PLANS: Plan[] = [
   },
 ];
 
-export function isValidPlanSlug(slug: string | null | undefined): slug is PlanSlug {
-  return slug === "starter" || slug === "professional" || slug === "business";
-}
-
-export function isValidBillingInterval(
-  interval: string | null | undefined
-): interval is BillingInterval {
-  return interval === "monthly" || interval === "annual" || interval === "biennial";
-}
-
-export function getPlanPriceForLocale(
-  slug: PlanSlug,
-  interval: BillingInterval,
-  locale: Locale
-): {
-  currency: SupportedCurrency;
-  monthlyEquivalent: number;
-  totalAmount: number;
-  lookupKey: string;
-  trialDays: number;
-} {
-  const currency = getCurrencyForLocale(locale);
-  const tier = PLAN_PRICING_MATRIX[slug];
-  const priceSet = tier.prices[currency];
-
-  const monthlyEquivalent =
-    interval === "annual"
-      ? priceSet.annualMonthly
-      : interval === "biennial"
-      ? priceSet.biennialMonthly
-      : priceSet.monthly;
-
-  const totalAmount =
-    interval === "annual"
-      ? priceSet.annualTotal
-      : interval === "biennial"
-      ? priceSet.biennialTotal
-      : priceSet.monthly;
-
-  return {
-    currency,
-    monthlyEquivalent,
-    totalAmount,
-    lookupKey: `flowik_${slug}_${interval}`,
-    trialDays: tier.trialDays,
-  };
-}
-
 export function hydratePlanWithOfficialPricing(plan: Plan): Plan {
   if (!isValidPlanSlug(plan.slug)) return plan;
-  const official = PLAN_PRICING_MATRIX[plan.slug];
+  const canonical = normalizePlanSlug(plan.slug) ?? "start";
+  const def = PLAN_CATALOG[canonical];
   return {
     ...plan,
-    name: official.name,
+    name: def.displayName,
     currency: plan.currency || "USD",
-    monthly_price: plan.monthly_price ?? official.prices.USD.monthly,
-    stripe_product_id: plan.stripe_product_id ?? official.stripeProductId,
-    stripe_price_id: plan.stripe_price_id ?? official.stripePrices.monthly,
+    monthly_price: plan.monthly_price ?? def.prices.USD.monthly,
+    stripe_product_id: plan.stripe_product_id ?? def.stripeProductId,
+    stripe_price_id: plan.stripe_price_id ?? def.stripePrices.monthly,
     limits: {
       ...plan.limits,
-      max_leads: official.maxLeads,
+      max_users: def.limits.maxUsers,
+      max_leads: def.limits.maxLeadsPerMonth,
+      ai_credits_monthly: def.limits.aiCreditsMonthly,
+      automations_enabled: def.limits.automationsEnabled,
+      max_pipelines: def.limits.maxPipelines,
+      max_whatsapp_numbers: def.limits.maxWhatsappNumbers,
+      custom_stages: def.limits.customStages,
+      rbac_mode: def.limits.rbacMode,
+      support_level: def.limits.supportLevel,
       stripe_prices: {
-        ...official.stripePrices,
+        ...def.stripePrices,
         ...(plan.limits?.stripe_prices ?? {}),
       },
     },

@@ -1,18 +1,28 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getStripeServerClient } from "@/lib/stripe/server";
 import {
   PLAN_PRICING_MATRIX,
-  isValidBillingInterval,
   isValidPlanSlug,
+  toDbPlanSlug,
   type BillingInterval,
 } from "@/lib/billing/plan-catalog";
-
-const ALLOWED_CURRENCIES = new Set(["usd", "brl", "eur"]);
+import { checkoutRequestSchema, verifyTurnstileToken } from "@/lib/security/validation";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
+import { extractClientIp, verifyCsrfOrigin } from "@/lib/security/session";
+import { emitSecurityEvent } from "@/lib/security/audit";
 
 export async function POST(req: NextRequest) {
+  const requestId = req.headers.get("x-request-id") || crypto.randomUUID();
+  const ipAddress = extractClientIp(req);
+
   try {
+    if (!verifyCsrfOrigin(req)) {
+      return NextResponse.json({ error: "CSRF validation failed" }, { status: 403 });
+    }
+
     const supabase = await createSupabaseServerClient();
     const admin = createSupabaseAdminClient();
     const stripe = getStripeServerClient();
@@ -40,23 +50,35 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json().catch(() => ({}));
-    const planSlug = typeof body?.planSlug === "string" ? body.planSlug.trim().toLowerCase() : "";
-    const rawInterval =
-      typeof body?.billingInterval === "string"
-        ? body.billingInterval.trim().toLowerCase()
-        : "annual";
-    const billingInterval: BillingInterval = isValidBillingInterval(rawInterval)
-      ? rawInterval
-      : "annual";
+    const rl = await checkRateLimit("api", `checkout:${user.id}`, { limit: 15, windowSeconds: 60 });
+    if (!rl.allowed) {
+      return buildRateLimitResponse(rl);
+    }
 
-    const rawCurrency =
-      typeof body?.currency === "string" ? body.currency.trim().toLowerCase() : "usd";
-    const currency = ALLOWED_CURRENCIES.has(rawCurrency) ? rawCurrency : "usd";
+    const rawBody = await req.json().catch(() => ({}));
+    const parsedBody = checkoutRequestSchema.safeParse(rawBody);
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        { error: "Invalid checkout selection", details: parsedBody.error.flatten() },
+        { status: 400 }
+      );
+    }
 
-    if (!isValidPlanSlug(planSlug)) {
+    if (parsedBody.data.turnstileToken) {
+      const botCheck = await verifyTurnstileToken(parsedBody.data.turnstileToken, ipAddress);
+      if (!botCheck.ok) {
+        return NextResponse.json({ error: botCheck.reason || "Bot challenge failed" }, { status: 403 });
+      }
+    }
+
+    const rawPlanSlug = parsedBody.data.planSlug;
+    const billingInterval: BillingInterval = parsedBody.data.billingInterval;
+    const currency = parsedBody.data.currency;
+
+    if (!isValidPlanSlug(rawPlanSlug)) {
       return NextResponse.json({ error: "Invalid plan selection" }, { status: 400 });
     }
+    const planSlug = toDbPlanSlug(rawPlanSlug);
 
     // Validate plan from trusted database catalog (never trust client-supplied price or Price ID)
     const { data: plan, error: planError } = await admin
@@ -109,17 +131,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Ensure user has an organization (prevent duplicates)
+    // Ensure user has an organization (prevent duplicates); enforce owner-only when membership exists
     let organizationId: string | null = null;
     const { data: membership } = await admin
       .from("organization_members")
       .select("organization_id, role")
       .eq("user_id", user.id)
-      .in("role", ["owner", "admin"])
       .limit(1)
       .maybeSingle();
 
     if (membership?.organization_id) {
+      if (membership.role !== "owner") {
+        await emitSecurityEvent({
+          organizationId: membership.organization_id,
+          requestId,
+          actorUserId: user.id,
+          eventType: "billing_checkout_forbidden_role",
+          resource: "api:billing:write",
+          severity: "warning",
+          ipAddress,
+          metadata: { role: membership.role },
+        });
+        return NextResponse.json(
+          { error: "Only the workspace owner can manage billing plans.", code: "forbidden" },
+          { status: 403 }
+        );
+      }
       organizationId = membership.organization_id;
     } else {
       const displayName = user.user_metadata?.full_name
@@ -223,7 +260,7 @@ export async function POST(req: NextRequest) {
           currency,
         },
       },
-      success_url: `${origin}/crm/onboarding?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+      success_url: `${origin}/onboarding?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/billing?checkout=canceled`,
     });
 

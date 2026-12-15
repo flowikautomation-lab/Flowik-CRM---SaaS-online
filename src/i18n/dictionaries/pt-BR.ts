@@ -244,7 +244,7 @@ export const ptBR: Dictionary = {
         name: "START",
         description: "Seu primeiro assistente de vendas com IA. Responde seus leads enquanto você dorme.",
         features: [
-          "A IA responde e qualifica cada novo lead no WhatsApp, SMS e ligações, de dia e de noite",
+          "A IA responde cada novo lead no WhatsApp, de dia e de noite",
           "Entende texto, áudios, imagens e PDFs",
           "Nota do lead (quente, morno, frio) e resumo da intenção",
           "Uma caixa de entrada compartilhada para a equipe",
@@ -491,9 +491,11 @@ export const ptBR: Dictionary = {
       noSubscription: "Nenhuma assinatura ativa encontrada.",
       statuses: {
         pending: "Pagamento Pendente",
+        trialing: "Teste Grátis (3 dias)",
         incomplete: "Checkout Incompleto",
         active: "Ativa",
         past_due: "Pagamento em Atraso",
+        paused: "Pausada",
         canceled: "Cancelada",
         unpaid: "Não Paga",
         incomplete_expired: "Expirada",

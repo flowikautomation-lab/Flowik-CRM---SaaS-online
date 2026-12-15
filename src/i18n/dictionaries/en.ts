@@ -242,7 +242,7 @@ export const en = {
         name: "START",
         description: "Your first AI sales assistant. It answers leads while you sleep.",
         features: [
-          "AI answers and qualifies every new lead on WhatsApp, SMS and calls, day and night",
+          "AI answers every new lead on WhatsApp, day and night",
           "Understands text, voice notes, images and PDFs",
           "Lead score (hot, warm, cold) and intent summary",
           "One shared inbox for the whole team",
@@ -489,9 +489,11 @@ export const en = {
       noSubscription: "No active subscription found.",
       statuses: {
         pending: "Pending Payment",
+        trialing: "3-Day Free Trial",
         incomplete: "Incomplete Checkout",
         active: "Active",
         past_due: "Past Due",
+        paused: "Paused",
         canceled: "Canceled",
         unpaid: "Unpaid",
         incomplete_expired: "Expired",

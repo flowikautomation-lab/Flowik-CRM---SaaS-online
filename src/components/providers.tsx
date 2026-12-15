@@ -3,6 +3,7 @@
 import React from "react";
 import { MotionConfig } from "framer-motion";
 import { I18nProvider } from "@/i18n/provider";
+import { CookieBanner } from "@/components/legal/CookieBanner";
 import type { Locale } from "@/types/saas";
 
 export function AppProviders({
@@ -14,7 +15,10 @@ export function AppProviders({
 }) {
   return (
     <MotionConfig reducedMotion="user">
-      <I18nProvider initialLocale={initialLocale}>{children}</I18nProvider>
+      <I18nProvider initialLocale={initialLocale}>
+        {children}
+        <CookieBanner />
+      </I18nProvider>
     </MotionConfig>
   );
 }

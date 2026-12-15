@@ -244,7 +244,7 @@ export const es: Dictionary = {
         name: "START",
         description: "Tu primer asistente de ventas con IA. Responde a tus leads mientras duermes.",
         features: [
-          "La IA responde y califica cada nuevo lead en WhatsApp, SMS y llamadas, día y noche",
+          "La IA responde cada nuevo lead en WhatsApp, día y noche",
           "Entiende texto, notas de voz, imágenes y PDFs",
           "Puntuación del lead (caliente, tibio, frío) y resumen de intención",
           "Una bandeja de entrada compartida para todo el equipo",
@@ -491,9 +491,11 @@ export const es: Dictionary = {
       noSubscription: "No se encontró una suscripción activa.",
       statuses: {
         pending: "Pago Pendiente",
+        trialing: "Prueba Gratis (3 días)",
         incomplete: "Checkout Incompleto",
         active: "Activa",
         past_due: "Pago Vencido",
+        paused: "Pausada",
         canceled: "Cancelada",
         unpaid: "Impaga",
         incomplete_expired: "Expirada",
