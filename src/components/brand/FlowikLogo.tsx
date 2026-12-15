@@ -10,8 +10,7 @@ export function FlowikLogo({
   size?: "sm" | "md" | "lg";
   showBadge?: boolean;
 }) {
-  const boxSize = size === "sm" ? "w-7 h-7" : size === "lg" ? "w-9 h-9" : "w-8 h-8";
-  const imgHeight = size === "sm" ? "h-4" : size === "lg" ? "h-6" : "h-5";
+  const imgHeight = size === "sm" ? "h-5" : size === "lg" ? "h-7" : "h-6";
   const textSize = size === "sm" ? "text-sm" : size === "lg" ? "text-lg" : "text-base";
 
   return (
@@ -20,15 +19,11 @@ export function FlowikLogo({
       className="inline-flex items-center gap-2.5 group focus:outline-none"
       aria-label="FLOWIK CRM Home"
     >
-      <div
-        className={`relative flex items-center justify-center ${boxSize} rounded-lg bg-[#16161E] border border-white/[0.14] shadow-[0_2px_14px_rgba(0,0,0,0.6)] group-hover:border-white/30 transition-colors overflow-hidden shrink-0`}
-      >
-        <img
-          src="/flowik-logo.png"
-          alt="FLOWIK"
-          className={`${imgHeight} w-auto object-contain invert mix-blend-screen select-none`}
-        />
-      </div>
+      <img
+        src="/flowik-logo.png"
+        alt="FLOWIK"
+        className={`${imgHeight} w-auto object-contain shrink-0 brightness-110 select-none transition-transform duration-200 group-hover:scale-[1.03]`}
+      />
       <div className="flex items-center gap-1.5">
         <span className={`${textSize} font-semibold tracking-tight text-[#F5F5F7]`}>
           FLOWIK
