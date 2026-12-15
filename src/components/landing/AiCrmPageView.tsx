@@ -646,24 +646,24 @@ export function AiCrmPageView() {
             <span>{copy.badge}</span>
           </span>
 
-          <h1 className="mt-6 text-4xl sm:text-5xl md:text-[54px] font-semibold tracking-[-0.03em] leading-[1.07] text-white">
+          <h1 className="mt-6 text-[32px] leading-[1.1] sm:text-5xl md:text-[54px] font-semibold tracking-[-0.03em] sm:leading-[1.07] text-white">
             {copy.heroTitle}
           </h1>
           <p className="mt-5 text-sm sm:text-base text-zinc-300 max-w-2xl mx-auto leading-relaxed">
             {copy.heroSub}
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-8 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
             <Link
               href="/pricing"
-              className="inline-flex items-center gap-2 rounded-full bg-white hover:bg-zinc-200 px-6 py-2.5 text-xs sm:text-sm font-semibold text-[#09090B] transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-white hover:bg-zinc-200 px-6 py-2.5 text-xs sm:text-sm font-semibold text-[#09090B] transition-colors"
             >
               <span>{copy.primaryCta}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
             <a
               href="#roi-simulator"
-              className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.04] hover:bg-white/[0.09] px-6 py-2.5 text-xs sm:text-sm font-medium text-white transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.04] hover:bg-white/[0.09] px-6 py-2.5 text-xs sm:text-sm font-medium text-white transition-colors"
             >
               <BarChart3 className="w-4 h-4 text-[#A78BFA]" />
               <span>{copy.secondaryCta}</span>
@@ -746,7 +746,7 @@ export function AiCrmPageView() {
                 <p className="text-xs sm:text-sm font-medium text-zinc-200 mb-2.5">
                   {copy.speedLabel}
                 </p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {copy.speedOptions.map((opt) => {
                     const active = opt.id === speedId;
                     return (
@@ -777,7 +777,7 @@ export function AiCrmPageView() {
 
                 <div className="mt-5 pb-5 border-b border-white/[0.10]">
                   <p className="text-xs text-zinc-400">{copy.roiRevenueLabel}</p>
-                  <p className="mt-1.5 text-3xl sm:text-4xl font-semibold tracking-tight text-white tabular-nums">
+                  <p className="mt-1.5 text-2xl sm:text-4xl font-semibold tracking-tight text-white tabular-nums break-words">
                     + {formattedRevenue}
                   </p>
                 </div>

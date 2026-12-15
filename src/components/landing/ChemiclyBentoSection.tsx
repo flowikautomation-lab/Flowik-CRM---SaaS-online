@@ -46,59 +46,59 @@ export function ChemiclyBentoSection() {
         </div>
 
         {/* 6-Card Asymmetric Bento Grid (50/50, 60/40, 42/58 matching Chemicly reference) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4">
           {/* Card 1 (50%): 3 Fanned High-Contrast Mini UI Screens */}
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.15 }}
-            className="lg:col-span-6 rounded-2xl border border-white/[0.08] bg-[#0E0E13] p-6 flex flex-col justify-between min-h-[320px]"
+            className="md:col-span-1 lg:col-span-6 rounded-2xl border border-white/[0.08] bg-[#0E0E13] p-5 sm:p-6 flex flex-col justify-between min-h-[300px] sm:min-h-[320px]"
           >
-            <div className="relative h-48 rounded-xl border border-white/[0.06] bg-[#08080C] subtle-grid overflow-hidden flex items-center justify-center">
-              <div className="flex items-center justify-center -space-x-4">
+            <div className="relative h-44 sm:h-48 rounded-xl border border-white/[0.06] bg-[#08080C] subtle-grid overflow-hidden flex items-center justify-center">
+              <div className="flex items-center justify-center -space-x-5 sm:-space-x-4">
                 {/* Left Tilted Dark Mini Screen */}
-                <div className="w-32 h-32 rounded-xl border border-white/[0.10] bg-[#14141B] p-3 -rotate-12 translate-y-2 shadow-2xl flex flex-col justify-between">
+                <div className="w-24 h-28 sm:w-32 sm:h-32 rounded-xl border border-white/[0.10] bg-[#14141B] p-2.5 sm:p-3 -rotate-12 translate-y-2 shadow-2xl flex flex-col justify-between">
                   <div className="flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-white/30" />
                     <span className="w-1.5 h-1.5 rounded-full bg-white/20" />
                   </div>
                   <div className="space-y-1.5">
-                    <div className="h-2 w-16 rounded bg-white/15" />
-                    <div className="h-1.5 w-20 rounded bg-white/10" />
-                    <div className="h-8 w-full rounded bg-white/[0.05] border border-white/[0.06]" />
+                    <div className="h-2 w-14 sm:w-16 rounded bg-white/15" />
+                    <div className="h-1.5 w-16 sm:w-20 rounded bg-white/10" />
+                    <div className="h-7 sm:h-8 w-full rounded bg-white/[0.05] border border-white/[0.06]" />
                   </div>
                 </div>
 
                 {/* Center Elevated Crisp White Mini Dashboard Screen */}
-                <div className="w-36 h-36 rounded-xl border border-white bg-white text-[#09090B] p-3 z-10 shadow-[0_20px_50px_rgba(0,0,0,0.85)] flex flex-col justify-between">
+                <div className="w-28 h-32 sm:w-36 sm:h-36 rounded-xl border border-white bg-white text-[#09090B] p-2.5 sm:p-3 z-10 shadow-[0_20px_50px_rgba(0,0,0,0.85)] flex flex-col justify-between">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold tracking-tight">FLOWIK AI</span>
+                    <span className="text-[9px] sm:text-[10px] font-bold tracking-tight">FLOWIK AI</span>
                     <span className="px-1.5 py-0.5 rounded bg-[#8B5CF6]/15 text-[#7C3AED] text-[9px] font-mono font-semibold">
                       92%
                     </span>
                   </div>
                   <div className="space-y-1.5">
-                    <div className="flex items-end gap-1 h-12 pt-2">
-                      <div className="w-2.5 h-4 rounded-sm bg-zinc-200" />
-                      <div className="w-2.5 h-7 rounded-sm bg-zinc-300" />
-                      <div className="w-2.5 h-5 rounded-sm bg-zinc-200" />
-                      <div className="w-2.5 h-10 rounded-sm bg-[#8B5CF6]" />
-                      <div className="w-2.5 h-8 rounded-sm bg-zinc-900" />
+                    <div className="flex items-end gap-1 h-10 sm:h-12 pt-2">
+                      <div className="w-2 sm:w-2.5 h-4 rounded-sm bg-zinc-200" />
+                      <div className="w-2 sm:w-2.5 h-7 rounded-sm bg-zinc-300" />
+                      <div className="w-2 sm:w-2.5 h-5 rounded-sm bg-zinc-200" />
+                      <div className="w-2 sm:w-2.5 h-9 sm:h-10 rounded-sm bg-[#8B5CF6]" />
+                      <div className="w-2 sm:w-2.5 h-7 sm:h-8 rounded-sm bg-zinc-900" />
                     </div>
-                    <div className="h-1.5 w-20 rounded bg-zinc-200" />
+                    <div className="h-1.5 w-16 sm:w-20 rounded bg-zinc-200" />
                   </div>
                 </div>
 
                 {/* Right Tilted Dark Mini Screen */}
-                <div className="w-32 h-32 rounded-xl border border-white/[0.10] bg-[#14141B] p-3 rotate-12 translate-y-2 shadow-2xl flex flex-col justify-between">
+                <div className="w-24 h-28 sm:w-32 sm:h-32 rounded-xl border border-white/[0.10] bg-[#14141B] p-2.5 sm:p-3 rotate-12 translate-y-2 shadow-2xl flex flex-col justify-between">
                   <div className="flex items-center justify-between">
                     <span className="text-[9px] font-mono text-[#C4B5FD]">LIVE</span>
                     <Sparkles className="w-3 h-3 text-[#A78BFA]" />
                   </div>
                   <div className="space-y-1.5">
-                    <div className="h-2 w-14 rounded bg-white/15" />
-                    <div className="h-1.5 w-20 rounded bg-white/10" />
-                    <div className="h-8 w-full rounded bg-[#8B5CF6]/15 border border-[#8B5CF6]/30" />
+                    <div className="h-2 w-12 sm:w-14 rounded bg-white/15" />
+                    <div className="h-1.5 w-16 sm:w-20 rounded bg-white/10" />
+                    <div className="h-7 sm:h-8 w-full rounded bg-[#8B5CF6]/15 border border-[#8B5CF6]/30" />
                   </div>
                 </div>
               </div>
@@ -118,7 +118,7 @@ export function ChemiclyBentoSection() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.15 }}
             transition={{ delay: 0.05 }}
-            className="lg:col-span-6 rounded-2xl border border-white/[0.08] bg-[#0E0E13] p-6 flex flex-col justify-between min-h-[320px]"
+            className="md:col-span-1 lg:col-span-6 rounded-2xl border border-white/[0.08] bg-[#0E0E13] p-5 sm:p-6 flex flex-col justify-between min-h-[300px] sm:min-h-[320px]"
           >
             <div className="relative h-48 rounded-xl border border-white/[0.06] bg-[#08080C] subtle-grid p-4 flex flex-col justify-between overflow-hidden">
               <div className="flex flex-wrap gap-1.5">
@@ -168,10 +168,10 @@ export function ChemiclyBentoSection() {
             initial={{ opacity: 0, y: 14 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.15 }}
-            className="lg:col-span-7 rounded-2xl border border-white/[0.08] bg-[#0E0E13] p-6 flex flex-col justify-between min-h-[260px]"
+            className="md:col-span-1 lg:col-span-7 rounded-2xl border border-white/[0.08] bg-[#0E0E13] p-5 sm:p-6 flex flex-col justify-between min-h-[260px]"
           >
-            <div className="rounded-xl border border-white/[0.06] bg-[#08080C] p-6 space-y-5">
-              <div className="flex items-center justify-between text-xs">
+            <div className="rounded-xl border border-white/[0.06] bg-[#08080C] p-4 sm:p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-zinc-400">{dict.automation.eyebrow}</span>
                 <span className="font-mono text-[#C4B5FD]">SQL → Closed Won</span>
               </div>
@@ -204,7 +204,7 @@ export function ChemiclyBentoSection() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.15 }}
             transition={{ delay: 0.05 }}
-            className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[#0E0E13] p-6 flex flex-col justify-between min-h-[260px]"
+            className="md:col-span-1 lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[#0E0E13] p-5 sm:p-6 flex flex-col justify-between min-h-[260px]"
           >
             <div className="rounded-xl border border-white/[0.06] bg-[#08080C] subtle-grid p-6 flex flex-col items-center justify-center gap-3 flex-1">
               <div className="inline-flex items-center gap-2 rounded-full border border-[#8B5CF6]/40 bg-[#8B5CF6]/15 px-3 py-1 text-[11px] font-medium text-[#E9D5FF] shadow-[0_0_24px_rgba(139,92,246,0.25)]">
@@ -233,9 +233,9 @@ export function ChemiclyBentoSection() {
             initial={{ opacity: 0, y: 14 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.15 }}
-            className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[#0E0E13] p-6 flex flex-col justify-between min-h-[250px]"
+            className="md:col-span-1 lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[#0E0E13] p-5 sm:p-6 flex flex-col justify-between min-h-[250px]"
           >
-            <div className="rounded-xl border border-white/[0.06] bg-[#08080C] subtle-grid p-4 grid grid-cols-2 gap-3 flex-1 items-center">
+            <div className="rounded-xl border border-white/[0.06] bg-[#08080C] subtle-grid p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 items-center">
               <div className="rounded-lg border border-white/[0.09] bg-[#13131A] p-3 space-y-2.5">
                 <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white">
                   <Workflow className="w-3.5 h-3.5 text-[#A78BFA]" />
@@ -281,7 +281,7 @@ export function ChemiclyBentoSection() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.15 }}
             transition={{ delay: 0.05 }}
-            className="lg:col-span-7 rounded-2xl border border-white/[0.08] bg-[#0E0E13] p-6 flex flex-col justify-between min-h-[250px]"
+            className="md:col-span-1 lg:col-span-7 rounded-2xl border border-white/[0.08] bg-[#0E0E13] p-5 sm:p-6 flex flex-col justify-between min-h-[250px]"
           >
             <div className="rounded-xl border border-white/[0.06] bg-[#08080C] p-4 space-y-3 flex-1 flex flex-col justify-between">
               <div className="space-y-2">

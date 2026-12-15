@@ -315,26 +315,26 @@ export function FeaturesPageView() {
                 <p className="text-xs text-zinc-500">{copy.tableSub}</p>
               </div>
 
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <input
                   type="text"
                   value={filterEmail}
                   onChange={(e) => setFilterEmail(e.target.value)}
                   placeholder="Filter emails..."
-                  className="w-full max-w-[240px] rounded-lg border border-white/[0.10] bg-[#141419] px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-[#8B5CF6] focus:outline-none"
+                  className="flex-1 min-w-[180px] sm:max-w-[240px] rounded-lg border border-white/[0.10] bg-[#141419] px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-[#8B5CF6] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowAmountCol((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.10] bg-[#141419] px-3 py-1.5 text-xs text-zinc-300 hover:text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.10] bg-[#141419] px-3 py-1.5 text-xs text-zinc-300 hover:text-white cursor-pointer shrink-0"
                 >
                   <span>Columns</span>
                   <ChevronDown className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <div className="rounded-lg border border-white/[0.08] overflow-hidden">
-                <table className="w-full text-left text-xs">
+              <div className="rounded-lg border border-white/[0.08] overflow-x-auto">
+                <table className="w-full min-w-[460px] text-left text-xs">
                   <thead className="bg-[#0F0F14] border-b border-white/[0.08] text-zinc-400">
                     <tr>
                       <th className="py-2.5 px-3 w-8">

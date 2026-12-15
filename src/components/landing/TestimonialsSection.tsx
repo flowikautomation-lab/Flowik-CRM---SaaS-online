@@ -245,9 +245,9 @@ export function TestimonialsSection() {
         </div>
 
         {/* 3-Column, 3-Row Asymmetric Bento Grid matching 3. Homepage.png */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {/* Row 1 Left: Wide Card (col-span-2) */}
-          {renderCard(copy.cards[0], 0, "lg:col-span-2")}
+          {renderCard(copy.cards[0], 0, "md:col-span-2 lg:col-span-2")}
 
           {/* Rows 1-2 Right: Vertical Video Showcase Card (row-span-2) */}
           <motion.div
@@ -255,7 +255,7 @@ export function TestimonialsSection() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.15 }}
             transition={{ delay: 0.12 }}
-            className="lg:col-span-1 lg:row-span-2 rounded-2xl border border-white/[0.08] bg-[#0B0B0F] p-3 flex flex-col justify-between min-h-[380px] overflow-hidden"
+            className="md:col-span-1 md:row-span-2 lg:col-span-1 lg:row-span-2 rounded-2xl border border-white/[0.08] bg-[#0B0B0F] p-3 flex flex-col justify-between min-h-[340px] sm:min-h-[380px] overflow-hidden"
           >
             <div className="relative flex-1 rounded-xl overflow-hidden bg-[#0E0E13]">
               <img

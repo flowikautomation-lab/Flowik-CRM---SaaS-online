@@ -30,13 +30,14 @@ html {
   scroll-behavior: smooth;
   background-color: #060609;
   color: #f5f5f7;
+  overflow-x: clip;
 }
 
 body {
   background-color: #060609;
   color: #f5f5f7;
   font-family: var(--font-sans);
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

@@ -248,11 +248,11 @@ export function PricingSection({
           </p>
 
           {showBillingToggle && (
-            <div className="mt-8 inline-flex flex-wrap items-center justify-center gap-1 rounded-xl border border-white/[0.10] bg-[#0E0E13] p-1 text-xs">
+            <div className="mt-8 w-full max-w-md sm:max-w-none sm:w-auto mx-auto grid grid-cols-3 sm:inline-flex items-center gap-1 rounded-xl border border-white/[0.10] bg-[#0E0E13] p-1 text-[11px] sm:text-xs">
               <button
                 type="button"
                 onClick={() => setBillingInterval("monthly")}
-                className={`px-3.5 py-2 rounded-lg font-medium transition-colors cursor-pointer ${
+                className={`px-2 sm:px-3.5 py-2 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   billingInterval === "monthly"
                     ? "bg-white text-[#09090B] font-semibold"
                     : "text-zinc-400 hover:text-white"
@@ -264,7 +264,7 @@ export function PricingSection({
               <button
                 type="button"
                 onClick={() => setBillingInterval("annual")}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg font-medium transition-colors cursor-pointer ${
+                className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-medium transition-colors cursor-pointer ${
                   billingInterval === "annual"
                     ? "bg-white text-[#09090B] font-semibold"
                     : "text-zinc-400 hover:text-white"
@@ -272,7 +272,7 @@ export function PricingSection({
               >
                 <span>{toggleCopy.annual}</span>
                 <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-mono ${
+                  className={`rounded-md px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono whitespace-nowrap ${
                     billingInterval === "annual"
                       ? "bg-[#8B5CF6]/15 text-[#6D28D9] font-semibold"
                       : "bg-[#8B5CF6]/20 text-[#C4B5FD]"
@@ -285,15 +285,15 @@ export function PricingSection({
               <button
                 type="button"
                 onClick={() => setBillingInterval("biennial")}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg font-medium transition-colors cursor-pointer ${
+                className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-medium transition-colors cursor-pointer ${
                   billingInterval === "biennial"
                     ? "bg-white text-[#09090B] font-semibold"
                     : "text-zinc-400 hover:text-white"
                 }`}
               >
-                <span>{toggleCopy.biennial}</span>
+                <span className="whitespace-nowrap">{toggleCopy.biennial}</span>
                 <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-mono ${
+                  className={`rounded-md px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono whitespace-nowrap ${
                     billingInterval === "biennial"
                       ? "bg-[#8B5CF6]/15 text-[#6D28D9] font-semibold"
                       : "bg-white/10 text-zinc-200"
@@ -307,7 +307,7 @@ export function PricingSection({
         </div>
 
         {/* Plan Cards */}
-        <div className="mt-12 grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+        <div className="mt-10 sm:mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
           {plans.map((plan, idx) => {
             const localizedPlan = dict.pricing.plans[plan.slug];
             const isRecommended = plan.slug === "professional" || plan.is_recommended;
@@ -342,7 +342,9 @@ export function PricingSection({
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.15 }}
                 transition={{ duration: 0.4, delay: idx * 0.08 }}
-                className={`relative rounded-2xl p-7 flex flex-col justify-between transition-all ${
+                className={`relative rounded-2xl p-6 sm:p-7 flex flex-col justify-between transition-all ${
+                  idx === 2 ? "md:col-span-2 md:max-w-md md:mx-auto md:w-full lg:col-span-1 lg:max-w-none" : ""
+                } ${
                   isRecommended
                     ? "border border-[#8B5CF6]/70 chemicly-pro-card"
                     : "border border-white/[0.08] bg-[#09090D]"
@@ -455,12 +457,20 @@ export function PricingSection({
               </p>
             </div>
 
+            <p className="sm:hidden text-[11px] text-zinc-500 text-center mb-3">
+              {locale === "pt-BR"
+                ? "Deslize para comparar →"
+                : locale === "es"
+                ? "Desliza para comparar →"
+                : "Swipe to compare →"}
+            </p>
+
             <div className="rounded-2xl border border-white/[0.08] bg-[#09090D] overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[640px] text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-white/[0.08] bg-white/[0.02]">
-                      <th className="py-4 px-5 text-xs font-mono uppercase tracking-[0.14em] text-zinc-400 w-[38%]">
+                    <tr className="border-b border-white/[0.08] bg-[#0E0E14]">
+                      <th className="sticky left-0 z-10 bg-[#0E0E14] py-4 px-4 sm:px-5 text-xs font-mono uppercase tracking-[0.14em] text-zinc-400 w-[38%]">
                         {comparisonFeatureHeader}
                       </th>
                       <th className="py-4 px-5 text-xs font-semibold text-white text-center w-[20%]">
@@ -477,7 +487,7 @@ export function PricingSection({
                   <tbody className="divide-y divide-white/[0.06]">
                     {comparisonRows.map((row) => (
                       <tr key={row.label} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="py-3.5 px-5 text-xs sm:text-[13px] text-zinc-200 font-medium">
+                        <td className="sticky left-0 z-10 bg-[#09090D] py-3.5 px-4 sm:px-5 text-xs sm:text-[13px] text-zinc-200 font-medium">
                           {row.label}
                         </td>
                         <td className="py-3.5 px-5 text-center">

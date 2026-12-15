@@ -21,6 +21,19 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
+
   const homeLabel = locale === "pt-BR" ? "Início" : locale === "es" ? "Inicio" : "Home";
   const aboutLabel = locale === "pt-BR" ? "Sobre" : locale === "es" ? "Nosotros" : "About";
   const aiLabel = locale === "pt-BR" ? "IA no CRM" : locale === "es" ? "IA en CRM" : "AI CRM";
@@ -37,7 +50,7 @@ export function Navbar() {
     <header className="fixed top-0 inset-x-0 z-50 px-3 sm:px-6 pt-3.5 sm:pt-4 pointer-events-none">
       <div className="mx-auto max-w-5xl pointer-events-auto">
         <div
-          className={`flex items-center justify-between gap-3 sm:gap-4 h-14 px-4 sm:px-5 rounded-full border backdrop-blur-xl backdrop-saturate-150 transition-all duration-300 ${
+          className={`flex items-center justify-between gap-2 sm:gap-4 h-14 px-3 sm:px-5 rounded-full border backdrop-blur-xl backdrop-saturate-150 transition-all duration-300 ${
             scrolled
               ? "bg-[#09090F]/65 border-white/[0.16] shadow-[0_12px_40px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.12)]"
               : "bg-[#0B0B12]/45 border-white/[0.12] shadow-[0_8px_32px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.09)]"
@@ -88,6 +101,13 @@ export function Navbar() {
 
           <div className="flex lg:hidden items-center gap-2 shrink-0">
             <LanguageSelector compact />
+            <Link
+              href="/pricing"
+              className="hidden sm:inline-flex items-center gap-1 rounded-full bg-white hover:bg-zinc-200 px-3.5 py-1.5 text-xs font-semibold text-[#09090B] whitespace-nowrap transition-colors"
+            >
+              <span>{dict.nav.getStarted}</span>
+              <ArrowRight className="w-3 h-3" />
+            </Link>
             <button
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
@@ -116,7 +136,7 @@ export function Navbar() {
                       key={item.href}
                       href={item.href}
                       onClick={() => setMobileOpen(false)}
-                      className={`block px-3 py-2 rounded-xl text-sm transition-colors ${
+                      className={`min-h-[44px] flex items-center px-3 py-2 rounded-xl text-sm transition-colors ${
                         active
                           ? "bg-white/[0.09] text-white font-medium"
                           : "text-zinc-300 hover:text-white hover:bg-white/[0.05]"

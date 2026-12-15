@@ -315,9 +315,9 @@ export function BlogPageView() {
           </p>
         </div>
 
-        {/* 2-Column Body: Sidebar Categories + 2-Column Article Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-          <aside className="lg:col-span-3 space-y-1.5">
+        {/* 2-Column Body: Horizontal Pills on Mobile/Tablet + Sidebar Categories on Desktop */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          <aside className="lg:col-span-3 flex lg:flex-col gap-2 lg:gap-1.5 overflow-x-auto pb-2 lg:pb-0">
             {copy.categories.map((cat, idx) => {
               const isActive =
                 selectedCategory === cat.id || (selectedCategory === "all" && idx === 0);
@@ -328,8 +328,10 @@ export function BlogPageView() {
                   onClick={() =>
                     setSelectedCategory((prev) => (prev === cat.id ? "all" : cat.id))
                   }
-                  className={`w-full text-left px-2 py-1.5 text-xs transition-colors cursor-pointer ${
-                    isActive ? "text-white font-semibold" : "text-zinc-500 hover:text-zinc-200"
+                  className={`shrink-0 whitespace-nowrap lg:w-full text-left px-3 lg:px-2 py-1.5 rounded-full lg:rounded-none border lg:border-0 text-xs transition-colors cursor-pointer ${
+                    isActive
+                      ? "text-white font-semibold border-white/25 bg-white/[0.07] lg:bg-transparent"
+                      : "text-zinc-400 border-white/[0.08] hover:text-zinc-200"
                   }`}
                 >
                   {isActive ? `— ${cat.label}` : cat.label}
@@ -340,7 +342,7 @@ export function BlogPageView() {
               <button
                 type="button"
                 onClick={() => setSelectedCategory("all")}
-                className="mt-2 px-2 py-1 text-[11px] text-[#C4B5FD] hover:underline cursor-pointer"
+                className="shrink-0 whitespace-nowrap lg:mt-2 px-3 lg:px-2 py-1.5 text-[11px] text-[#C4B5FD] hover:underline cursor-pointer"
               >
                 {copy.showAll}
               </button>
