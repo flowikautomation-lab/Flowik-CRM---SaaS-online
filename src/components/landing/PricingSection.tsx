@@ -15,12 +15,24 @@ import {
 } from "@/lib/billing/plan-catalog";
 import type { Plan } from "@/types/saas";
 
+type CellValue = string | boolean;
+
+interface ComparisonRow {
+  label: string;
+  start: CellValue;
+  professional: CellValue;
+  business: CellValue;
+  isNumeric?: boolean;
+}
+
 export function PricingSection({
   initialPlans,
   showBillingToggle = true,
+  showComparisonTable = true,
 }: {
   initialPlans?: Plan[];
   showBillingToggle?: boolean;
+  showComparisonTable?: boolean;
 }) {
   const { locale, dict } = useI18n();
   const router = useRouter();
@@ -96,6 +108,123 @@ export function PricingSection({
           billedBiennially: (total: string) => `3 days free · Then ${total} every 24 months`,
         };
 
+  const includedTitle =
+    locale === "pt-BR"
+      ? "Incluído em todos os planos"
+      : locale === "es"
+      ? "Incluido en todos los planes"
+      : "Included in every plan";
+
+  const includedItems =
+    locale === "pt-BR"
+      ? [
+          "A IA responde 24/7, no idioma do seu cliente",
+          "Entende texto, áudios, imagens e PDFs",
+          "Conecte o WhatsApp escaneando um QR code",
+          "Nota instantânea do lead com resumo de intenção em uma linha",
+          "Passagem inteligente para sua equipe, com toda a conversa",
+          "Seus dados continuam seus: ambiente privado, exportação a qualquer momento",
+        ]
+      : locale === "es"
+      ? [
+          "La IA responde 24/7, en el idioma de tu cliente",
+          "Entiende texto, notas de voz, imágenes y PDFs",
+          "Conecta WhatsApp escaneando un código QR",
+          "Puntuación instantánea del lead con resumen de intención en una línea",
+          "Traspaso inteligente a tu equipo, con toda la conversación",
+          "Tus datos siguen siendo tuyos: espacio privado, exportación en cualquier momento",
+        ]
+      : [
+          "AI replies 24/7, in your customer's language",
+          "Understands text, voice notes, images and PDFs",
+          "Connect WhatsApp by scanning a QR code",
+          "Instant lead score with a one-line intent summary",
+          "Smart handoff to your team, with the full conversation",
+          "Your data stays yours: private workspace, export anytime",
+        ];
+
+  const comparisonTitle =
+    locale === "pt-BR"
+      ? "Comparativo completo dos planos"
+      : locale === "es"
+      ? "Comparativa completa de planes"
+      : "Compare every capability";
+
+  const comparisonSubtitle =
+    locale === "pt-BR"
+      ? "Veja em detalhes o que cada plano entrega para sua operação comercial."
+      : locale === "es"
+      ? "Revisa en detalle qué incluye cada plan para tu operación comercial."
+      : "See how Start, Professional, and Business scale from 24/7 WhatsApp capture to multi-region governance.";
+
+  const comparisonFeatureHeader =
+    locale === "pt-BR" ? "Recurso" : locale === "es" ? "Capacidad" : "Capability";
+
+  const comparisonRows: ComparisonRow[] =
+    locale === "pt-BR"
+      ? [
+          { label: "Leads por mês", start: "500", professional: "2.000", business: "6.000", isNumeric: true },
+          { label: "Usuários", start: "3", professional: "15", business: "50", isNumeric: true },
+          { label: "Créditos de IA por mês", start: "500", professional: "3.000", business: "15.000", isNumeric: true },
+          { label: "IA 24/7 no WhatsApp", start: true, professional: true, business: true },
+          { label: "Texto, áudio, imagem e PDF", start: true, professional: true, business: true },
+          { label: "Pontuação e resumo de leads", start: true, professional: true, business: true },
+          { label: "Fluxos de qualificação automáticos", start: "Básico", professional: true, business: true },
+          { label: "Funis", start: "1", professional: "Vários", business: "Vários" },
+          { label: "Assistente de IA do CRM", start: "Perguntas", professional: "+ sugestões", business: "+ sugestões" },
+          { label: "Permissões", start: "Básicas", professional: "Por função", business: "Por função + auditoria" },
+          { label: "Relatórios", start: "Painel", professional: "Semanal", business: "Personalizados" },
+          { label: "Suporte", start: "Padrão", professional: "Prioritário", business: "SLA prioritário + onboarding" },
+        ]
+      : locale === "es"
+      ? [
+          { label: "Leads por mes", start: "500", professional: "2.000", business: "6.000", isNumeric: true },
+          { label: "Usuarios", start: "3", professional: "15", business: "50", isNumeric: true },
+          { label: "Créditos de IA por mes", start: "500", professional: "3.000", business: "15.000", isNumeric: true },
+          { label: "IA 24/7 en WhatsApp", start: true, professional: true, business: true },
+          { label: "Texto, audio, imagen y PDF", start: true, professional: true, business: true },
+          { label: "Puntuación y resumen de leads", start: true, professional: true, business: true },
+          { label: "Flujos automáticos de calificación", start: "Básico", professional: true, business: true },
+          { label: "Embudos", start: "1", professional: "Múltiples", business: "Múltiples" },
+          { label: "Asistente de IA del CRM", start: "Preguntas", professional: "+ sugerencias", business: "+ sugerencias" },
+          { label: "Permisos", start: "Básicos", professional: "Por rol", business: "Por rol + auditoría" },
+          { label: "Reportes", start: "Panel", professional: "Semanal", business: "Personalizados" },
+          { label: "Soporte", start: "Estándar", professional: "Prioritario", business: "SLA prioritario + onboarding" },
+        ]
+      : [
+          { label: "Leads per month", start: "500", professional: "2,000", business: "6,000", isNumeric: true },
+          { label: "Seats", start: "3", professional: "15", business: "50", isNumeric: true },
+          { label: "AI credits per month", start: "500", professional: "3,000", business: "15,000", isNumeric: true },
+          { label: "24/7 AI on WhatsApp", start: true, professional: true, business: true },
+          { label: "Text, voice notes, image & PDF", start: true, professional: true, business: true },
+          { label: "Lead scoring & intent summary", start: true, professional: true, business: true },
+          { label: "Automated qualification flows", start: "Basic", professional: true, business: true },
+          { label: "Pipelines", start: "1", professional: "Multiple", business: "Multiple" },
+          { label: "AI Assistant for your CRM", start: "Questions", professional: "+ suggestions", business: "+ suggestions" },
+          { label: "Permissions", start: "Basic", professional: "Role-based", business: "Role-based + audit" },
+          { label: "Reports", start: "Dashboard", professional: "Weekly", business: "Custom" },
+          { label: "Support", start: "Standard", professional: "Priority", business: "Priority SLA + onboarding" },
+        ];
+
+  const renderCell = (value: CellValue, isNumeric?: boolean, highlight = false) => {
+    if (value === true) {
+      return (
+        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#8B5CF6]/15 border border-[#8B5CF6]/30">
+          <Check className="w-3.5 h-3.5 text-[#A78BFA]" />
+        </span>
+      );
+    }
+    return (
+      <span
+        className={`${isNumeric ? "font-mono" : ""} text-xs sm:text-[13px] ${
+          highlight ? "text-white font-medium" : "text-zinc-300"
+        }`}
+      >
+        {String(value)}
+      </span>
+    );
+  };
+
   return (
     <section id="pricing" className="py-24 border-t border-white/[0.06] bg-[#060609]">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
@@ -166,7 +295,26 @@ export function PricingSection({
           )}
         </div>
 
-        <div className="mt-14 grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+        {/* Included in every plan strip */}
+        <div className="mt-12 rounded-2xl border border-white/[0.08] bg-[#0B0B10]/90 backdrop-blur-md p-6">
+          <div className="flex items-center gap-2 mb-4">
+            <Sparkles className="w-3.5 h-3.5 text-[#A78BFA]" />
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#C4B5FD]">
+              {includedTitle}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3">
+            {includedItems.map((item) => (
+              <div key={item} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-zinc-200">
+                <Check className="w-4 h-4 text-[#A78BFA] shrink-0 mt-0.5" />
+                <span className="leading-snug">{item}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Plan Cards */}
+        <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
           {plans.map((plan, idx) => {
             const localizedPlan = dict.pricing.plans[plan.slug];
             const isRecommended = plan.slug === "professional" || plan.is_recommended;
@@ -192,6 +340,8 @@ export function PricingSection({
                 ? toggleCopy.billedBiennially(formattedTotal)
                 : toggleCopy.billedMonthly;
 
+            const featureList = localizedPlan?.features ?? plan.features;
+
             return (
               <motion.div
                 key={plan.slug}
@@ -199,7 +349,7 @@ export function PricingSection({
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.15 }}
                 transition={{ duration: 0.4, delay: idx * 0.08 }}
-                className={`relative rounded-2xl p-7 min-h-[505px] flex flex-col justify-between transition-all ${
+                className={`relative rounded-2xl p-7 flex flex-col justify-between transition-all ${
                   isRecommended
                     ? "border border-[#8B5CF6]/70 chemicly-pro-card"
                     : "border border-white/[0.08] bg-[#09090D]"
@@ -207,7 +357,7 @@ export function PricingSection({
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-white">
+                    <h3 className="text-sm font-semibold text-white tracking-wide">
                       {localizedPlan?.name ?? plan.name}
                     </h3>
                     <span className="inline-flex items-center gap-1 rounded-full border border-[#8B5CF6]/35 bg-[#8B5CF6]/15 px-2.5 py-0.5 text-[10px] font-mono text-[#E9D5FF]">
@@ -216,7 +366,7 @@ export function PricingSection({
                     </span>
                   </div>
 
-                  <p className="mt-2 text-xs text-zinc-400 leading-relaxed min-h-[36px]">
+                  <p className="mt-2.5 text-xs sm:text-[13px] text-zinc-300 leading-relaxed min-h-[42px]">
                     {localizedPlan?.description ?? plan.description}
                   </p>
 
@@ -268,11 +418,15 @@ export function PricingSection({
                     </div>
                   </div>
 
-                  {/* Features */}
+                  {/* Outcome-driven Features */}
                   <ul className="mt-5 pt-5 border-t border-white/[0.08] space-y-2.5">
-                    {(localizedPlan?.features ?? plan.features).map((feat) => (
-                      <li key={feat} className="flex items-start gap-2.5 text-xs text-zinc-200">
-                        <Check className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-0.5" />
+                    {featureList.map((feat) => (
+                      <li key={feat} className="flex items-start gap-2.5 text-xs text-zinc-200 leading-relaxed">
+                        <Check
+                          className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                            isRecommended ? "text-[#C4B5FD]" : "text-[#A78BFA]"
+                          }`}
+                        />
                         <span>{feat}</span>
                       </li>
                     ))}
@@ -295,6 +449,61 @@ export function PricingSection({
             );
           })}
         </div>
+
+        {/* Comparative Table */}
+        {showComparisonTable && (
+          <div className="mt-20">
+            <div className="mx-auto max-w-2xl text-center mb-10">
+              <h3 className="text-2xl sm:text-3xl font-semibold tracking-[-0.025em] text-white">
+                {comparisonTitle}
+              </h3>
+              <p className="mt-2.5 text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                {comparisonSubtitle}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-white/[0.08] bg-[#09090D] overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-white/[0.08] bg-white/[0.02]">
+                      <th className="py-4 px-5 text-xs font-mono uppercase tracking-[0.14em] text-zinc-400 w-[38%]">
+                        {comparisonFeatureHeader}
+                      </th>
+                      <th className="py-4 px-5 text-xs font-semibold text-white text-center w-[20%]">
+                        Start
+                      </th>
+                      <th className="py-4 px-5 text-xs font-semibold text-[#C4B5FD] text-center w-[21%] bg-[#8B5CF6]/[0.07]">
+                        Professional
+                      </th>
+                      <th className="py-4 px-5 text-xs font-semibold text-white text-center w-[21%]">
+                        Business
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.06]">
+                    {comparisonRows.map((row) => (
+                      <tr key={row.label} className="hover:bg-white/[0.02] transition-colors">
+                        <td className="py-3.5 px-5 text-xs sm:text-[13px] text-zinc-200 font-medium">
+                          {row.label}
+                        </td>
+                        <td className="py-3.5 px-5 text-center">
+                          {renderCell(row.start, row.isNumeric)}
+                        </td>
+                        <td className="py-3.5 px-5 text-center bg-[#8B5CF6]/[0.05]">
+                          {renderCell(row.professional, row.isNumeric, true)}
+                        </td>
+                        <td className="py-3.5 px-5 text-center">
+                          {renderCell(row.business, row.isNumeric)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
