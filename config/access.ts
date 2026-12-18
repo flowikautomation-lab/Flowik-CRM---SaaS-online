@@ -22,6 +22,7 @@ export type ResourceKey =
   | "route:/reports"
   | "route:/audit"
   | "route:/settings/security"
+  | "route:/settings/integrations"
   | "route:/billing"
   | "api:leads:read"
   | "api:leads:write"
@@ -43,6 +44,8 @@ export type ResourceKey =
   | "api:privacy:delete"
   | "api:channels:sms"
   | "api:channels:voice"
+  | "api:integrations:read"
+  | "api:integrations:manage"
   | "api:onboarding:manage";
 
 export interface ResourceRule {
@@ -194,6 +197,15 @@ export const ACCESS_MATRIX: Record<ResourceKey, ResourceRule> = {
     allowedRoles: ALL_WORKSPACE_ROLES,
     isMutation: false,
     requiresMfaForAdmins: true,
+    allowDuringReadOnly: true,
+  },
+  "route:/settings/integrations": {
+    resource: "route:/settings/integrations",
+    minimumPlan: "start",
+    requiredFeature: "shared_inbox",
+    allowedRoles: ALL_WORKSPACE_ROLES,
+    isMutation: false,
+    requiresMfaForAdmins: false,
     allowDuringReadOnly: true,
   },
   "route:/billing": {
@@ -391,6 +403,24 @@ export const ACCESS_MATRIX: Record<ResourceKey, ResourceRule> = {
     allowedRoles: ADMIN_AND_OWNER,
     isMutation: true,
     requiresMfaForAdmins: true,
+    allowDuringReadOnly: false,
+  },
+  "api:integrations:read": {
+    resource: "api:integrations:read",
+    minimumPlan: "start",
+    requiredFeature: "shared_inbox",
+    allowedRoles: ALL_WORKSPACE_ROLES,
+    isMutation: false,
+    requiresMfaForAdmins: false,
+    allowDuringReadOnly: true,
+  },
+  "api:integrations:manage": {
+    resource: "api:integrations:manage",
+    minimumPlan: "start",
+    requiredFeature: "shared_inbox",
+    allowedRoles: ADMIN_AND_OWNER,
+    isMutation: true,
+    requiresMfaForAdmins: false,
     allowDuringReadOnly: false,
   },
   "api:onboarding:manage": {

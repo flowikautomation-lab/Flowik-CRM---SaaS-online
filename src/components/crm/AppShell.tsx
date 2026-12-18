@@ -24,6 +24,7 @@ import {
   ArrowRight,
   Loader2,
   Menu,
+  Plug,
   X,
 } from "lucide-react";
 import { evaluateWorkspaceAccess, type ResourceKey } from "@config/access";
@@ -132,6 +133,7 @@ export function AppShell({
     { href: "/audit", resource: "route:/audit", label: "Auditoria", icon: FileSearch },
     { href: "/activities", resource: "route:/activities", label: dict.app.sidebar.activities, icon: Activity },
     { href: "/billing", resource: "route:/billing", label: dict.app.sidebar.billing, icon: CreditCard },
+    { href: "/settings/integrations", resource: "route:/settings/integrations", label: "Integrações", icon: Plug },
     { href: "/settings/security", resource: "route:/settings/security", label: "Segurança & MFA", icon: ShieldCheck },
     { href: "/settings", resource: "route:/settings/security", label: dict.app.sidebar.settings, icon: Settings },
   ];

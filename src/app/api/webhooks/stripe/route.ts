@@ -296,6 +296,52 @@ export async function POST(req: NextRequest) {
     }
 
     if (affectedOrgId) {
+      const { data: latestSub } = await admin
+        .from("subscriptions")
+        .select("status, read_only_mode, stripe_customer_id")
+        .eq("organization_id", affectedOrgId)
+        .maybeSingle();
+
+      if (latestSub) {
+        const isActive =
+          (latestSub.status === "active" || latestSub.status === "trialing") &&
+          !Boolean(latestSub.read_only_mode);
+        const nowIso = new Date().toISOString();
+
+        const { data: orgRow } = await admin
+          .from("organizations")
+          .update({
+            is_active: isActive,
+            plan_status: latestSub.status,
+            ...(latestSub.stripe_customer_id
+              ? { stripe_customer_id: latestSub.stripe_customer_id }
+              : {}),
+            updated_at: nowIso,
+          })
+          .eq("id", affectedOrgId)
+          .select("owner_id")
+          .maybeSingle();
+
+        if (orgRow?.owner_id) {
+          await admin
+            .from("profiles")
+            .update({
+              is_active: isActive,
+              plan_status: latestSub.status,
+              ...(latestSub.stripe_customer_id
+                ? { stripe_customer_id: latestSub.stripe_customer_id }
+                : {}),
+              updated_at: nowIso,
+            })
+            .eq("id", orgRow.owner_id);
+        }
+
+        await admin
+          .from("tenants")
+          .update({ ia_ativa: isActive, atualizado_em: nowIso })
+          .eq("organization_id", affectedOrgId);
+      }
+
       await admin.rpc("refresh_workspace_entitlements", { p_organization_id: affectedOrgId });
       invalidateEntitlementsCache(affectedOrgId);
 

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Award, Compass, CreditCard, Gauge, ShieldCheck, Wind } from "lucide-react";
+import { ArrowRight, Award, Compass, CreditCard, Gauge, Plug, ShieldCheck, Wind } from "lucide-react";
 import { AppShell } from "@/components/crm/AppShell";
 import { useI18n } from "@/i18n/provider";
 import { getOnboardingCopy } from "@/i18n/onboarding";
@@ -149,7 +149,21 @@ export default function SettingsPage() {
           </section>
 
           {/* Direct Navigation Shortcuts */}
-          <div className="grid sm:grid-cols-2 gap-4">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <Link
+              href="/settings/integrations"
+              className="rounded-2xl border border-violet-500/25 bg-[#111218] p-5 hover:border-violet-400/50 transition-colors flex items-center justify-between"
+            >
+              <div className="flex items-center gap-3">
+                <Plug className="w-5 h-5 text-violet-400" />
+                <div>
+                  <p className="text-sm font-medium text-white">Integrações de Canais</p>
+                  <p className="text-xs text-white/55">WhatsApp, Instagram, Messenger, OLX e Webmotors</p>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-white/50" />
+            </Link>
+
             <Link
               href="/settings/security"
               className="rounded-2xl border border-white/10 bg-[#111218] p-5 hover:border-violet-500/40 transition-colors flex items-center justify-between"
