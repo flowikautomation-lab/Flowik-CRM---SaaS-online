@@ -160,7 +160,8 @@ export async function proxy(request: NextRequest) {
     if (isProtected) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
-      loginUrl.searchParams.set("redirect", pathname);
+      loginUrl.search = "";
+      loginUrl.searchParams.set("error", "supabase_not_configured");
       return applySecurityHeaders(NextResponse.redirect(loginUrl), request, csp, requestId);
     }
     return applySecurityHeaders(response, request, csp, requestId);

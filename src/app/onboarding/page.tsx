@@ -30,8 +30,11 @@ export default async function OnboardingPage() {
     return <OnboardingShell initialSnapshot={snapshot} />;
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
-    if (msg === "UNAUTHENTICATED" || msg === "Supabase configuration missing.") {
+    if (msg === "UNAUTHENTICATED") {
       redirect("/login?redirect=/onboarding");
+    }
+    if (msg === "Supabase configuration missing.") {
+      redirect("/login?error=supabase_not_configured");
     }
     throw err;
   }

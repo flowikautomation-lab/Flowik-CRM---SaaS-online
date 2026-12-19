@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
@@ -28,9 +28,16 @@ import {
 } from "@/lib/billing/plan-catalog";
 import type { PlanSlug } from "@/types/saas";
 
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  supabase_not_configured:
+    "Configuração do Supabase ausente no servidor. Verifique NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY e SUPABASE_SERVICE_ROLE_KEY nas variáveis de Runtime da Cloudflare.",
+  oauth_canceled: "Autenticação cancelada. Tente novamente.",
+  oauth_exchange_failed: "Não foi possível concluir a autenticação. Tente novamente.",
+  session_expired: "Sua sessão expirou. Faça login novamente.",
+};
+
 export function AuthCard({ mode }: { mode: "login" | "register" }) {
   const { dict } = useI18n();
-  const router = useRouter();
   const searchParams = useSearchParams();
   const [selectedPlan, setSelectedPlan] = useState<PlanSlug | null>(null);
   const [selectedBilling, setSelectedBilling] = useState<BillingInterval>("annual");
@@ -46,6 +53,10 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
   const [rememberMe, setRememberMe] = useState(true);
 
   const oauthError = searchParams.get("error");
+  const oauthErrorMessage = oauthError
+    ? AUTH_ERROR_MESSAGES[oauthError] ?? oauthError
+    : null;
+  const hasExplicitUrlPlan = isValidPlanSlug(searchParams.get("plan"));
 
   useEffect(() => {
     const queryBilling = searchParams.get("billing");
@@ -56,7 +67,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
       } catch {
         // Ignore storage errors
       }
-    } else {
+    } else if (mode === "register" || hasExplicitUrlPlan) {
       try {
         const storedBilling = window.sessionStorage.getItem("flowik_billing_interval");
         if (isValidBillingInterval(storedBilling)) {
@@ -78,6 +89,11 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
       return;
     }
 
+    if (mode !== "register") {
+      setSelectedPlan(null);
+      return;
+    }
+
     try {
       const stored = window.sessionStorage.getItem("flowik_selected_plan");
       if (isValidPlanSlug(stored)) {
@@ -86,7 +102,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
     } catch {
       // Ignore storage errors
     }
-  }, [searchParams]);
+  }, [searchParams, mode, hasExplicitUrlPlan]);
 
   const handleGoogleAuth = async () => {
     setErrorMsg(null);
@@ -175,7 +191,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
         return;
       }
 
-      const { error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
       });
@@ -186,18 +202,34 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
         return;
       }
 
-      const redirectParam = searchParams.get("redirect");
-      const safeNext =
-        redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//")
-          ? redirectParam
-          : selectedPlan
-          ? `/onboarding?plan=${selectedPlan}&billing=${selectedBilling}`
-          : "/crm/dashboard";
-      if (safeNext === "/crm" || safeNext.startsWith("/crm/")) {
-        window.location.replace(safeNext);
-      } else {
-        router.replace(safeNext);
+      if (!data.session) {
+        setErrorMsg("Sessão não criada. Verifique se o seu e-mail foi confirmado.");
+        setLoading(false);
+        return;
       }
+
+      try {
+        window.sessionStorage.removeItem("flowik_selected_plan");
+        window.sessionStorage.removeItem("flowik_billing_interval");
+      } catch {
+        // Ignore storage errors
+      }
+
+      const redirectParam = searchParams.get("redirect");
+      const isValidRedirect =
+        redirectParam &&
+        redirectParam.startsWith("/") &&
+        !redirectParam.startsWith("//") &&
+        redirectParam !== "/login" &&
+        !redirectParam.startsWith("/login?");
+
+      const safeNext = isValidRedirect
+        ? redirectParam
+        : hasExplicitUrlPlan && selectedPlan
+        ? `/onboarding?plan=${selectedPlan}&billing=${selectedBilling}`
+        : "/crm/dashboard";
+
+      window.location.replace(safeNext);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Erro ao autenticar.");
       setLoading(false);
@@ -263,10 +295,10 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
             </div>
           )}
 
-          {(errorMsg || oauthError) && (
+          {(errorMsg || oauthErrorMessage) && (
             <div className="mb-4 rounded-lg border border-[rgba(223,28,65,0.35)] bg-[rgba(223,28,65,0.12)] px-3.5 py-2.5 flex items-start gap-2.5 text-[12px] text-[#ED8296]">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{errorMsg || oauthError}</span>
+              <span>{errorMsg || oauthErrorMessage}</span>
             </div>
           )}
 
