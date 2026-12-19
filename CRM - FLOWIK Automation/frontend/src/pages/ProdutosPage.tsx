@@ -246,25 +246,25 @@ export function ProdutosPage() {
 
   return (
     <div className="h-full flex flex-col overflow-hidden p-5 space-y-4">
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#D8E0EB] dark:border-[#343C4A]">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#272835]">
         <div>
-          <h1 className="text-lg font-bold text-[#1E232B] dark:text-white tracking-tight">
+          <h1 className="text-lg font-bold text-[#F8F9FB] tracking-tight">
             Produtos & Serviços
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-[#A4ABB8]">
             Catálogo comercial consultado pela IA durante o atendimento
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-white dark:bg-[#272D37] text-xs font-semibold cursor-pointer hover:bg-slate-50 dark:hover:bg-[#2F3643]">
+          <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs font-semibold cursor-pointer hover:bg-slate-50 dark:hover:bg-[#2F3643]">
             <Upload className="w-3.5 h-3.5" /> Importar planilha
             <input type="file" accept=".csv" onChange={handleCsvFile} className="hidden" />
           </label>
 
           <button
             onClick={handleExportCsv}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-white dark:bg-[#272D37] text-xs font-semibold cursor-pointer hover:bg-slate-50 dark:hover:bg-[#2F3643]"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs font-semibold cursor-pointer hover:bg-slate-50 dark:hover:bg-[#2F3643]"
           >
             <Download className="w-3.5 h-3.5" /> Exportar CSV
           </button>
@@ -287,14 +287,14 @@ export function ProdutosPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar produto, SKU ou descrição..."
-            className="w-full pl-8 pr-3 py-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-white dark:bg-[#272D37] text-xs focus:outline-none focus:border-[#1D4ED8]"
+            className="w-full pl-8 pr-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs focus:outline-none focus:border-[#1D4ED8]"
           />
         </div>
 
         <select
           value={catFilter}
           onChange={(e) => setCatFilter(e.target.value)}
-          className="px-3 py-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-white dark:bg-[#272D37] text-xs"
+          className="px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs"
         >
           <option value="all">Todas as categorias</option>
           {categories.map((c) => (
@@ -307,7 +307,7 @@ export function ProdutosPage() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as 'all' | 'ativo' | 'inativo')}
-          className="px-3 py-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-white dark:bg-[#272D37] text-xs"
+          className="px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs"
         >
           <option value="all">Status: Todos</option>
           <option value="ativo">Ativos</option>
@@ -316,7 +316,7 @@ export function ProdutosPage() {
       </div>
 
       {/* Tabela */}
-      <div className="flex-1 min-h-0 bg-white dark:bg-[#272D37] rounded-md border border-[#D8E0EB] dark:border-[#343C4A] overflow-auto">
+      <div className="flex-1 min-h-0 bg-[#14161F] rounded-md border border-[#272835] overflow-auto">
         {loading ? (
           <div className="p-8 text-center text-xs text-slate-400">Carregando produtos...</div>
         ) : filtered.length === 0 ? (
@@ -326,7 +326,7 @@ export function ProdutosPage() {
           </div>
         ) : (
           <table className="w-full text-left text-xs">
-            <thead className="bg-[#F8FAFC] dark:bg-[#222832] border-b border-[#D8E0EB] dark:border-[#343C4A] text-[11px] uppercase tracking-wider text-slate-500 font-semibold sticky top-0">
+            <thead className="bg-[#14161F] border-b border-[#272835] text-[11px] uppercase tracking-wider text-slate-500 font-semibold sticky top-0">
               <tr>
                 <th className="p-3">Produto</th>
                 <th className="p-3">SKU</th>

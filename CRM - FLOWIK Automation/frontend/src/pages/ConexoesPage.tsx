@@ -327,12 +327,12 @@ export function ConexoesPage() {
   return (
     <div className="h-full overflow-y-auto p-5 space-y-6">
       {/* Header Corporativo */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#D8E0EB] dark:border-[#343C4A]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#272835]">
         <div>
-          <h1 className="text-lg font-bold text-[#1E232B] dark:text-white tracking-tight">
+          <h1 className="text-lg font-bold text-[#F8F9FB] tracking-tight">
             Conexões WhatsApp
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-[#A4ABB8]">
             Conecte via QR Code (WAHA) ou utilize credenciais de APIs externas (W-API, Z-API, Evolution)
           </p>
         </div>
@@ -345,7 +345,7 @@ export function ConexoesPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <QrCode className="w-4 h-4 text-[#1D4ED8]" />
-            <h2 className="text-xs font-bold uppercase tracking-wider text-[#1E232B] dark:text-white">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#F8F9FB]">
               Conexão via WAHA (QR Code)
             </h2>
           </div>
@@ -356,7 +356,7 @@ export function ConexoesPage() {
               value={customWahaUrl}
               onChange={(e) => setCustomWahaUrl(e.target.value)}
               placeholder="URL WAHA opcional (ex: https://waha.seudominio.com)"
-              className="w-64 px-3 py-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-white dark:bg-[#272D37] text-xs text-[#1E232B] dark:text-white focus:outline-none focus:border-[#1D4ED8]"
+              className="w-64 px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs text-[#F8F9FB] focus:outline-none focus:border-[#1D4ED8]"
             />
             <button
               onClick={handleConnect}
@@ -375,9 +375,9 @@ export function ConexoesPage() {
 
         {/* Painel de Leitura do QR Code WAHA diretamente na página */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="p-5 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] flex flex-col items-center justify-center text-center space-y-3">
+          <div className="p-5 rounded-md bg-[#14161F] border border-[#272835] flex flex-col items-center justify-center text-center space-y-3">
             <div className="w-full flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#1E232B] dark:text-slate-100 flex items-center gap-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#1A1B25] dark:text-slate-100 flex items-center gap-1.5">
                 <QrCode className="w-3.5 h-3.5 text-[#1D4ED8]" />
                 Scanner QR Code WAHA
               </span>
@@ -388,7 +388,7 @@ export function ConexoesPage() {
               )}
             </div>
 
-            <div className="w-48 h-48 rounded-md bg-[#F8FAFC] dark:bg-[#1E232B] border border-[#D8E0EB] dark:border-[#343C4A] flex items-center justify-center p-3">
+            <div className="w-48 h-48 rounded-md bg-[#1A1B25] border border-[#272835] flex items-center justify-center p-3">
               {!activeQrSession ? (
                 <div className="space-y-2 text-slate-400">
                   <QrCode className="w-10 h-10 mx-auto opacity-40" />
@@ -399,7 +399,7 @@ export function ConexoesPage() {
               ) : qrError ? (
                 <div className="space-y-2 px-2">
                   <AlertTriangle className="w-7 h-7 text-amber-500 mx-auto" />
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300">{qrError}</p>
+                  <p className="text-[11px] text-[#A4ABB8]">{qrError}</p>
                 </div>
               ) : qrImage ? (
                 <img src={qrImage} alt="QR Code WAHA" className="w-full h-full object-contain rounded-lg" />
@@ -411,7 +411,7 @@ export function ConexoesPage() {
               )}
             </div>
 
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] text-[#A4ABB8]">
               Abra o WhatsApp &gt; Dispositivos conectados &gt; Conectar dispositivo e aponte a câmera.
             </p>
           </div>
@@ -438,7 +438,7 @@ export function ConexoesPage() {
                 <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
                   Nenhuma sessão WAHA ativa
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                <p className="text-xs text-[#A4ABB8] max-w-sm mx-auto">
                   Gere um QR Code acima para vincular um número WhatsApp via WAHA a este workspace.
                 </p>
               </div>
@@ -518,7 +518,7 @@ export function ConexoesPage() {
               <Plug className="w-5 h-5 text-emerald-600" />
               APIs Não Oficiais (W-API, Z-API, Evolution)
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[#A4ABB8]">
               Conecte usando suas próprias credenciais de acesso (Instance ID, Token e URL da API)
             </p>
           </div>
@@ -534,14 +534,14 @@ export function ConexoesPage() {
         </div>
 
         {/* Webhook URL helper para colar na W-API / Z-API */}
-        <div className="p-3.5 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] flex flex-wrap items-center justify-between gap-3">
+        <div className="p-3.5 rounded-md bg-[#14161F] border border-[#272835] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <Webhook className="w-4 h-4 text-[#1D4ED8] shrink-0" />
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#1E232B] dark:text-slate-200">
+              <p className="text-xs font-semibold text-[#1A1B25] dark:text-slate-200">
                 URL de Webhook para receber mensagens na W-API / Z-API
               </p>
-              <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+              <p className="text-[11px] font-mono text-[#A4ABB8] truncate">
                 {webhookUrl}
               </p>
             </div>
@@ -549,7 +549,7 @@ export function ConexoesPage() {
           <button
             type="button"
             onClick={() => copyText(webhookUrl, 'Webhook URL')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] hover:bg-slate-50 dark:hover:bg-[#2F3643] text-xs font-semibold cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#272835] hover:bg-slate-50 dark:hover:bg-[#2F3643] text-xs font-semibold cursor-pointer"
           >
             <Copy className="w-3.5 h-3.5" /> Copiar URL
           </button>
@@ -559,7 +559,7 @@ export function ConexoesPage() {
         {showApiForm && (
           <form
             onSubmit={handleSaveUnofficialApi}
-            className="p-5 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] space-y-4"
+            className="p-5 rounded-md bg-[#14161F] border border-[#272835] space-y-4"
           >
             <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <KeyRound className="w-4 h-4 text-emerald-600" />
@@ -691,7 +691,7 @@ export function ConexoesPage() {
             <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
               Nenhuma API externa configurada
             </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[#A4ABB8]">
               Clique em "Conectar API Própria" para adicionar suas credenciais da W-API, Z-API ou Evolution API.
             </p>
           </div>
@@ -724,7 +724,7 @@ export function ConexoesPage() {
                   </button>
                 </div>
 
-                <div className="space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="space-y-1 text-[11px] text-[#A4ABB8]">
                   <p className="truncate">
                     <strong>URL:</strong> {api.base_url}
                   </p>
@@ -778,7 +778,7 @@ export function ConexoesPage() {
               {qrError ? (
                 <div className="text-center space-y-2">
                   <AlertTriangle className="w-8 h-8 text-amber-500 mx-auto" />
-                  <p className="text-xs text-slate-600 dark:text-slate-300">{qrError}</p>
+                  <p className="text-xs text-[#A4ABB8]">{qrError}</p>
                 </div>
               ) : qrImage ? (
                 <img src={qrImage} alt="QR Code WhatsApp" className="w-52 h-52 rounded-lg" />

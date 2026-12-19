@@ -18,15 +18,13 @@ import {
   BarChart3,
   ChevronLeft,
   ChevronRight,
-  Building2,
   Menu,
   X,
   PhoneCall,
   Megaphone,
   Gauge,
-  Bell,
   CreditCard,
-  Sparkles,
+  Bot,
 } from 'lucide-react'
 
 interface NavGroup {
@@ -40,19 +38,19 @@ interface NavGroup {
 
 const ROUTE_TITLES: Record<string, string> = {
   '/dashboard': 'Dashboard',
-  '/inbox': 'Inbox Omnichannel',
-  '/contatos': 'Contatos & Pipeline',
+  '/inbox': 'Inbox',
+  '/contatos': 'Contatos',
   '/agenda': 'Agenda',
-  '/chamadas': 'Ligações com IA',
-  '/roteadores': 'Agentes & Roteadores IA',
-  '/assistente': 'OS Intelligence',
-  '/campanhas': 'Campanhas Automatizadas',
-  '/conexoes': 'Conexões & Canais',
-  '/produtos': 'Produtos & Serviços',
-  '/relatorios': 'Relatórios & Analytics',
-  '/consumo': 'Consumo & Faturamento',
+  '/chamadas': 'Ligações',
+  '/roteadores': 'Agentes',
+  '/assistente': 'Assistente',
+  '/campanhas': 'Campanhas',
+  '/conexoes': 'Conexões',
+  '/produtos': 'Produtos',
+  '/relatorios': 'Relatórios',
+  '/consumo': 'Consumo',
   '/configuracoes': 'Configurações',
-  '/admin': 'Gestão ADM',
+  '/admin': 'Administração',
 }
 
 export function AppLayout() {
@@ -79,7 +77,7 @@ export function AppLayout() {
 
   const navGroups: NavGroup[] = [
     {
-      title: 'CORE',
+      title: 'PRINCIPAL',
       items: [
         { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
         { label: 'Inbox', path: '/inbox', icon: MessageSquare },
@@ -88,11 +86,11 @@ export function AppLayout() {
       ],
     },
     {
-      title: 'IA & VOZ',
+      title: 'OPERAÇÃO & VOZ',
       items: [
-        { label: 'OS Intelligence', path: '/assistente', icon: Sparkles },
-        { label: 'Ligações IA', path: '/chamadas', icon: PhoneCall },
-        { label: 'Agentes IA', path: '/roteadores', icon: GitMerge },
+        { label: 'Assistente', path: '/assistente', icon: Bot },
+        { label: 'Agentes', path: '/roteadores', icon: GitMerge },
+        { label: 'Ligações', path: '/chamadas', icon: PhoneCall },
         { label: 'Campanhas', path: '/campanhas', icon: Megaphone },
       ],
     },
@@ -105,7 +103,7 @@ export function AppLayout() {
         { label: 'Consumo', path: '/consumo', icon: Gauge },
         { label: 'Configurações', path: '/configuracoes', icon: Settings },
         ...(profile?.is_super_admin
-          ? [{ label: 'Gestão ADM', path: '/admin', icon: ShieldAlert }]
+          ? [{ label: 'Administração', path: '/admin', icon: ShieldAlert }]
           : []),
       ],
     },
@@ -114,7 +112,8 @@ export function AppLayout() {
   const currentModuleTitle = ROUTE_TITLES[location.pathname] || 'FLOWIK CRM'
   const displayName =
     profile?.nome || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Usuário'
-  const planBadge = subscription?.plan_name || currentTenant?.plano || 'Active'
+  const displayEmail = user?.email || currentTenant?.nome || 'Workspace'
+  const planBadge = subscription?.plan_name || currentTenant?.plano || 'Ativo'
 
   const handleSignOut = async () => {
     await signOut()
@@ -124,10 +123,10 @@ export function AppLayout() {
   const sidebarBody = (isMobile: boolean) => {
     const isCompact = !isMobile && collapsed
     return (
-      <div className="flex flex-col h-full min-h-0 bg-[#0A0A0E] border-r border-white/[0.07] text-[#F5F5F7]">
-        {/* Header Logo — clean, zero overlap */}
+      <div className="relative flex flex-col h-full min-h-0 bg-[#090A0F] border-r border-[#272835] text-[#F8F9FB]">
+        {/* Header Logo + circular collapse button matching Figma Fintech Dashboard */}
         <div
-          className={`h-16 border-b border-white/[0.06] flex items-center shrink-0 ${
+          className={`h-16 border-b border-[#272835] flex items-center shrink-0 ${
             isCompact ? 'justify-center px-2' : 'justify-between px-4'
           }`}
         >
@@ -136,7 +135,7 @@ export function AppLayout() {
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              className="p-1.5 rounded-lg text-white/60 hover:text-white"
+              className="p-1.5 rounded-lg text-[#A4ABB8] hover:text-[#F8F9FB] hover:bg-[#1A1B25] cursor-pointer"
               aria-label="Fechar menu"
             >
               <X className="w-5 h-5" />
@@ -144,23 +143,34 @@ export function AppLayout() {
           )}
         </div>
 
+        {!isMobile && (
+          <button
+            type="button"
+            onClick={() => setCollapsed((c) => !c)}
+            aria-label={isCompact ? 'Expandir barra lateral' : 'Recolher barra lateral'}
+            className="hidden lg:flex absolute -right-3.5 top-[18px] z-20 w-7 h-7 rounded-full border border-[#272835] bg-[#14161F] hover:bg-[#1A1B25] text-[#A4ABB8] hover:text-[#F8F9FB] items-center justify-center transition-colors cursor-pointer"
+          >
+            {isCompact ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+          </button>
+        )}
+
         {/* Categorized Navigation */}
         <nav
           className={`flex-1 overflow-y-auto min-h-0 ${
-            isCompact ? 'px-2 py-4 space-y-3' : 'px-3 py-4 space-y-5'
+            isCompact ? 'px-2.5 py-4 space-y-3' : 'px-3 py-4 space-y-5'
           }`}
         >
           {navGroups.map((group, idx) => (
             <div key={group.title}>
               {!isCompact ? (
-                <p className="px-3 mb-2 text-[10px] font-mono uppercase tracking-[0.18em] text-white/35 select-none">
+                <p className="px-3 mb-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#808897] select-none">
                   {group.title}
                 </p>
               ) : (
-                idx > 0 && <div className="mx-2 my-2 border-t border-white/[0.06]" />
+                idx > 0 && <div className="mx-2 my-2 border-t border-[#272835]" />
               )}
 
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 {group.items.map((item) => {
                   const Icon = item.icon
                   return (
@@ -170,28 +180,20 @@ export function AppLayout() {
                       title={item.label}
                       className={({ isActive }) =>
                         isCompact
-                          ? `flex items-center justify-center h-9 w-full rounded-lg transition-all ${
+                          ? `flex items-center justify-center h-9 w-full rounded-[10px] transition-colors ${
                               isActive
-                                ? 'bg-[#14141C] text-white border border-[#8B5CF6]/30 shadow-[0_0_16px_rgba(139,92,246,0.12)]'
-                                : 'text-white/50 hover:text-white hover:bg-white/[0.04]'
+                                ? 'bg-[#F8F9FB] text-[#0D0D12]'
+                                : 'text-[#A4ABB8] hover:text-[#F8F9FB] hover:bg-[#14161F]'
                             }`
-                          : `flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] transition-all ${
+                          : `flex items-center gap-3 px-3 py-2 rounded-[10px] text-[13px] transition-colors ${
                               isActive
-                                ? 'bg-[#14141C] text-white border border-[#8B5CF6]/25 font-medium shadow-[0_0_16px_rgba(139,92,246,0.10)]'
-                                : 'text-white/55 hover:text-white hover:bg-white/[0.03] border border-transparent'
+                                ? 'bg-[#F8F9FB] text-[#0D0D12] font-semibold'
+                                : 'text-[#A4ABB8] hover:text-[#F8F9FB] hover:bg-[#14161F] font-medium'
                             }`
                       }
                     >
-                      {({ isActive }) => (
-                        <>
-                          <Icon
-                            className={`w-4 h-4 shrink-0 ${
-                              isActive ? 'text-[#A78BFA]' : 'text-white/45'
-                            }`}
-                          />
-                          {!isCompact && <span className="truncate">{item.label}</span>}
-                        </>
-                      )}
+                      <Icon className="w-[17px] h-[17px] shrink-0" />
+                      {!isCompact && <span className="truncate">{item.label}</span>}
                     </NavLink>
                   )
                 })}
@@ -200,37 +202,73 @@ export function AppLayout() {
           ))}
         </nav>
 
-        {/* Bottom: Plan + Collapse Sidebar (matching Resonaa reference) */}
-        <div className="p-3 border-t border-white/[0.06] shrink-0 space-y-2">
-          {!isCompact && (
+        {/* Bottom Plan Card (matching Figma Support card + Section 5 requirement) */}
+        <div className={`shrink-0 border-t border-[#272835] ${isCompact ? 'p-2.5 space-y-2' : 'p-3 space-y-3'}`}>
+          {!isCompact ? (
+            <div className="rounded-xl border border-[#272835] bg-[#14161F] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CreditCard className="w-4 h-4 text-[#A4ABB8] shrink-0" />
+                  <span className="text-[12px] font-semibold text-[#F8F9FB] truncate">
+                    Plano {planBadge}
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#40C4AA]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#40C4AA]" />
+                  Ativo
+                </span>
+              </div>
+              <p className="text-[11px] leading-[15px] text-[#808897]">
+                Gerencie assinatura, limites de leads e créditos do workspace.
+              </p>
+              <a
+                href={`${LANDING_URL}/billing`}
+                className="w-full inline-flex items-center justify-center rounded-lg border border-[#353849] bg-[#1A1B25] hover:bg-[#272835] py-1.5 text-[12px] font-medium text-[#F8F9FB] transition-colors"
+              >
+                Gerenciar Plano
+              </a>
+            </div>
+          ) : (
             <a
               href={`${LANDING_URL}/billing`}
-              className="flex items-center justify-between rounded-lg border border-white/[0.07] bg-[#141419] px-3 py-2 text-[11px] hover:border-[#8B5CF6]/40 transition-colors"
+              title={`Plano ${planBadge} — Gerenciar`}
+              className="flex items-center justify-center h-9 w-full rounded-lg border border-[#272835] bg-[#14161F] text-[#A4ABB8] hover:text-[#F8F9FB] hover:bg-[#1A1B25]"
             >
-              <span className="font-mono uppercase text-white/60 flex items-center gap-1.5">
-                <CreditCard className="w-3.5 h-3.5 text-[#A78BFA]" />
-                Plano {planBadge}
-              </span>
-              <span className="text-[10px] font-mono text-[#C4B5FD]">Gerenciar</span>
+              <CreditCard className="w-4 h-4" />
             </a>
           )}
 
-          {!isMobile && (
+          {/* User Profile Row */}
+          {!isCompact ? (
+            <div className="flex items-center justify-between gap-2.5 px-1 py-1">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-[#1A1B25] border border-[#353849] text-[#F8F9FB] flex items-center justify-center text-xs font-semibold shrink-0">
+                  {displayName.charAt(0).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[12px] font-semibold text-[#F8F9FB] truncate">{displayName}</p>
+                  <p className="text-[11px] text-[#808897] truncate">{displayEmail}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                title="Sair da conta"
+                aria-label="Sair da conta"
+                className="w-7 h-7 rounded-full border border-[#272835] bg-[#14161F] hover:bg-[#1A1B25] text-[#A4ABB8] hover:text-[#ED8296] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
             <button
               type="button"
-              onClick={() => setCollapsed((c) => !c)}
-              className={`w-full flex items-center ${
-                isCompact ? 'justify-center' : 'gap-2 px-3'
-              } py-2 rounded-lg text-xs text-white/50 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer`}
+              onClick={handleSignOut}
+              title="Sair da conta"
+              aria-label="Sair da conta"
+              className="flex items-center justify-center h-9 w-full rounded-lg text-[#A4ABB8] hover:text-[#ED8296] hover:bg-[#14161F] cursor-pointer"
             >
-              {isCompact ? (
-                <ChevronRight className="w-4 h-4" />
-              ) : (
-                <>
-                  <ChevronLeft className="w-4 h-4" />
-                  <span>Recolher sidebar</span>
-                </>
-              )}
+              <LogOut className="w-4 h-4" />
             </button>
           )}
         </div>
@@ -239,11 +277,12 @@ export function AppLayout() {
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#060609] text-[#F5F5F7] antialiased">
+    <div className="flex h-screen w-screen overflow-hidden bg-[#0D0D12] text-[#F8F9FB]">
       {/* Desktop Sidebar */}
       <aside
-        style={{ width: collapsed ? '68px' : '244px' }}
-        className="hidden lg:block h-full shrink-0 transition-[width] duration-200 ease-out z-20"
+        className={`hidden lg:flex flex-col shrink-0 transition-[width] duration-200 relative ${
+          collapsed ? 'w-[72px]' : 'w-[240px]'
+        }`}
       >
         {sidebarBody(false)}
       </aside>
@@ -252,72 +291,39 @@ export function AppLayout() {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/70"
             onClick={() => setMobileOpen(false)}
+            aria-hidden="true"
           />
-          <div className="relative w-72 max-w-[85vw] h-full z-10">{sidebarBody(true)}</div>
+          <aside className="relative z-10 w-[260px] max-w-[82vw] h-full flex flex-col">
+            {sidebarBody(true)}
+          </aside>
         </div>
       )}
 
-      {/* Main Canvas */}
-      <div className="flex-1 flex flex-col min-w-0 bg-[#060609]">
-        {/* Minimalist Topbar */}
-        <header className="h-14 shrink-0 border-b border-white/[0.06] bg-[#0A0A0E]/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-4">
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-[#0D0D12]">
+        {/* Mobile Header (hidden on desktop so Figma PageHeader sits flush at top) */}
+        <header className="lg:hidden h-14 px-4 border-b border-[#272835] bg-[#090A0F] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-lg border border-white/10 bg-[#13151C] text-white/80 hover:text-white"
               aria-label="Abrir menu"
+              className="p-2 -ml-2 rounded-lg text-[#A4ABB8] hover:text-[#F8F9FB] hover:bg-[#1A1B25] cursor-pointer"
             >
-              <Menu className="w-4 h-4" />
+              <Menu className="w-5 h-5" />
             </button>
-            <span className="text-xs font-mono text-white/45 hidden sm:inline">FLOWIK</span>
-            <ChevronRight className="w-3.5 h-3.5 text-white/25 hidden sm:inline" />
-            <span className="text-sm font-medium text-white truncate">{currentModuleTitle}</span>
+            <span className="text-[14px] font-semibold text-[#F8F9FB] truncate">
+              {currentModuleTitle}
+            </span>
           </div>
-
-          <div className="flex items-center gap-3">
-            {currentTenant && (
-              <div className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-white/[0.07] bg-[#141419] px-3 py-1.5 text-xs text-white/80">
-                <Building2 className="w-3.5 h-3.5 text-[#A78BFA]" />
-                <span className="truncate max-w-[160px]">{currentTenant.nome}</span>
-              </div>
-            )}
-
-            <NavLink
-              to="/consumo"
-              title="Alertas e Consumo"
-              className="p-2 rounded-lg border border-white/[0.07] bg-[#141419] text-white/60 hover:text-white transition-colors"
-            >
-              <Bell className="w-4 h-4" />
-            </NavLink>
-
-            <div className="flex items-center gap-2 rounded-lg border border-white/[0.07] bg-[#141419] pl-2 pr-2.5 py-1">
-              <div className="w-6 h-6 rounded-full bg-[#8B5CF6] flex items-center justify-center text-[11px] font-semibold text-white">
-                {displayName.charAt(0).toUpperCase()}
-              </div>
-              <span className="hidden md:inline text-xs font-medium text-white/85 max-w-[110px] truncate">
-                {displayName}
-              </span>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                title="Sair"
-                className="p-1 text-white/40 hover:text-white cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
+          <span className="text-[11px] text-[#808897] truncate max-w-[140px]">
+            {currentTenant?.nome || 'FLOWIK'}
+          </span>
         </header>
 
-        {/* Page Content */}
-        <main
-          className={`flex-1 min-h-0 ${
-            location.pathname === '/assistente' ? 'overflow-hidden' : 'overflow-y-auto'
-          }`}
-        >
+        <main className="flex-1 min-h-0 overflow-y-auto bg-[#0D0D12]">
           <Outlet />
         </main>
       </div>

@@ -22,8 +22,8 @@ export default function HoursPage() {
                 Controle quando a IA responde imediatamente e quando o atendimento passa direto para os vendedores.
               </p>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-[#111214] p-6 flex items-center gap-4">
-              <Clock className="w-6 h-6 text-violet-400" />
+            <div className="rounded-2xl border border-[#272835] bg-[#14161F] p-6 flex items-center gap-4">
+              <Clock className="w-6 h-6 text-blue-400" />
               <div>
                 <p className="text-sm font-medium text-white">Expediente padrão: Seg–Sex, 09:00 às 18:00</p>
                 <p className="text-xs text-white/50">Fora deste horário, a IA atende e qualifica leads 24/7.</p>

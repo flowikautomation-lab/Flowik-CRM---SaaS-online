@@ -28,3 +28,10 @@ Todos os elementos 3D, shaders e efeitos sonoros do onboarding gamificado da FLO
 | `lucide-react` | Ícones de fallback 2D e UI | ISC |
 
 > Caso modelos `.glb` externos (por exemplo CC0 da Quaternius ou Kenney) sejam adicionados futuramente, devem ser comprimidos com Draco/KTX2 (< 1,5 MB totais), salvos em `public/models/` e registrados nesta tabela com URL de origem e comprovação CC0 antes do merge.
+
+## 3. Referência de Design System (CRM)
+
+| Origem | Licença | Uso / Adaptação |
+|---|---|---|
+| **Fintech Dashboard UI Kit** (Figma Community, `kI8L58Va0ikbMIaGGhXp2E`) | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) | Referência de tipografia (`Inter Tight`), grade, espaçamentos, raios e componentes do CRM. **Alterações feitas:** conversão integral da paleta clara para tema escuro (`#0D0D12`), remoção de tons roxos/decorativos, adaptação de textos/dados reais para PT-BR/EN/ES e ajustes de contraste WCAG AA. |
+| **Inter Tight** (Google Fonts) | SIL Open Font License 1.1 | Tipografia principal do CRM (`400`, `500`, `600`, `700`). |

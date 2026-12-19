@@ -274,13 +274,13 @@ export function RelatoriosPage() {
   return (
     <div className="h-full overflow-y-auto p-5 space-y-5">
       {/* Header Corporativo */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#D8E0EB] dark:border-[#343C4A]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#272835]">
         <div>
-          <h1 className="text-lg font-bold text-[#1E232B] dark:text-white tracking-tight flex items-center gap-2">
+          <h1 className="text-lg font-bold text-[#F8F9FB] tracking-tight flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-[#1D4ED8]" />
             Relatórios Gerenciais
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-[#A4ABB8]">
             Indicadores comerciais, operacionais e financeiros de {currentTenant?.nome || 'sua empresa'}
           </p>
         </div>
@@ -289,7 +289,7 @@ export function RelatoriosPage() {
           <button
             type="button"
             onClick={handleExportContactsExcel}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-white dark:bg-[#272D37] hover:bg-slate-50 dark:hover:bg-[#2F3643] text-[#1E232B] dark:text-slate-100 text-xs font-semibold cursor-pointer transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] hover:bg-slate-50 dark:hover:bg-[#2F3643] text-[#1A1B25] dark:text-slate-100 text-xs font-semibold cursor-pointer transition-colors"
           >
             <Download className="w-3.5 h-3.5 text-emerald-600" />
             Exportar Leads (Excel)
@@ -308,7 +308,7 @@ export function RelatoriosPage() {
 
       {/* Filtros de Aba e Período */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center bg-white dark:bg-[#272D37] rounded-md border border-[#D8E0EB] dark:border-[#343C4A] divide-x divide-[#D8E0EB] dark:divide-[#343C4A] overflow-hidden">
+        <div className="inline-flex items-center bg-[#14161F] rounded-md border border-[#272835] divide-x divide-[#272835] dark:divide-[#272835] overflow-hidden">
           {[
             { id: 'comercial' as const, label: 'Comercial', icon: Briefcase },
             { id: 'atendimento' as const, label: 'Atendimento', icon: MessageSquare },
@@ -324,7 +324,7 @@ export function RelatoriosPage() {
                 className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
                   active
                     ? 'bg-[#1D4ED8] text-white'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#2F3643]'
+                    : 'text-[#A4ABB8] hover:bg-slate-50 dark:hover:bg-[#2F3643]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -334,7 +334,7 @@ export function RelatoriosPage() {
           })}
         </div>
 
-        <div className="inline-flex items-center bg-white dark:bg-[#272D37] rounded-md border border-[#D8E0EB] dark:border-[#343C4A] divide-x divide-[#D8E0EB] dark:divide-[#343C4A] overflow-hidden">
+        <div className="inline-flex items-center bg-[#14161F] rounded-md border border-[#272835] divide-x divide-[#272835] dark:divide-[#272835] overflow-hidden">
           {[
             { d: 7, label: '7 dias' },
             { d: 30, label: '30 dias' },
@@ -348,7 +348,7 @@ export function RelatoriosPage() {
               className={`px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
                 periodo === p.d
                   ? 'bg-[#1D4ED8] text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#2F3643]'
+                  : 'text-[#A4ABB8] hover:bg-slate-50 dark:hover:bg-[#2F3643]'
               }`}
             >
               {p.label}
@@ -367,56 +367,56 @@ export function RelatoriosPage() {
           {tab === 'comercial' && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="p-4 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] border-t-2 border-t-[#1D4ED8]">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                <div className="p-4 rounded-md bg-[#14161F] border border-[#272835] border-t-2 border-t-[#1D4ED8]">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#A4ABB8] mb-1.5">
                     <span>Total de Leads</span>
                     <Users className="w-3.5 h-3.5 text-[#1D4ED8]" />
                   </div>
-                  <p className="text-2xl font-bold text-[#1E232B] dark:text-white tabular-nums">
+                  <p className="text-2xl font-bold text-[#F8F9FB] tabular-nums">
                     {commercialMetrics.totalLeads}
                   </p>
                 </div>
 
-                <div className="p-4 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] border-t-2 border-t-emerald-600">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                <div className="p-4 rounded-md bg-[#14161F] border border-[#272835] border-t-2 border-t-emerald-600">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#A4ABB8] mb-1.5">
                     <span>Valor no Funil</span>
                     <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
                   </div>
-                  <p className="text-2xl font-bold text-[#1E232B] dark:text-white tabular-nums">
+                  <p className="text-2xl font-bold text-[#F8F9FB] tabular-nums">
                     {formatMoney(commercialMetrics.valorPipeline)}
                   </p>
                 </div>
 
-                <div className="p-4 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] border-t-2 border-t-indigo-500">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                <div className="p-4 rounded-md bg-[#14161F] border border-[#272835] border-t-2 border-t-blue-500">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#A4ABB8] mb-1.5">
                     <span>Ticket Médio</span>
-                    <TrendingUp className="w-3.5 h-3.5 text-indigo-500" />
+                    <TrendingUp className="w-3.5 h-3.5 text-blue-500" />
                   </div>
-                  <p className="text-2xl font-bold text-[#1E232B] dark:text-white tabular-nums">
+                  <p className="text-2xl font-bold text-[#F8F9FB] tabular-nums">
                     {formatMoney(commercialMetrics.ticketMedio)}
                   </p>
                 </div>
 
-                <div className="p-4 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] border-t-2 border-t-amber-500">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                <div className="p-4 rounded-md bg-[#14161F] border border-[#272835] border-t-2 border-t-amber-500">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#A4ABB8] mb-1.5">
                     <span>Taxa de Conversão</span>
                     <Briefcase className="w-3.5 h-3.5 text-amber-500" />
                   </div>
-                  <p className="text-2xl font-bold text-[#1E232B] dark:text-white tabular-nums">
+                  <p className="text-2xl font-bold text-[#F8F9FB] tabular-nums">
                     {commercialMetrics.taxaConversao.toFixed(1)}%
                   </p>
                 </div>
               </div>
 
-              <div className="rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] overflow-hidden">
-                <div className="px-4 py-2.5 bg-[#F8FAFC] dark:bg-[#222832] border-b border-[#D8E0EB] dark:border-[#343C4A]">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-[#1E232B] dark:text-white">
+              <div className="rounded-md bg-[#14161F] border border-[#272835] overflow-hidden">
+                <div className="px-4 py-2.5 bg-[#14161F] border-b border-[#272835]">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-[#F8F9FB]">
                     Desempenho por Estágio do Funil
                   </h2>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-[#F8FAFC] dark:bg-[#222832] border-b border-[#D8E0EB] dark:border-[#343C4A] text-[11px] text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold">
+                    <thead className="bg-[#14161F] border-b border-[#272835] text-[11px] text-[#A4ABB8] uppercase tracking-wider font-semibold">
                       <tr>
                         <th className="px-4 py-2.5">Estágio</th>
                         <th className="px-4 py-2.5">Leads</th>
@@ -424,10 +424,10 @@ export function RelatoriosPage() {
                         <th className="px-4 py-2.5">Ticket Médio</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-[#343C4A]">
+                    <tbody className="divide-y divide-slate-100 dark:divide-[#272835]">
                       {stageBreakdown.map((row) => (
                         <tr key={row.stage.id} className="hover:bg-slate-50 dark:hover:bg-[#2F3643]">
-                          <td className="px-4 py-2.5 font-semibold text-[#1E232B] dark:text-white flex items-center gap-2">
+                          <td className="px-4 py-2.5 font-semibold text-[#F8F9FB] flex items-center gap-2">
                             <span
                               className="w-2.5 h-2.5 rounded-xs shrink-0"
                               style={{ backgroundColor: row.stage.cor }}
@@ -440,7 +440,7 @@ export function RelatoriosPage() {
                           <td className="px-4 py-2.5 text-slate-700 dark:text-slate-300 font-semibold tabular-nums">
                             {formatMoney(row.valorTotal)}
                           </td>
-                          <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400 tabular-nums">
+                          <td className="px-4 py-2.5 text-[#A4ABB8] tabular-nums">
                             {formatMoney(row.ticketMedio)}
                           </td>
                         </tr>
@@ -456,77 +456,77 @@ export function RelatoriosPage() {
           {tab === 'atendimento' && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="p-4 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] border-t-2 border-t-[#1D4ED8]">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                <div className="p-4 rounded-md bg-[#14161F] border border-[#272835] border-t-2 border-t-[#1D4ED8]">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#A4ABB8] mb-1.5">
                     <span>Mensagens Totais</span>
                     <MessageSquare className="w-3.5 h-3.5 text-[#1D4ED8]" />
                   </div>
-                  <p className="text-2xl font-bold text-[#1E232B] dark:text-white tabular-nums">
+                  <p className="text-2xl font-bold text-[#F8F9FB] tabular-nums">
                     {serviceMetrics.totalMsgs}
                   </p>
                 </div>
 
-                <div className="p-4 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] border-t-2 border-t-indigo-500">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                <div className="p-4 rounded-md bg-[#14161F] border border-[#272835] border-t-2 border-t-blue-500">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#A4ABB8] mb-1.5">
                     <span>Respostas da IA</span>
-                    <Bot className="w-3.5 h-3.5 text-indigo-500" />
+                    <Bot className="w-3.5 h-3.5 text-blue-500" />
                   </div>
-                  <p className="text-2xl font-bold text-[#1E232B] dark:text-white tabular-nums">
+                  <p className="text-2xl font-bold text-[#F8F9FB] tabular-nums">
                     {serviceMetrics.msgsIa}
                   </p>
                 </div>
 
-                <div className="p-4 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] border-t-2 border-t-emerald-600">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                <div className="p-4 rounded-md bg-[#14161F] border border-[#272835] border-t-2 border-t-emerald-600">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#A4ABB8] mb-1.5">
                     <span>Automação IA</span>
                     <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
                   </div>
-                  <p className="text-2xl font-bold text-[#1E232B] dark:text-white tabular-nums">
+                  <p className="text-2xl font-bold text-[#F8F9FB] tabular-nums">
                     {serviceMetrics.automacaoPct.toFixed(1)}%
                   </p>
                 </div>
 
-                <div className="p-4 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] border-t-2 border-t-purple-500">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                <div className="p-4 rounded-md bg-[#14161F] border border-[#272835] border-t-2 border-t-blue-500">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#A4ABB8] mb-1.5">
                     <span>Agendamentos</span>
-                    <CalendarCheck className="w-3.5 h-3.5 text-purple-500" />
+                    <CalendarCheck className="w-3.5 h-3.5 text-blue-500" />
                   </div>
-                  <p className="text-2xl font-bold text-[#1E232B] dark:text-white tabular-nums">
+                  <p className="text-2xl font-bold text-[#F8F9FB] tabular-nums">
                     {serviceMetrics.totalAgendamentos}
                   </p>
                 </div>
               </div>
 
-              <div className="rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] overflow-hidden">
-                <div className="px-4 py-2.5 bg-[#F8FAFC] dark:bg-[#222832] border-b border-[#D8E0EB] dark:border-[#343C4A]">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-[#1E232B] dark:text-white">
+              <div className="rounded-md bg-[#14161F] border border-[#272835] overflow-hidden">
+                <div className="px-4 py-2.5 bg-[#14161F] border-b border-[#272835]">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-[#F8F9FB]">
                     Detalhamento Operacional de Atendimento
                   </h2>
                 </div>
                 <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
-                  <div className="flex justify-between p-2.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-[#F8FAFC] dark:bg-[#1E232B]">
-                    <span className="text-slate-600 dark:text-slate-300">Mensagens Recebidas</span>
-                    <span className="font-bold text-[#1E232B] dark:text-white tabular-nums">{serviceMetrics.recebidas}</span>
+                  <div className="flex justify-between p-2.5 rounded-md border border-[#272835] bg-[#1A1B25]">
+                    <span className="text-[#A4ABB8]">Mensagens Recebidas</span>
+                    <span className="font-bold text-[#F8F9FB] tabular-nums">{serviceMetrics.recebidas}</span>
                   </div>
-                  <div className="flex justify-between p-2.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-[#F8FAFC] dark:bg-[#1E232B]">
-                    <span className="text-slate-600 dark:text-slate-300">Mensagens Enviadas (Total)</span>
-                    <span className="font-bold text-[#1E232B] dark:text-white tabular-nums">{serviceMetrics.enviadas}</span>
+                  <div className="flex justify-between p-2.5 rounded-md border border-[#272835] bg-[#1A1B25]">
+                    <span className="text-[#A4ABB8]">Mensagens Enviadas (Total)</span>
+                    <span className="font-bold text-[#F8F9FB] tabular-nums">{serviceMetrics.enviadas}</span>
                   </div>
-                  <div className="flex justify-between p-2.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-[#F8FAFC] dark:bg-[#1E232B]">
-                    <span className="text-slate-600 dark:text-slate-300">Respostas Humanas</span>
-                    <span className="font-bold text-[#1E232B] dark:text-white tabular-nums">{serviceMetrics.msgsHumano}</span>
+                  <div className="flex justify-between p-2.5 rounded-md border border-[#272835] bg-[#1A1B25]">
+                    <span className="text-[#A4ABB8]">Respostas Humanas</span>
+                    <span className="font-bold text-[#F8F9FB] tabular-nums">{serviceMetrics.msgsHumano}</span>
                   </div>
-                  <div className="flex justify-between p-2.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-[#F8FAFC] dark:bg-[#1E232B]">
-                    <span className="text-slate-600 dark:text-slate-300">Contatos com IA Pausada</span>
-                    <span className="font-bold text-[#1E232B] dark:text-white tabular-nums">{serviceMetrics.iaPausadaCount}</span>
+                  <div className="flex justify-between p-2.5 rounded-md border border-[#272835] bg-[#1A1B25]">
+                    <span className="text-[#A4ABB8]">Contatos com IA Pausada</span>
+                    <span className="font-bold text-[#F8F9FB] tabular-nums">{serviceMetrics.iaPausadaCount}</span>
                   </div>
-                  <div className="flex justify-between p-2.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-[#F8FAFC] dark:bg-[#1E232B]">
-                    <span className="text-slate-600 dark:text-slate-300">Agendamentos Confirmados</span>
-                    <span className="font-bold text-[#1E232B] dark:text-white tabular-nums">{serviceMetrics.agendamentosConfirmados}</span>
+                  <div className="flex justify-between p-2.5 rounded-md border border-[#272835] bg-[#1A1B25]">
+                    <span className="text-[#A4ABB8]">Agendamentos Confirmados</span>
+                    <span className="font-bold text-[#F8F9FB] tabular-nums">{serviceMetrics.agendamentosConfirmados}</span>
                   </div>
-                  <div className="flex justify-between p-2.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-[#F8FAFC] dark:bg-[#1E232B]">
-                    <span className="text-slate-600 dark:text-slate-300">Agendamentos Concluídos</span>
-                    <span className="font-bold text-[#1E232B] dark:text-white tabular-nums">{serviceMetrics.agendamentosConcluidos}</span>
+                  <div className="flex justify-between p-2.5 rounded-md border border-[#272835] bg-[#1A1B25]">
+                    <span className="text-[#A4ABB8]">Agendamentos Concluídos</span>
+                    <span className="font-bold text-[#F8F9FB] tabular-nums">{serviceMetrics.agendamentosConcluidos}</span>
                   </div>
                 </div>
               </div>
@@ -537,8 +537,8 @@ export function RelatoriosPage() {
           {tab === 'financeiro' && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="p-4 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] border-t-2 border-t-emerald-600">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                <div className="p-4 rounded-md bg-[#14161F] border border-[#272835] border-t-2 border-t-emerald-600">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#A4ABB8] mb-1.5">
                     <span>Receita Ganha</span>
                     <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
                   </div>
@@ -547,18 +547,18 @@ export function RelatoriosPage() {
                   </p>
                 </div>
 
-                <div className="p-4 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] border-t-2 border-t-[#1D4ED8]">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                <div className="p-4 rounded-md bg-[#14161F] border border-[#272835] border-t-2 border-t-[#1D4ED8]">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#A4ABB8] mb-1.5">
                     <span>Em Negociação</span>
                     <TrendingUp className="w-3.5 h-3.5 text-[#1D4ED8]" />
                   </div>
-                  <p className="text-2xl font-bold text-[#1E232B] dark:text-white tabular-nums">
+                  <p className="text-2xl font-bold text-[#F8F9FB] tabular-nums">
                     {formatMoney(financialMetrics.valorEmAberto)}
                   </p>
                 </div>
 
-                <div className="p-4 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] border-t-2 border-t-rose-500">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                <div className="p-4 rounded-md bg-[#14161F] border border-[#272835] border-t-2 border-t-rose-500">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#A4ABB8] mb-1.5">
                     <span>Valor Perdido</span>
                     <DollarSign className="w-3.5 h-3.5 text-rose-500" />
                   </div>
@@ -567,25 +567,25 @@ export function RelatoriosPage() {
                   </p>
                 </div>
 
-                <div className="p-4 rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] border-t-2 border-t-indigo-500">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                <div className="p-4 rounded-md bg-[#14161F] border border-[#272835] border-t-2 border-t-blue-500">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#A4ABB8] mb-1.5">
                     <span>Catálogo Ativo ({financialMetrics.activeProductsCount})</span>
-                    <Package className="w-3.5 h-3.5 text-indigo-500" />
+                    <Package className="w-3.5 h-3.5 text-blue-500" />
                   </div>
-                  <p className="text-2xl font-bold text-[#1E232B] dark:text-white tabular-nums">
+                  <p className="text-2xl font-bold text-[#F8F9FB] tabular-nums">
                     {formatMoney(financialMetrics.avgProductPrice)}
                   </p>
                   <p className="text-[11px] text-slate-400 mt-0.5">Preço médio dos produtos</p>
                 </div>
               </div>
 
-              <div className="rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] overflow-hidden">
-                <div className="px-4 py-2.5 bg-[#F8FAFC] dark:bg-[#222832] border-b border-[#D8E0EB] dark:border-[#343C4A]">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-[#1E232B] dark:text-white">
+              <div className="rounded-md bg-[#14161F] border border-[#272835] overflow-hidden">
+                <div className="px-4 py-2.5 bg-[#14161F] border-b border-[#272835]">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-[#F8F9FB]">
                     Distribuição Financeira por Estágio
                   </h2>
                 </div>
-                <div className="divide-y divide-slate-100 dark:divide-[#343C4A]">
+                <div className="divide-y divide-slate-100 dark:divide-[#272835]">
                   {stageBreakdown.map((item) => {
                     const pct =
                       commercialMetrics.valorPipeline > 0
@@ -594,18 +594,18 @@ export function RelatoriosPage() {
                     return (
                       <div key={item.stage.id} className="px-4 py-3 space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-[#1E232B] dark:text-slate-200 flex items-center gap-2">
+                          <span className="font-semibold text-[#1A1B25] dark:text-slate-200 flex items-center gap-2">
                             <span
                               className="w-2.5 h-2.5 rounded-xs"
                               style={{ backgroundColor: item.stage.cor }}
                             />
                             {item.stage.nome} ({item.quantidade} leads)
                           </span>
-                          <span className="font-bold text-[#1E232B] dark:text-white tabular-nums">
+                          <span className="font-bold text-[#F8F9FB] tabular-nums">
                             {formatMoney(item.valorTotal)} ({pct.toFixed(1)}%)
                           </span>
                         </div>
-                        <div className="w-full h-1.5 rounded-xs bg-slate-100 dark:bg-[#1E232B] overflow-hidden">
+                        <div className="w-full h-1.5 rounded-xs bg-[#1A1B25] overflow-hidden">
                           <div
                             className="h-full"
                             style={{ width: `${pct}%`, backgroundColor: item.stage.cor }}

@@ -29,8 +29,8 @@ export default function AssistantPage() {
                     : "Atualize para o Professional para desbloquear sugestões proativas de funil."}
                 </p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-[#111214] p-6 flex items-start gap-4">
-                <Sparkles className="w-6 h-6 text-violet-400 shrink-0 mt-0.5" />
+              <div className="rounded-2xl border border-[#272835] bg-[#14161F] p-6 flex items-start gap-4">
+                <Sparkles className="w-6 h-6 text-blue-400 shrink-0 mt-0.5" />
                 <div>
                   <p className="text-sm font-medium text-white">
                     Prompt isolado por tenant e proteção anti-injeção ativos

@@ -179,9 +179,9 @@ export function AgendaPage() {
 
   return (
     <div className="h-full flex flex-col overflow-hidden p-5 space-y-4">
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#D8E0EB] dark:border-[#343C4A]">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#272835]">
         <div>
-          <h1 className="text-lg font-bold text-[#1E232B] dark:text-white tracking-tight">
+          <h1 className="text-lg font-bold text-[#F8F9FB] tracking-tight">
             Agenda
           </h1>
           <p className="text-xs text-slate-500 flex items-center gap-1.5">
@@ -191,7 +191,7 @@ export function AgendaPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center bg-white dark:bg-[#272D37] rounded-md border border-[#D8E0EB] dark:border-[#343C4A] divide-x divide-[#D8E0EB] dark:divide-[#343C4A] overflow-hidden">
+          <div className="inline-flex items-center bg-[#14161F] rounded-md border border-[#272835] divide-x divide-[#272835] dark:divide-[#272835] overflow-hidden">
             {(['mes', 'semana', 'lista'] as const).map((v) => (
               <button
                 key={v}
@@ -199,7 +199,7 @@ export function AgendaPage() {
                 className={`px-3 py-1.5 text-xs font-semibold capitalize cursor-pointer transition-colors ${
                   view === v
                     ? 'bg-[#1D4ED8] text-white'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#2F3643]'
+                    : 'text-[#A4ABB8] hover:bg-slate-50 dark:hover:bg-[#2F3643]'
                 }`}
               >
                 {v === 'mes' ? 'Mês' : v}
@@ -223,7 +223,7 @@ export function AgendaPage() {
             onClick={() =>
               setRefDate(view === 'semana' ? subWeeks(refDate, 1) : subMonths(refDate, 1))
             }
-            className="p-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-white dark:bg-[#272D37] cursor-pointer"
+            className="p-1.5 rounded-md border border-[#272835] bg-[#14161F] cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -234,7 +234,7 @@ export function AgendaPage() {
             onClick={() =>
               setRefDate(view === 'semana' ? addWeeks(refDate, 1) : addMonths(refDate, 1))
             }
-            className="p-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-white dark:bg-[#272D37] cursor-pointer"
+            className="p-1.5 rounded-md border border-[#272835] bg-[#14161F] cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -244,7 +244,7 @@ export function AgendaPage() {
           <select
             value={origemFilter}
             onChange={(e) => setOrigemFilter(e.target.value as 'all' | 'ia' | 'humano')}
-            className="px-3 py-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-white dark:bg-[#272D37] text-xs"
+            className="px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs"
           >
             <option value="all">Origem: Todas</option>
             <option value="ia">Somente IA</option>
@@ -254,7 +254,7 @@ export function AgendaPage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-white dark:bg-[#272D37] text-xs"
+            className="px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs"
           >
             <option value="all">Status: Todos</option>
             <option value="agendado">Agendado</option>
@@ -267,7 +267,7 @@ export function AgendaPage() {
       </div>
 
       {/* Visualização */}
-      <div className="flex-1 min-h-0 bg-white dark:bg-[#272D37] rounded-md border border-[#D8E0EB] dark:border-[#343C4A] overflow-auto">
+      <div className="flex-1 min-h-0 bg-[#14161F] rounded-md border border-[#272835] overflow-auto">
         {view === 'lista' ? (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {filtered.length === 0 ? (
@@ -300,7 +300,7 @@ export function AgendaPage() {
                         >
                           {apt.status}
                         </span>
-                        <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-bold">
+                        <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-bold">
                           {apt.origem === 'ia' ? (
                             <Bot className="w-3 h-3" />
                           ) : (

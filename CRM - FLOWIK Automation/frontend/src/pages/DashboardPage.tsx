@@ -1,19 +1,29 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { supabase } from '@/lib/supabase'
 import {
+  FintechButton,
+  FintechCard,
+  PageHeader,
+  SegmentedControl,
+} from '@/components/ui/fintech'
+import {
+  ArrowDownLeft,
+  ArrowRight,
+  ArrowUpRight,
+  BarChart2,
+  Building2,
+  Calendar,
+  ChevronRight,
+  Info,
   MessageSquare,
-  UserPlus,
-  Bot,
-  PhoneCall,
-  CalendarCheck,
-  TrendingUp,
-  DollarSign,
+  PieChart as PieChartIcon,
+  Radio,
+  Wallet,
 } from 'lucide-react'
 import {
-  AreaChart,
-  Area,
   BarChart,
   Bar,
   PieChart,
@@ -44,11 +54,21 @@ interface StageRevenueItem {
   leads: number
 }
 
+const CHANNEL_COLORS = ['#2563EB', '#40C4AA', '#33CFFF', '#A4ABB8', '#FFBD4C']
+
+function formatBrl(value: number): string {
+  return value.toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    minimumFractionDigits: 2,
+  })
+}
+
 export function DashboardPage() {
   const { profile, user } = useAuth()
   const { currentTenant } = useTenant()
-  const [periodo, setPeriodo] = useState<number>(7)
-  const [activeTab, setActiveTab] = useState<'overview' | 'omnichannel'>('overview')
+  const [periodo, setPeriodo] = useState<number>(30)
+  const [cardTab, setCardTab] = useState<'hoje' | 'pendentes'>('hoje')
   const [data, setData] = useState<DashboardData | null>(null)
   const [stageRevenue, setStageRevenue] = useState<StageRevenueItem[]>([])
   const [channelBreakdown, setChannelBreakdown] = useState<
@@ -95,7 +115,7 @@ export function DashboardPage() {
           const inStage = contacts.filter((c) => c.stage_id === s.id)
           return {
             nome: s.nome,
-            cor: s.cor,
+            cor: s.cor || '#2563EB',
             leads: inStage.length,
             valor: inStage.reduce((sum, c) => sum + Number(c.valor_estimado || 0), 0),
           }
@@ -107,16 +127,15 @@ export function DashboardPage() {
         const ch = c.canal || 'WhatsApp'
         byChannel[ch] = (byChannel[ch] || 0) + 1
       })
-      const palette = ['#246BFF', '#38BDF8', '#10B981', '#8B5CF6', '#F59E0B']
       const entries = Object.entries(byChannel)
       setChannelBreakdown(
         entries.length > 0
           ? entries.map(([name, value], idx) => ({
               name,
               value,
-              color: palette[idx % palette.length],
+              color: CHANNEL_COLORS[idx % CHANNEL_COLORS.length],
             }))
-          : [{ name: 'Sem contatos ainda', value: 1, color: '#246BFF' }]
+          : []
       )
     }
 
@@ -125,316 +144,411 @@ export function DashboardPage() {
 
   const totalContacts = stageRevenue.reduce((s, r) => s + r.leads, 0)
   const totalPipelineValue = stageRevenue.reduce((s, r) => s + r.valor, 0)
-  const funilCards = (data?.funil || []).slice(0, 4)
+  const totalRecebidas = useMemo(
+    () => (data?.mensagens_por_dia || []).reduce((s, d) => s + Number(d.recebidas || 0), 0),
+    [data]
+  )
+  const totalEnviadas = useMemo(
+    () => (data?.mensagens_por_dia || []).reduce((s, d) => s + Number(d.enviadas || 0), 0),
+    [data]
+  )
+  const chartData = useMemo(
+    () =>
+      (data?.mensagens_por_dia || []).map((d) => ({
+        dia: d.dia.slice(5),
+        Recebidas: Number(d.recebidas || 0),
+        Enviadas: Number(d.enviadas || 0),
+      })),
+    [data]
+  )
+  const gaugeData =
+    channelBreakdown.length > 0
+      ? channelBreakdown
+      : [{ name: 'Sem leads', value: 1, color: '#272835' }]
 
   return (
     <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
-      {/* Header Row — Inspired by Reference UI */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-[26px] font-semibold tracking-tight text-white">
-            Olá, {greetingName}
-          </h1>
-          <p className="mt-1 text-xs sm:text-sm text-white/50 flex items-center gap-2">
-            {profile?.is_super_admin && (
-              <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/10 text-white/80">
-                ADMIN
-              </span>
-            )}
-            <span>Visão completa de atendimento omnichannel, agentes IA e pipeline.</span>
-          </p>
-        </div>
+      {/* Header matching Figma Fintech Dashboard */}
+      <PageHeader
+        title="Painel Comercial"
+        subtitle={`Bem-vindo de volta, ${greetingName}!`}
+        actions={
+          <>
+            <span className="inline-flex items-center gap-2 rounded-lg border border-[#272835] bg-[#14161F] px-3 py-2 text-[12px] text-[#A4ABB8]">
+              <Building2 className="w-3.5 h-3.5 text-[#808897]" />
+              <span className="max-w-[180px] truncate">{currentTenant?.nome || 'Workspace'}</span>
+            </span>
+            <Link to="/conexoes">
+              <FintechButton variant="secondary">
+                <Radio className="w-3.5 h-3.5" />
+                <span>Conexões</span>
+              </FintechButton>
+            </Link>
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#121319] p-1">
-            {[7, 30, 90].map((d) => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => setPeriodo(d)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-colors cursor-pointer ${
-                  periodo === d
-                    ? 'bg-[#246BFF] text-white'
-                    : 'text-white/55 hover:text-white'
-                }`}
+      {/* Period Filter Toolbar matching Figma 12M / 1M / 7D / 24H row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <SegmentedControl
+          value={periodo}
+          onChange={setPeriodo}
+          options={[
+            { value: 90, label: '90D' },
+            { value: 30, label: '30D' },
+            { value: 7, label: '7D' },
+          ]}
+        />
+
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-2 rounded-lg border border-[#272835] bg-[#14161F] px-3 py-1.5 text-[12px] text-[#A4ABB8] tabular-nums">
+            <Calendar className="w-3.5 h-3.5 text-[#808897]" />
+            Últimos {periodo} dias
+          </span>
+        </div>
+      </div>
+
+      {/* Row 1: 3 Equal Cards matching My Balance / My Cards / Spending Summary */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Card 1: Pipeline Estimado (My Balance) */}
+        <FintechCard className="flex flex-col justify-between gap-5">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Wallet className="w-4 h-4 text-[#A4ABB8]" />
+                <h2 className="text-[14px] font-semibold text-[#F8F9FB]">Pipeline Estimado</h2>
+              </div>
+              <Link
+                to="/contatos"
+                className="text-[12px] text-[#A4ABB8] hover:text-[#F8F9FB] transition-colors"
               >
-                {d}d
-              </button>
+                Ver funil
+              </Link>
+            </div>
+
+            <div>
+              <p className="text-[12px] text-[#808897]">BRL · Real brasileiro</p>
+              <p className="mt-1 text-[32px] leading-[40px] font-semibold tracking-[-0.02em] text-[#F8F9FB] tabular-nums">
+                {formatBrl(totalPipelineValue)}
+              </p>
+              <p className="mt-2 inline-flex items-center gap-1.5 text-[12px] text-[#40C4AA]">
+                <span className="w-2 h-2 rounded-full bg-[#40C4AA]" />
+                <span className="tabular-nums">{totalContacts}</span>
+                <span>contatos ativos no funil</span>
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <Link to="/contatos">
+              <FintechButton variant="contrast" className="w-full">
+                <ArrowUpRight className="w-3.5 h-3.5" />
+                <span>Abrir Funil</span>
+              </FintechButton>
+            </Link>
+            <Link to="/inbox">
+              <FintechButton variant="secondary" className="w-full">
+                <ArrowDownLeft className="w-3.5 h-3.5" />
+                <span>Abrir Inbox</span>
+              </FintechButton>
+            </Link>
+          </div>
+        </FintechCard>
+
+        {/* Card 2: Atendimento & Conversas (My Cards) */}
+        <FintechCard className="flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-[#A4ABB8]" />
+              <h2 className="text-[14px] font-semibold text-[#F8F9FB]">Atendimento</h2>
+            </div>
+            <Link
+              to="/inbox"
+              className="text-[12px] text-[#A4ABB8] hover:text-[#F8F9FB] transition-colors"
+            >
+              + Conversas
+            </Link>
+          </div>
+
+          <SegmentedControl
+            value={cardTab}
+            onChange={setCardTab}
+            className="w-fit"
+            options={[
+              { value: 'hoje', label: 'Hoje' },
+              { value: 'pendentes', label: 'Pendentes' },
+            ]}
+          />
+
+          <div className="rounded-xl border border-[#272835] bg-[#0D0D12] p-4 space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] uppercase tracking-wider text-[#808897]">
+                {cardTab === 'hoje' ? 'Resumo do dia' : 'Fila operacional'}
+              </span>
+              <span className="text-[11px] font-medium text-[#40C4AA]">Tempo real</span>
+            </div>
+
+            {cardTab === 'hoje' ? (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-[12px] text-[#808897]">Conversas hoje</p>
+                  <p className="text-[24px] font-semibold text-[#F8F9FB] tabular-nums mt-0.5">
+                    {data?.conversas_hoje ?? 0}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[12px] text-[#808897]">Respostas automáticas</p>
+                  <p className="text-[24px] font-semibold text-[#F8F9FB] tabular-nums mt-0.5">
+                    {data?.msgs_ia ?? 0}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-[12px] text-[#808897]">Não lidas</p>
+                  <p className="text-[24px] font-semibold text-[#FFBD4C] tabular-nums mt-0.5">
+                    {data?.nao_lidas ?? 0}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[12px] text-[#808897]">Agendamentos</p>
+                  <p className="text-[24px] font-semibold text-[#F8F9FB] tabular-nums mt-0.5">
+                    {data?.agendamentos_proximos ?? 0}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-2 border-t border-[#272835] text-[12px]">
+              <span className="text-[#808897]">Leads novos ({periodo}d)</span>
+              <span className="font-semibold text-[#F8F9FB] tabular-nums">
+                {data?.leads_novos ?? 0}
+              </span>
+            </div>
+          </div>
+        </FintechCard>
+
+        {/* Card 3: Origem por Canal (Spending Summary semi-circle gauge) */}
+        <FintechCard className="flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <PieChartIcon className="w-4 h-4 text-[#A4ABB8]" />
+              <h2 className="text-[14px] font-semibold text-[#F8F9FB]">Origem por Canal</h2>
+            </div>
+            <span className="text-[11px] text-[#808897]">Omnichannel</span>
+          </div>
+
+          <div className="relative h-[142px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={gaugeData}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="92%"
+                  startAngle={180}
+                  endAngle={0}
+                  innerRadius={62}
+                  outerRadius={86}
+                  paddingAngle={channelBreakdown.length > 1 ? 3 : 0}
+                  stroke="none"
+                >
+                  {gaugeData.map((entry, idx) => (
+                    <Cell key={`${entry.name}-${idx}`} fill={entry.color} />
+                  ))}
+                </Pie>
+                {channelBreakdown.length > 0 && (
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#1A1B25',
+                      border: '1px solid #353849',
+                      borderRadius: '8px',
+                      color: '#F8F9FB',
+                      fontSize: '12px',
+                    }}
+                  />
+                )}
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="absolute inset-x-0 bottom-2 text-center pointer-events-none">
+              <p className="text-[11px] text-[#808897]">Total de leads</p>
+              <p className="text-[22px] font-semibold text-[#F8F9FB] tabular-nums leading-tight">
+                {totalContacts}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-[#A4ABB8]">
+            {(channelBreakdown.length > 0
+              ? channelBreakdown.slice(0, 3)
+              : [{ name: 'Aguardando leads', value: 0, color: '#272835' }]
+            ).map((item) => (
+              <span key={item.name} className="inline-flex items-center gap-1.5">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: item.color }}
+                />
+                <span>{item.name}</span>
+              </span>
             ))}
           </div>
-        </div>
-      </div>
 
-      {/* Mode Switcher */}
-      <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#121319] p-1">
-        <button
-          type="button"
-          onClick={() => setActiveTab('overview')}
-          className={`px-4 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-            activeTab === 'overview'
-              ? 'bg-[#1E202B] text-white'
-              : 'text-white/55 hover:text-white'
-          }`}
-        >
-          Dashboard Executivo
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('omnichannel')}
-          className={`px-4 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-            activeTab === 'omnichannel'
-              ? 'bg-[#1E202B] text-white'
-              : 'text-white/55 hover:text-white'
-          }`}
-        >
-          Omnichannel &amp; Voz IA
-        </button>
-      </div>
-
-      {/* Top 3 Large Minimalist KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-white/[0.07] bg-[#111217] p-5 flex items-start justify-between">
-          <div>
-            <p className="text-xs text-white/50">Conversas Hoje / Atendimentos</p>
-            <p className="mt-2 text-3xl font-semibold tracking-tight text-white tabular-nums">
-              {data?.conversas_hoje ?? 0}
-            </p>
-            <p className="mt-1.5 text-[11px] font-mono text-white/40">
-              {data?.msgs_ia ?? 0} respostas automáticas de IA
-            </p>
-          </div>
-          <MessageSquare className="w-4 h-4 text-white/35" />
-        </div>
-
-        <div className="rounded-2xl border border-white/[0.07] bg-[#111217] p-5 flex items-start justify-between">
-          <div>
-            <p className="text-xs text-white/50">Novos Leads ({periodo} dias)</p>
-            <p className="mt-2 text-3xl font-semibold tracking-tight text-white tabular-nums">
-              {data?.leads_novos ?? 0}
-            </p>
-            <p className="mt-1.5 text-[11px] font-mono text-white/40">
-              {data?.agendamentos_proximos ?? 0} agendamentos próximos
-            </p>
-          </div>
-          <UserPlus className="w-4 h-4 text-white/35" />
-        </div>
-
-        <div className="rounded-2xl border border-white/[0.07] bg-[#111217] p-5 flex items-start justify-between">
-          <div>
-            <p className="text-xs text-white/50">Pipeline Estimado</p>
-            <p className="mt-2 text-3xl font-semibold tracking-tight text-white tabular-nums">
-              R$ {totalPipelineValue.toLocaleString('pt-BR')}
-            </p>
-            <p className="mt-1.5 text-[11px] font-mono text-white/40">
-              {totalContacts} contatos ativos no funil
-            </p>
-          </div>
-          <DollarSign className="w-4 h-4 text-white/35" />
-        </div>
-      </div>
-
-      {/* Stage Classification Breakdown Row (Resonaa Reference Style) */}
-      {funilCards.length > 0 && (
-        <div className="rounded-2xl border border-white/[0.07] bg-[#111217] p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-white/75">
-              Distribuição do Funil por Estágio
-            </p>
-            <span className="text-[11px] font-mono text-white/40">
-              {funilCards.length} estágios principais
+          <div className="rounded-lg border border-[rgba(51,207,255,0.22)] bg-[rgba(51,207,255,0.08)] px-3 py-2 flex items-center justify-between gap-2 text-[12px] text-[#7EDCF1]">
+            <span className="truncate">
+              Automação pausada em{' '}
+              <strong className="font-semibold tabular-nums">{data?.ia_pausada ?? 0}</strong>{' '}
+              conversas
             </span>
+            <Info className="w-3.5 h-3.5 shrink-0" />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {funilCards.map((st) => {
-              const pct = totalContacts > 0 ? Math.round((st.total / totalContacts) * 100) : 0
-              return (
-                <div
-                  key={st.stage_id}
-                  className="rounded-xl border border-white/[0.06] bg-[#161820] p-4 space-y-2.5"
-                >
-                  <p className="text-xs text-white/55">{st.nome}</p>
-                  <div className="flex items-baseline justify-between">
-                    <span className="text-xl font-semibold text-white tabular-nums">
-                      {st.total} <span className="text-xs font-normal text-white/40">leads</span>
-                    </span>
-                    <span className="text-xs font-mono text-[#38BDF8]">{pct}%</span>
-                  </div>
-                  <div className="h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{
-                        width: `${Math.max(pct, 6)}%`,
-                        backgroundColor: st.cor || '#246BFF',
-                      }}
-                    />
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
+        </FintechCard>
+      </div>
 
-      {/* Charts Grid */}
-      {activeTab === 'overview' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Area / Trend Chart */}
-          <div className="lg:col-span-8 rounded-2xl border border-white/[0.07] bg-[#111217] p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-medium text-white">Volume de Mensagens</h2>
-                <p className="text-xs text-white/45">Recebidas vs Enviadas no período</p>
-              </div>
-              <TrendingUp className="w-4 h-4 text-[#246BFF]" />
+      {/* Row 2: 8-col Grouped BarChart (Budget Overview) + 4-col Stage List (Recent Transactions) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Left: Volume de Mensagens */}
+        <FintechCard className="lg:col-span-8 flex flex-col gap-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <BarChart2 className="w-4 h-4 text-[#A4ABB8]" />
+              <h2 className="text-[14px] font-semibold text-[#F8F9FB]">Volume de Mensagens</h2>
             </div>
-
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={data?.mensagens_por_dia || []}>
-                  <defs>
-                    <linearGradient id="flowikBlue" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#246BFF" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#246BFF" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="flowikCyan" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#38BDF8" stopOpacity={0.28} />
-                      <stop offset="95%" stopColor="#38BDF8" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
-                  <XAxis dataKey="dia" stroke="#6B7280" fontSize={11} />
-                  <YAxis stroke="#6B7280" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#161820',
-                      borderColor: 'rgba(255,255,255,0.1)',
-                      borderRadius: '12px',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="recebidas"
-                    name="Recebidas"
-                    stroke="#246BFF"
-                    strokeWidth={2}
-                    fill="url(#flowikBlue)"
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="enviadas"
-                    name="Enviadas"
-                    stroke="#38BDF8"
-                    strokeWidth={2}
-                    fill="url(#flowikCyan)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+            <div className="flex items-center gap-4 text-[12px] text-[#A4ABB8]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
+                Recebidas
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#40C4AA]" />
+                Enviadas
+              </span>
             </div>
           </div>
 
-          {/* Channel / Source Donut Chart */}
-          <div className="lg:col-span-4 rounded-2xl border border-white/[0.07] bg-[#111217] p-5 space-y-4">
+          <div className="flex flex-wrap items-end gap-8">
             <div>
-              <h2 className="text-sm font-medium text-white">Origem por Canal</h2>
-              <p className="text-xs text-white/45">Distribuição omnichannel</p>
+              <p className="text-[12px] text-[#808897]">Recebidas no período</p>
+              <p className="text-[20px] font-semibold text-[#F8F9FB] tabular-nums mt-0.5">
+                {totalRecebidas.toLocaleString('pt-BR')}
+              </p>
             </div>
-            <div className="h-52 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={channelBreakdown}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={52}
-                    outerRadius={76}
-                    paddingAngle={3}
-                  >
-                    {channelBreakdown.map((entry) => (
-                      <Cell key={entry.name} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#161820',
-                      borderColor: 'rgba(255,255,255,0.1)',
-                      borderRadius: '12px',
-                      fontSize: '12px',
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="space-y-1.5">
-              {channelBreakdown.map((item) => (
-                <div key={item.name} className="flex items-center justify-between text-xs">
-                  <span className="flex items-center gap-2 text-white/70">
-                    <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: item.color }}
-                    />
-                    {item.name}
-                  </span>
-                  <span className="font-mono text-white">{item.value}</span>
-                </div>
-              ))}
+            <div>
+              <p className="text-[12px] text-[#808897]">Enviadas no período</p>
+              <p className="text-[20px] font-semibold text-[#F8F9FB] tabular-nums mt-0.5">
+                {totalEnviadas.toLocaleString('pt-BR')}
+              </p>
             </div>
           </div>
 
-          {/* Revenue by Stage BarChart */}
-          <div className="lg:col-span-12 rounded-2xl border border-white/[0.07] bg-[#111217] p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-medium text-white">Receita Estimada por Estágio</h2>
-                <p className="text-xs text-white/45">Valor acumulado no pipeline comercial</p>
-              </div>
-              <CalendarCheck className="w-4 h-4 text-emerald-400" />
-            </div>
-            <div className="h-56 w-full">
+          <div className="h-[260px] w-full">
+            {chartData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={stageRevenue}>
-                  <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
-                  <XAxis dataKey="nome" stroke="#6B7280" fontSize={11} />
-                  <YAxis stroke="#6B7280" fontSize={11} />
+                <BarChart data={chartData} barGap={6}>
+                  <CartesianGrid vertical={false} stroke="#272835" strokeDasharray="3 3" />
+                  <XAxis
+                    dataKey="dia"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: '#808897', fontSize: 11 }}
+                  />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: '#808897', fontSize: 11 }}
+                    allowDecimals={false}
+                  />
                   <Tooltip
+                    cursor={{ fill: 'rgba(255,255,255,0.03)' }}
                     contentStyle={{
-                      backgroundColor: '#161820',
-                      borderColor: 'rgba(255,255,255,0.1)',
-                      borderRadius: '12px',
+                      backgroundColor: '#1A1B25',
+                      border: '1px solid #353849',
+                      borderRadius: '8px',
+                      color: '#F8F9FB',
                       fontSize: '12px',
                     }}
                   />
-                  <Bar dataKey="valor" name="Valor (R$)" fill="#246BFF" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="Recebidas" fill="#2563EB" radius={[6, 6, 0, 0]} maxBarSize={22} />
+                  <Bar dataKey="Enviadas" fill="#40C4AA" radius={[6, 6, 0, 0]} maxBarSize={22} />
                 </BarChart>
               </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center rounded-xl border border-dashed border-[#272835] text-[13px] text-[#808897]">
+                Sem mensagens registradas no período selecionado.
+              </div>
+            )}
+          </div>
+        </FintechCard>
+
+        {/* Right: Distribuição do Funil (Recent Transactions list pattern) */}
+        <FintechCard className="lg:col-span-4 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[14px] font-semibold text-[#F8F9FB]">Distribuição do Funil</h2>
+              <span className="text-[12px] text-[#808897] tabular-nums">
+                {stageRevenue.length} estágios
+              </span>
             </div>
+
+            {stageRevenue.length === 0 ? (
+              <div className="py-10 text-center text-[13px] text-[#808897]">
+                Nenhum estágio configurado ainda.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#272835]">
+                {stageRevenue.slice(0, 5).map((stage) => {
+                  const pct =
+                    totalContacts > 0 ? Math.round((stage.leads / totalContacts) * 100) : 0
+                  return (
+                    <Link
+                      key={stage.nome}
+                      to="/contatos"
+                      className="flex items-center justify-between gap-3 py-3 hover:bg-[#1A1B25]/50 -mx-2 px-2 rounded-lg transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className="w-9 h-9 rounded-lg border border-[#272835] bg-[#1A1B25] flex items-center justify-center shrink-0"
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full"
+                            style={{ backgroundColor: stage.cor }}
+                          />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-semibold text-[#F8F9FB] truncate">
+                            {stage.nome}
+                          </p>
+                          <p className="text-[11px] text-[#808897] tabular-nums">
+                            {stage.leads} {stage.leads === 1 ? 'lead' : 'leads'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 text-right">
+                        <div>
+                          <p className="text-[13px] font-semibold text-[#F8F9FB] tabular-nums">
+                            {formatBrl(stage.valor)}
+                          </p>
+                          <p className="text-[11px] text-[#808897] tabular-nums">{pct}%</p>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-[#808897]" />
+                      </div>
+                    </Link>
+                  )
+                })}
+              </div>
+            )}
           </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="rounded-2xl border border-white/[0.07] bg-[#111217] p-5 space-y-2">
-            <Bot className="w-4 h-4 text-[#246BFF]" />
-            <p className="text-sm font-medium text-white">Atendimento Híbrido IA</p>
-            <p className="text-xs text-white/55">
-              {data?.ia_pausada ?? 0} conversas atualmente transferidas para atendentes humanos.
-            </p>
-          </div>
-          <div className="rounded-2xl border border-white/[0.07] bg-[#111217] p-5 space-y-2">
-            <PhoneCall className="w-4 h-4 text-emerald-400" />
-            <p className="text-sm font-medium text-white">Voz com IA (Vapi / Twilio)</p>
-            <p className="text-xs text-white/55">
-              Acesse o módulo Ligações IA na barra lateral para acompanhar transcrições e resumos.
-            </p>
-          </div>
-          <div className="rounded-2xl border border-white/[0.07] bg-[#111217] p-5 space-y-2">
-            <MessageSquare className="w-4 h-4 text-[#38BDF8]" />
-            <p className="text-sm font-medium text-white">Mensagens Não Lidas</p>
-            <p className="text-xs text-white/55">
-              {data?.nao_lidas ?? 0} mensagens aguardando visualização no Inbox Omnichannel.
-            </p>
-          </div>
-        </div>
-      )}
+
+          <Link to="/contatos">
+            <FintechButton variant="secondary" className="w-full">
+              <span>Ver todos no Funil</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </FintechButton>
+          </Link>
+        </FintechCard>
+      </div>
     </div>
   )
 }

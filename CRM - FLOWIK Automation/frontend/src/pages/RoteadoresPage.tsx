@@ -106,9 +106,9 @@ function AgentCard({
 
   return (
     <div
-      className={`rounded-md border border-[#D8E0EB] dark:border-[#343C4A] border-t-2 ${
+      className={`rounded-md border border-[#272835] border-t-2 ${
         isSuporte ? 'border-t-[#1D4ED8]' : 'border-t-emerald-600'
-      } bg-white dark:bg-[#272D37] transition-colors flex flex-col overflow-hidden`}
+      } bg-[#14161F] transition-colors flex flex-col overflow-hidden`}
     >
       <div className="p-4 flex-1 flex flex-col justify-between space-y-3.5">
         <div className="space-y-2.5">
@@ -123,10 +123,10 @@ function AgentCard({
                 {isSuporte ? <Wrench className="w-4 h-4" /> : <MessageSquare className="w-4 h-4" />}
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[#1E232B] dark:text-white truncate">
+                <h3 className="text-sm font-bold text-[#F8F9FB] truncate">
                   {agent.nome}
                 </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="text-[11px] text-[#A4ABB8]">
                   {isSuporte ? 'Agente de Suporte Técnico' : 'Agente de Atendimento ao Cliente'}
                 </p>
               </div>
@@ -137,7 +137,7 @@ function AgentCard({
               onClick={onToggleActive}
               className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer transition-colors shrink-0 border ${agent.ativo
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/60 dark:border-emerald-800 dark:text-emerald-300'
-                : 'bg-slate-100 border-slate-200 text-slate-500 dark:bg-slate-800 dark:border-[#343C4A] dark:text-slate-400'
+                : 'bg-slate-100 border-slate-200 text-slate-500 dark:bg-slate-800 dark:border-[#272835] dark:text-slate-400'
                 }`}
             >
               {agent.ativo ? <ToggleRight className="w-3.5 h-3.5" /> : <ToggleLeft className="w-3.5 h-3.5" />}
@@ -145,55 +145,55 @@ function AgentCard({
             </button>
           </div>
 
-          <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+          <p className="text-xs text-[#A4ABB8] line-clamp-2 leading-relaxed">
             {agent.personalidade || 'Sem personalidade definida.'}
           </p>
         </div>
 
         <div className="grid grid-cols-2 gap-2 pt-1">
-          <div className="p-2 rounded-md bg-[#F8FAFC] dark:bg-[#1E232B] border border-[#D8E0EB] dark:border-[#343C4A]">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="p-2 rounded-md bg-[#1A1B25] border border-[#272835]">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#A4ABB8]">
               <Clock className="w-3 h-3 text-orange-500" />
               Horário
             </div>
-            <p className="text-xs font-semibold text-[#1E232B] dark:text-slate-200 mt-0.5 truncate">
+            <p className="text-xs font-semibold text-[#1A1B25] dark:text-slate-200 mt-0.5 truncate">
               {scheduleSummary}
             </p>
           </div>
 
-          <div className="p-2 rounded-md bg-[#F8FAFC] dark:bg-[#1E232B] border border-[#D8E0EB] dark:border-[#343C4A]">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="p-2 rounded-md bg-[#1A1B25] border border-[#272835]">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#A4ABB8]">
               <UserCheck className="w-3 h-3 text-emerald-500" />
               Escalar Humano
             </div>
-            <p className="text-xs font-semibold text-[#1E232B] dark:text-slate-200 mt-0.5 tabular-nums">
+            <p className="text-xs font-semibold text-[#1A1B25] dark:text-slate-200 mt-0.5 tabular-nums">
               Após {agent.transferir_apos_minutos} min
             </p>
           </div>
 
-          <div className="p-2 rounded-md bg-[#F8FAFC] dark:bg-[#1E232B] border border-[#D8E0EB] dark:border-[#343C4A]">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              <BookOpen className="w-3 h-3 text-purple-500" />
+          <div className="p-2 rounded-md bg-[#1A1B25] border border-[#272835]">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#A4ABB8]">
+              <BookOpen className="w-3 h-3 text-blue-500" />
               Base RAG
             </div>
-            <p className="text-xs font-semibold text-[#1E232B] dark:text-slate-200 mt-0.5 tabular-nums">
+            <p className="text-xs font-semibold text-[#1A1B25] dark:text-slate-200 mt-0.5 tabular-nums">
               {agent.conhecimentos.length}{' '}
               {agent.conhecimentos.length === 1 ? 'documento' : 'documentos'}
             </p>
           </div>
 
-          <div className="p-2 rounded-md bg-[#F8FAFC] dark:bg-[#1E232B] border border-[#D8E0EB] dark:border-[#343C4A]">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="p-2 rounded-md bg-[#1A1B25] border border-[#272835]">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#A4ABB8]">
               <Zap className="w-3 h-3 text-amber-500" />
               Skills
             </div>
-            <p className="text-xs font-semibold text-[#1E232B] dark:text-slate-200 mt-0.5 tabular-nums">
+            <p className="text-xs font-semibold text-[#1A1B25] dark:text-slate-200 mt-0.5 tabular-nums">
               {agent.skills.length} {agent.skills.length === 1 ? 'skill' : 'skills'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 pt-2 border-t border-[#D8E0EB] dark:border-[#343C4A]">
+        <div className="flex items-center gap-2 pt-2 border-t border-[#272835]">
           <button
             type="button"
             onClick={onConfigure}
@@ -208,7 +208,7 @@ function AgentCard({
             <button
               type="button"
               onClick={onDelete}
-              className="p-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer transition-colors"
+              className="p-1.5 rounded-md border border-[#272835] text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer transition-colors"
               title="Remover agente"
             >
               <Trash2 className="w-4 h-4" />
@@ -301,7 +301,7 @@ function AgentConfigModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-[#272D37] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-[#14161F] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
         {/* Header */}
         <div
           className={`flex items-center justify-between px-6 py-4 text-white shrink-0 ${isSuporte
@@ -330,7 +330,7 @@ function AgentConfigModal({
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#1E232B] px-4 overflow-x-auto shrink-0">
+        <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#1A1B25] px-4 overflow-x-auto shrink-0">
           {tabs.map((t) => {
             const Icon = t.icon
             const active = tab === t.id
@@ -341,7 +341,7 @@ function AgentConfigModal({
                 onClick={() => setTab(t.id)}
                 className={`flex items-center gap-1.5 px-3.5 py-3 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${active
                   ? 'border-[#1D4ED8] text-[#1D4ED8] dark:text-blue-400'
-                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  : 'border-transparent text-[#A4ABB8] hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -364,7 +364,7 @@ function AgentConfigModal({
                     type="text"
                     value={agent.nome}
                     onChange={(e) => update({ nome: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1E232B] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1A1B25] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
                   />
                 </div>
                 <div className="space-y-1">
@@ -379,7 +379,7 @@ function AgentConfigModal({
                     onChange={(e) =>
                       update({ transferir_apos_minutos: parseInt(e.target.value, 10) || 10 })
                     }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1E232B] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1A1B25] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
                   />
                 </div>
               </div>
@@ -393,7 +393,7 @@ function AgentConfigModal({
                   value={agent.personalidade || ''}
                   onChange={(e) => update({ personalidade: e.target.value })}
                   placeholder="Ex: Amigável, empático, objetivo..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1E232B] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1A1B25] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
                 />
               </div>
 
@@ -409,7 +409,7 @@ function AgentConfigModal({
                   value={agent.prompt || ''}
                   onChange={(e) => update({ prompt: e.target.value })}
                   placeholder="Descreva regras, tom de voz, o que deve e não deve fazer..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1E232B] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40 resize-none"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1A1B25] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40 resize-none"
                 />
               </div>
             </>
@@ -420,14 +420,14 @@ function AgentConfigModal({
               {horarios.map((h, idx) => (
                 <div
                   key={h.dia}
-                  className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-[#1E232B] border border-slate-100 dark:border-slate-800"
+                  className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-[#1A1B25] border border-slate-100 dark:border-slate-800"
                 >
                   <button
                     type="button"
                     onClick={() => toggleHorario(idx)}
                     className={`w-12 text-xs font-bold rounded-lg py-1.5 cursor-pointer transition-colors ${h.ativo
                       ? 'bg-[#1D4ED8] text-white'
-                      : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
+                      : 'bg-slate-200 dark:bg-slate-700 text-[#A4ABB8]'
                       }`}
                   >
                     {h.dia}
@@ -438,14 +438,14 @@ function AgentConfigModal({
                         type="time"
                         value={h.inicio}
                         onChange={(e) => setHorarioTime(idx, 'inicio', e.target.value)}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#272D37] text-xs text-slate-800 dark:text-slate-200"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-[#14161F] text-xs text-slate-800 dark:text-slate-200"
                       />
                       <span className="text-slate-400 text-xs">até</span>
                       <input
                         type="time"
                         value={h.fim}
                         onChange={(e) => setHorarioTime(idx, 'fim', e.target.value)}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#272D37] text-xs text-slate-800 dark:text-slate-200"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-[#14161F] text-xs text-slate-800 dark:text-slate-200"
                       />
                     </div>
                   ) : (
@@ -467,13 +467,13 @@ function AgentConfigModal({
                 {agent.conhecimentos.map((k) => (
                   <div
                     key={k.id}
-                    className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1E232B] flex gap-3"
+                    className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1A1B25] flex gap-3"
                   >
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
                         {k.titulo}
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">
+                      <p className="text-xs text-[#A4ABB8] mt-0.5 line-clamp-2">
                         {k.conteudo}
                       </p>
                     </div>
@@ -488,8 +488,8 @@ function AgentConfigModal({
                 ))}
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#1E232B] border border-slate-200 dark:border-slate-700 space-y-2.5">
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#1A1B25] border border-slate-200 dark:border-slate-700 space-y-2.5">
+                <p className="text-xs font-bold text-[#F8F9FB]">
                   Adicionar novo conhecimento
                 </p>
                 <input
@@ -497,20 +497,20 @@ function AgentConfigModal({
                   placeholder="Título (ex: Política de devolução)"
                   value={newKnow.titulo}
                   onChange={(e) => setNewKnow((n) => ({ ...n, titulo: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#272D37] text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-500/40"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-[#14161F] text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
                 />
                 <textarea
                   rows={3}
                   placeholder="Conteúdo do conhecimento..."
                   value={newKnow.conteudo}
                   onChange={(e) => setNewKnow((n) => ({ ...n, conteudo: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#272D37] text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-500/40 resize-none"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-[#14161F] text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40 resize-none"
                 />
                 <button
                   type="button"
                   onClick={addKnow}
                   disabled={!newKnow.titulo.trim()}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white text-xs font-semibold cursor-pointer transition-colors"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-xs font-semibold cursor-pointer transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" /> Adicionar Conhecimento
                 </button>
@@ -553,8 +553,8 @@ function AgentConfigModal({
                 ))}
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#1E232B] border border-slate-200 dark:border-slate-700 space-y-2.5">
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#1A1B25] border border-slate-200 dark:border-slate-700 space-y-2.5">
+                <p className="text-xs font-bold text-[#F8F9FB]">
                   Adicionar nova skill
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -563,14 +563,14 @@ function AgentConfigModal({
                     placeholder="Nome (ex: Consultar pedido)"
                     value={newSkill.nome}
                     onChange={(e) => setNewSkill((n) => ({ ...n, nome: e.target.value }))}
-                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#272D37] text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-yellow-500/40"
+                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-[#14161F] text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-yellow-500/40"
                   />
                   <input
                     type="text"
                     placeholder="Descrição da ação"
                     value={newSkill.descricao}
                     onChange={(e) => setNewSkill((n) => ({ ...n, descricao: e.target.value }))}
-                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#272D37] text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-yellow-500/40"
+                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-[#14161F] text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-yellow-500/40"
                   />
                 </div>
                 <button
@@ -587,7 +587,7 @@ function AgentConfigModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#1E232B] flex justify-end gap-2 shrink-0">
+        <div className="px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#1A1B25] flex justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -845,13 +845,13 @@ export function RoteadoresPage() {
   return (
     <div className="h-full overflow-y-auto p-5 space-y-6">
       {/* Header Corporativo */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#D8E0EB] dark:border-[#343C4A]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#272835]">
         <div>
-          <h1 className="text-lg font-bold text-[#1E232B] dark:text-white tracking-tight flex items-center gap-2">
+          <h1 className="text-lg font-bold text-[#F8F9FB] tracking-tight flex items-center gap-2">
             <GitMerge className="w-5 h-5 text-[#1D4ED8]" />
             Roteadores de IA
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-[#A4ABB8] mt-0.5">
             Configure agentes, regras de roteamento e transferência para atendimento humano
           </p>
         </div>
@@ -879,7 +879,7 @@ export function RoteadoresPage() {
       {/* ── Agentes de IA em CARDS ─── */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#1E232B] dark:text-slate-100 flex items-center gap-2">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[#1A1B25] dark:text-slate-100 flex items-center gap-2">
             <Bot className="w-4 h-4 text-[#1D4ED8]" />
             Agentes de IA ({agents.length})
           </h2>
@@ -934,7 +934,7 @@ export function RoteadoresPage() {
           <button
             type="button"
             onClick={addRule}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-[#272D37] text-xs font-semibold cursor-pointer transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-[#14161F] text-xs font-semibold cursor-pointer transition-colors"
           >
             <Plus className="w-3.5 h-3.5" /> Nova Regra
           </button>
@@ -949,9 +949,9 @@ export function RoteadoresPage() {
             {rules.map((rule, idx) => (
               <div
                 key={rule.id}
-                className="p-4 rounded-2xl bg-white dark:bg-[#272D37] border border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-3"
+                className="p-4 rounded-2xl bg-[#14161F] border border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-3"
               >
-                <span className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-bold flex items-center justify-center shrink-0">
+                <span className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-700 text-[#A4ABB8] text-[11px] font-bold flex items-center justify-center shrink-0">
                   {idx + 1}
                 </span>
 
@@ -960,7 +960,7 @@ export function RoteadoresPage() {
                   onChange={(e) =>
                     updateRule(rule.id, { condicao: e.target.value as RuleRow['condicao'] })
                   }
-                  className="flex-1 min-w-[180px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1E232B] text-xs text-slate-900 dark:text-slate-100"
+                  className="flex-1 min-w-[180px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1A1B25] text-xs text-slate-900 dark:text-slate-100"
                 >
                   {Object.entries(condLabels).map(([k, v]) => (
                     <option key={k} value={k}>
@@ -975,7 +975,7 @@ export function RoteadoresPage() {
                     value={rule.valor || ''}
                     onChange={(e) => updateRule(rule.id, { valor: e.target.value })}
                     placeholder="Ex: erro, bug, falha..."
-                    className="flex-1 min-w-[150px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1E232B] text-xs text-slate-900 dark:text-slate-100"
+                    className="flex-1 min-w-[150px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1A1B25] text-xs text-slate-900 dark:text-slate-100"
                   />
                 )}
 
@@ -990,7 +990,7 @@ export function RoteadoresPage() {
                         updateRule(rule.id, { destino: 'agente', agente_id: e.target.value })
                       }
                     }}
-                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1E232B] text-xs text-slate-900 dark:text-slate-100"
+                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1A1B25] text-xs text-slate-900 dark:text-slate-100"
                   >
                     {agents.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -1020,15 +1020,15 @@ export function RoteadoresPage() {
           <UserCheck className="w-4 h-4 text-emerald-600" />
           Transferência para Humano
         </h2>
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#272D37] border border-slate-200 dark:border-slate-800 space-y-3">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+        <div className="p-5 rounded-2xl bg-[#14161F] border border-slate-200 dark:border-slate-800 space-y-3">
+          <p className="text-xs text-[#A4ABB8]">
             Mensagem enviada ao cliente quando a conversa é transferida para um humano.
           </p>
           <textarea
             rows={3}
             value={humanTakeoverMsg}
             onChange={(e) => setHumanTakeoverMsg(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1E232B] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40 resize-none"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1A1B25] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40 resize-none"
           />
         </div>
       </section>

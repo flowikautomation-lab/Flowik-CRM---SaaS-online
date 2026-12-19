@@ -67,7 +67,7 @@ export function ChamadasPage() {
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#121319] p-1 self-start">
+        <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#14161F] p-1 self-start">
           {[
             { id: 'all', label: 'Todas' },
             { id: 'inbound', label: 'Recebidas' },
@@ -78,7 +78,7 @@ export function ChamadasPage() {
               type="button"
               onClick={() => setFilter(t.id as 'all' | 'inbound' | 'outbound')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                filter === t.id ? 'bg-[#246BFF] text-white' : 'text-white/55 hover:text-white'
+                filter === t.id ? 'bg-[#2563EB] text-white' : 'text-white/55 hover:text-white'
               }`}
             >
               {t.label}
@@ -94,7 +94,7 @@ export function ChamadasPage() {
             <p className="text-xs text-white/50">Total de Ligações Registradas</p>
             <p className="mt-2 text-3xl font-semibold text-white tabular-nums">{calls.length}</p>
           </div>
-          <PhoneCall className="w-4 h-4 text-[#246BFF]" />
+          <PhoneCall className="w-4 h-4 text-[#2563EB]" />
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-[#111217] p-5 flex items-start justify-between">
           <div>
@@ -114,7 +114,7 @@ export function ChamadasPage() {
               Escalonamento por intenção detectada
             </p>
           </div>
-          <UserCheck className="w-4 h-4 text-[#38BDF8]" />
+          <UserCheck className="w-4 h-4 text-[#33CFFF]" />
         </div>
       </div>
 
@@ -142,12 +142,12 @@ export function ChamadasPage() {
                   onClick={() => setSelected(call)}
                   className={`w-full text-left rounded-xl border p-3.5 transition-colors cursor-pointer ${
                     isSelected
-                      ? 'border-[#246BFF]/50 bg-[#171923]'
+                      ? 'border-[#2563EB]/50 bg-[#171923]'
                       : 'border-white/[0.06] bg-[#14161D] hover:border-white/15'
                   }`}
                 >
                   <div className="flex items-center justify-between text-xs">
-                    <span className="inline-flex items-center gap-1.5 font-mono text-[#9ec0ff]">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[#A4ABB8]">
                       {call.activity_type === 'ai_voice_outbound' ? (
                         <PhoneOutgoing className="w-3.5 h-3.5" />
                       ) : (
@@ -169,13 +169,13 @@ export function ChamadasPage() {
 
         <div className="lg:col-span-7 rounded-2xl border border-white/[0.07] bg-[#111217] p-6 space-y-4">
           <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-white/45 pb-3 border-b border-white/[0.06]">
-            <FileText className="w-4 h-4 text-[#246BFF]" />
+            <FileText className="w-4 h-4 text-[#2563EB]" />
             <span>Transcrição &amp; Resumo Inteligente</span>
           </div>
           {selected ? (
             <div className="space-y-4">
               <div className="rounded-xl border border-white/[0.06] bg-[#161820] p-4">
-                <p className="text-[11px] font-mono text-[#9ec0ff] uppercase mb-1">
+                <p className="text-[11px] font-mono text-[#A4ABB8] uppercase mb-1">
                   Resumo da Ligação
                 </p>
                 <p className="text-sm text-white/85 leading-relaxed">{selected.description}</p>

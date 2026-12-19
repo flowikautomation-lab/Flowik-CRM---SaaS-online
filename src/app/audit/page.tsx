@@ -46,25 +46,25 @@ export default function AuditPage() {
               </div>
               <a
                 href="/api/audit?format=csv"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-white hover:bg-white/10"
+                className="inline-flex items-center gap-2 rounded-xl border border-[#272835] bg-white/5 px-4 py-2 text-xs font-medium text-white hover:bg-white/10"
               >
                 <Download className="w-3.5 h-3.5" />
                 Exportar CSV
               </a>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#111214] overflow-hidden">
+            <div className="rounded-2xl border border-[#272835] bg-[#14161F] overflow-hidden">
               {loading ? (
                 <p className="p-6 text-sm text-white/50">Carregando eventos...</p>
               ) : events.length === 0 ? (
                 <div className="p-8 text-center">
-                  <FileSearch className="w-7 h-7 text-violet-400 mx-auto mb-2" />
+                  <FileSearch className="w-7 h-7 text-blue-400 mx-auto mb-2" />
                   <p className="text-sm text-white/60">Nenhum evento registrado neste workspace ainda.</p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-white/10 text-white/45 font-mono uppercase">
+                    <thead className="border-b border-[#272835] text-white/45 font-mono uppercase">
                       <tr>
                         <th className="px-4 py-3">Data</th>
                         <th className="px-4 py-3">Evento</th>

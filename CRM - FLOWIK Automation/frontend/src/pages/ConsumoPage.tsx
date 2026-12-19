@@ -60,7 +60,7 @@ export function ConsumoPage() {
 
         <a
           href={`${LANDING_URL}/billing`}
-          className="inline-flex items-center gap-2 self-start rounded-xl bg-[#246BFF] hover:bg-[#1d5be0] px-4 py-2.5 text-xs font-semibold text-white transition-colors"
+          className="inline-flex items-center gap-2 self-start rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] px-4 py-2.5 text-xs font-semibold text-white transition-colors"
         >
           <CreditCard className="w-4 h-4" />
           <span>Gerenciar Assinatura &amp; Faturas</span>
@@ -71,7 +71,7 @@ export function ConsumoPage() {
       {/* Plan Summary */}
       <div className="rounded-2xl border border-white/[0.07] bg-[#111217] p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#246BFF]/15 border border-[#246BFF]/30 flex items-center justify-center text-[#246BFF]">
+          <div className="w-10 h-10 rounded-xl bg-[#2563EB]/15 border border-[#2563EB]/30 flex items-center justify-center text-[#2563EB]">
             <Gauge className="w-5 h-5" />
           </div>
           <div>
@@ -115,12 +115,12 @@ export function ConsumoPage() {
                 <span className="text-white">
                   {m.used.toLocaleString('pt-BR')} / {m.limit.toLocaleString('pt-BR')}
                 </span>
-                <span className="text-[#9ec0ff]">{pct}%</span>
+                <span className="text-[#A4ABB8]">{pct}%</span>
               </div>
               <div className="h-2 w-full rounded-full bg-white/[0.07] overflow-hidden">
                 <div
                   className={`h-full rounded-full transition-all ${
-                    pct >= 85 ? 'bg-amber-400' : 'bg-[#246BFF]'
+                    pct >= 85 ? 'bg-amber-400' : 'bg-[#2563EB]'
                   }`}
                   style={{ width: `${Math.max(pct, 2)}%` }}
                 />

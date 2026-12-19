@@ -170,24 +170,24 @@ function BillingContent({ ctx }: { ctx: AppContextData }) {
       </div>
 
       {checkoutCanceled && (
-        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 text-sm text-amber-200 flex items-center gap-3">
+        <div className="rounded-xl border border-[rgba(255,189,76,0.32)] bg-[rgba(255,189,76,0.12)] p-4 text-sm text-[#FFBD4C] flex items-center gap-3">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>Checkout was canceled. Select a plan below to complete your subscription.</span>
         </div>
       )}
 
       {errorMsg && (
-        <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-4 text-sm text-rose-200 flex items-center gap-3">
+        <div className="rounded-xl border border-[rgba(223,28,65,0.35)] bg-[rgba(223,28,65,0.12)] p-4 text-sm text-[#ED8296] flex items-center gap-3">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {/* Current Subscription Summary */}
-      <div className="rounded-2xl border border-white/12 bg-[#111214] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+      <div className="rounded-2xl border border-white/12 bg-[#14161F] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-white/45">
-            <CreditCard className="w-4 h-4 text-[#8B5CF6]" />
+            <CreditCard className="w-4 h-4 text-[#2563EB]" />
             <span>{dict.app.billing.currentPlan}</span>
           </div>
           <div className="flex items-center gap-3">
@@ -198,8 +198,8 @@ function BillingContent({ ctx }: { ctx: AppContextData }) {
               <span
                 className={`rounded-full px-2.5 py-0.5 text-xs font-mono border ${
                   sub.status === "active"
-                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                    : "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                    ? "bg-emerald-500/10 border-emerald-500/30 text-[#40C4AA]"
+                    : "bg-[rgba(255,189,76,0.12)] border-amber-500/30 text-[#FFBD4C]"
                 }`}
               >
                 {dict.app.billing.statuses[sub.status]}
@@ -219,12 +219,12 @@ function BillingContent({ ctx }: { ctx: AppContextData }) {
             type="button"
             disabled={portalLoading}
             onClick={openCustomerPortal}
-            className="inline-flex items-center gap-2 self-start rounded-xl border border-white/15 bg-[#202226] hover:bg-white/10 px-5 py-3 text-sm font-medium text-white cursor-pointer"
+            className="inline-flex items-center gap-2 self-start rounded-xl border border-[#272835] bg-[#202226] hover:bg-white/10 px-5 py-3 text-sm font-medium text-white cursor-pointer"
           >
             {portalLoading ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <ExternalLink className="w-4 h-4 text-[#A78BFA]" />
+              <ExternalLink className="w-4 h-4 text-[#A4ABB8]" />
             )}
             <span>{dict.app.billing.managePortal}</span>
           </button>
@@ -233,7 +233,7 @@ function BillingContent({ ctx }: { ctx: AppContextData }) {
 
       {/* Billing Cycle Selector (Default Annual) */}
       <div className="flex justify-center sm:justify-start">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.10] bg-[#111214] p-1 text-xs">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.10] bg-[#14161F] p-1 text-xs">
           <button
             type="button"
             onClick={() => setBillingInterval("annual")}
@@ -244,7 +244,7 @@ function BillingContent({ ctx }: { ctx: AppContextData }) {
             }`}
           >
             <span>{toggleCopy.annual}</span>
-            <span className="rounded-md px-1.5 py-0.5 text-[10px] font-mono bg-[#8B5CF6]/20 text-[#C4B5FD]">
+            <span className="rounded-md px-1.5 py-0.5 text-[10px] font-mono bg-[#2563EB]/20 text-[#A4ABB8]">
               {toggleCopy.annualBadge}
             </span>
           </button>
@@ -312,8 +312,8 @@ function BillingContent({ ctx }: { ctx: AppContextData }) {
               key={plan.slug}
               className={`rounded-2xl border p-6 flex flex-col justify-between ${
                 plan.slug === "professional"
-                  ? "border-[#8B5CF6]/60 bg-[#111214]"
-                  : "border-white/10 bg-[#111214]/80"
+                  ? "border-[#2563EB]/60 bg-[#14161F]"
+                  : "border-[#272835] bg-[#14161F]/80"
               }`}
             >
               <div>
@@ -321,13 +321,13 @@ function BillingContent({ ctx }: { ctx: AppContextData }) {
                   <h3 className="text-sm font-mono uppercase tracking-wider text-white">
                     {localizedPlan?.name ?? plan.name}
                   </h3>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#8B5CF6]/35 bg-[#8B5CF6]/15 px-2 py-0.5 text-[10px] font-mono text-[#E9D5FF]">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#2563EB]/35 bg-[#2563EB]/15 px-2 py-0.5 text-[10px] font-mono text-[#E9D5FF]">
                     <Sparkles className="w-2.5 h-2.5" />
                     {toggleCopy.trialBadge}
                   </span>
                 </div>
 
-                <div className="mt-3 pb-4 border-b border-white/10">
+                <div className="mt-3 pb-4 border-b border-[#272835]">
                   {formatted ? (
                     <div>
                       <span className="text-2xl font-semibold text-white">
@@ -355,7 +355,7 @@ function BillingContent({ ctx }: { ctx: AppContextData }) {
                 <ul className="mt-4 space-y-2 text-xs text-white/75">
                   {(localizedPlan?.features ?? plan.features).map((f) => (
                     <li key={f} className="flex items-start gap-2">
-                      <Check className="w-3.5 h-3.5 text-[#A78BFA] shrink-0 mt-0.5" />
+                      <Check className="w-3.5 h-3.5 text-[#A4ABB8] shrink-0 mt-0.5" />
                       <span>{f}</span>
                     </li>
                   ))}
@@ -381,7 +381,7 @@ function BillingContent({ ctx }: { ctx: AppContextData }) {
 
 export default function BillingPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#080A10]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-[#0D0D12]" />}>
       <AppShell allowWithoutActiveSubscription>
         {(ctx) => <BillingContent ctx={ctx} />}
       </AppShell>

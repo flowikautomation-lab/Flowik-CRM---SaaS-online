@@ -266,7 +266,7 @@ function formatDate(iso: string | null): string {
 function StatusBadge({ status }: { status: ChannelStatus }) {
   if (status === "connected") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(64,196,170,0.32)] bg-[rgba(64,196,170,0.14)] px-2.5 py-0.5 text-[11px] font-medium text-[#40C4AA]">
         <CheckCircle2 className="w-3.5 h-3.5" />
         Conectado
       </span>
@@ -274,14 +274,14 @@ function StatusBadge({ status }: { status: ChannelStatus }) {
   }
   if (status === "error") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-medium text-rose-300">
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(223,28,65,0.35)] bg-[rgba(223,28,65,0.14)] px-2.5 py-0.5 text-[11px] font-medium text-[#ED8296]">
         <AlertCircle className="w-3.5 h-3.5" />
         Erro
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[11px] font-medium text-white/60">
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#272835] bg-white/5 px-2.5 py-0.5 text-[11px] font-medium text-white/60">
       <WifiOff className="w-3.5 h-3.5" />
       Desconectado
     </span>
@@ -291,13 +291,13 @@ function StatusBadge({ status }: { status: ChannelStatus }) {
 function ChannelIcon({ group }: { group: ChannelDTO["group"] }) {
   switch (group) {
     case "whatsapp":
-      return <MessageCircle className="w-5 h-5 text-emerald-400" />;
+      return <MessageCircle className="w-5 h-5 text-[#40C4AA]" />;
     case "instagram":
-      return <Camera className="w-5 h-5 text-fuchsia-400" />;
+      return <Camera className="w-5 h-5 text-blue-400" />;
     case "facebook":
       return <MessagesSquare className="w-5 h-5 text-sky-400" />;
     case "olx":
-      return <ShoppingBag className="w-5 h-5 text-violet-400" />;
+      return <ShoppingBag className="w-5 h-5 text-blue-400" />;
     case "webmotors":
       return <Car className="w-5 h-5 text-rose-400" />;
   }
@@ -566,7 +566,7 @@ export function IntegrationsManager() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <Plug className="w-6 h-6 text-violet-400" />
+            <Plug className="w-6 h-6 text-blue-400" />
             <h1 className="text-2xl font-semibold text-white">Integrações de Canais</h1>
           </div>
           <p className="text-sm text-white/55 mt-1">
@@ -578,7 +578,7 @@ export function IntegrationsManager() {
           type="button"
           onClick={() => void loadData()}
           disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#111218] px-4 py-2 text-xs font-medium text-white hover:bg-white/5 disabled:opacity-50 cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#272835] bg-[#14161F] px-4 py-2 text-xs font-medium text-white hover:bg-white/5 disabled:opacity-50 cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
           Atualizar status real
@@ -587,28 +587,28 @@ export function IntegrationsManager() {
 
       {/* Live counters + billing state */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-emerald-500/25 bg-[#111218] p-4">
+        <div className="rounded-2xl border border-[rgba(64,196,170,0.28)] bg-[#14161F] p-4">
           <p className="text-xs text-white/50">Conectados</p>
-          <p className="text-2xl font-semibold text-emerald-300 mt-1">{counts.connected}</p>
+          <p className="text-2xl font-semibold text-[#40C4AA] mt-1">{counts.connected}</p>
         </div>
-        <div className="rounded-2xl border border-rose-500/25 bg-[#111218] p-4">
+        <div className="rounded-2xl border border-[rgba(223,28,65,0.28)] bg-[#14161F] p-4">
           <p className="text-xs text-white/50">Com erro</p>
-          <p className="text-2xl font-semibold text-rose-300 mt-1">{counts.errored}</p>
+          <p className="text-2xl font-semibold text-[#ED8296] mt-1">{counts.errored}</p>
         </div>
-        <div className="rounded-2xl border border-white/10 bg-[#111218] p-4">
+        <div className="rounded-2xl border border-[#272835] bg-[#14161F] p-4">
           <p className="text-xs text-white/50">Desconectados</p>
           <p className="text-2xl font-semibold text-white/80 mt-1">{counts.disconnected}</p>
         </div>
-        <div className="rounded-2xl border border-violet-500/25 bg-[#111218] p-4">
+        <div className="rounded-2xl border border-blue-500/25 bg-[#14161F] p-4">
           <p className="text-xs text-white/50">Status Stripe (Supabase)</p>
-          <p className="text-sm font-mono uppercase tracking-wide text-violet-200 mt-2">
+          <p className="text-sm font-mono uppercase tracking-wide text-blue-200 mt-2">
             {billing ? `${billing.planStatus} · ${billing.isActive ? "Ativo" : "Restrito"}` : "—"}
           </p>
         </div>
       </div>
 
       {(!canManage || readOnlyWorkspace) && (
-        <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 flex items-start gap-3 text-xs text-amber-200">
+        <div className="rounded-2xl border border-[rgba(255,189,76,0.32)] bg-[rgba(255,189,76,0.12)] p-4 flex items-start gap-3 text-xs text-[#FFBD4C]">
           <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
           <div>
             {!canManage
@@ -619,14 +619,14 @@ export function IntegrationsManager() {
       )}
 
       {loadError && (
-        <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-4 text-xs text-rose-200">
+        <div className="rounded-2xl border border-[rgba(223,28,65,0.35)] bg-[rgba(223,28,65,0.12)] p-4 text-xs text-[#ED8296]">
           {loadError}
         </div>
       )}
 
       {loading && channels.length === 0 ? (
-        <div className="rounded-2xl border border-white/10 bg-[#111218] p-12 flex items-center justify-center">
-          <Loader2 className="w-6 h-6 text-violet-400 animate-spin" />
+        <div className="rounded-2xl border border-[#272835] bg-[#14161F] p-12 flex items-center justify-center">
+          <Loader2 className="w-6 h-6 text-blue-400 animate-spin" />
         </div>
       ) : (
         <div className="grid lg:grid-cols-12 gap-6">
@@ -649,13 +649,13 @@ export function IntegrationsManager() {
                   onClick={() => setActiveKey(card.group === "whatsapp" ? whatsappMode : card.key)}
                   className={`w-full text-left rounded-2xl border p-4 transition-colors cursor-pointer ${
                     isSelected
-                      ? "border-violet-500/55 bg-violet-500/10"
-                      : "border-white/10 bg-[#111218] hover:border-white/25"
+                      ? "border-blue-500/55 bg-blue-500/10"
+                      : "border-[#272835] bg-[#14161F] hover:border-white/25"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="rounded-xl border border-white/10 bg-[#080A10] p-2.5 shrink-0">
+                      <div className="rounded-xl border border-[#272835] bg-[#0D0D12] p-2.5 shrink-0">
                         <ChannelIcon group={card.group} />
                       </div>
                       <div className="min-w-0">
@@ -672,10 +672,10 @@ export function IntegrationsManager() {
 
           {/* Right real configuration panel */}
           {activeChannel && (
-            <div className="lg:col-span-8 rounded-2xl border border-white/10 bg-[#111218] p-6 space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/10">
+            <div className="lg:col-span-8 rounded-2xl border border-[#272835] bg-[#14161F] p-6 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#272835]">
                 <div className="flex items-center gap-3">
-                  <div className="rounded-xl border border-white/10 bg-[#080A10] p-2.5">
+                  <div className="rounded-xl border border-[#272835] bg-[#0D0D12] p-2.5">
                     <ChannelIcon group={activeChannel.group} />
                   </div>
                   <div>
@@ -688,7 +688,7 @@ export function IntegrationsManager() {
 
               {/* WhatsApp Mode Switcher (WAHA vs Meta Official Cloud API) */}
               {activeChannel.group === "whatsapp" && (
-                <div className="flex flex-wrap gap-2 rounded-xl border border-white/10 bg-[#080A10] p-1.5 w-fit">
+                <div className="flex flex-wrap gap-2 rounded-xl border border-[#272835] bg-[#0D0D12] p-1.5 w-fit">
                   <button
                     type="button"
                     onClick={() => {
@@ -697,7 +697,7 @@ export function IntegrationsManager() {
                     }}
                     className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                       activeKey === "whatsapp_waha"
-                        ? "bg-violet-600 text-white"
+                        ? "bg-blue-600 text-white"
                         : "text-white/60 hover:text-white"
                     }`}
                   >
@@ -711,7 +711,7 @@ export function IntegrationsManager() {
                     }}
                     className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                       activeKey === "whatsapp_meta"
-                        ? "bg-violet-600 text-white"
+                        ? "bg-blue-600 text-white"
                         : "text-white/60 hover:text-white"
                     }`}
                   >
@@ -722,18 +722,18 @@ export function IntegrationsManager() {
 
               {/* Real diagnostic metadata */}
               <div className="grid sm:grid-cols-2 gap-3 text-xs">
-                <div className="rounded-xl border border-white/10 bg-[#080A10]/70 px-3.5 py-2.5">
+                <div className="rounded-xl border border-[#272835] bg-[#0D0D12]/70 px-3.5 py-2.5">
                   <p className="text-white/40">Último teste ao vivo</p>
                   <p className="text-white/85 font-mono mt-0.5">{formatDate(activeChannel.lastTestedAt)}</p>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-[#080A10]/70 px-3.5 py-2.5">
+                <div className="rounded-xl border border-[#272835] bg-[#0D0D12]/70 px-3.5 py-2.5">
                   <p className="text-white/40">Última sincronização / webhook</p>
                   <p className="text-white/85 font-mono mt-0.5">{formatDate(activeChannel.lastSyncedAt)}</p>
                 </div>
               </div>
 
               {verifiedIdentity && (
-                <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+                <div className="rounded-xl border border-[rgba(64,196,170,0.28)] bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
                   <p className="font-medium mb-1">Identidade verificada pelo provedor:</p>
                   <p className="font-mono break-all">
                     {Object.entries(verifiedIdentity)
@@ -744,7 +744,7 @@ export function IntegrationsManager() {
               )}
 
               {activeChannel.lastError && (
-                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200 flex items-start gap-2">
+                <div className="rounded-xl border border-[rgba(223,28,65,0.32)] bg-[rgba(223,28,65,0.12)] px-4 py-3 text-xs text-[#ED8296] flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span className="break-words">{activeChannel.lastError}</span>
                 </div>
@@ -754,8 +754,8 @@ export function IntegrationsManager() {
                 <div
                   className={`rounded-xl border px-4 py-3 text-xs ${
                     feedback.kind === "success"
-                      ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-200"
-                      : "border-rose-500/35 bg-rose-500/15 text-rose-200"
+                      ? "border-[rgba(64,196,170,0.32)] bg-[rgba(64,196,170,0.14)] text-emerald-200"
+                      : "border-[rgba(223,28,65,0.35)] bg-[rgba(223,28,65,0.14)] text-[#ED8296]"
                   }`}
                 >
                   {feedback.text}
@@ -779,7 +779,7 @@ export function IntegrationsManager() {
                           {field.required && <span className="text-rose-400 ml-1">*</span>}
                         </label>
                         {isSecret && masked && (
-                          <span className="text-[11px] font-mono text-emerald-300">
+                          <span className="text-[11px] font-mono text-[#40C4AA]">
                             Salvo: {masked}
                           </span>
                         )}
@@ -798,7 +798,7 @@ export function IntegrationsManager() {
                             ? "Deixe em branco para manter a chave atual"
                             : field.placeholder
                         }
-                        className="w-full rounded-xl border border-white/15 bg-[#080A10] px-3.5 py-2.5 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-violet-500/70 disabled:opacity-50"
+                        className="w-full rounded-xl border border-[#272835] bg-[#0D0D12] px-3.5 py-2.5 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-blue-500/70 disabled:opacity-50"
                       />
                       {field.helper && <p className="text-[11px] text-white/45">{field.helper}</p>}
                     </div>
@@ -811,31 +811,31 @@ export function IntegrationsManager() {
                     checked={syncEnabled}
                     disabled={!canManage || readOnlyWorkspace}
                     onChange={(e) => setSyncEnabled(e.target.checked)}
-                    className="rounded border-white/30 bg-[#080A10] text-violet-500"
+                    className="rounded border-white/30 bg-[#0D0D12] text-blue-500"
                   />
                   <span>Ativar sincronização e ingestão automática via webhook</span>
                 </label>
 
                 {/* Copyable real webhook details */}
                 {activeChannel.webhookUrl && (
-                  <div className="rounded-xl border border-white/10 bg-[#080A10]/80 p-4 space-y-3">
+                  <div className="rounded-xl border border-[#272835] bg-[#0D0D12]/80 p-4 space-y-3">
                     <p className="text-xs font-medium text-white/80">
                       Configuração de Webhook (multi-tenant)
                     </p>
                     <div className="space-y-1">
                       <p className="text-[11px] text-white/45">Callback URL</p>
                       <div className="flex items-center gap-2">
-                        <code className="flex-1 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-[11px] text-violet-200 truncate">
+                        <code className="flex-1 rounded-lg border border-[#272835] bg-black/40 px-3 py-1.5 text-[11px] text-blue-200 truncate">
                           {activeChannel.webhookUrl}
                         </code>
                         <button
                           type="button"
                           onClick={() => void handleCopy("url", activeChannel.webhookUrl || "")}
-                          className="rounded-lg border border-white/15 p-2 text-white/70 hover:text-white cursor-pointer"
+                          className="rounded-lg border border-[#272835] p-2 text-white/70 hover:text-white cursor-pointer"
                           aria-label="Copiar URL do webhook"
                         >
                           {copiedId === "url" ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            <Check className="w-3.5 h-3.5 text-[#40C4AA]" />
                           ) : (
                             <Copy className="w-3.5 h-3.5" />
                           )}
@@ -850,17 +850,17 @@ export function IntegrationsManager() {
                             : "Token de autenticação do webhook"}
                         </p>
                         <div className="flex items-center gap-2">
-                          <code className="flex-1 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-[11px] text-white/80 truncate">
+                          <code className="flex-1 rounded-lg border border-[#272835] bg-black/40 px-3 py-1.5 text-[11px] text-white/80 truncate">
                             {activeChannel.webhookToken}
                           </code>
                           <button
                             type="button"
                             onClick={() => void handleCopy("token", activeChannel.webhookToken || "")}
-                            className="rounded-lg border border-white/15 p-2 text-white/70 hover:text-white cursor-pointer"
+                            className="rounded-lg border border-[#272835] p-2 text-white/70 hover:text-white cursor-pointer"
                             aria-label="Copiar token"
                           >
                             {copiedId === "token" ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-400" />
+                              <Check className="w-3.5 h-3.5 text-[#40C4AA]" />
                             ) : (
                               <Copy className="w-3.5 h-3.5" />
                             )}
@@ -875,7 +875,7 @@ export function IntegrationsManager() {
                   <button
                     type="submit"
                     disabled={!canManage || readOnlyWorkspace || saving}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#8B5CF6] to-[#246BFF] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] px-5 py-2.5 text-[13px] font-semibold text-white transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     Salvar e validar conexão
@@ -887,7 +887,7 @@ export function IntegrationsManager() {
                         type="button"
                         onClick={() => void handleTestNow()}
                         disabled={!canManage || readOnlyWorkspace || testing}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-medium text-white hover:bg-white/10 disabled:opacity-50 cursor-pointer"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#272835] bg-white/5 px-4 py-2.5 text-xs font-medium text-white hover:bg-white/10 disabled:opacity-50 cursor-pointer"
                       >
                         {testing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                         Testar conexão agora
@@ -897,7 +897,7 @@ export function IntegrationsManager() {
                         type="button"
                         onClick={() => void handleDisconnect()}
                         disabled={!canManage || readOnlyWorkspace || disconnecting}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-200 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer sm:ml-auto"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-[rgba(223,28,65,0.32)] bg-[rgba(223,28,65,0.12)] px-4 py-2.5 text-xs font-medium text-[#ED8296] hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer sm:ml-auto"
                       >
                         {disconnecting ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -916,9 +916,9 @@ export function IntegrationsManager() {
       )}
 
       {/* Real Webhook & Sync Telemetry Log */}
-      <section className="rounded-2xl border border-white/10 bg-[#111218] p-6 space-y-4">
+      <section className="rounded-2xl border border-[#272835] bg-[#14161F] p-6 space-y-4">
         <div className="flex items-center gap-2">
-          <Activity className="w-4 h-4 text-violet-400" />
+          <Activity className="w-4 h-4 text-blue-400" />
           <h2 className="text-base font-semibold text-white">Eventos recentes de webhooks e sincronização</h2>
         </div>
 
@@ -929,7 +929,7 @@ export function IntegrationsManager() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="text-white/45 border-b border-white/10">
+              <thead className="text-white/45 border-b border-[#272835]">
                 <tr>
                   <th className="py-2 pr-4 font-medium">Data</th>
                   <th className="py-2 pr-4 font-medium">Canal</th>
@@ -948,9 +948,9 @@ export function IntegrationsManager() {
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-mono ${
                           ev.status === "processed"
-                            ? "bg-emerald-500/15 text-emerald-300"
+                            ? "bg-[rgba(64,196,170,0.14)] text-[#40C4AA]"
                             : ev.status === "error" || ev.status === "rejected"
-                              ? "bg-rose-500/15 text-rose-300"
+                              ? "bg-[rgba(223,28,65,0.14)] text-[#ED8296]"
                               : "bg-white/10 text-white/70"
                         }`}
                       >

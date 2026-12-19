@@ -28,13 +28,13 @@ export default function TeamPage() {
                       : "Start: perfis owner e membro"}
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-mono text-white/80">
-                  <UserCheck className="w-3.5 h-3.5 text-[#246BFF]" />
+                <span className="inline-flex items-center gap-2 rounded-full border border-[#272835] bg-white/5 px-3 py-1 text-xs font-mono text-white/80">
+                  <UserCheck className="w-3.5 h-3.5 text-[#2563EB]" />
                   Seu perfil: {ctx.role}
                 </span>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-[#111214] p-6 text-sm text-white/70">
+              <div className="rounded-2xl border border-[#272835] bg-[#14161F] p-6 text-sm text-white/70">
                 Owner e Admins exigem autenticação multifator (MFA TOTP) para ações críticas de governança, exportação e chaves de API.
               </div>
             </div>

@@ -15,7 +15,7 @@ export function ConfiguracoesPage() {
 
   const [stages, setStages] = useState<Stage[]>([])
   const [newStageName, setNewStageName] = useState('')
-  const [newStageColor, setNewStageColor] = useState('#6366f1')
+  const [newStageColor, setNewStageColor] = useState('#2563EB')
 
   const [members, setMembers] = useState<Member[]>([])
   const [inviteEmail, setInviteEmail] = useState('')
@@ -113,25 +113,25 @@ export function ConfiguracoesPage() {
 
   return (
     <div className="h-full overflow-y-auto p-5 space-y-5 max-w-4xl">
-      <div className="pb-3 border-b border-[#D8E0EB] dark:border-[#343C4A]">
-        <h1 className="text-lg font-bold text-[#1E232B] dark:text-white tracking-tight">
+      <div className="pb-3 border-b border-[#272835]">
+        <h1 className="text-lg font-bold text-[#F8F9FB] tracking-tight">
           Configurações
         </h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-[#A4ABB8]">
           Workspace ativo, estágios do funil de vendas e controle de membros da equipe
         </p>
       </div>
 
       {/* Seletor de Workspace */}
-      <div className="rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] overflow-hidden">
-        <div className="px-4 py-2.5 bg-[#F8FAFC] dark:bg-[#222832] border-b border-[#D8E0EB] dark:border-[#343C4A] flex items-center gap-2">
+      <div className="rounded-md bg-[#14161F] border border-[#272835] overflow-hidden">
+        <div className="px-4 py-2.5 bg-[#14161F] border-b border-[#272835] flex items-center gap-2">
           <Building2 className="w-4 h-4 text-[#1D4ED8] dark:text-blue-400" />
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#1E232B] dark:text-white">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[#F8F9FB]">
             Workspace Ativo
           </h2>
         </div>
         <div className="p-4 space-y-2.5">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-[#A4ABB8]">
             Selecione qual workspace deseja gerenciar no sistema.
           </p>
           <select
@@ -140,7 +140,7 @@ export function ConfiguracoesPage() {
               switchTenant(e.target.value)
               toast.success('Workspace alterado!')
             }}
-            className="w-full px-3 py-2 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-[#F8FAFC] dark:bg-[#1E232B] text-sm font-semibold text-[#1E232B] dark:text-white focus:outline-none focus:border-[#1D4ED8] cursor-pointer"
+            className="w-full px-3 py-2 rounded-md border border-[#272835] bg-[#1A1B25] text-sm font-semibold text-[#F8F9FB] focus:outline-none focus:border-[#1D4ED8] cursor-pointer"
           >
             {tenants.map((t) => (
               <option key={t.id} value={t.id}>
@@ -157,24 +157,24 @@ export function ConfiguracoesPage() {
       </div>
 
       {/* Estágios do Funil */}
-      <div className="rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] overflow-hidden">
-        <div className="px-4 py-2.5 bg-[#F8FAFC] dark:bg-[#222832] border-b border-[#D8E0EB] dark:border-[#343C4A] flex items-center gap-2">
+      <div className="rounded-md bg-[#14161F] border border-[#272835] overflow-hidden">
+        <div className="px-4 py-2.5 bg-[#14161F] border-b border-[#272835] flex items-center gap-2">
           <Layers className="w-4 h-4 text-[#1D4ED8] dark:text-blue-400" />
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#1E232B] dark:text-white">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[#F8F9FB]">
             Estágios do Funil
           </h2>
         </div>
 
         <div className="p-4 space-y-3">
-          <div className="divide-y divide-slate-100 dark:divide-[#343C4A] border border-[#D8E0EB] dark:border-[#343C4A] rounded-md overflow-hidden">
+          <div className="divide-y divide-slate-100 dark:divide-[#272835] border border-[#272835] rounded-md overflow-hidden">
             {stages.map((s) => (
               <div
                 key={s.id}
-                className="flex items-center justify-between px-3 py-2 bg-white dark:bg-[#272D37]"
+                className="flex items-center justify-between px-3 py-2 bg-[#14161F]"
               >
                 <div className="flex items-center gap-2.5">
                   <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: s.cor }} />
-                  <span className="text-xs font-semibold text-[#1E232B] dark:text-slate-100">
+                  <span className="text-xs font-semibold text-[#1A1B25] dark:text-slate-100">
                     {s.nome}
                   </span>
                   {s.is_inicial && (
@@ -200,14 +200,14 @@ export function ConfiguracoesPage() {
               type="color"
               value={newStageColor}
               onChange={(e) => setNewStageColor(e.target.value)}
-              className="w-8 h-8 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] cursor-pointer"
+              className="w-8 h-8 rounded-md border border-[#272835] cursor-pointer"
             />
             <input
               type="text"
               value={newStageName}
               onChange={(e) => setNewStageName(e.target.value)}
               placeholder="Nome do novo estágio..."
-              className="flex-1 px-3 py-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-[#F8FAFC] dark:bg-[#1E232B] text-xs text-[#1E232B] dark:text-slate-100 focus:outline-none focus:border-[#1D4ED8]"
+              className="flex-1 px-3 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs text-[#1A1B25] dark:text-slate-100 focus:outline-none focus:border-[#1D4ED8]"
             />
             <button
               type="submit"
@@ -220,9 +220,9 @@ export function ConfiguracoesPage() {
       </div>
 
       {/* Equipe (máximo 2 pessoas convidadas) */}
-      <div className="rounded-md bg-white dark:bg-[#272D37] border border-[#D8E0EB] dark:border-[#343C4A] overflow-hidden">
-        <div className="px-4 py-2.5 bg-[#F8FAFC] dark:bg-[#222832] border-b border-[#D8E0EB] dark:border-[#343C4A] flex items-center justify-between gap-2">
-          <h2 className="text-xs font-bold uppercase tracking-wider flex items-center gap-2 text-[#1E232B] dark:text-white">
+      <div className="rounded-md bg-[#14161F] border border-[#272835] overflow-hidden">
+        <div className="px-4 py-2.5 bg-[#14161F] border-b border-[#272835] flex items-center justify-between gap-2">
+          <h2 className="text-xs font-bold uppercase tracking-wider flex items-center gap-2 text-[#F8F9FB]">
             <Users className="w-4 h-4 text-[#1D4ED8] dark:text-blue-400" /> Equipe ({members.length})
           </h2>
           <span
@@ -252,12 +252,12 @@ export function ConfiguracoesPage() {
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
                 placeholder="E-mail do colaborador..."
-                className="flex-1 min-w-[200px] px-3 py-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-[#F8FAFC] dark:bg-[#1E232B] text-xs text-[#1E232B] dark:text-slate-100 focus:outline-none focus:border-[#1D4ED8]"
+                className="flex-1 min-w-[200px] px-3 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs text-[#1A1B25] dark:text-slate-100 focus:outline-none focus:border-[#1D4ED8]"
               />
               <select
                 value={inviteRole}
                 onChange={(e) => setInviteRole(e.target.value as 'admin' | 'agente')}
-                className="px-3 py-1.5 rounded-md border border-[#D8E0EB] dark:border-[#343C4A] bg-[#F8FAFC] dark:bg-[#1E232B] text-xs text-[#1E232B] dark:text-slate-100"
+                className="px-3 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs text-[#1A1B25] dark:text-slate-100"
               >
                 <option value="agente">Agente</option>
                 <option value="admin">Admin</option>
@@ -272,16 +272,16 @@ export function ConfiguracoesPage() {
             </form>
           )}
 
-          <div className="divide-y divide-slate-100 dark:divide-[#343C4A] border border-[#D8E0EB] dark:border-[#343C4A] rounded-md overflow-hidden">
+          <div className="divide-y divide-slate-100 dark:divide-[#272835] border border-[#272835] rounded-md overflow-hidden">
             {members.map((m) => (
-              <div key={m.user_id} className="px-3 py-2 flex items-center justify-between text-xs bg-white dark:bg-[#272D37]">
-                <span className="font-mono text-slate-600 dark:text-slate-300">{m.user_id}</span>
+              <div key={m.user_id} className="px-3 py-2 flex items-center justify-between text-xs bg-[#14161F]">
+                <span className="font-mono text-[#A4ABB8]">{m.user_id}</span>
                 <select
                   value={m.role}
                   onChange={(e) =>
                     handleChangeRole(m.user_id, e.target.value as 'owner' | 'admin' | 'agente')
                   }
-                  className="px-2 py-1 rounded border border-[#D8E0EB] dark:border-[#343C4A] bg-[#F8FAFC] dark:bg-[#1E232B] text-xs text-[#1E232B] dark:text-slate-100"
+                  className="px-2 py-1 rounded border border-[#272835] bg-[#1A1B25] text-xs text-[#1A1B25] dark:text-slate-100"
                 >
                   <option value="owner">Owner</option>
                   <option value="admin">Admin</option>

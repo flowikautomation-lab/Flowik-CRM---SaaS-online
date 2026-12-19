@@ -57,7 +57,7 @@ const queryClient = new QueryClient()
 
 function PageLoader() {
   return (
-    <div className="h-full w-full flex items-center justify-center text-xs font-mono text-white/50 bg-[#08090D]">
+    <div className="h-full w-full flex items-center justify-center text-xs font-mono text-[#A4ABB8] bg-[#0D0D12]">
       Carregando módulo...
     </div>
   )
@@ -79,13 +79,13 @@ class ErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen w-full flex items-center justify-center bg-[#08090D] text-white p-6">
-          <div className="max-w-md w-full bg-[#111214] border border-white/10 rounded-2xl p-6 shadow-2xl space-y-4 text-center">
+        <div className="min-h-screen w-full flex items-center justify-center bg-[#0D0D12] text-[#F8F9FB] p-6">
+          <div className="max-w-md w-full bg-[#14161F] border border-[#272835] rounded-2xl p-6 space-y-4 text-center">
             <h2 className="text-lg font-semibold">Algo deu errado na interface</h2>
-            <p className="text-xs text-white/60 break-words">{this.state.message}</p>
+            <p className="text-xs text-[#A4ABB8] break-words">{this.state.message}</p>
             <button
               onClick={() => window.location.assign('/login')}
-              className="px-4 py-2 rounded-xl bg-[#246BFF] text-white text-xs font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer"
             >
               Recarregar aplicação
             </button>
@@ -100,21 +100,21 @@ class ErrorBoundary extends Component<
 function SubscriptionGateScreen() {
   const { signOut } = useAuth()
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-[#08090D] text-[#F5F5F5] p-4">
-      <div className="max-w-md w-full rounded-2xl border border-white/12 bg-[#111214] p-8 text-center space-y-5 shadow-2xl">
+    <div className="min-h-screen w-full flex items-center justify-center bg-[#0D0D12] text-[#F8F9FB] p-4">
+      <div className="max-w-md w-full rounded-2xl border border-[#272835] bg-[#14161F] p-8 text-center space-y-5">
         <BrandLogo layout="vertical" />
-        <div className="mx-auto w-11 h-11 rounded-xl bg-[#246BFF]/15 border border-[#246BFF]/35 flex items-center justify-center text-[#246BFF]">
+        <div className="mx-auto w-11 h-11 rounded-full bg-[#1A1B25] border border-[#272835] flex items-center justify-center text-[#F8F9FB]">
           <Lock className="w-5 h-5" />
         </div>
-        <h1 className="text-xl font-semibold text-white">Assinatura necessária para acessar o CRM</h1>
-        <p className="text-sm text-white/65 leading-relaxed">
+        <h1 className="text-xl font-semibold text-[#F8F9FB]">Assinatura necessária para acessar o CRM</h1>
+        <p className="text-sm text-[#A4ABB8] leading-relaxed">
           Sua conta está autenticada, mas o acesso ao ambiente FLOWIK CRM requer uma assinatura
           mensal ativa. Conclua o checkout ou regularize sua cobrança para liberar o workspace.
         </p>
         <div className="flex flex-col gap-2.5 pt-2">
           <a
             href={`${LANDING_URL}/billing`}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#246BFF] hover:bg-[#1d5be0] py-3 px-4 text-sm font-semibold text-white transition-colors"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] py-2.5 px-4 text-sm font-semibold text-white transition-colors"
           >
             <span>Gerenciar Assinatura / Checkout</span>
             <ArrowRight className="w-4 h-4" />
@@ -122,7 +122,7 @@ function SubscriptionGateScreen() {
           <button
             type="button"
             onClick={() => signOut()}
-            className="w-full rounded-xl border border-white/12 py-2.5 text-xs text-white/65 hover:text-white cursor-pointer"
+            className="w-full rounded-lg border border-[#272835] bg-[#1A1B25] hover:bg-[#272835] py-2.5 text-xs text-[#A4ABB8] hover:text-[#F8F9FB] cursor-pointer"
           >
             Sair da conta
           </button>
@@ -137,7 +137,7 @@ function RedirectToLandingLogin() {
     window.location.replace('/login')
   }, [])
   return (
-    <div className="h-screen w-screen flex items-center justify-center bg-[#08090D] text-xs font-mono text-white/60">
+    <div className="h-screen w-screen flex items-center justify-center bg-[#0D0D12] text-xs font-mono text-[#A4ABB8]">
       Redirecionando para login...
     </div>
   )
@@ -149,7 +149,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (authLoading || tenantLoading) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#08090D] text-xs font-mono text-white/60">
+      <div className="h-screen w-screen flex items-center justify-center bg-[#0D0D12] text-xs font-mono text-[#A4ABB8]">
         Carregando workspace...
       </div>
     )
@@ -187,7 +187,7 @@ function OnboardingRoute() {
   const { user, loading } = useAuth()
   if (loading) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#08090D] text-xs font-mono text-white/60">
+      <div className="h-screen w-screen flex items-center justify-center bg-[#0D0D12] text-xs font-mono text-[#A4ABB8]">
         Carregando...
       </div>
     )

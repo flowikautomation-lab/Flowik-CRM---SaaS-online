@@ -32,13 +32,13 @@ export default function ReportsPage() {
                   <div className="flex items-center gap-2">
                     <a
                       href="/api/audit?format=csv"
-                      className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/10"
+                      className="inline-flex items-center gap-2 rounded-xl border border-[#272835] bg-white/5 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/10"
                     >
                       <Download className="w-3.5 h-3.5" /> Exportar CSV
                     </a>
                     <a
                       href="/api/privacy/export"
-                      className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/10"
+                      className="inline-flex items-center gap-2 rounded-xl border border-[#272835] bg-white/5 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/10"
                     >
                       <Download className="w-3.5 h-3.5" /> Exportar JSON
                     </a>
@@ -48,20 +48,20 @@ export default function ReportsPage() {
 
               <Link
                 href="/reports/onboarding"
-                className="rounded-2xl border border-violet-500/30 bg-violet-500/10 p-5 flex items-center justify-between hover:border-violet-400 transition-colors"
+                className="rounded-2xl border border-blue-500/30 bg-blue-500/10 p-5 flex items-center justify-between hover:border-blue-400 transition-colors"
               >
                 <div className="flex items-center gap-3">
-                  <Compass className="w-5 h-5 text-violet-300" />
+                  <Compass className="w-5 h-5 text-blue-300" />
                   <div>
                     <p className="text-sm font-medium text-white">Funil & Analytics de Ativação do Onboarding</p>
                     <p className="text-xs text-white/70">Conversão por etapa, tempo médio, variantes A/B e Web Vitals</p>
                   </div>
                 </div>
-                <span className="text-xs font-mono text-violet-200">Abrir →</span>
+                <span className="text-xs font-mono text-blue-200">Abrir →</span>
               </Link>
 
-              <div className="rounded-2xl border border-white/10 bg-[#111214] p-6 flex items-center gap-4">
-                <BarChart3 className="w-6 h-6 text-[#246BFF]" />
+              <div className="rounded-2xl border border-[#272835] bg-[#14161F] p-6 flex items-center gap-4">
+                <BarChart3 className="w-6 h-6 text-[#2563EB]" />
                 <div>
                   <p className="text-sm font-medium text-white">
                     Leads utilizados no ciclo atual: {ctx.usageCounters?.leads_used ?? 0} /{" "}

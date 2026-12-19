@@ -23,15 +23,15 @@ export default function InboxPage() {
                   Conversas 24/7 com texto, áudio, imagem e PDF, nota do lead e passagem para humano.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-mono text-emerald-300">
+              <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-mono text-[#40C4AA]">
                 <UserCheck className="w-3.5 h-3.5" />
                 Créditos usados: {ctx.usageCounters?.ai_credits_used ?? 0} /{" "}
                 {String(ctx.entitlements?.effectiveLimits?.aiCreditsMonthly ?? 500)}
               </span>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#111214] p-8 text-center">
-              <MessageSquare className="w-8 h-8 text-[#8B5CF6] mx-auto mb-3" />
+            <div className="rounded-2xl border border-[#272835] bg-[#14161F] p-8 text-center">
+              <MessageSquare className="w-8 h-8 text-[#2563EB] mx-auto mb-3" />
               <p className="text-sm text-white/80 font-medium">
                 Conecte seu WhatsApp via QR Code nas configurações de automação para visualizar as conversas em tempo real.
               </p>

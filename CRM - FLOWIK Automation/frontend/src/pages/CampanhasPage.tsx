@@ -98,7 +98,7 @@ export function CampanhasPage() {
           className="lg:col-span-5 rounded-2xl border border-white/[0.07] bg-[#111217] p-6 space-y-4 self-start"
         >
           <h2 className="text-sm font-medium text-white flex items-center gap-2">
-            <Plus className="w-4 h-4 text-[#246BFF]" />
+            <Plus className="w-4 h-4 text-[#2563EB]" />
             <span>Nova Sequência / Campanha</span>
           </h2>
 
@@ -116,7 +116,7 @@ export function CampanhasPage() {
                   onClick={() => setChannel(item.id as 'email' | 'sms' | 'followup')}
                   className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs cursor-pointer transition-colors ${
                     channel === item.id
-                      ? 'border-[#246BFF] bg-[#246BFF]/15 text-white'
+                      ? 'border-[#2563EB] bg-[#2563EB]/15 text-white'
                       : 'border-white/[0.08] bg-[#161820] text-white/60 hover:text-white'
                   }`}
                 >
@@ -134,7 +134,7 @@ export function CampanhasPage() {
               value={nome}
               onChange={(e) => setNome(e.target.value)}
               placeholder="Ex: Recuperação de Leads Qualificados"
-              className="w-full rounded-xl border border-white/[0.08] bg-[#090A0F] px-3.5 py-2.5 text-sm text-white focus:border-[#246BFF] focus:outline-none"
+              className="w-full rounded-xl border border-white/[0.08] bg-[#090A0F] px-3.5 py-2.5 text-sm text-white focus:border-[#2563EB] focus:outline-none"
             />
           </div>
 
@@ -148,14 +148,14 @@ export function CampanhasPage() {
               value={mensagem}
               onChange={(e) => setMensagem(e.target.value)}
               placeholder="Ex: Enviar follow-up automático 24h após qualificação sem resposta..."
-              className="w-full rounded-xl border border-white/[0.08] bg-[#090A0F] px-3.5 py-2.5 text-sm text-white focus:border-[#246BFF] focus:outline-none"
+              className="w-full rounded-xl border border-white/[0.08] bg-[#090A0F] px-3.5 py-2.5 text-sm text-white focus:border-[#2563EB] focus:outline-none"
             />
           </div>
 
           <button
             type="submit"
             disabled={saving}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#246BFF] hover:bg-[#1d5be0] py-2.5 text-sm font-semibold text-white cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] py-2.5 text-sm font-semibold text-white cursor-pointer"
           >
             {saving && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>Salvar Campanha</span>
@@ -165,7 +165,7 @@ export function CampanhasPage() {
         <div className="lg:col-span-7 rounded-2xl border border-white/[0.07] bg-[#111217] p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-medium text-white">Campanhas &amp; Jornadas Ativas</h2>
-            <Megaphone className="w-4 h-4 text-[#246BFF]" />
+            <Megaphone className="w-4 h-4 text-[#2563EB]" />
           </div>
 
           {campaigns.length === 0 ? (
@@ -180,7 +180,7 @@ export function CampanhasPage() {
                   className="rounded-xl border border-white/[0.06] bg-[#161820] p-4 flex items-start justify-between gap-4"
                 >
                   <div>
-                    <span className="text-[10px] font-mono uppercase text-[#9ec0ff]">
+                    <span className="text-[10px] font-mono uppercase text-[#A4ABB8]">
                       {c.activity_type.replace('campaign_', '')}
                     </span>
                     <p className="mt-1 text-sm text-white/90">{c.description}</p>

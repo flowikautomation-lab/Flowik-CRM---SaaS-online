@@ -95,10 +95,10 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-[#08090D] text-[#F5F5F5] p-4 relative overflow-hidden">
+    <div className="min-h-screen w-full flex items-center justify-center bg-[#0D0D12] text-[#F8F9FB] p-4 relative overflow-hidden">
       <div className="absolute inset-0 flowik-ambient-blue pointer-events-none" />
 
-      <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#111214]/95 shadow-[0_30px_90px_rgba(0,0,0,0.75)] p-7 sm:p-8 space-y-6">
+      <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#14161F]/95 shadow-[0_30px_90px_rgba(0,0,0,0.75)] p-7 sm:p-8 space-y-6">
         <div className="flex flex-col items-center text-center space-y-3">
           <BrandLogo layout="vertical" />
           <p className="text-xs text-white/60">
@@ -111,7 +111,7 @@ export function LoginPage() {
         </div>
 
         {infoMsg && (
-          <div className="p-3 rounded-xl bg-[#246BFF]/10 border border-[#246BFF]/30 text-xs text-[#9ec0ff] text-center">
+          <div className="p-3 rounded-xl bg-[#2563EB]/10 border border-[#2563EB]/30 text-xs text-[#A4ABB8] text-center">
             {infoMsg}
           </div>
         )}
@@ -122,7 +122,7 @@ export function LoginPage() {
               type="button"
               disabled={loading}
               onClick={handleGoogleLogin}
-              className="w-full py-3 px-4 rounded-xl bg-white text-[#111214] hover:bg-white/90 font-semibold text-sm flex items-center justify-center gap-2.5 transition-all disabled:opacity-50 cursor-pointer"
+              className="w-full py-3 px-4 rounded-xl bg-white text-[#14161F] hover:bg-white/90 font-semibold text-sm flex items-center justify-center gap-2.5 transition-all disabled:opacity-50 cursor-pointer"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -165,7 +165,7 @@ export function LoginPage() {
                   value={nome}
                   onChange={(e) => setNome(e.target.value)}
                   placeholder="Seu nome"
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-white/12 bg-[#08090D] text-sm text-white focus:outline-none focus:border-[#246BFF]"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-white/12 bg-[#0D0D12] text-sm text-white focus:outline-none focus:border-[#2563EB]"
                 />
               </div>
             </div>
@@ -181,7 +181,7 @@ export function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="voce@empresa.com"
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-white/12 bg-[#08090D] text-sm text-white focus:outline-none focus:border-[#246BFF]"
+                className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-white/12 bg-[#0D0D12] text-sm text-white focus:outline-none focus:border-[#2563EB]"
               />
             </div>
           </div>
@@ -194,7 +194,7 @@ export function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setMode('forgot')}
-                    className="text-[11px] text-[#9ec0ff] hover:text-white cursor-pointer"
+                    className="text-[11px] text-[#A4ABB8] hover:text-white cursor-pointer"
                   >
                     Esqueci minha senha
                   </button>
@@ -209,7 +209,7 @@ export function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-white/12 bg-[#08090D] text-sm text-white focus:outline-none focus:border-[#246BFF]"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-white/12 bg-[#0D0D12] text-sm text-white focus:outline-none focus:border-[#2563EB]"
                 />
               </div>
             </div>
@@ -218,7 +218,7 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 px-4 rounded-xl bg-[#246BFF] hover:bg-[#1d5be0] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+            className="w-full py-3 px-4 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>
@@ -238,12 +238,12 @@ export function LoginPage() {
               setMode(mode === 'login' ? 'signup' : 'login')
               setInfoMsg(null)
             }}
-            className="text-xs font-medium text-[#9ec0ff] hover:text-white cursor-pointer"
+            className="text-xs font-medium text-[#A4ABB8] hover:text-white cursor-pointer"
           >
             {mode === 'login' ? 'Não tem conta? Criar agora' : 'Já possui conta? Entrar'}
           </button>
           <div className="flex items-center justify-center gap-1.5 text-[11px] font-mono text-white/40">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#246BFF]" />
+            <ShieldCheck className="w-3.5 h-3.5 text-[#2563EB]" />
             <span>Supabase Auth • Multi-Tenant</span>
           </div>
         </div>

@@ -22,9 +22,9 @@ export default function FlowsPage() {
                 Regras orquestradas no servidor e executadas via n8n com chave de idempotência e cotas por workspace.
               </p>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-[#111214] p-8">
+            <div className="rounded-2xl border border-[#272835] bg-[#14161F] p-8">
               <div className="flex items-center gap-3 mb-3">
-                <Workflow className="w-5 h-5 text-[#246BFF]" />
+                <Workflow className="w-5 h-5 text-[#2563EB]" />
                 <h2 className="text-base font-medium text-white">Playbook Ativo</h2>
               </div>
               <p className="text-sm text-white/60">

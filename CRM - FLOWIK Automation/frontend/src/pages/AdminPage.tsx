@@ -79,7 +79,7 @@ export function AdminPage() {
   const newUserRole: 'owner' | 'admin' | 'agente' = 'agente'
   const [creatingUser, setCreatingUser] = useState(false)
 
-  // OS Intelligence (LLM Global)
+  // Assistente (LLM Global)
   const [aiProvider, setAiProvider] = useState<AIProvider>('openai')
   const [aiModel, setAiModel] = useState('gpt-4o-mini')
   const [aiBaseUrl, setAiBaseUrl] = useState('')
@@ -126,7 +126,7 @@ export function AdminPage() {
     })
     setLoadingAi(false)
     if (error || data?.error) {
-      toast.error(data?.error || 'Erro ao carregar configuração da OS Intelligence.')
+      toast.error(data?.error || 'Erro ao carregar configuração da Assistente.')
       return
     }
     setAiConfigured(Boolean(data?.configured))
@@ -169,7 +169,7 @@ export function AdminPage() {
     setAiKeyMasked(data?.api_key_masked || aiKeyMasked)
     setAiUpdatedAt(data?.atualizado_em || new Date().toISOString())
     setAiApiKey('')
-    toast.success('Configuração da OS Intelligence salva com criptografia AES-256-GCM!')
+    toast.success('Configuração da Assistente salva com criptografia AES-256-GCM!')
   }
 
   const handleTestAiConfig = async () => {
@@ -323,7 +323,7 @@ export function AdminPage() {
         <div>
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-6 h-6 text-[#1D4ED8]" />
-            <h1 className="text-2xl font-bold text-[#1E232B] dark:text-white">
+            <h1 className="text-2xl font-bold text-[#F8F9FB]">
               Gestão ADM — OS Automation
             </h1>
           </div>
@@ -332,13 +332,13 @@ export function AdminPage() {
           </p>
         </div>
 
-        <div className="flex items-center bg-white dark:bg-[#1E232B] p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+        <div className="flex items-center bg-[#1A1B25] p-1 rounded-xl border border-slate-200 dark:border-slate-700">
           {(
             [
               { id: 'overview', label: 'Visão Geral', icon: BarChart3 },
               { id: 'tenants', label: 'Workspaces', icon: Building2 },
               { id: 'users', label: 'Usuários', icon: Users },
-              { id: 'ai', label: 'OS Intelligence (LLM)', icon: Sparkles },
+              { id: 'ai', label: 'Assistente (LLM)', icon: Sparkles },
             ] as const
           ).map((item) => {
             const Icon = item.icon
@@ -348,7 +348,7 @@ export function AdminPage() {
                 onClick={() => setTab(item.id)}
                 className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${tab === item.id
                   ? 'bg-[#1D4ED8] text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-[#1E232B]'
+                  : 'text-[#A4ABB8] hover:text-[#1A1B25]'
                   }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -363,7 +363,7 @@ export function AdminPage() {
       {tab === 'overview' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#1E232B] border border-slate-200 dark:border-slate-700 shadow-xs">
+            <div className="p-4 rounded-2xl bg-[#1A1B25] border border-slate-200 dark:border-slate-700 shadow-xs">
               <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                 <span>Workspaces</span>
                 <Building2 className="w-4 h-4 text-[#1D4ED8]" />
@@ -371,7 +371,7 @@ export function AdminPage() {
               <p className="text-2xl font-extrabold">{stats?.total_tenants ?? tenants.length}</p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#1E232B] border border-slate-200 dark:border-slate-700 shadow-xs">
+            <div className="p-4 rounded-2xl bg-[#1A1B25] border border-slate-200 dark:border-slate-700 shadow-xs">
               <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                 <span>Usuários</span>
                 <Users className="w-4 h-4 text-[#1D4ED8]" />
@@ -379,7 +379,7 @@ export function AdminPage() {
               <p className="text-2xl font-extrabold">{stats?.total_users ?? users.length}</p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#1E232B] border border-slate-200 dark:border-slate-700 shadow-xs">
+            <div className="p-4 rounded-2xl bg-[#1A1B25] border border-slate-200 dark:border-slate-700 shadow-xs">
               <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                 <span>Contatos</span>
                 <Users className="w-4 h-4 text-slate-600" />
@@ -387,7 +387,7 @@ export function AdminPage() {
               <p className="text-2xl font-extrabold">{stats?.total_contacts ?? 0}</p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#1E232B] border border-slate-200 dark:border-slate-700 shadow-xs">
+            <div className="p-4 rounded-2xl bg-[#1A1B25] border border-slate-200 dark:border-slate-700 shadow-xs">
               <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                 <span>Mensagens</span>
                 <MessageSquare className="w-4 h-4 text-[#1D4ED8]" />
@@ -395,7 +395,7 @@ export function AdminPage() {
               <p className="text-2xl font-extrabold">{stats?.total_messages ?? 0}</p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#1E232B] border border-slate-200 dark:border-slate-700 shadow-xs">
+            <div className="p-4 rounded-2xl bg-[#1A1B25] border border-slate-200 dark:border-slate-700 shadow-xs">
               <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                 <span>Sessões WAHA</span>
                 <Radio className="w-4 h-4 text-[#1D4ED8]" />
@@ -415,7 +415,7 @@ export function AdminPage() {
         <div className="space-y-4">
           <form
             onSubmit={handleCreateTenant}
-            className="p-5 rounded-2xl bg-white dark:bg-[#1E232B] border border-slate-200 dark:border-slate-700 flex flex-wrap items-end gap-3"
+            className="p-5 rounded-2xl bg-[#1A1B25] border border-slate-200 dark:border-slate-700 flex flex-wrap items-end gap-3"
           >
             <div className="flex-1 min-w-[180px] space-y-1">
               <label className="text-xs font-semibold">Nome do Workspace</label>
@@ -460,7 +460,7 @@ export function AdminPage() {
             </button>
           </form>
 
-          <div className="bg-white dark:bg-[#1E232B] rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+          <div className="bg-[#1A1B25] rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 text-slate-500 font-semibold">
                 <tr>
@@ -507,7 +507,7 @@ export function AdminPage() {
                           switchTenant(t.id)
                           navigate('/dashboard')
                         }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1E232B] text-white hover:bg-[#1D4ED8] text-xs font-semibold cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1A1B25] text-white hover:bg-[#1D4ED8] text-xs font-semibold cursor-pointer transition-colors"
                       >
                         Entrar <ArrowRight className="w-3.5 h-3.5" />
                       </button>
@@ -525,7 +525,7 @@ export function AdminPage() {
         <div className="space-y-4">
           <form
             onSubmit={handleCreateUser}
-            className="p-5 rounded-2xl bg-white dark:bg-[#1E232B] border border-slate-200 dark:border-slate-700 grid grid-cols-1 md:grid-cols-6 gap-3 items-end"
+            className="p-5 rounded-2xl bg-[#1A1B25] border border-slate-200 dark:border-slate-700 grid grid-cols-1 md:grid-cols-6 gap-3 items-end"
           >
             <div className="md:col-span-1 space-y-1">
               <label className="text-xs font-semibold">Nome</label>
@@ -594,7 +594,7 @@ export function AdminPage() {
             </div>
           </form>
 
-          <div className="bg-white dark:bg-[#1E232B] rounded-2xl border border-slate-200 dark:border-slate-700 overflow-x-auto">
+          <div className="bg-[#1A1B25] rounded-2xl border border-slate-200 dark:border-slate-700 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 text-slate-500 font-semibold">
                 <tr>
@@ -608,7 +608,7 @@ export function AdminPage() {
                 {users.map((u) => (
                   <tr key={u.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                     <td className="p-3">
-                      <p className="font-bold text-[#1E232B] dark:text-white">{u.nome}</p>
+                      <p className="font-bold text-[#F8F9FB]">{u.nome}</p>
                       <p className="text-[11px] text-slate-500">{u.email}</p>
                     </td>
                     <td className="p-3">
@@ -675,17 +675,17 @@ export function AdminPage() {
         </div>
       )}
 
-      {/* Aba 4: OS Intelligence (LLM Global) */}
+      {/* Aba 4: Assistente (LLM Global) */}
       {tab === 'ai' && (
         <div className="space-y-4">
-          <div className="p-5 rounded-2xl bg-white dark:bg-[#1E232B] border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-4">
+          <div className="p-5 rounded-2xl bg-[#1A1B25] border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#246BFF]/15 border border-[#246BFF]/30 flex items-center justify-center text-[#246BFF]">
+              <div className="w-10 h-10 rounded-xl bg-[#2563EB]/15 border border-[#2563EB]/30 flex items-center justify-center text-[#2563EB]">
                 <Sparkles className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-[#1E232B] dark:text-white">
-                  Provedor LLM da OS Intelligence
+                <h2 className="text-sm font-bold text-[#F8F9FB]">
+                  Provedor LLM da Assistente
                 </h2>
                 <p className="text-xs text-slate-500">
                   A chave inserida abaixo é criptografada no servidor (AES-256-GCM) e compartilhada
@@ -711,12 +711,12 @@ export function AdminPage() {
           {loadingAi ? (
             <div className="p-8 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" />
-              Carregando configurações da OS Intelligence...
+              Carregando configurações da Assistente...
             </div>
           ) : (
             <form
               onSubmit={handleSaveAiConfig}
-              className="p-6 rounded-2xl bg-white dark:bg-[#1E232B] border border-slate-200 dark:border-slate-700 space-y-5"
+              className="p-6 rounded-2xl bg-[#1A1B25] border border-slate-200 dark:border-slate-700 space-y-5"
             >
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
@@ -765,7 +765,7 @@ export function AdminPage() {
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold flex items-center gap-1.5">
-                    <KeyRound className="w-3.5 h-3.5 text-[#246BFF]" />
+                    <KeyRound className="w-3.5 h-3.5 text-[#2563EB]" />
                     API Key do Provedor {aiConfigured ? '(opcional para manter atual)' : '*'}
                   </label>
                   <input
@@ -819,10 +819,10 @@ export function AdminPage() {
                       type="checkbox"
                       checked={aiAtivo}
                       onChange={(e) => setAiAtivo(e.target.checked)}
-                      className="w-4 h-4 accent-[#246BFF]"
+                      className="w-4 h-4 accent-[#2563EB]"
                     />
                     <div>
-                      <p className="text-xs font-semibold">Ativar OS Intelligence no CRM</p>
+                      <p className="text-xs font-semibold">Ativar Assistente no CRM</p>
                       <p className="text-[11px] text-slate-500">
                         Libera o assistente comercial para os usuários dos workspaces
                       </p>
@@ -867,14 +867,14 @@ export function AdminPage() {
                     {testingAi ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <PlugZap className="w-3.5 h-3.5 text-[#246BFF]" />
+                      <PlugZap className="w-3.5 h-3.5 text-[#2563EB]" />
                     )}
                     Testar Conexão
                   </button>
                   <button
                     type="submit"
                     disabled={savingAi || testingAi}
-                    className="px-5 py-2 rounded-xl bg-[#246BFF] hover:bg-[#1d5be0] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="px-5 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     {savingAi ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />

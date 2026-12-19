@@ -2,74 +2,75 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
-  :root {
-    --background: 240 20% 3%;
-    --foreground: 0 0% 96%;
-    --card: 240 16% 6%;
-    --card-foreground: 0 0% 96%;
-    --popover: 240 16% 6%;
-    --popover-foreground: 0 0% 96%;
-    --primary: 263 89% 66%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 240 12% 10%;
-    --secondary-foreground: 0 0% 96%;
-    --muted: 240 12% 10%;
-    --muted-foreground: 240 5% 65%;
-    --accent: 263 89% 66%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 10% 14%;
-    --input: 240 10% 14%;
-    --ring: 263 89% 66%;
-    --radius: 0.75rem;
-  }
-
+  :root,
   .dark {
-    --background: 240 20% 3%;
-    --foreground: 0 0% 96%;
-    --card: 240 16% 6%;
-    --card-foreground: 0 0% 96%;
-    --popover: 240 16% 6%;
-    --popover-foreground: 0 0% 96%;
-    --primary: 263 89% 66%;
+    /* Semantic dark tokens mapped 1:1 from Fintech Dashboard UI Kit (TOKENS.md) */
+    --crm-bg: #0d0d12;
+    --crm-sidebar: #090a0f;
+    --crm-surface: #14161f;
+    --crm-surface-2: #1a1b25;
+    --crm-surface-3: #272835;
+    --crm-border: #272835;
+    --crm-border-strong: #353849;
+    --crm-text: #f8f9fb;
+    --crm-text-muted: #a4abb8;
+    --crm-text-subtle: #808897;
+    --crm-accent: #2563eb;
+    --crm-accent-hover: #1d4ed8;
+    --crm-accent-soft: rgba(37, 99, 235, 0.14);
+    --crm-primary-pill: #f8f9fb;
+    --crm-primary-pill-fg: #0d0d12;
+    --crm-success: #40c4aa;
+    --crm-success-soft: rgba(64, 196, 170, 0.14);
+    --crm-warning: #ffbd4c;
+    --crm-warning-soft: rgba(255, 189, 76, 0.14);
+    --crm-danger: #df1c41;
+    --crm-danger-text: #ed8296;
+    --crm-danger-soft: rgba(223, 28, 65, 0.14);
+    --crm-sky: #33cfff;
+    --crm-sky-soft: rgba(51, 207, 255, 0.12);
+
+    /* Shadcn-compatible aliases */
+    --background: 240 16% 6%;
+    --foreground: 220 27% 98%;
+    --card: 229 22% 10%;
+    --card-foreground: 220 27% 98%;
+    --popover: 229 22% 10%;
+    --popover-foreground: 220 27% 98%;
+    --primary: 221 83% 53%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 240 12% 10%;
-    --secondary-foreground: 0 0% 96%;
-    --muted: 240 12% 10%;
-    --muted-foreground: 240 5% 65%;
-    --accent: 263 89% 66%;
+    --secondary: 235 17% 13%;
+    --secondary-foreground: 220 27% 98%;
+    --muted: 235 17% 13%;
+    --muted-foreground: 218 14% 68%;
+    --accent: 221 83% 53%;
     --accent-foreground: 0 0% 100%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 10% 14%;
-    --input: 240 10% 14%;
-    --ring: 263 89% 66%;
+    --destructive: 349 78% 49%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 236 15% 18%;
+    --input: 236 15% 18%;
+    --ring: 221 83% 53%;
+    --radius: 0.5rem;
   }
 }
 
 * {
-  border-color: rgba(255, 255, 255, 0.08);
+  border-color: var(--crm-border);
 }
 
 html {
   color-scheme: dark;
-  background-color: #060609;
-  color: #f5f5f7;
-  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  background-color: var(--crm-bg);
+  color: var(--crm-text);
+  font-family: 'Inter Tight', ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 body {
-  background-color: #060609;
-  color: #f5f5f7;
-  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-  font-feature-settings: "rlig" 1, "calt" 1;
+  background-color: var(--crm-bg);
+  color: var(--crm-text);
+  font-family: 'Inter Tight', ui-sans-serif, system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-.font-serif-display {
-  font-family: 'Instrument Serif', ui-serif, Georgia, serif;
 }
 
 .font-mono {
@@ -80,73 +81,76 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.flowik-glass {
-  background: linear-gradient(180deg, rgba(20, 20, 25, 0.85) 0%, rgba(11, 11, 15, 0.94) 100%);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+/* Figma Fintech Dashboard UI Typography Classes */
+.crm-h1 { font-size: 3rem; line-height: 3.625rem; font-weight: 600; letter-spacing: -0.02em; }
+.crm-h2 { font-size: 2.5rem; line-height: 3rem; font-weight: 600; letter-spacing: -0.02em; }
+.crm-h3 { font-size: 2rem; line-height: 2.5rem; font-weight: 600; letter-spacing: -0.015em; }
+.crm-h4 { font-size: 1.5rem; line-height: 1.9375rem; font-weight: 600; letter-spacing: -0.015em; }
+.crm-h5 { font-size: 1.25rem; line-height: 1.6875rem; font-weight: 600; letter-spacing: -0.01em; }
+.crm-h6 { font-size: 1.125rem; line-height: 1.5625rem; font-weight: 600; letter-spacing: -0.01em; }
+
+/* Subtle structural grid for Auth & Onboarding screens (no glow/particles) */
+.crm-grid-bg {
+  background-color: var(--crm-bg);
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 64px 64px;
 }
 
-.flowik-ambient-blue {
-  background: radial-gradient(
-    ellipse 60% 45% at 50% 0%,
-    rgba(139, 92, 246, 0.14),
-    rgba(139, 92, 246, 0.02) 55%,
-    transparent 80%
-  );
+/* Sober elevation using 1px hairline border + surface stepping */
+.crm-card {
+  background-color: var(--crm-surface);
+  border: 1px solid var(--crm-border);
+  border-radius: 16px;
 }
 
-/* Harmonizar classes existentes de todas as páginas internas para a estética Chemicly / FLOWIK */
-.dark .bg-white,
-.bg-white {
-  background-color: #0e0e13;
-  color: #f5f5f7;
+.crm-input {
+  background-color: var(--crm-surface-2);
+  border: 1px solid var(--crm-border);
+  border-radius: 8px;
+  color: var(--crm-text);
+  font-size: 0.875rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
-.dark .bg-slate-50,
-.bg-slate-50 {
-  background-color: #0b0b0f;
+.crm-input::placeholder {
+  color: var(--crm-text-subtle);
 }
 
-.dark .bg-slate-100,
-.bg-slate-100 {
-  background-color: #141419;
+.crm-input:focus {
+  outline: none;
+  border-color: var(--crm-accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
 }
 
-.dark .text-slate-900,
-.dark .text-\[\#1E232B\],
-.text-\[\#1E232B\] {
-  color: #f5f5f7;
+.crm-btn-primary {
+  background-color: var(--crm-accent);
+  color: #ffffff;
+  border-radius: 8px;
+  font-weight: 600;
+  transition: background-color 150ms ease;
 }
 
-.dark .text-slate-600,
-.dark .text-slate-500 {
-  color: #a1a1aa;
+.crm-btn-primary:hover {
+  background-color: var(--crm-accent-hover);
 }
 
-.dark .border-slate-200,
-.border-slate-200 {
-  border-color: rgba(255, 255, 255, 0.08);
+.crm-btn-secondary {
+  background-color: var(--crm-surface-2);
+  color: var(--crm-text);
+  border: 1px solid var(--crm-border);
+  border-radius: 8px;
+  font-weight: 500;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 
-.dark .dark\:bg-slate-950 {
-  background-color: #060609;
+.crm-btn-secondary:hover {
+  background-color: var(--crm-surface-3);
+  border-color: var(--crm-border-strong);
 }
 
-.dark .dark\:bg-slate-900,
-.dark .dark\:bg-slate-900\/70 {
-  background-color: #0b0b0f;
-}
-
-.dark .dark\:bg-slate-800 {
-  background-color: #141419;
-}
-
-.dark .dark\:border-slate-800,
-.dark .dark\:border-slate-700 {
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
+/* Custom sober scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -157,10 +161,20 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--crm-border-strong);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 92, 246, 0.5);
+  background: #474b60;
+}
+
+/* Neutralize legacy glass/glow helper aliases if referenced by any secondary widget */
+.flowik-glass {
+  background: var(--crm-surface);
+  border: 1px solid var(--crm-border);
+}
+
+.flowik-ambient-blue {
+  background: none;
 }

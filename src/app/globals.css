@@ -266,3 +266,46 @@ body {
     animation: none;
   }
 }
+
+/* ============================================================================
+   CRM-ONLY Scoped Design System (Fintech Dashboard UI Kit -> Dark Theme)
+   Strictly scoped under .crm-theme so public landing pages remain untouched.
+   ============================================================================ */
+.crm-theme {
+  --crm-bg: #0d0d12;
+  --crm-sidebar: #090a0f;
+  --crm-surface: #14161f;
+  --crm-surface-2: #1a1b25;
+  --crm-surface-3: #272835;
+  --crm-border: #272835;
+  --crm-border-strong: #353849;
+  --crm-text: #f8f9fb;
+  --crm-text-muted: #a4abb8;
+  --crm-text-subtle: #808897;
+  --crm-accent: #2563eb;
+  --crm-accent-hover: #1d4ed8;
+  --crm-accent-soft: rgba(37, 99, 235, 0.14);
+  --crm-primary-pill: #f8f9fb;
+  --crm-primary-pill-fg: #0d0d12;
+  --crm-success: #40c4aa;
+  --crm-success-soft: rgba(64, 196, 170, 0.14);
+  --crm-warning: #ffbd4c;
+  --crm-warning-soft: rgba(255, 189, 76, 0.14);
+  --crm-danger: #df1c41;
+  --crm-danger-text: #ed8296;
+  --crm-danger-soft: rgba(223, 28, 65, 0.14);
+  --crm-sky: #33cfff;
+  --crm-sky-soft: rgba(51, 207, 255, 0.12);
+
+  background-color: var(--crm-bg);
+  color: var(--crm-text);
+  font-family: var(--font-inter-tight), ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.crm-grid-bg {
+  background-color: #0d0d12;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
