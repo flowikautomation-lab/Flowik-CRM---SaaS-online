@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Plus_Jakarta_Sans, Instrument_Serif, JetBrains_Mono, Syne } from "next/font/google";
 import "./globals.css";
 import { AppProviders } from "@/components/providers";
@@ -65,9 +66,19 @@ export const metadata: Metadata = {
     description:
       "Meet the CRM that turns incoming leads into qualified opportunities through intelligent automation and AI.",
   },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.png", type: "image/png", sizes: "512x512" },
+    ],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // Opt into dynamic rendering so Next.js 16 injects per-request CSP nonces into all <script> tags.
+  await connection();
+
   return (
     <html
       lang={LOCALE_META[DEFAULT_LOCALE].htmlLang}

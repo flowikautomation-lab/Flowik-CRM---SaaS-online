@@ -28,20 +28,22 @@ function getAllowedOrigins(request: NextRequest): string[] {
   return Array.from(new Set([selfOrigin, ...configured]));
 }
 
-function applySecurityHeaders(
-  response: NextResponse,
-  request: NextRequest,
-  nonce: string,
-  requestId: string
-): NextResponse {
+function buildCspHeader(nonce: string): string {
   const isDev = process.env.NODE_ENV !== "production";
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-  const supabaseOrigin = supabaseUrl ? new URL(supabaseUrl).origin : "https://*.supabase.co";
-  const supabaseWs = supabaseUrl
-    ? supabaseUrl.replace(/^https:/, "wss:").replace(/^http:/, "ws:")
-    : "wss://*.supabase.co";
+  let supabaseOrigin = "https://*.supabase.co";
+  let supabaseWs = "wss://*.supabase.co";
+  if (supabaseUrl) {
+    try {
+      const parsed = new URL(supabaseUrl);
+      supabaseOrigin = parsed.origin;
+      supabaseWs = parsed.origin.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
+    } catch {
+      // Keep safe wildcard fallback if env var is malformed
+    }
+  }
 
-  const csp = [
+  return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' https://challenges.cloudflare.com https://js.stripe.com${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
@@ -54,7 +56,14 @@ function applySecurityHeaders(
     "base-uri 'self'",
     "form-action 'self' https://checkout.stripe.com https://billing.stripe.com",
   ].join("; ");
+}
 
+function applySecurityHeaders(
+  response: NextResponse,
+  request: NextRequest,
+  csp: string,
+  requestId: string
+): NextResponse {
   response.headers.set("Content-Security-Policy", csp);
   response.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
   response.headers.set("X-Frame-Options", "DENY");
@@ -89,6 +98,7 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const requestId = request.headers.get("x-request-id") || crypto.randomUUID();
   const nonce = btoa(crypto.randomUUID());
+  const csp = buildCspHeader(nonce);
 
   // Enforce CSRF Origin check on mutating browser requests to /api/* (webhooks excluded)
   const isWebhook = pathname.startsWith("/api/webhooks/");
@@ -102,19 +112,20 @@ export async function proxy(request: NextRequest) {
           { status: 403 }
         ),
         request,
-        nonce,
+        csp,
         requestId
       );
     }
   }
 
   if (pathname.startsWith("/api/") && request.method === "OPTIONS") {
-    return applySecurityHeaders(new NextResponse(null, { status: 204 }), request, nonce, requestId);
+    return applySecurityHeaders(new NextResponse(null, { status: 204 }), request, csp, requestId);
   }
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("x-request-id", requestId);
+  requestHeaders.set("Content-Security-Policy", csp);
 
   let response = NextResponse.next({
     request: { headers: requestHeaders },
@@ -134,7 +145,7 @@ export async function proxy(request: NextRequest) {
       try {
         const parsed = JSON.parse(decodeURIComponent(rawE2ECookie)) as { secret?: string };
         if (parsed.secret && parsed.secret === process.env.FLOWIK_E2E_SANDBOX_SECRET) {
-          return applySecurityHeaders(response, request, nonce, requestId);
+          return applySecurityHeaders(response, request, csp, requestId);
         }
       } catch {
         // Invalid E2E cookie falls through to normal Supabase Auth
@@ -150,9 +161,9 @@ export async function proxy(request: NextRequest) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
       loginUrl.searchParams.set("redirect", pathname);
-      return applySecurityHeaders(NextResponse.redirect(loginUrl), request, nonce, requestId);
+      return applySecurityHeaders(NextResponse.redirect(loginUrl), request, csp, requestId);
     }
-    return applySecurityHeaders(response, request, nonce, requestId);
+    return applySecurityHeaders(response, request, csp, requestId);
   }
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
@@ -178,14 +189,14 @@ export async function proxy(request: NextRequest) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("redirect", pathname);
-    return applySecurityHeaders(NextResponse.redirect(loginUrl), request, nonce, requestId);
+    return applySecurityHeaders(NextResponse.redirect(loginUrl), request, csp, requestId);
   }
 
-  return applySecurityHeaders(response, request, nonce, requestId);
+  return applySecurityHeaders(response, request, csp, requestId);
 }
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };
