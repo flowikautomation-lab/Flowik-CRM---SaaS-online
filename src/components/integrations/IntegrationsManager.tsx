@@ -77,31 +77,7 @@ interface FieldSpec {
 }
 
 const CHANNEL_FIELDS: Record<ChannelKey, FieldSpec[]> = {
-  whatsapp_waha: [
-    {
-      name: "instanceUrl",
-      label: "URL da instância WAHA (HTTPS)",
-      placeholder: "https://waha.seudominio.com.br",
-      type: "url",
-      required: true,
-      helper: "Somente HTTPS público (endereços privados/localhost são bloqueados por proteção SSRF).",
-    },
-    {
-      name: "sessionName",
-      label: "Nome da sessão",
-      placeholder: "ex.: comercial-principal",
-      type: "text",
-      required: true,
-    },
-    {
-      name: "apiKey",
-      label: "API Key do WAHA",
-      placeholder: "Chave configurada em WAHA_API_KEY",
-      type: "password",
-      required: true,
-      helper: "Armazenada com criptografia AES-256-GCM no servidor.",
-    },
-  ],
+  whatsapp_waha: [],
   whatsapp_meta: [
     {
       name: "phoneNumberId",
@@ -525,7 +501,7 @@ export function IntegrationsManager() {
     {
       group: "whatsapp",
       title: "WhatsApp",
-      subtitle: whatsappMode === "whatsapp_waha" ? "WAHA (instância própria)" : "Meta Cloud API (oficial)",
+      subtitle: "Conexão rápida por QR code",
       key: whatsappMode,
     },
     {
@@ -686,51 +662,42 @@ export function IntegrationsManager() {
                 <StatusBadge status={activeChannel.status} />
               </div>
 
-              {/* WhatsApp Mode Switcher (WAHA vs Meta Official Cloud API) */}
-              {activeChannel.group === "whatsapp" && (
-                <div className="flex flex-wrap gap-2 rounded-xl border border-[#272835] bg-[#0D0D12] p-1.5 w-fit">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setWhatsappMode("whatsapp_waha");
-                      setActiveKey("whatsapp_waha");
-                    }}
-                    className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                      activeKey === "whatsapp_waha"
-                        ? "bg-blue-600 text-white"
-                        : "text-white/60 hover:text-white"
-                    }`}
-                  >
-                    WAHA (Instância própria)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setWhatsappMode("whatsapp_meta");
-                      setActiveKey("whatsapp_meta");
-                    }}
-                    className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                      activeKey === "whatsapp_meta"
-                        ? "bg-blue-600 text-white"
-                        : "text-white/60 hover:text-white"
-                    }`}
-                  >
-                    API Oficial da Meta (Cloud API)
-                  </button>
+              {/* Managed QR notice for WhatsApp (zero infrastructure fields exposed) */}
+              {activeChannel.group === "whatsapp" ? (
+                <div className="rounded-xl border border-[#272835] bg-[#0D0D12] p-5 space-y-4">
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-white">
+                      Conexão gerenciada por QR code
+                    </p>
+                    <p className="text-xs text-white/60 leading-relaxed">
+                      Para conectar, testar ou desconectar seu WhatsApp com segurança, utilize o fluxo por QR code na página de Integrações do CRM.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <a
+                      href="/crm/integracoes"
+                      className="inline-flex items-center justify-center rounded-lg bg-[#F8F9FB] hover:bg-white px-4 py-2 text-xs font-semibold text-[#0D0D12] transition-colors"
+                    >
+                      Conectar WhatsApp por QR code
+                    </a>
+                    <span className="text-xs text-white/45">
+                      API oficial da Meta · Em breve
+                    </span>
+                  </div>
                 </div>
-              )}
-
-              {/* Real diagnostic metadata */}
-              <div className="grid sm:grid-cols-2 gap-3 text-xs">
-                <div className="rounded-xl border border-[#272835] bg-[#0D0D12]/70 px-3.5 py-2.5">
-                  <p className="text-white/40">Último teste ao vivo</p>
-                  <p className="text-white/85 font-mono mt-0.5">{formatDate(activeChannel.lastTestedAt)}</p>
-                </div>
-                <div className="rounded-xl border border-[#272835] bg-[#0D0D12]/70 px-3.5 py-2.5">
-                  <p className="text-white/40">Última sincronização / webhook</p>
-                  <p className="text-white/85 font-mono mt-0.5">{formatDate(activeChannel.lastSyncedAt)}</p>
-                </div>
-              </div>
+              ) : (
+                <>
+                  {/* Real diagnostic metadata */}
+                  <div className="grid sm:grid-cols-2 gap-3 text-xs">
+                    <div className="rounded-xl border border-[#272835] bg-[#0D0D12]/70 px-3.5 py-2.5">
+                      <p className="text-white/40">Último teste ao vivo</p>
+                      <p className="text-white/85 font-mono mt-0.5">{formatDate(activeChannel.lastTestedAt)}</p>
+                    </div>
+                    <div className="rounded-xl border border-[#272835] bg-[#0D0D12]/70 px-3.5 py-2.5">
+                      <p className="text-white/40">Última sincronização / webhook</p>
+                      <p className="text-white/85 font-mono mt-0.5">{formatDate(activeChannel.lastSyncedAt)}</p>
+                    </div>
+                  </div>
 
               {verifiedIdentity && (
                 <div className="rounded-xl border border-[rgba(64,196,170,0.28)] bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
@@ -910,6 +877,8 @@ export function IntegrationsManager() {
                   )}
                 </div>
               </form>
+                </>
+              )}
             </div>
           )}
         </div>

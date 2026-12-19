@@ -8,21 +8,27 @@ import { useAuth } from '@/contexts/AuthContext'
 import type { Tables } from '@/types/database'
 import { toast } from 'sonner'
 import {
-  Search,
-  Send,
+  EmptyStateCard,
+  FintechButton,
+  SegmentedControl,
+  SkeletonBlock,
+  StatusBadge,
+} from '@/components/ui/fintech'
+import {
   Bot,
-  UserCheck,
+  Calendar,
+  FileText,
+  Image as ImageIcon,
+  MessageSquare,
+  Mic,
   PanelRightClose,
   PanelRightOpen,
-  Mic,
-  Image as ImageIcon,
-  FileText,
   Paperclip,
-  MessageSquare,
   Phone,
-  Calendar,
+  Search,
+  Send,
   Tag,
-  AlertCircle,
+  UserCheck,
 } from 'lucide-react'
 
 type Contact = Tables<'contacts'>
@@ -31,6 +37,51 @@ type Stage = Tables<'pipeline_stages'>
 type Appointment = Tables<'appointments'>
 
 type FilterMode = 'todas' | 'nao_lidas' | 'ia_pausada'
+
+function getInitials(name: string | null, fallback: string | null): string {
+  const src = (name || fallback || 'C').trim()
+  const parts = src.split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+  return src.slice(0, 2).toUpperCase()
+}
+
+function InboxListSkeleton() {
+  return (
+    <div className="divide-y divide-[var(--crm-border)]" aria-busy="true" aria-label="Carregando conversas">
+      {[1, 2, 3, 4, 5, 6].map((row) => (
+        <div key={row} className="p-3.5 flex items-center gap-3">
+          <SkeletonBlock className="h-9 w-9 rounded-full shrink-0" />
+          <div className="flex-1 space-y-1.5 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <SkeletonBlock className="h-3.5 w-28" />
+              <SkeletonBlock className="h-3 w-10" />
+            </div>
+            <SkeletonBlock className="h-3 w-44" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function InboxMessagesSkeleton() {
+  return (
+    <div className="space-y-4 py-4" aria-busy="true" aria-label="Carregando mensagens">
+      <div className="flex justify-start">
+        <SkeletonBlock className="h-14 w-64 rounded-2xl" />
+      </div>
+      <div className="flex justify-end">
+        <SkeletonBlock className="h-12 w-72 rounded-2xl" />
+      </div>
+      <div className="flex justify-start">
+        <SkeletonBlock className="h-16 w-56 rounded-2xl" />
+      </div>
+      <div className="flex justify-end">
+        <SkeletonBlock className="h-10 w-52 rounded-2xl" />
+      </div>
+    </div>
+  )
+}
 
 export function InboxPage() {
   const { currentTenant } = useTenant()
@@ -55,14 +106,13 @@ export function InboxPage() {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
 
-  // Painel lateral (edição rápida)
   const [notesDraft, setNotesDraft] = useState('')
   const [valorDraft, setValorDraft] = useState('')
   const [custoDraft, setCustoDraft] = useState('')
   const [empresaDraft, setEmpresaDraft] = useState('')
   const [tagInput, setTagInput] = useState('')
 
-  // Scroll do chat: NUNCA usar scrollIntoView(), sempre scrollTop em viewportRef
+  // Scroll do chat sempre via scrollTop em viewportRef
   const viewportRef = useRef<HTMLDivElement>(null)
   const scrollToBottom = () => {
     setTimeout(() => {
@@ -77,7 +127,6 @@ export function InboxPage() {
     [contacts, selectedContactId]
   )
 
-  // Carrega contatos e estágios do tenant
   const loadContactsAndStages = async () => {
     if (!currentTenant) return
     setLoadingContacts(true)
@@ -100,10 +149,9 @@ export function InboxPage() {
 
   useEffect(() => {
     setSelectedContactId(searchParams.get('contato'))
-    loadContactsAndStages()
+    void loadContactsAndStages()
   }, [currentTenant?.id])
 
-  // Realtime para contacts e messages com filter tenant_id=eq.<id>
   useEffect(() => {
     if (!currentTenant) return
 
@@ -125,9 +173,7 @@ export function InboxPage() {
             setContacts((prev) =>
               prev
                 .map((c) => (c.id === updated.id ? updated : c))
-                .sort((a, b) =>
-                  (b.ultima_msg_em || '').localeCompare(a.ultima_msg_em || '')
-                )
+                .sort((a, b) => (b.ultima_msg_em || '').localeCompare(a.ultima_msg_em || ''))
             )
           } else if (payload.eventType === 'DELETE') {
             setContacts((prev) => prev.filter((c) => c.id !== payload.old.id))
@@ -155,29 +201,20 @@ export function InboxPage() {
       )
       .subscribe((status) => {
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          loadContactsAndStages()
+          void loadContactsAndStages()
         }
       })
 
     return () => {
-      supabase.removeChannel(channel)
+      void supabase.removeChannel(channel)
     }
   }, [currentTenant?.id, selectedContactId])
 
-  // Carrega mensagens e agendamentos ao selecionar contato
   useEffect(() => {
     if (!currentTenant || !selectedContactId) {
       setMessages([])
       setAppointments([])
       return
-    }
-
-    const contact = contacts.find((c) => c.id === selectedContactId)
-    if (contact) {
-      setNotesDraft(contact.notas || '')
-      setValorDraft(contact.valor_estimado != null ? String(contact.valor_estimado) : '')
-      setCustoDraft(contact.custo != null ? String(contact.custo) : '')
-      setEmpresaDraft(contact.empresa || '')
     }
 
     async function fetchConversation() {
@@ -206,8 +243,8 @@ export function InboxPage() {
       }
       setLoadingMessages(false)
 
-      // Zerar nao_lidas ao abrir conversa
-      if (contact && contact.nao_lidas > 0) {
+      const current = contacts.find((c) => c.id === selectedContactId)
+      if (current && current.nao_lidas > 0) {
         await supabase
           .from('contacts')
           .update({ nao_lidas: 0 })
@@ -216,8 +253,28 @@ export function InboxPage() {
       }
     }
 
-    fetchConversation()
+    void fetchConversation()
   }, [selectedContactId, currentTenant?.id])
+
+  useEffect(() => {
+    if (!selectedContact) {
+      setNotesDraft('')
+      setValorDraft('')
+      setCustoDraft('')
+      setEmpresaDraft('')
+      return
+    }
+    setNotesDraft(selectedContact.notas || '')
+    setValorDraft(selectedContact.valor_estimado != null ? String(selectedContact.valor_estimado) : '')
+    setCustoDraft(selectedContact.custo != null ? String(selectedContact.custo) : '')
+    setEmpresaDraft(selectedContact.empresa || '')
+  }, [
+    selectedContact?.id,
+    selectedContact?.notas,
+    selectedContact?.valor_estimado,
+    selectedContact?.custo,
+    selectedContact?.empresa,
+  ])
 
   const filteredContacts = useMemo(() => {
     return contacts.filter((c) => {
@@ -235,7 +292,6 @@ export function InboxPage() {
     })
   }, [contacts, filterMode, stageFilter, search])
 
-  // Agrupamento de mensagens por data (Hoje / Ontem / dd de MMMM de yyyy / Sem data)
   const groupedMessages = useMemo(() => {
     const groups: { label: string; items: Message[] }[] = []
     for (const msg of messages) {
@@ -274,7 +330,7 @@ export function InboxPage() {
       toast.error('Erro ao alterar status da IA.')
       return
     }
-    toast.success(nextValue ? 'Conversa assumida! IA pausada.' : 'IA retomada para este contato.')
+    toast.success(nextValue ? 'Conversa assumida. IA pausada.' : 'IA retomada para este contato.')
   }
 
   const handleSendMessage = async (e: React.FormEvent) => {
@@ -295,7 +351,6 @@ export function InboxPage() {
       })
 
       if (fnError) {
-        // Fallback: se Edge Function ainda não estiver publicada no ambiente, grava direto e avisa
         const { error: dbErr } = await supabase.from('messages').insert({
           tenant_id: currentTenant.id,
           contact_id: selectedContact.id,
@@ -311,11 +366,10 @@ export function InboxPage() {
           .update({ ia_pausada: true })
           .eq('id', selectedContact.id)
           .eq('tenant_id', currentTenant.id)
-        toast.info('Mensagem salva no CRM (Edge Function waha-send pendente de deploy).')
+        toast.info('Mensagem salva no CRM (função de envio WhatsApp pendente).')
       }
       scrollToBottom()
-    } catch (err) {
-      console.error(err)
+    } catch {
       toast.error('Erro ao enviar mensagem.')
       setDraft(texto)
     } finally {
@@ -369,56 +423,44 @@ export function InboxPage() {
   }
 
   return (
-    <div className="flex h-full overflow-hidden">
-      {/* LeadList -> h-full w-[300px] shrink-0 */}
-      <aside className="h-full w-[300px] shrink-0 border-r border-[#272835] bg-[#14161F] flex flex-col">
-        <div className="p-3 bg-[#14161F] border-b border-[#272835] space-y-2.5 shrink-0">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-[#F8F9FB]">
-              Todas as Conversas
-            </h2>
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#1A1B25] border border-[#272835] text-[#A4ABB8] tabular-nums">
+    <div className="flex h-full overflow-hidden bg-[var(--crm-bg)]">
+      {/* Coluna esquerda: lista de conversas */}
+      <aside className="h-full w-[310px] shrink-0 border-r border-[var(--crm-border)] bg-[var(--crm-surface)] flex flex-col">
+        <div className="p-4 pl-6 border-b border-[var(--crm-border)] space-y-3 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-[16px] font-semibold text-[var(--crm-text)]">Conversas</h1>
+            <span className="text-[12px] font-medium px-2 py-0.5 rounded-md bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] tabular-nums">
               {filteredContacts.length}
             </span>
           </div>
 
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[var(--crm-text-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar contato ou telefone..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs focus:outline-none focus:border-[#1D4ED8]"
+              className="w-full h-9 pl-9 pr-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-border-strong)]"
             />
           </div>
 
-          <div className="inline-flex w-full rounded-md border border-[#272835] bg-[#1A1B25] divide-x divide-[#272835] dark:divide-[#272835] overflow-hidden">
-            {(
-              [
-                { id: 'todas', label: 'Todas' },
-                { id: 'nao_lidas', label: 'Não lidas' },
-                { id: 'ia_pausada', label: 'IA pausada' },
-              ] as const
-            ).map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setFilterMode(f.id)}
-                className={`flex-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                  filterMode === f.id
-                    ? 'bg-[#1D4ED8] text-white'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#2F3643]'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            className="w-full justify-between [&>button]:flex-1 [&>button]:px-2"
+            options={[
+              { value: 'todas' as const, label: 'Todas' },
+              { value: 'nao_lidas' as const, label: 'Não lidas' },
+              { value: 'ia_pausada' as const, label: 'Pausada' },
+            ]}
+            value={filterMode}
+            onChange={setFilterMode}
+          />
 
           <select
+            aria-label="Filtrar conversas por estágio"
             value={stageFilter}
             onChange={(e) => setStageFilter(e.target.value)}
-            className="w-full px-2.5 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs focus:outline-none focus:border-[#1D4ED8]"
+            className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
           >
             <option value="all">Todos os estágios</option>
             {stages.map((s) => (
@@ -429,20 +471,16 @@ export function InboxPage() {
           </select>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-[#272835]">
+        <div className="flex-1 overflow-y-auto divide-y divide-[var(--crm-border)]">
           {loadingContacts ? (
-            <div className="p-6 text-center text-xs text-slate-400">
-              Carregando contatos...
-            </div>
+            <InboxListSkeleton />
           ) : filteredContacts.length === 0 ? (
-            <div className="p-6 text-center space-y-2">
-              <MessageSquare className="w-7 h-7 text-slate-300 mx-auto" />
-              <p className="text-xs text-slate-500">Nenhuma conversa encontrada.</p>
-              {import.meta.env.DEV && contacts.length === 0 && (
-                <p className="text-[10px] text-amber-600 bg-amber-50 dark:bg-amber-950/30 p-2 rounded">
-                  Dica dev: Verifique se o usuário é membro deste tenant na tabela tenant_members (RLS).
-                </p>
-              )}
+            <div className="p-8 text-center space-y-2">
+              <MessageSquare className="w-7 h-7 text-[var(--crm-text-subtle)] mx-auto" />
+              <p className="text-[13px] font-medium text-[var(--crm-text)]">Nenhuma conversa</p>
+              <p className="text-[12px] text-[var(--crm-text-muted)]">
+                Ajuste os filtros ou aguarde novas mensagens no WhatsApp.
+              </p>
             </div>
           ) : (
             filteredContacts.map((contact) => {
@@ -450,41 +488,42 @@ export function InboxPage() {
               return (
                 <button
                   key={contact.id}
+                  type="button"
                   onClick={() => handleSelectContact(contact.id)}
-                  className={`w-full p-3 flex items-start gap-2.5 text-left transition-colors cursor-pointer border-l-[3px] ${
+                  className={`w-full p-3.5 flex items-start gap-3 text-left transition-colors cursor-pointer ${
                     active
-                      ? 'bg-blue-50/90 dark:bg-[#2F3643] border-l-[#1D4ED8]'
-                      : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-[#2F3643]/60'
+                      ? 'bg-[var(--crm-surface-2)]'
+                      : 'hover:bg-[var(--crm-surface-2)]/55'
                   }`}
                 >
-                  <div className="w-9 h-9 rounded-md bg-slate-200 dark:bg-[#1A1B25] border border-[#272835] flex items-center justify-center font-bold text-xs text-[#F8F9FB] shrink-0">
-                    {(contact.nome || contact.telefone || '?').slice(0, 2).toUpperCase()}
+                  <div className="w-9 h-9 rounded-full bg-[var(--crm-surface-3)] border border-[var(--crm-border)] flex items-center justify-center font-semibold text-[12px] text-[var(--crm-text)] shrink-0">
+                    {getInitials(contact.nome, contact.telefone)}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-bold text-[#F8F9FB] truncate">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[14px] font-semibold text-[var(--crm-text)] truncate">
                         {contact.nome || contact.telefone || contact.chat_id}
                       </span>
                       {contact.ultima_msg_em && (
-                        <span className="text-[10px] text-slate-400 shrink-0 tabular-nums">
+                        <span className="text-[12px] text-[var(--crm-text-subtle)] shrink-0 tabular-nums">
                           {format(new Date(contact.ultima_msg_em), 'HH:mm')}
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center justify-between gap-1 mt-0.5">
-                      <p className="text-[11px] text-[#A4ABB8] truncate">
+                    <div className="flex items-center justify-between gap-2 mt-0.5">
+                      <p className="text-[13px] text-[var(--crm-text-muted)] truncate">
                         {contact.ultima_msg_preview || 'Sem mensagens'}
                       </p>
                       {contact.nao_lidas > 0 && (
-                        <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-[#1D4ED8] text-white shrink-0 tabular-nums">
+                        <span className="min-w-[20px] h-5 px-1.5 text-[11px] font-semibold rounded-full bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] inline-flex items-center justify-center shrink-0 tabular-nums">
                           {contact.nao_lidas}
                         </span>
                       )}
                     </div>
                     {contact.ia_pausada && (
-                      <span className="inline-block mt-1 text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
-                        IA Pausada
-                      </span>
+                      <div className="mt-1.5">
+                        <StatusBadge tone="warning">IA pausada</StatusBadge>
+                      </div>
                     )}
                   </div>
                 </button>
@@ -494,51 +533,56 @@ export function InboxPage() {
         </div>
       </aside>
 
-      {/* ChatArea -> flex-1 flex flex-col min-h-0 */}
-      <section className="flex-1 flex flex-col min-h-0 bg-[#EEF2F6] dark:bg-[#1A1B25]">
+      {/* Coluna central: conversa */}
+      <section className="flex-1 flex flex-col min-w-0 min-h-0 bg-[var(--crm-bg)]">
         {selectedContact ? (
           <>
-            {/* Header -> shrink-0 */}
-            <header className="shrink-0 h-13 px-4 border-b border-[#272835] bg-[#14161F] flex items-center justify-between">
+            <header className="shrink-0 h-16 px-5 border-b border-[var(--crm-border)] bg-[var(--crm-surface)] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-md bg-blue-50 dark:bg-blue-900/40 border border-blue-200 dark:border-blue-800 text-[#1D4ED8] dark:text-blue-300 flex items-center justify-center font-bold text-xs shrink-0">
-                  {(selectedContact.nome || '?').slice(0, 2).toUpperCase()}
+                <div className="w-9 h-9 rounded-full bg-[var(--crm-surface-2)] border border-[var(--crm-border)] text-[var(--crm-text)] flex items-center justify-center font-semibold text-[12px] shrink-0">
+                  {getInitials(selectedContact.nome, selectedContact.telefone)}
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-[#F8F9FB] truncate">
-                    {selectedContact.nome || selectedContact.telefone}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 truncate tabular-nums">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-[14px] font-semibold text-[var(--crm-text)] truncate">
+                      {selectedContact.nome || selectedContact.telefone}
+                    </h2>
+                    <StatusBadge tone={selectedContact.ia_pausada ? 'warning' : 'success'}>
+                      {selectedContact.ia_pausada ? 'Humano' : 'IA ativa'}
+                    </StatusBadge>
+                  </div>
+                  <p className="text-[12px] text-[var(--crm-text-muted)] truncate tabular-nums">
                     {selectedContact.empresa ? `${selectedContact.empresa} · ` : ''}
                     {selectedContact.telefone || selectedContact.chat_id}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
+              <div className="flex items-center gap-2 shrink-0">
+                <FintechButton
+                  variant={selectedContact.ia_pausada ? 'contrast' : 'secondary'}
+                  size="sm"
                   onClick={handleToggleIA}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                    selectedContact.ia_pausada
-                      ? 'bg-[#1D4ED8] hover:bg-[#1E40AF] text-white'
-                      : 'bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
-                  }`}
                 >
                   {selectedContact.ia_pausada ? (
                     <>
-                      <Bot className="w-3.5 h-3.5" /> Retomar IA
+                      <Bot className="w-3.5 h-3.5" />
+                      <span>Retomar IA</span>
                     </>
                   ) : (
                     <>
-                      <UserCheck className="w-3.5 h-3.5" /> Assumir conversa
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>Assumir conversa</span>
                     </>
                   )}
-                </button>
+                </FintechButton>
 
                 <button
+                  type="button"
                   onClick={() => setShowPanel((p) => !p)}
-                  className="p-1.5 rounded-md border border-[#272835] text-slate-500 hover:bg-slate-100 dark:hover:bg-[#272835] cursor-pointer"
+                  aria-label="Alternar painel do contato"
                   title="Alternar painel do contato"
+                  className="w-9 h-9 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] inline-flex items-center justify-center cursor-pointer transition-colors"
                 >
                   {showPanel ? (
                     <PanelRightClose className="w-4 h-4" />
@@ -549,41 +593,22 @@ export function InboxPage() {
               </div>
             </header>
 
-            {/* Status bar -> shrink-0 */}
-            <div className="shrink-0 px-4 py-1.5 bg-[#14161F] border-b border-[#272835] flex items-center justify-between text-[11px]">
-              <span className="flex items-center gap-1.5 text-[#A4ABB8]">
-                {selectedContact.ia_pausada ? (
-                  <>
-                    <AlertCircle className="w-3.5 h-3.5 text-amber-500" />
-                    Atendimento humano ativo — IA pausada neste contato
-                  </>
-                ) : (
-                  <>
-                    <Bot className="w-3.5 h-3.5 text-[#1D4ED8]" />
-                    Assistente de IA ativo respondendo automaticamente
-                  </>
-                )}
-              </span>
-            </div>
-
-            {/* Mensagens -> flex-1 overflow-y-auto min-h-0 */}
-            <div
-              ref={viewportRef}
-              className="flex-1 overflow-y-auto min-h-0 p-4 space-y-4"
-            >
+            <div ref={viewportRef} className="flex-1 overflow-y-auto min-h-0 p-5 space-y-4">
               {loadingMessages ? (
-                <div className="text-center text-xs text-slate-400 py-8">
-                  Carregando mensagens...
-                </div>
+                <InboxMessagesSkeleton />
               ) : groupedMessages.length === 0 ? (
-                <div className="text-center text-xs text-slate-400 py-8">
-                  Nenhuma mensagem trocada ainda.
+                <div className="h-full flex items-center justify-center">
+                  <EmptyStateCard
+                    icon={MessageSquare}
+                    title="Nenhuma mensagem trocada"
+                    description="Envie a primeira mensagem abaixo para iniciar o atendimento com este contato."
+                  />
                 </div>
               ) : (
                 groupedMessages.map((group) => (
-                  <div key={group.label} className="space-y-2.5">
+                  <div key={group.label} className="space-y-3">
                     <div className="flex justify-center my-2">
-                      <span className="px-2.5 py-0.5 rounded bg-[#14161F] border border-[#272835] text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      <span className="px-3 py-1 rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border)] text-[12px] font-medium text-[var(--crm-text-muted)]">
                         {group.label}
                       </span>
                     </div>
@@ -598,24 +623,25 @@ export function InboxPage() {
                           className={`flex ${isLead ? 'justify-start' : 'justify-end'}`}
                         >
                           <div
-                            className={`max-w-[72%] rounded-md px-3.5 py-2 space-y-1 ${
+                            className={`max-w-[72%] rounded-2xl px-4 py-2.5 space-y-1 ${
                               isLead
-                                ? 'bg-[#14161F] text-[#1A1B25] dark:text-slate-100 border border-[#272835]'
+                                ? 'bg-[var(--crm-surface)] text-[var(--crm-text)] border border-[var(--crm-border)]'
                                 : isIA
-                                ? 'bg-[#334155] text-white'
-                                : 'bg-[#1D4ED8] text-white'
+                                ? 'bg-[var(--crm-surface-2)] text-[var(--crm-text)] border border-[var(--crm-border-strong)]'
+                                : 'bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)]'
                             }`}
                           >
                             {!isLead && (
-                              <div className="flex items-center gap-1 text-[10px] font-bold opacity-90 uppercase tracking-wider">
+                              <div className="flex items-center gap-1.5 text-[12px] font-medium opacity-80">
                                 {isIA ? (
                                   <>
-                                    <Bot className="w-3 h-3" /> IA
+                                    <Bot className="w-3.5 h-3.5" />
+                                    <span>Assistente IA</span>
                                   </>
                                 ) : (
                                   <>
-                                    <UserCheck className="w-3 h-3" />{' '}
-                                    {profile?.nome || 'Atendente'}
+                                    <UserCheck className="w-3.5 h-3.5" />
+                                    <span>{profile?.nome || 'Atendente'}</span>
                                   </>
                                 )}
                               </div>
@@ -623,28 +649,26 @@ export function InboxPage() {
 
                             {msg.tipo !== 'texto' && (
                               <div className="space-y-1.5">
-                                <div className="flex items-center gap-1.5 text-xs font-medium opacity-90">
+                                <div className="flex items-center gap-1.5 text-[12px] font-medium opacity-90">
                                   {renderMediaIcon(msg.tipo)}
                                   <span className="capitalize">{msg.tipo}</span>
                                 </div>
                                 {msg.tipo === 'imagem' && msg.media_url && (
                                   <img
                                     src={msg.media_url}
-                                    alt="Mídia"
-                                    className="max-h-56 rounded object-cover"
+                                    alt="Mídia enviada"
+                                    className="max-h-56 rounded-xl object-cover"
                                   />
                                 )}
                               </div>
                             )}
 
-                            <p className="text-sm whitespace-pre-wrap break-words">
+                            <p className="text-[14px] leading-[21px] whitespace-pre-wrap break-words">
                               {msg.conteudo || 'Mensagem sem conteúdo'}
                             </p>
 
-                            <div className="text-right text-[10px] opacity-75 tabular-nums">
-                              {msg.enviada_em
-                                ? format(new Date(msg.enviada_em), 'HH:mm')
-                                : ''}
+                            <div className="text-right text-[11px] opacity-65 tabular-nums">
+                              {msg.enviada_em ? format(new Date(msg.enviada_em), 'HH:mm') : ''}
                             </div>
                           </div>
                         </div>
@@ -655,35 +679,34 @@ export function InboxPage() {
               )}
             </div>
 
-            {/* Input area -> shrink-0 */}
             <form
               onSubmit={handleSendMessage}
-              className="shrink-0 p-3 bg-[#14161F] border-t border-[#272835] space-y-1.5 relative"
+              className="shrink-0 p-4 bg-[var(--crm-surface)] border-t border-[var(--crm-border)] space-y-2 relative"
             >
               {draft.startsWith('/') && (
-                <div className="absolute bottom-full left-3 right-3 mb-1 rounded-md bg-[#14161F] border border-[#272835] shadow-lg overflow-hidden z-20">
-                  <div className="px-3 py-1.5 bg-[#14161F] border-b border-[#272835] text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    Respostas Rápidas
+                <div className="absolute bottom-full left-4 right-4 mb-2 rounded-xl bg-[var(--crm-surface)] border border-[var(--crm-border-strong)] shadow-xl overflow-hidden z-20">
+                  <div className="px-4 py-2 bg-[var(--crm-surface-2)] border-b border-[var(--crm-border)] text-[12px] font-semibold text-[var(--crm-text-muted)]">
+                    Respostas rápidas
                   </div>
                   {[
                     {
                       cmd: '/ola',
-                      label: 'Saudação Inicial',
+                      label: 'Saudação inicial',
                       text: `Olá ${selectedContact.nome || ''}! Como posso ajudar hoje?`.trim(),
                     },
                     {
                       cmd: '/proposta',
-                      label: 'Enviar Proposta',
-                      text: 'Acabei de encaminhar os detalhes da proposta. Posso agendar uma breve ligação para alinharmos?',
+                      label: 'Enviar proposta',
+                      text: 'Acabei de encaminhar os detalhes da proposta. Podemos confirmar os próximos passos por aqui?',
                     },
                     {
                       cmd: '/agendar',
-                      label: 'Sugerir Horário',
+                      label: 'Sugerir horário',
                       text: 'Qual o melhor dia e horário para realizarmos o seu atendimento?',
                     },
                     {
                       cmd: '/pix',
-                      label: 'Dados de Pagamento',
+                      label: 'Dados de pagamento',
                       text: 'Segue nossa chave PIX / link de pagamento. Assim que concluir, me envie o comprovante por aqui.',
                     },
                   ]
@@ -693,105 +716,103 @@ export function InboxPage() {
                         key={item.cmd}
                         type="button"
                         onClick={() => setDraft(item.text)}
-                        className="w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-[#2F3643] flex items-center justify-between gap-3 border-b last:border-b-0 border-[#272835] cursor-pointer"
+                        className="w-full px-4 py-2.5 text-left hover:bg-[var(--crm-surface-2)] border-b last:border-b-0 border-[var(--crm-border)] cursor-pointer transition-colors"
                       >
-                        <div className="min-w-0">
-                          <span className="text-xs font-bold text-[#1D4ED8] dark:text-blue-400 mr-2 font-mono">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[13px] font-semibold text-[var(--crm-text)]">
                             {item.cmd}
                           </span>
-                          <span className="text-xs font-semibold text-[#F8F9FB]">
+                          <span className="text-[13px] text-[var(--crm-text-muted)]">
                             {item.label}
                           </span>
-                          <p className="text-[11px] text-slate-500 truncate">{item.text}</p>
                         </div>
+                        <p className="text-[12px] text-[var(--crm-text-subtle)] truncate mt-0.5">
+                          {item.text}
+                        </p>
                       </button>
                     ))}
                 </div>
               )}
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <input
                   type="text"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Digite uma mensagem ou '/' para respostas rápidas..."
-                  className="flex-1 px-3 py-2 rounded-md border border-[#272835] bg-[#1A1B25] text-sm focus:outline-none focus:border-[#1D4ED8]"
+                  placeholder="Digite uma mensagem ou / para respostas rápidas..."
+                  className="flex-1 h-10 px-3.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-border-strong)]"
                 />
-                <button
+                <FintechButton
                   type="submit"
+                  variant="contrast"
                   disabled={!draft.trim() || sending}
-                  className="px-4 py-2 rounded-md bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-semibold text-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  loading={sending}
+                  className="h-10"
                 >
-                  <Send className="w-3.5 h-3.5" />
-                  Enviar
-                </button>
+                  <Send className="w-4 h-4" />
+                  <span>Enviar</span>
+                </FintechButton>
               </div>
-              <p className="text-[10px] text-slate-400 px-0.5">
-                Ao responder manualmente, a IA é pausada neste contato. Digite <span className="font-mono">/</span> para respostas rápidas.
+              <p className="text-[12px] text-[var(--crm-text-subtle)]">
+                Ao responder manualmente, a IA é pausada neste contato.
               </p>
             </form>
           </>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-center p-8 space-y-2.5">
-            <div className="w-12 h-12 rounded-md bg-[#14161F] border border-[#272835] flex items-center justify-center text-slate-400">
-              <MessageSquare className="w-6 h-6" />
-            </div>
-            <h3 className="text-sm font-bold text-[#1A1B25] dark:text-slate-200">
-              Selecione uma conversa
-            </h3>
-            <p className="text-xs text-slate-500 max-w-xs">
-              Escolha um contato na lista à esquerda para visualizar o histórico de mensagens e gerenciar o registro.
-            </p>
+          <div className="flex-1 flex items-center justify-center p-8">
+            <EmptyStateCard
+              icon={MessageSquare}
+              title="Selecione uma conversa"
+              description="Escolha um contato na lista ao lado para visualizar o histórico de mensagens e gerenciar os dados do lead."
+            />
           </div>
         )}
       </section>
 
-      {/* ContactPanel -> h-full w-[320px] shrink-0 (SugarCRM Inspector) */}
+      {/* Coluna direita: painel do contato */}
       {showPanel && selectedContact && (
-        <aside className="h-full w-[320px] shrink-0 border-l border-[#272835] bg-[#14161F] overflow-y-auto divide-y divide-[#272835] dark:divide-[#272835]">
-          <div className="p-4 space-y-2.5">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Dados do Registro
-            </h3>
+        <aside className="hidden xl:block h-full w-[310px] shrink-0 border-l border-[var(--crm-border)] bg-[var(--crm-surface)] overflow-y-auto divide-y divide-[var(--crm-border)]">
+          <div className="p-5 space-y-3">
+            <h3 className="text-[13px] font-semibold text-[var(--crm-text)]">Dados do contato</h3>
             <div>
-              <label className="text-[11px] font-semibold text-slate-500">Nome</label>
-              <p className="text-sm font-bold text-[#F8F9FB]">
+              <p className="text-[14px] font-semibold text-[var(--crm-text)]">
                 {selectedContact.nome || 'Sem nome'}
               </p>
+              <div className="flex items-center gap-2 text-[13px] text-[var(--crm-text-muted)] mt-1 tabular-nums">
+                <Phone className="w-3.5 h-3.5 shrink-0" />
+                <span>{selectedContact.telefone || selectedContact.chat_id}</span>
+              </div>
             </div>
-            <div className="flex items-center gap-2 text-xs text-[#A4ABB8] tabular-nums">
-              <Phone className="w-3.5 h-3.5 text-slate-400" />
-              <span>{selectedContact.telefone || selectedContact.chat_id}</span>
-            </div>
-            <div className="space-y-1 pt-1">
-              <label className="text-[11px] font-semibold text-slate-500">Empresa</label>
+            <div className="space-y-1.5 pt-1">
+              <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                Empresa
+              </label>
               <input
                 type="text"
                 value={empresaDraft}
                 onChange={(e) => setEmpresaDraft(e.target.value)}
                 onBlur={() =>
-                  handleUpdateContactField({ empresa: empresaDraft.trim() || null })
+                  void handleUpdateContactField({ empresa: empresaDraft.trim() || null })
                 }
                 placeholder="Nome da empresa"
-                className="w-full px-2.5 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs"
+                className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
               />
             </div>
           </div>
 
-          <div className="p-4 space-y-3">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Pipeline & Origem
-            </h3>
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-slate-500">
-                Estágio do Funil
+          <div className="p-5 space-y-3">
+            <h3 className="text-[13px] font-semibold text-[var(--crm-text)]">Pipeline e origem</h3>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                Estágio do funil
               </label>
               <select
+                aria-label="Estágio do funil"
                 value={selectedContact.stage_id || ''}
                 onChange={(e) =>
-                  handleUpdateContactField({ stage_id: e.target.value || null })
+                  void handleUpdateContactField({ stage_id: e.target.value || null })
                 }
-                className="w-full px-2.5 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs font-medium"
+                className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
               >
                 {stages.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -801,16 +822,17 @@ export function InboxPage() {
               </select>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-slate-500">Canal</label>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">Origem</label>
               <select
+                aria-label="Origem do contato"
                 value={selectedContact.canal || ''}
                 onChange={(e) =>
-                  handleUpdateContactField({ canal: e.target.value || null })
+                  void handleUpdateContactField({ canal: e.target.value || null })
                 }
-                className="w-full px-2.5 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs"
+                className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
               >
-                <option value="">Selecionar canal...</option>
+                <option value="">Selecionar origem...</option>
                 <option value="WhatsApp">WhatsApp</option>
                 <option value="Instagram">Instagram</option>
                 <option value="Facebook">Facebook</option>
@@ -821,9 +843,9 @@ export function InboxPage() {
               </select>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-500">
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
                   Valor (R$)
                 </label>
                 <input
@@ -832,17 +854,17 @@ export function InboxPage() {
                   value={valorDraft}
                   onChange={(e) => setValorDraft(e.target.value)}
                   onBlur={() =>
-                    handleUpdateContactField({
+                    void handleUpdateContactField({
                       valor_estimado: valorDraft ? parseFloat(valorDraft) : null,
                     })
                   }
                   placeholder="0,00"
-                  className="w-full px-2.5 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs tabular-nums"
+                  className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] tabular-nums"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-500">
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
                   Custo (R$)
                 </label>
                 <input
@@ -851,80 +873,80 @@ export function InboxPage() {
                   value={custoDraft}
                   onChange={(e) => setCustoDraft(e.target.value)}
                   onBlur={() =>
-                    handleUpdateContactField({
+                    void handleUpdateContactField({
                       custo: custoDraft ? parseFloat(custoDraft) : null,
                     })
                   }
                   placeholder="0,00"
-                  className="w-full px-2.5 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs tabular-nums"
+                  className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] tabular-nums"
                 />
               </div>
             </div>
           </div>
 
-          <div className="p-4 space-y-2.5">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-              <Tag className="w-3 h-3" /> Tags
-            </label>
+          <div className="p-5 space-y-3">
+            <h3 className="text-[13px] font-semibold text-[var(--crm-text)] flex items-center gap-1.5">
+              <Tag className="w-3.5 h-3.5 text-[var(--crm-text-muted)]" />
+              <span>Tags</span>
+            </h3>
             <div className="flex flex-wrap gap-1.5">
               {selectedContact.tags.map((tag) => (
-                <span
+                <button
                   key={tag}
-                  onClick={() => handleRemoveTag(tag)}
-                  title="Clique para remover"
-                  className="px-2 py-0.5 rounded bg-[#1A1B25] border border-[#272835] text-slate-700 dark:text-slate-300 text-[11px] font-medium cursor-pointer hover:bg-rose-100 hover:text-rose-700"
+                  type="button"
+                  onClick={() => void handleRemoveTag(tag)}
+                  title="Remover tag"
+                  className="px-2.5 py-1 rounded-full bg-[var(--crm-surface-2)] border border-[var(--crm-border)] text-[12px] text-[var(--crm-text-muted)] hover:text-[var(--crm-danger-text)] cursor-pointer transition-colors"
                 >
                   {tag} ×
-                </span>
+                </button>
               ))}
             </div>
             <input
               type="text"
               value={tagInput}
               onChange={(e) => setTagInput(e.target.value)}
-              onKeyDown={handleAddTag}
-              placeholder="Adicionar tag + Enter"
-              className="w-full px-2.5 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs"
+              onKeyDown={(e) => void handleAddTag(e)}
+              placeholder="Adicionar tag e pressionar Enter"
+              className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
             />
           </div>
 
-          <div className="p-4 space-y-1.5">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Notas
-            </label>
+          <div className="p-5 space-y-2">
+            <h3 className="text-[13px] font-semibold text-[var(--crm-text)]">Notas</h3>
             <textarea
               rows={3}
               value={notesDraft}
               onChange={(e) => setNotesDraft(e.target.value)}
-              onBlur={() => handleUpdateContactField({ notas: notesDraft })}
+              onBlur={() => void handleUpdateContactField({ notas: notesDraft })}
               placeholder="Anotações sobre o lead..."
-              className="w-full px-2.5 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs resize-none"
+              className="w-full px-3 py-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] resize-none"
             />
           </div>
 
-          <div className="p-4 space-y-2">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-              <Calendar className="w-3 h-3" /> Agendamentos ({appointments.length})
-            </label>
+          <div className="p-5 space-y-3">
+            <h3 className="text-[13px] font-semibold text-[var(--crm-text)] flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-[var(--crm-text-muted)]" />
+              <span>Agendamentos ({appointments.length})</span>
+            </h3>
             {appointments.length === 0 ? (
-              <p className="text-xs text-slate-400">Nenhum agendamento vinculado.</p>
+              <p className="text-[13px] text-[var(--crm-text-subtle)]">
+                Nenhum agendamento vinculado.
+              </p>
             ) : (
-              <div className="space-y-2">
+              <div className="divide-y divide-[var(--crm-border)]">
                 {appointments.map((apt) => (
-                  <div
-                    key={apt.id}
-                    className="p-2.5 rounded-md border border-[#272835] bg-[#1A1B25] space-y-1"
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-semibold truncate">{apt.titulo}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-[#1D4ED8] dark:text-blue-300 uppercase font-bold">
-                        {apt.origem}
+                  <div key={apt.id} className="py-2.5 first:pt-0 last:pb-0 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-medium text-[var(--crm-text)] truncate">
+                        {apt.titulo}
                       </span>
+                      <StatusBadge tone={apt.origem === 'ia' ? 'info' : 'neutral'}>
+                        {apt.origem === 'ia' ? 'IA' : 'Humano'}
+                      </StatusBadge>
                     </div>
-                    <p className="text-[11px] text-slate-500 tabular-nums">
-                      {format(new Date(apt.inicio), "dd/MM/yyyy 'às' HH:mm", {
-                        locale: ptBR,
-                      })}
+                    <p className="text-[12px] text-[var(--crm-text-muted)] tabular-nums">
+                      {format(new Date(apt.inicio), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
                     </p>
                   </div>
                 ))}

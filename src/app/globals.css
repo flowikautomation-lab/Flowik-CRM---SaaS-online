@@ -274,6 +274,11 @@ body {
 .crm-theme {
   --crm-bg: #0d0d12;
   --crm-sidebar: #090a0f;
+  --crm-sidebar-hover: #14161f;
+  --crm-sidebar-border: #1e202c;
+  --crm-sidebar-text: #f8f9fb;
+  --crm-sidebar-text-muted: #a4abb8;
+  --crm-sidebar-text-subtle: #808897;
   --crm-surface: #14161f;
   --crm-surface-2: #1a1b25;
   --crm-surface-3: #272835;
@@ -288,18 +293,67 @@ body {
   --crm-primary-pill: #f8f9fb;
   --crm-primary-pill-fg: #0d0d12;
   --crm-success: #40c4aa;
+  --crm-success-text: #40c4aa;
   --crm-success-soft: rgba(64, 196, 170, 0.14);
   --crm-warning: #ffbd4c;
+  --crm-warning-text: #ffbd4c;
   --crm-warning-soft: rgba(255, 189, 76, 0.14);
   --crm-danger: #df1c41;
   --crm-danger-text: #ed8296;
   --crm-danger-soft: rgba(223, 28, 65, 0.14);
   --crm-sky: #33cfff;
+  --crm-sky-text: #7edcf1;
   --crm-sky-soft: rgba(51, 207, 255, 0.12);
+  --crm-chart-muted: #353849;
+  --crm-chart-primary: #f8f9fb;
+
+  /* Inverse light tokens for dark sidebar active pill, support card, and circular controls */
+  --crm-inverse-surface: #ffffff;
+  --crm-inverse-surface-2: #f6f8fa;
+  --crm-inverse-border: #eceff3;
+  --crm-inverse-text: #0d0d12;
+  --crm-inverse-text-muted: #666d80;
+  --crm-inverse-text-subtle: #808897;
 
   background-color: var(--crm-bg);
   color: var(--crm-text);
   font-family: var(--font-inter-tight), ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.crm-theme[data-crm-theme="light"] {
+  color-scheme: light;
+  --crm-bg: #f8f9fb;
+  --crm-surface: #ffffff;
+  --crm-surface-2: #f6f8fa;
+  --crm-surface-3: #eceff3;
+  --crm-border: #dfe1e6;
+  --crm-border-strong: #c1c7cf;
+  --crm-text: #0d0d12;
+  --crm-text-muted: #525866;
+  --crm-text-subtle: #666d80;
+  --crm-accent: #2563eb;
+  --crm-accent-hover: #1d4ed8;
+  --crm-accent-soft: rgba(37, 99, 235, 0.1);
+  --crm-primary-pill: #0d0d12;
+  --crm-primary-pill-fg: #ffffff;
+  --crm-success: #287f6e;
+  --crm-success-text: #174e43;
+  --crm-success-soft: #effefa;
+  --crm-warning: #d98218;
+  --crm-warning-text: #854d0e;
+  --crm-warning-soft: #fff6e0;
+  --crm-danger: #df1c41;
+  --crm-danger-text: #95122b;
+  --crm-danger-soft: #feeff2;
+  --crm-sky: #106a97;
+  --crm-sky-text: #0c4d6e;
+  --crm-sky-soft: #eff8ff;
+  --crm-chart-muted: #dfe1e6;
+  --crm-chart-primary: #0d0d12;
+}
+
+.crm-theme[data-crm-theme="light"] .crm-logo-mark-canvas {
+  filter: brightness(0);
 }
 
 .crm-grid-bg {
@@ -308,4 +362,36 @@ body {
     linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
   background-size: 64px 64px;
+}
+
+@keyframes crm-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.crm-theme .crm-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--crm-surface-2) 0%,
+    var(--crm-surface-3) 50%,
+    var(--crm-surface-2) 100%
+  );
+  background-size: 200% 100%;
+  animation: crm-skeleton-shimmer 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crm-theme .crm-skeleton {
+    animation: none;
+    background: var(--crm-surface-2);
+  }
+}
+
+.crm-theme [data-reduce-motion="true"] .crm-skeleton {
+  animation: none;
+  background: var(--crm-surface-2);
 }

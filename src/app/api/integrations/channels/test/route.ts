@@ -3,6 +3,7 @@ import { authorizeWorkspaceRequest } from "@/lib/security/authorize";
 import { emitSecurityEvent } from "@/lib/security/audit";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { evaluateIntegrationAccess } from "@config/access";
 import {
   CHANNEL_TEST_REQUEST_SCHEMA,
   decryptChannelSecrets,
@@ -38,6 +39,19 @@ export async function POST(req: NextRequest) {
   }
 
   const { channel, config } = parsed.data;
+
+  const planDecision = evaluateIntegrationAccess({
+    planSlug: auth.ctx.entitlements.planSlug,
+    role: auth.ctx.role,
+    channel,
+    isMutation: true,
+  });
+  if (!planDecision.allowed) {
+    return NextResponse.json(
+      { error: planDecision.reason, code: planDecision.code, minimumPlan: planDecision.minimumPlan },
+      { status: planDecision.httpStatus }
+    );
+  }
 
   const { data: existing } = await admin
     .from("channel_integrations")

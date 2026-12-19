@@ -1,25 +1,38 @@
 export function BrandLogo({
   layout = 'horizontal',
   collapsed = false,
+  surface = 'sidebar',
   className = '',
 }: {
   layout?: 'horizontal' | 'vertical'
   collapsed?: boolean
+  surface?: 'sidebar' | 'canvas'
   className?: string
 }) {
+  const isCanvas = surface === 'canvas'
+  const titleColor = isCanvas ? 'text-[var(--crm-text)]' : 'text-[var(--crm-sidebar-text)]'
+  const subtitleColor = isCanvas
+    ? 'text-[var(--crm-text-subtle)]'
+    : 'text-[var(--crm-sidebar-text-subtle)]'
+  const markClass = isCanvas ? 'crm-logo-mark-canvas' : ''
+
   if (layout === 'vertical') {
     return (
-      <div className={`inline-flex flex-col items-center gap-3 select-none ${className}`}>
-        <div className="rounded-xl bg-[#14161F] border border-[#272835] px-3 py-2">
-          <img
-            src="/crm/flowik-logo.png"
-            alt="FLOWIK"
-            className="h-10 w-auto object-contain invert mix-blend-screen select-none"
-          />
-        </div>
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-[20px] font-semibold tracking-[-0.02em] text-[#F8F9FB]">FLOWIK</span>
-          <span className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#A4ABB8] bg-[#1A1B25] border border-[#272835] px-1.5 py-0.5 rounded-md">
+      <div className={`inline-flex flex-col items-center gap-2.5 select-none ${className}`}>
+        <img
+          src="/crm/flowik-mark.svg"
+          alt="Flowik"
+          width={44}
+          height={26}
+          className={`h-8 w-auto object-contain select-none ${markClass}`}
+        />
+        <div className="flex flex-col items-center leading-none">
+          <span
+            className={`text-[18px] leading-[22px] font-semibold tracking-[-0.015em] ${titleColor}`}
+          >
+            Flowik
+          </span>
+          <span className={`text-[12px] leading-[16px] font-normal mt-0.5 ${subtitleColor}`}>
             CRM
           </span>
         </div>
@@ -29,19 +42,23 @@ export function BrandLogo({
 
   return (
     <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
-      <div className="shrink-0 rounded-lg bg-[#14161F] border border-[#272835] p-1.5">
-        <img
-          src="/crm/flowik-logo.png"
-          alt="FLOWIK"
-          className="h-5 w-auto object-contain invert mix-blend-screen select-none"
-        />
-      </div>
+      <img
+        src="/crm/flowik-mark.svg"
+        alt="Flowik"
+        width={37}
+        height={22}
+        className={`w-auto shrink-0 object-contain select-none ${markClass} ${
+          collapsed ? 'h-[17px]' : 'h-[22px]'
+        }`}
+      />
       {!collapsed && (
         <div className="flex flex-col leading-none">
-          <span className="text-[15px] font-semibold tracking-[-0.015em] text-[#F8F9FB]">FLOWIK</span>
-          <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-[#808897] mt-0.5">
-            CRM
+          <span
+            className={`text-[15px] leading-[18px] font-semibold tracking-[-0.015em] ${titleColor}`}
+          >
+            Flowik
           </span>
+          <span className={`text-[12px] leading-[16px] font-normal ${subtitleColor}`}>CRM</span>
         </div>
       )}
     </div>

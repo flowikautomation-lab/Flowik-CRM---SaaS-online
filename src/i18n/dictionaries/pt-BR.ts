@@ -476,9 +476,9 @@ export const ptBR: Dictionary = {
     },
     activities: {
       title: "Atividades Comerciais",
-      subtitle: "Histórico cronológico de ligações, e-mails, qualificações IA e follow-ups.",
+      subtitle: "Histórico cronológico de conversas no WhatsApp, e-mails, qualificações IA e follow-ups.",
       logActivity: "Registrar Atividade",
-      placeholder: "Descreva o follow-up ou anotação da ligação...",
+      placeholder: "Descreva o follow-up ou anotação do atendimento...",
     },
     billing: {
       title: "Assinatura e Cobrança",

@@ -8,7 +8,11 @@ export type RateLimitBucket =
   | "mfa"
   | "api"
   | "webhook"
-  | "ai";
+  | "ai"
+  | "whatsapp_qr_burst"
+  | "whatsapp_qr_minute"
+  | "whatsapp_session_mutate"
+  | "whatsapp_status_read";
 
 export interface RateLimitPolicy {
   limit: number;
@@ -24,6 +28,10 @@ export const RATE_LIMIT_POLICIES: Record<RateLimitBucket, RateLimitPolicy> = {
   api: { limit: 60, windowSeconds: 60 },
   webhook: { limit: 300, windowSeconds: 60 },
   ai: { limit: 60, windowSeconds: 60 },
+  whatsapp_qr_burst: { limit: 1, windowSeconds: 3 },
+  whatsapp_qr_minute: { limit: 10, windowSeconds: 60 },
+  whatsapp_session_mutate: { limit: 6, windowSeconds: 60 },
+  whatsapp_status_read: { limit: 60, windowSeconds: 60 },
 };
 
 export interface RateLimitResult {
@@ -227,6 +235,7 @@ export function buildRateLimitResponse(result: RateLimitResult, message = "Too m
     {
       status: 429,
       headers: {
+        "Cache-Control": "no-store",
         "Retry-After": String(Math.max(1, result.retryAfterSeconds)),
         "X-RateLimit-Limit": String(result.limit),
         "X-RateLimit-Remaining": String(result.remaining),

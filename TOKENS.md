@@ -73,6 +73,19 @@ Font family: `Inter Tight` (loaded via `next/font/google` in Next.js as `--font-
 | `--crm-sky` | `#33CFFF` | `Additional/Sky 100` | Info bars, gauge accent, chart series 3 | `10.1:1` on `surface` |
 | `--crm-sky-soft` | `rgba(51, 207, 255, 0.12)` | `Additional/Sky 0` | Info banner background | — |
 
+### Inverse Light Tokens (Dark Sidebar Active Pill, Support Card & Circular Controls)
+
+> Per Section 0.3 of the Correction Round: the sidebar is already dark in the original Figma (`#0D0D12`). Its light elements (active item pill, "Need Support?" card, collapse button, and footer `>` button) stay **light** using `--crm-inverse-*` tokens to preserve identical figure-ground contrast.
+
+| Semantic Token | Inverse Value | Original Figma Equivalent | Usage | WCAG Contrast Verified |
+|---|---|---|---|---|
+| `--crm-inverse-surface` | `#FFFFFF` | `#FFFFFF` pill / card / button | Active nav pill, "Precisa de ajuda?" card, circular collapse & user `>` buttons | Base |
+| `--crm-inverse-surface-2` | `#F6F8FA` | `Greyscale 25` | Hover state for inverse controls and support CTA | Elevated |
+| `--crm-inverse-border` | `#ECEFF3` | `Greyscale 50` | Hairline borders on inverse card and support button | Structural |
+| `--crm-inverse-text` | `#0D0D12` | `Greyscale 900` | Active nav text, support card title, icon strokes | `19.4:1` on `#FFFFFF` |
+| `--crm-inverse-text-muted` | `#666D80` | `Greyscale 500` | Support card body copy & dismiss icon | `5.1:1` on `#FFFFFF` (AA ≥ 4.5:1) |
+| `--crm-inverse-text-subtle` | `#808897` | `Greyscale 400` | Secondary muted metadata on light inverse surfaces | Large/UI only |
+
 ---
 
 ## 4. Spacing, Radii, Elevation & Breakpoints
@@ -86,3 +99,39 @@ Font family: `Inter Tight` (loaded via `next/font/google` in Next.js as `--font-
   - Badges / toggles / steppers / avatars: `9999px` (`rounded-full`)
 - **Elevation (Dark Theme):** Light-mode drop shadows are replaced with `1px solid var(--crm-border)` + progressive surface stepping (`#090A0F` → `#0D0D12` → `#14161F` → `#1A1B25` → `#272835`). No neon glows or heavy blur filters.
 - **Breakpoints:** `sm: 640px`, `md: 768px`, `lg: 1024px`, `xl: 1280px`, container max-width `1440px`.
+
+---
+
+## 5. Light Mode Tokens (`[data-crm-theme="light"]`) — Phase 6
+
+> Mapped 1:1 from `Design CRM/*.jpg`. Persisted via `localStorage` key `flowik:crm-theme` (`dark` default) with inline no-flash bootstrap in `index.html`. Public landing pages remain completely isolated (`.crm-theme[data-crm-theme="light"]` in `src/app/globals.css`).
+
+| Semantic Token | Dark Value | Light Value | Usage |
+|---|---|---|---|
+| `--crm-bg` | `#0D0D12` | `#F8F9FB` | Main application canvas |
+| `--crm-surface` | `#14161F` | `#FFFFFF` | Cards, modals, drawers |
+| `--crm-surface-2` | `#1A1B25` | `#F6F8FA` | Inputs, table headers, hover rows |
+| `--crm-surface-3` | `#272835` | `#ECEFF3` | Subtle fills, chart tracks, inactive toggles |
+| `--crm-border` | `#272835` | `#DFE1E6` | Hairline borders |
+| `--crm-border-strong` | `#353849` | `#C1C7CF` | Hover borders, dividers |
+| `--crm-text` | `#F8F9FB` | `#0D0D12` | Primary headings & body |
+| `--crm-text-muted` | `#A4ABB8` | `#525866` | Secondary copy (`7.1:1` on `#FFFFFF`) |
+| `--crm-text-subtle` | `#808897` | `#666D80` | Metadata & placeholders (`5.1:1` on `#FFFFFF`, `4.85:1` on `#F8F9FB`) |
+| `--crm-primary-pill` | `#F8F9FB` | `#0D0D12` | Primary contrast CTAs & active tabs |
+| `--crm-primary-pill-fg` | `#0D0D12` | `#FFFFFF` | Foreground on primary contrast CTAs |
+| `--crm-success` / `-text` / `-soft` | `#40C4AA` / `#40C4AA` / `14%` | `#287F6E` / `#174E43` / `#EFFEFA` | Connected/hot status (`9.6:1`) |
+| `--crm-warning` / `-text` / `-soft` | `#FFBD4C` / `#FFBD4C` / `14%` | `#D98218` / `#854D0E` / `#FFF6E0` | Pending/warm status (`7.1:1`) |
+| `--crm-danger` / `-text` / `-soft` | `#DF1C41` / `#ED8296` / `14%` | `#DF1C41` / `#95122B` / `#FEEFF2` | Error/destructive (`8.2:1`) |
+| `--crm-sky` / `-text` / `-soft` | `#33CFFF` / `#7EDCF1` / `12%` | `#106A97` / `#0C4D6E` / `#EFF8FF` | Info/scheduled (`8.9:1`) |
+| `--crm-chart-muted` / `-primary` | `#353849` / `#F8F9FB` | `#DFE1E6` / `#0D0D12` | Recharts bar series |
+
+### Isolated Dark-Sidebar Tokens (Constant Across Dark & Light Modes)
+
+| Token | Value | Usage |
+|---|---|---|
+| `--crm-sidebar` | `#090A0F` | Left rail background |
+| `--crm-sidebar-hover` | `#14161F` | Nav hover & avatar fallback |
+| `--crm-sidebar-border` | `#1E202C` | Right hairline border & collapsed dividers |
+| `--crm-sidebar-text` | `#F8F9FB` | Brand lockup & user name |
+| `--crm-sidebar-text-muted` | `#A4ABB8` | Inactive nav links |
+| `--crm-sidebar-text-subtle` | `#808897` | Section headers (`PRINCIPAL`, `OPERAÇÃO`, `OUTROS`) |

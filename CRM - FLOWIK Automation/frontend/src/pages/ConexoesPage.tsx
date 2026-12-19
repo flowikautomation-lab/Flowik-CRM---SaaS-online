@@ -1,25 +1,34 @@
-import React, { useEffect, useState, useCallback } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useTenant } from '@/contexts/TenantContext'
 import type { Tables } from '@/types/database'
 import { toast } from 'sonner'
 import {
-  Radio,
-  QrCode,
-  PowerOff,
-  RefreshCw,
-  Smartphone,
+  EmptyStateCard,
+  FintechButton,
+  FintechCard,
+  PageHeader,
+  SkeletonBlock,
+  StatusBadge,
+  ToggleSwitch,
+  type BadgeTone,
+} from '@/components/ui/fintech'
+import {
   AlertTriangle,
-  X,
   CheckCircle2,
-  Loader2,
-  KeyRound,
-  Plus,
-  Trash2,
-  ShieldCheck,
   Copy,
-  Webhook,
+  KeyRound,
+  MessageCircle,
   Plug,
+  PowerOff,
+  QrCode,
+  Radio,
+  RefreshCw,
+  ShieldCheck,
+  Smartphone,
+  Trash2,
+  Webhook,
+  X,
 } from 'lucide-react'
 
 type Session = Tables<'whatsapp_sessions'>
@@ -44,33 +53,42 @@ const PROVIDER_LABELS: Record<UnofficialProvider, string> = {
   'w-api': 'W-API',
   'z-api': 'Z-API',
   evolution: 'Evolution API',
-  custom: 'Outra API Não Oficial',
+  custom: 'API externa',
 }
 
-const STATUS_STYLE: Record<
-  Session['status'],
-  { label: string; badge: string }
-> = {
-  STOPPED: {
-    label: 'Desconectado',
-    badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-  },
-  STARTING: {
-    label: 'Iniciando...',
-    badge: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300',
-  },
-  SCAN_QR_CODE: {
-    label: 'Aguardando QR Code',
-    badge: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
-  },
-  WORKING: {
-    label: 'Conectado',
-    badge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
-  },
-  FAILED: {
-    label: 'Falha',
-    badge: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300',
-  },
+const STATUS_STYLE: Record<Session['status'], { label: string; tone: BadgeTone }> = {
+  STOPPED: { label: 'Desconectado', tone: 'neutral' },
+  STARTING: { label: 'Iniciando', tone: 'info' },
+  SCAN_QR_CODE: { label: 'Aguardando QR', tone: 'warning' },
+  WORKING: { label: 'Conectado', tone: 'success' },
+  FAILED: { label: 'Falha', tone: 'danger' },
+}
+
+function ConexoesSkeleton() {
+  return (
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6" aria-busy="true" aria-label="Carregando conexões">
+      <div className="flex items-center justify-between gap-4">
+        <div className="space-y-2">
+          <SkeletonBlock className="h-[31px] w-36" />
+          <SkeletonBlock className="h-[20px] w-96" />
+        </div>
+        <div className="flex items-center gap-2">
+          <SkeletonBlock className="h-9 w-9 rounded-full" />
+          <SkeletonBlock className="h-9 w-9 rounded-full" />
+          <SkeletonBlock className="h-9 w-40 rounded-lg" />
+          <SkeletonBlock className="h-9 w-36 rounded-lg" />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <SkeletonBlock className="lg:col-span-4 h-[340px] rounded-2xl" />
+        <div className="lg:col-span-8 space-y-4">
+          <SkeletonBlock className="h-[180px] rounded-2xl" />
+          <SkeletonBlock className="h-[88px] rounded-2xl" />
+        </div>
+      </div>
+    </div>
+  )
 }
 
 export function ConexoesPage() {
@@ -84,7 +102,6 @@ export function ConexoesPage() {
   const [qrImage, setQrImage] = useState<string | null>(null)
   const [qrError, setQrError] = useState<string | null>(null)
 
-  // APIs não oficiais — gerenciadas via Edge Function segura (sem expor tokens no navegador)
   const [unofficialApis, setUnofficialApis] = useState<SafeApiConfig[]>([])
   const [loadingApis, setLoadingApis] = useState(false)
   const [showApiForm, setShowApiForm] = useState(false)
@@ -104,7 +121,6 @@ export function ConexoesPage() {
     clientToken: '',
   })
 
-  // ── Carregar APIs não-oficiais mascaradas via Edge Function segura ───────
   const loadUnofficialApis = useCallback(async () => {
     if (!currentTenant) return
     setLoadingApis(true)
@@ -120,7 +136,7 @@ export function ConexoesPage() {
   }, [currentTenant?.id])
 
   useEffect(() => {
-    loadUnofficialApis()
+    void loadUnofficialApis()
   }, [loadUnofficialApis])
 
   const loadSessions = async () => {
@@ -143,10 +159,9 @@ export function ConexoesPage() {
   }
 
   useEffect(() => {
-    loadSessions()
+    void loadSessions()
   }, [currentTenant?.id])
 
-  // Realtime em whatsapp_sessions
   useEffect(() => {
     if (!currentTenant) return
     const channel = supabase
@@ -160,26 +175,22 @@ export function ConexoesPage() {
           filter: `tenant_id=eq.${currentTenant.id}`,
         },
         (payload) => {
-          loadSessions()
-          if (
-            payload.eventType === 'UPDATE' &&
-            (payload.new as Session).status === 'WORKING'
-          ) {
+          void loadSessions()
+          if (payload.eventType === 'UPDATE' && (payload.new as Session).status === 'WORKING') {
             setActiveQrSession(null)
             setQrModalOpen(false)
             setQrImage(null)
-            toast.success('WhatsApp conectado com sucesso!')
+            toast.success('WhatsApp conectado com sucesso.')
           }
         }
       )
       .subscribe()
 
     return () => {
-      supabase.removeChannel(channel)
+      void supabase.removeChannel(channel)
     }
   }, [currentTenant?.id])
 
-  // Polling a cada 5s enquanto houver sessão aguardando QR Code
   useEffect(() => {
     if (!activeQrSession || !currentTenant) return
 
@@ -197,8 +208,8 @@ export function ConexoesPage() {
       }
     }
 
-    fetchQr()
-    const timer = setInterval(fetchQr, 5000)
+    void fetchQr()
+    const timer = setInterval(() => void fetchQr(), 5000)
     return () => {
       active = false
       clearInterval(timer)
@@ -220,17 +231,15 @@ export function ConexoesPage() {
         toast.error(data.error)
         return
       }
-      toast.success('Sessão iniciada! Escaneie o QR Code na seção abaixo.')
+      toast.success('Sessão iniciada. Escaneie o QR Code.')
       if (data?.session?.session_name) {
         setActiveQrSession(data.session.session_name)
         setQrModalOpen(true)
       }
-      loadSessions()
+      await loadSessions()
     } catch (err: unknown) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : 'WAHA fora do ar ou Edge Function não configurada.'
+        err instanceof Error ? err.message : 'WAHA indisponível ou função não configurada.'
       )
     } finally {
       setConnecting(false)
@@ -250,7 +259,7 @@ export function ConexoesPage() {
         setActiveQrSession(null)
         setQrImage(null)
       }
-      loadSessions()
+      await loadSessions()
     }
   }
 
@@ -258,7 +267,7 @@ export function ConexoesPage() {
     e.preventDefault()
     if (!currentTenant) return
     if (!apiForm.nome.trim() || !apiForm.baseUrl.trim() || !apiForm.token.trim()) {
-      toast.error('Preencha Nome, URL da API e Token.')
+      toast.error('Preencha nome, URL da API e token.')
       return
     }
     const { data, error } = await supabase.functions.invoke('whatsapp-api-config', {
@@ -278,14 +287,23 @@ export function ConexoesPage() {
       return
     }
     setUnofficialApis((prev) => [data.config as SafeApiConfig, ...prev])
-    setApiForm({ provider: 'w-api', nome: '', baseUrl: '', instanceId: '', token: '', clientToken: '' })
+    setApiForm({
+      provider: 'w-api',
+      nome: '',
+      baseUrl: '',
+      instanceId: '',
+      token: '',
+      clientToken: '',
+    })
     setShowApiForm(false)
-    toast.success(`${PROVIDER_LABELS[apiForm.provider]} conectada e protegida no servidor!`)
+    toast.success(`${PROVIDER_LABELS[apiForm.provider]} conectada no servidor.`)
   }
 
   const toggleUnofficialActive = async (api: SafeApiConfig) => {
     const nextAtivo = !api.ativo
-    setUnofficialApis((prev) => prev.map((a) => (a.id === api.id ? { ...a, ativo: nextAtivo } : a)))
+    setUnofficialApis((prev) =>
+      prev.map((a) => (a.id === api.id ? { ...a, ativo: nextAtivo } : a))
+    )
     const { data, error } = await supabase.functions.invoke('whatsapp-api-config', {
       body: {
         action: 'toggle',
@@ -296,7 +314,9 @@ export function ConexoesPage() {
     })
     if (error || !data?.config) {
       toast.error('Erro ao atualizar status.')
-      setUnofficialApis((prev) => prev.map((a) => (a.id === api.id ? { ...a, ativo: api.ativo } : a)))
+      setUnofficialApis((prev) =>
+        prev.map((a) => (a.id === api.id ? { ...a, ativo: api.ativo } : a))
+      )
     }
   }
 
@@ -311,494 +331,472 @@ export function ConexoesPage() {
     })
     if (error || !data?.ok) {
       toast.error('Erro ao remover conexão.')
-      loadUnofficialApis()
+      await loadUnofficialApis()
     } else {
-      toast.success('Conexão de API removida.')
+      toast.success('Conexão removida.')
     }
   }
 
   const webhookUrl = `${import.meta.env.VITE_SUPABASE_URL || 'https://seu-projeto.supabase.co'}/functions/v1/waha-webhook`
 
   const copyText = (text: string, label: string) => {
-    navigator.clipboard.writeText(text)
-    toast.success(`${label} copiado!`)
+    void navigator.clipboard.writeText(text)
+    toast.success(`${label} copiada.`)
+  }
+
+  if (loading) {
+    return <ConexoesSkeleton />
   }
 
   return (
-    <div className="h-full overflow-y-auto p-5 space-y-6">
-      {/* Header Corporativo */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#272835]">
-        <div>
-          <h1 className="text-lg font-bold text-[#F8F9FB] tracking-tight">
-            Conexões WhatsApp
-          </h1>
-          <p className="text-xs text-[#A4ABB8]">
-            Conecte via QR Code (WAHA) ou utilize credenciais de APIs externas (W-API, Z-API, Evolution)
-          </p>
-        </div>
-      </div>
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
+      <PageHeader
+        title="Conexões"
+        subtitle="Conecte o canal WhatsApp via QR Code (WAHA) ou credenciais de APIs externas"
+        actions={
+          <>
+            <FintechButton variant="secondary" onClick={() => setShowApiForm((v) => !v)}>
+              <Plug className="w-4 h-4" />
+              <span>{showApiForm ? 'Fechar formulário' : 'Conectar API própria'}</span>
+            </FintechButton>
+            <FintechButton
+              variant="contrast"
+              loading={connecting}
+              onClick={() => void handleConnect()}
+            >
+              <QrCode className="w-4 h-4" />
+              <span>Gerar QR Code</span>
+            </FintechButton>
+          </>
+        }
+      />
 
-      {/* ══════════════════════════════════════════════════════════════
-          SEÇÃO 1: WAHA — Escanear QR Code
-      ══════════════════════════════════════════════════════════════ */}
+      {/* Seção 1: Canal WhatsApp (WAHA) */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <QrCode className="w-4 h-4 text-[#1D4ED8]" />
-            <h2 className="text-xs font-bold uppercase tracking-wider text-[#F8F9FB]">
-              Conexão via WAHA (QR Code)
-            </h2>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="url"
-              value={customWahaUrl}
-              onChange={(e) => setCustomWahaUrl(e.target.value)}
-              placeholder="URL WAHA opcional (ex: https://waha.seudominio.com)"
-              className="w-64 px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs text-[#F8F9FB] focus:outline-none focus:border-[#1D4ED8]"
-            />
-            <button
-              onClick={handleConnect}
-              disabled={connecting}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer transition-colors"
-            >
-              {connecting ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <QrCode className="w-3.5 h-3.5" />
-              )}
-              Gerar QR Code WAHA
-            </button>
-          </div>
+          <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+            Canal WhatsApp (WAHA)
+          </h2>
+          <input
+            type="url"
+            value={customWahaUrl}
+            onChange={(e) => setCustomWahaUrl(e.target.value)}
+            placeholder="URL WAHA opcional (https://waha.seudominio.com)"
+            className="w-full sm:w-80 h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-border-strong)]"
+          />
         </div>
 
-        {/* Painel de Leitura do QR Code WAHA diretamente na página */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="p-5 rounded-md bg-[#14161F] border border-[#272835] flex flex-col items-center justify-center text-center space-y-3">
-            <div className="w-full flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#1A1B25] dark:text-slate-100 flex items-center gap-1.5">
-                <QrCode className="w-3.5 h-3.5 text-[#1D4ED8]" />
-                Scanner QR Code WAHA
-              </span>
-              {activeQrSession && (
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-[#1D4ED8] dark:text-blue-300">
-                  {activeQrSession}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Card de Pareamento QR */}
+          <FintechCard className="lg:col-span-4 flex flex-col items-center text-center space-y-4">
+            <div className="w-full flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#25D366] text-[#0D0D12] flex items-center justify-center shrink-0">
+                  <MessageCircle className="w-5 h-5" />
+                </div>
+                <span className="text-[14px] font-semibold text-[var(--crm-text)]">
+                  WhatsApp QR
                 </span>
+              </div>
+              {activeQrSession ? (
+                <StatusBadge tone="warning">Aguardando</StatusBadge>
+              ) : (
+                <StatusBadge tone="neutral">Inativo</StatusBadge>
               )}
             </div>
 
-            <div className="w-48 h-48 rounded-md bg-[#1A1B25] border border-[#272835] flex items-center justify-center p-3">
+            <div className="w-48 h-48 rounded-2xl bg-[var(--crm-surface-2)] border border-[var(--crm-border)] flex items-center justify-center p-3">
               {!activeQrSession ? (
-                <div className="space-y-2 text-slate-400">
-                  <QrCode className="w-10 h-10 mx-auto opacity-40" />
-                  <p className="text-[11px] leading-relaxed">
-                    Clique em <strong>Gerar QR Code WAHA</strong> para iniciar o pareamento.
+                <div className="space-y-2 text-[var(--crm-text-subtle)] px-2">
+                  <QrCode className="w-10 h-10 mx-auto opacity-50" />
+                  <p className="text-[12px] leading-relaxed">
+                    Clique em Gerar QR Code para iniciar o pareamento.
                   </p>
                 </div>
               ) : qrError ? (
                 <div className="space-y-2 px-2">
-                  <AlertTriangle className="w-7 h-7 text-amber-500 mx-auto" />
-                  <p className="text-[11px] text-[#A4ABB8]">{qrError}</p>
+                  <AlertTriangle className="w-7 h-7 text-[var(--crm-warning)] mx-auto" />
+                  <p className="text-[12px] text-[var(--crm-text-muted)]">{qrError}</p>
                 </div>
               ) : qrImage ? (
-                <img src={qrImage} alt="QR Code WAHA" className="w-full h-full object-contain rounded-lg" />
+                <img
+                  src={qrImage}
+                  alt="QR Code WAHA"
+                  className="w-full h-full object-contain rounded-lg"
+                />
               ) : (
-                <div className="flex flex-col items-center gap-2 text-xs text-slate-400">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#1D4ED8]" />
-                  Carregando QR Code...
+                <div className="space-y-2 text-[12px] text-[var(--crm-text-muted)]">
+                  <SkeletonBlock className="w-32 h-32 rounded-lg mx-auto" />
+                  <p>Carregando QR Code...</p>
                 </div>
               )}
             </div>
 
-            <p className="text-[11px] text-[#A4ABB8]">
-              Abra o WhatsApp &gt; Dispositivos conectados &gt; Conectar dispositivo e aponte a câmera.
+            <p className="text-[12px] text-[var(--crm-text-muted)] leading-relaxed">
+              No celular, abra WhatsApp, acesse Dispositivos conectados e aponte a câmera.
             </p>
-          </div>
+          </FintechCard>
 
-          {/* Sessões WAHA e Nota */}
-          <div className="lg:col-span-2 space-y-4">
-            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              <div className="text-xs text-amber-900 dark:text-amber-200 space-y-1">
-                <p className="font-bold">Nota sobre WAHA Core vs Plus</p>
-                <p>
-                  O WAHA Core (gratuito) suporta apenas 1 sessão simultânea. Para múltiplos
-                  clientes no mesmo servidor, utilize WAHA Plus ou informe uma URL dedicada por
-                  instância no campo acima.
-                </p>
-              </div>
-            </div>
-
-            {loading ? (
-              <div className="text-xs text-slate-400 p-4">Carregando sessões...</div>
-            ) : sessions.length === 0 ? (
-              <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-2 bg-white dark:bg-slate-900">
-                <Radio className="w-8 h-8 text-slate-300 mx-auto" />
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                  Nenhuma sessão WAHA ativa
-                </h3>
-                <p className="text-xs text-[#A4ABB8] max-w-sm mx-auto">
-                  Gere um QR Code acima para vincular um número WhatsApp via WAHA a este workspace.
-                </p>
-              </div>
+          {/* Sessões WAHA */}
+          <div className="lg:col-span-8 space-y-4">
+            {sessions.length === 0 ? (
+              <EmptyStateCard
+                icon={Radio}
+                title="Nenhuma sessão WhatsApp ativa"
+                description="Gere um QR Code para vincular um número de WhatsApp via WAHA a este workspace."
+                action={
+                  <FintechButton
+                    variant="contrast"
+                    loading={connecting}
+                    onClick={() => void handleConnect()}
+                  >
+                    <QrCode className="w-4 h-4" />
+                    <span>Gerar QR Code</span>
+                  </FintechButton>
+                }
+              />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {sessions.map((sess) => {
                   const st = STATUS_STYLE[sess.status]
                   return (
-                    <div
-                      key={sess.id}
-                      className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4"
-                    >
-                      <div className="flex items-start justify-between gap-2">
+                    <FintechCard key={sess.id} className="flex flex-col justify-between space-y-4">
+                      <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-[#1D4ED8] dark:text-blue-400 flex items-center justify-center shrink-0">
+                          <div className="w-10 h-10 rounded-xl bg-[#25D366] text-[#0D0D12] flex items-center justify-center shrink-0">
                             <Smartphone className="w-5 h-5" />
                           </div>
                           <div className="min-w-0">
-                            <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                            <p className="text-[15px] font-semibold text-[var(--crm-text)] truncate">
                               {sess.nome_perfil || sess.session_name}
                             </p>
-                            <p className="text-xs text-slate-500 truncate">
+                            <p className="text-[13px] text-[var(--crm-text-muted)] truncate tabular-nums">
                               {sess.numero || 'Número não pareado'}
                             </p>
                           </div>
                         </div>
-                        <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${st.badge}`}>
+                        <StatusBadge tone={st.tone} dot>
                           {st.label}
-                        </span>
+                        </StatusBadge>
                       </div>
 
-                      <div className="text-[11px] text-slate-400 font-mono truncate">
+                      <p className="text-[12px] text-[var(--crm-text-subtle)] truncate">
                         Sessão: {sess.session_name}
-                      </div>
+                      </p>
 
-                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[var(--crm-border)]">
                         {sess.status !== 'WORKING' && (
-                          <button
+                          <FintechButton
+                            variant="contrast"
+                            size="sm"
                             onClick={() => {
                               setActiveQrSession(sess.session_name)
                               setQrModalOpen(true)
                             }}
-                            className="flex-1 py-2 px-3 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                           >
-                            <QrCode className="w-3.5 h-3.5" /> Exibir QR
-                          </button>
+                            <QrCode className="w-3.5 h-3.5" />
+                            <span>Exibir QR</span>
+                          </FintechButton>
                         )}
-                        <button
-                          onClick={handleConnect}
-                          className="py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                        <FintechButton
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void handleConnect()}
                         >
-                          <RefreshCw className="w-3.5 h-3.5" /> Reiniciar
-                        </button>
-                        <button
-                          onClick={() => handleLogout(sess.session_name)}
-                          className="py-2 px-3 rounded-xl border border-rose-200 dark:border-rose-900 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Reiniciar</span>
+                        </FintechButton>
+                        <FintechButton
+                          variant="dangerOutline"
+                          size="sm"
+                          onClick={() => void handleLogout(sess.session_name)}
                         >
-                          <PowerOff className="w-3.5 h-3.5" /> Desconectar
-                        </button>
+                          <PowerOff className="w-3.5 h-3.5" />
+                          <span>Desconectar</span>
+                        </FintechButton>
                       </div>
-                    </div>
+                    </FintechCard>
                   )
                 })}
               </div>
             )}
+
+            <FintechCard padding="p-4" className="flex items-start gap-3">
+              <AlertTriangle className="w-4 h-4 text-[var(--crm-warning)] shrink-0 mt-0.5" />
+              <p className="text-[13px] text-[var(--crm-text-muted)] leading-relaxed">
+                O WAHA Core suporta 1 sessão simultânea. Para múltiplos números no mesmo servidor,
+                use WAHA Plus ou informe uma URL dedicada acima.
+              </p>
+            </FintechCard>
           </div>
         </div>
       </section>
 
-      {/* ══════════════════════════════════════════════════════════════
-          SEÇÃO 2: APIs Não Oficiais (W-API, Z-API, Evolution, etc.)
-      ══════════════════════════════════════════════════════════════ */}
-      <section className="space-y-4 pt-2 border-t border-slate-200 dark:border-slate-800">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Plug className="w-5 h-5 text-emerald-600" />
-              APIs Não Oficiais (W-API, Z-API, Evolution)
-            </h2>
-            <p className="text-xs text-[#A4ABB8]">
-              Conecte usando suas próprias credenciais de acesso (Instance ID, Token e URL da API)
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowApiForm((v) => !v)}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {showApiForm ? 'Fechar Formulário' : 'Conectar API Própria'}
-          </button>
+      {/* Seção 2: APIs WhatsApp externas */}
+      <section className="space-y-4 pt-2 border-t border-[var(--crm-border)]">
+        <div className="space-y-1">
+          <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+            APIs externas (W-API, Z-API e Evolution)
+          </h2>
+          <p className="text-[13px] text-[var(--crm-text-muted)]">
+            Conecte usando suas próprias credenciais de instância e token.
+          </p>
         </div>
 
-        {/* Webhook URL helper para colar na W-API / Z-API */}
-        <div className="p-3.5 rounded-md bg-[#14161F] border border-[#272835] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Webhook className="w-4 h-4 text-[#1D4ED8] shrink-0" />
+        <FintechCard padding="p-4" className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-[var(--crm-surface-2)] border border-[var(--crm-border)] flex items-center justify-center text-[var(--crm-text-muted)] shrink-0">
+              <Webhook className="w-4 h-4" />
+            </div>
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#1A1B25] dark:text-slate-200">
-                URL de Webhook para receber mensagens na W-API / Z-API
+              <p className="text-[13px] font-medium text-[var(--crm-text)]">
+                URL de webhook para receber mensagens
               </p>
-              <p className="text-[11px] font-mono text-[#A4ABB8] truncate">
-                {webhookUrl}
-              </p>
+              <p className="text-[12px] text-[var(--crm-text-muted)] truncate">{webhookUrl}</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => copyText(webhookUrl, 'Webhook URL')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#272835] hover:bg-slate-50 dark:hover:bg-[#2F3643] text-xs font-semibold cursor-pointer"
+          <FintechButton
+            variant="secondary"
+            size="sm"
+            onClick={() => copyText(webhookUrl, 'URL de webhook')}
           >
-            <Copy className="w-3.5 h-3.5" /> Copiar URL
-          </button>
-        </div>
+            <Copy className="w-3.5 h-3.5" />
+            <span>Copiar URL</span>
+          </FintechButton>
+        </FintechCard>
 
-        {/* Formulário de Nova Credencial */}
         {showApiForm && (
-          <form
-            onSubmit={handleSaveUnofficialApi}
-            className="p-5 rounded-md bg-[#14161F] border border-[#272835] space-y-4"
-          >
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-emerald-600" />
-              Credenciais da API Não Oficial
-            </h3>
+          <FintechCard>
+            <form onSubmit={(e) => void handleSaveUnofficialApi(e)} className="space-y-4">
+              <h3 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                Credenciais da API externa
+              </h3>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Provedor
-                </label>
-                <select
-                  value={apiForm.provider}
-                  onChange={(e) =>
-                    setApiForm((f) => ({
-                      ...f,
-                      provider: e.target.value as UnofficialProvider,
-                    }))
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                    Provedor
+                  </label>
+                  <select
+                    value={apiForm.provider}
+                    onChange={(e) =>
+                      setApiForm((f) => ({
+                        ...f,
+                        provider: e.target.value as UnofficialProvider,
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                  >
+                    <option value="w-api">W-API</option>
+                    <option value="z-api">Z-API</option>
+                    <option value="evolution">Evolution API</option>
+                    <option value="custom">Outra API</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                    Nome da conexão
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={apiForm.nome}
+                    onChange={(e) => setApiForm((f) => ({ ...f, nome: e.target.value }))}
+                    placeholder="Ex: Comercial W-API"
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                    URL base da API
+                  </label>
+                  <input
+                    type="url"
+                    required
+                    value={apiForm.baseUrl}
+                    onChange={(e) => setApiForm((f) => ({ ...f, baseUrl: e.target.value }))}
+                    placeholder={
+                      apiForm.provider === 'z-api'
+                        ? 'https://api.z-api.io/instances/INSTANCIA/token/TOKEN'
+                        : 'https://api.w-api.app/v1'
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                    Instance ID
+                  </label>
+                  <input
+                    type="text"
+                    value={apiForm.instanceId}
+                    onChange={(e) => setApiForm((f) => ({ ...f, instanceId: e.target.value }))}
+                    placeholder="ID da instância no provedor"
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                    Token ou API Key
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={apiForm.token}
+                    onChange={(e) => setApiForm((f) => ({ ...f, token: e.target.value }))}
+                    placeholder="Token de autenticação"
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                    Client-Token (opcional)
+                  </label>
+                  <input
+                    type="password"
+                    value={apiForm.clientToken}
+                    onChange={(e) => setApiForm((f) => ({ ...f, clientToken: e.target.value }))}
+                    placeholder="Exigido apenas em alguns provedores"
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <FintechButton
+                  variant="secondary"
+                  type="button"
+                  onClick={() => setShowApiForm(false)}
                 >
-                  <option value="w-api">W-API</option>
-                  <option value="z-api">Z-API</option>
-                  <option value="evolution">Evolution API</option>
-                  <option value="custom">Outra API</option>
-                </select>
+                  Cancelar
+                </FintechButton>
+                <FintechButton variant="contrast" type="submit">
+                  Salvar conexão
+                </FintechButton>
               </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Nome da Conexão *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={apiForm.nome}
-                  onChange={(e) => setApiForm((f) => ({ ...f, nome: e.target.value }))}
-                  placeholder="Ex: Comercial W-API"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  URL Base / Endpoint da API *
-                </label>
-                <input
-                  type="url"
-                  required
-                  value={apiForm.baseUrl}
-                  onChange={(e) => setApiForm((f) => ({ ...f, baseUrl: e.target.value }))}
-                  placeholder={
-                    apiForm.provider === 'z-api'
-                      ? 'https://api.z-api.io/instances/SUA_INSTANCIA/token/SEU_TOKEN'
-                      : 'https://api.w-api.app/v1'
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Instance ID
-                </label>
-                <input
-                  type="text"
-                  value={apiForm.instanceId}
-                  onChange={(e) => setApiForm((f) => ({ ...f, instanceId: e.target.value }))}
-                  placeholder="ID da instância no painel do provedor"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Token / API Key *
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={apiForm.token}
-                  onChange={(e) => setApiForm((f) => ({ ...f, token: e.target.value }))}
-                  placeholder="Seu token secreto de autenticação"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Client-Token (opcional — Z-API)
-                </label>
-                <input
-                  type="password"
-                  value={apiForm.clientToken}
-                  onChange={(e) => setApiForm((f) => ({ ...f, clientToken: e.target.value }))}
-                  placeholder="Client-Token de segurança (se exigido)"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowApiForm(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
-              >
-                Salvar e Conectar API
-              </button>
-            </div>
-          </form>
+            </form>
+          </FintechCard>
         )}
 
-        {/* Lista de APIs Não Oficiais Salvas */}
         {loadingApis ? (
-          <div className="flex items-center justify-center p-8 text-slate-400 gap-2">
-            <Loader2 className="w-5 h-5 animate-spin" />
-            <span className="text-xs">Carregando APIs...</span>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[1, 2, 3].map((i) => (
+              <SkeletonBlock key={i} className="h-[168px] rounded-2xl" />
+            ))}
           </div>
         ) : unofficialApis.length === 0 && !showApiForm ? (
-          <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-2 bg-white dark:bg-slate-900">
-            <KeyRound className="w-8 h-8 text-slate-300 mx-auto" />
-            <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
-              Nenhuma API externa configurada
-            </p>
-            <p className="text-xs text-[#A4ABB8]">
-              Clique em "Conectar API Própria" para adicionar suas credenciais da W-API, Z-API ou Evolution API.
-            </p>
-          </div>
+          <EmptyStateCard
+            icon={KeyRound}
+            title="Nenhuma API externa configurada"
+            description="Adicione credenciais da W-API, Z-API ou Evolution API para conectar números externos."
+            action={
+              <FintechButton variant="secondary" onClick={() => setShowApiForm(true)}>
+                <Plug className="w-4 h-4" />
+                <span>Conectar API própria</span>
+              </FintechButton>
+            }
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {unofficialApis.map((api) => (
-              <div
-                key={api.id}
-                className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-                      {PROVIDER_LABELS[api.provider]}
-                    </span>
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-1.5 truncate">
+              <FintechCard key={api.id} className="flex flex-col justify-between space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <StatusBadge tone="success">
+                        {PROVIDER_LABELS[api.provider]}
+                      </StatusBadge>
+                      <span className="inline-flex items-center gap-1 text-[12px] text-[var(--crm-text-subtle)]">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[var(--crm-success)]" />
+                        Protegido
+                      </span>
+                    </div>
+                    <h3 className="text-[15px] font-semibold text-[var(--crm-text)] truncate">
                       {api.nome}
-                    </h4>
+                    </h3>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleUnofficialActive(api)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
-                      api.ativo
-                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                        : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                    }`}
-                  >
+                  <ToggleSwitch
+                    checked={api.ativo}
+                    onChange={() => void toggleUnofficialActive(api)}
+                    label={`Ativar ou pausar ${api.nome}`}
+                  />
+                </div>
+
+                <div className="space-y-1 text-[12px] text-[var(--crm-text-muted)]">
+                  <p className="truncate">URL: {api.base_url}</p>
+                  {api.instance_id && <p className="truncate">Instância: {api.instance_id}</p>}
+                  <p className="truncate">Token: {api.token_masked || '••••'}</p>
+                </div>
+
+                <div className="flex items-center justify-between pt-3 border-t border-[var(--crm-border)]">
+                  <StatusBadge tone={api.ativo ? 'success' : 'neutral'}>
                     {api.ativo ? 'Ativa' : 'Pausada'}
-                  </button>
-                </div>
-
-                <div className="space-y-1 text-[11px] text-[#A4ABB8]">
-                  <p className="truncate">
-                    <strong>URL:</strong> {api.base_url}
-                  </p>
-                  {api.instance_id && (
-                    <p className="truncate font-mono">
-                      <strong>Instance:</strong> {api.instance_id}
-                    </p>
-                  )}
-                  <div className="flex items-center justify-between gap-2 font-mono">
-                    <span className="truncate">
-                      <strong>Token:</strong> {api.token_masked || '••••'}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 shrink-0">
-                      <ShieldCheck className="w-3 h-3" /> Protegido
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
+                  </StatusBadge>
                   <button
                     type="button"
-                    onClick={() => deleteUnofficialApi(api)}
-                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-semibold cursor-pointer"
+                    onClick={() => void deleteUnofficialApi(api)}
+                    className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--crm-danger-text)] hover:underline cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" /> Remover
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Remover</span>
                   </button>
                 </div>
-              </div>
+              </FintechCard>
             ))}
           </div>
         )}
       </section>
 
-      {/* Modal QR Code (opcional quando clicar em Exibir QR) */}
+      {/* Modal QR Code */}
       {qrModalOpen && activeQrSession && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-5 shadow-2xl">
+        <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Parear WhatsApp ${activeQrSession}`}
+            className="w-full max-w-md bg-[var(--crm-surface)] rounded-2xl border border-[var(--crm-border)] p-6 space-y-5"
+          >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
                 Parear WhatsApp ({activeQrSession})
-              </h3>
+              </h2>
               <button
+                type="button"
                 onClick={() => setQrModalOpen(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                aria-label="Fechar modal"
+                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex flex-col items-center justify-center p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 min-h-[240px]">
+            <div className="flex flex-col items-center justify-center p-6 rounded-2xl bg-[var(--crm-surface-2)] border border-[var(--crm-border)] min-h-[240px]">
               {qrError ? (
                 <div className="text-center space-y-2">
-                  <AlertTriangle className="w-8 h-8 text-amber-500 mx-auto" />
-                  <p className="text-xs text-[#A4ABB8]">{qrError}</p>
+                  <AlertTriangle className="w-8 h-8 text-[var(--crm-warning)] mx-auto" />
+                  <p className="text-[13px] text-[var(--crm-text-muted)]">{qrError}</p>
                 </div>
               ) : qrImage ? (
                 <img src={qrImage} alt="QR Code WhatsApp" className="w-52 h-52 rounded-lg" />
               ) : (
-                <div className="flex flex-col items-center gap-2 text-xs text-slate-400">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#1D4ED8]" />
-                  Gerando QR Code...
-                </div>
+                <SkeletonBlock className="w-52 h-52 rounded-lg" />
               )}
             </div>
 
-            <ol className="text-xs text-slate-600 dark:text-slate-400 space-y-1.5 list-decimal list-inside">
+            <ol className="text-[13px] text-[var(--crm-text-muted)] space-y-1.5 list-decimal list-inside">
               <li>Abra o WhatsApp no seu celular.</li>
-              <li>Toque em <strong>Dispositivos conectados</strong> &gt; <strong>Conectar dispositivo</strong>.</li>
-              <li>Aponte a câmera para o QR Code acima (atualiza automaticamente a cada 5s).</li>
+              <li>Toque em Dispositivos conectados e Conectar dispositivo.</li>
+              <li>Aponte a câmera para o QR Code acima.</li>
             </ol>
 
-            <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#1D4ED8] dark:text-blue-400 font-medium">
+            <div className="flex items-center justify-center gap-1.5 text-[12px] text-[var(--crm-success)] font-medium">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              Aguardando leitura via Realtime...
+              <span>Aguardando leitura do QR Code</span>
             </div>
           </div>
         </div>

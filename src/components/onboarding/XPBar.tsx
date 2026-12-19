@@ -1,10 +1,12 @@
 "use client";
 
 import React from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { ArrowRight, Loader2, SkipForward, Trophy } from "lucide-react";
 import type { OnboardingLevelDefinition } from "@config/onboarding";
 import type { OnboardingCopy } from "@/i18n/onboarding";
+import { MOTION_DISTANCES, MOTION_DURATIONS, MOTION_EASINGS } from "@/lib/motion";
+import { CountUp, ProgressTrack, useMotionPreferences } from "./motion";
 
 export function XPBar({
   totalXp,
@@ -17,7 +19,6 @@ export function XPBar({
   loading,
   canMutate,
   copy,
-  reduceMotion,
 }: {
   totalXp: number;
   level: OnboardingLevelDefinition;
@@ -29,91 +30,92 @@ export function XPBar({
   loading: boolean;
   canMutate: boolean;
   copy: OnboardingCopy;
-  reduceMotion: boolean;
+  reduceMotion?: boolean;
 }) {
+  const { shouldReduceMotion } = useMotionPreferences();
   const span = Math.max(1, level.nextLevelXp - level.minXp);
-  const pct = founderUnlocked
-    ? 100
-    : Math.min(100, Math.max(4, Math.round(((totalXp - level.minXp) / span) * 100)));
+  const ratio = founderUnlocked
+    ? 1
+    : Math.min(1, Math.max(0.04, (totalXp - level.minXp) / span));
+
+  const hoverAnim = shouldReduceMotion ? undefined : { y: MOTION_DISTANCES.hoverLiftY };
+  const tapAnim = shouldReduceMotion ? undefined : { scale: MOTION_DISTANCES.tapScale };
+  const microTransition = {
+    duration: MOTION_DURATIONS.instant,
+    ease: MOTION_EASINGS.standard,
+  };
 
   return (
-    <footer className="sticky bottom-0 z-30 border-t border-white/10 bg-[#060609]/90 backdrop-blur-2xl px-4 sm:px-6 py-3.5">
+    <footer className="sticky bottom-0 z-30 border-t border-[#272835] bg-[#090A0F]/95 px-4 sm:px-6 py-3.5">
       <div className="mx-auto max-w-7xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {/* XP + Level Progress */}
         <div className="flex-1 min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full border border-violet-500/35 bg-violet-500/15 px-2.5 py-0.5 font-mono text-[11px] text-violet-200">
-                <Trophy className="w-3 h-3 text-violet-300" />
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[11px] ${
+                  founderUnlocked
+                    ? "border-[#40C4AA]/35 bg-[rgba(64,196,170,0.14)] text-[#40C4AA]"
+                    : "border-[#272835] bg-[#1A1B25] text-[#F8F9FB]"
+                }`}
+              >
+                <Trophy
+                  className={`w-3 h-3 ${founderUnlocked ? "text-[#40C4AA]" : "text-[#2563EB]"}`}
+                  aria-hidden="true"
+                />
                 {copy.gamification.levelPrefix} {level.level} · {copy.gamification.levels[level.key]}
               </span>
-              <span className="font-mono text-white/80 font-semibold">
-                {totalXp} {copy.gamification.xpLabel}
+              <span className="font-mono text-[#F8F9FB] font-semibold">
+                <CountUp value={totalXp} suffix={` ${copy.gamification.xpLabel}`} />
               </span>
             </div>
-            <span className="hidden md:inline text-[11px] text-white/75 truncate">
+            <span className="hidden md:inline text-[11px] text-[#A4ABB8] truncate">
               {founderUnlocked ? copy.gamification.founderUnlocked : copy.gamification.founderGoal}
             </span>
           </div>
 
-          <div
-            role="progressbar"
-            aria-label={copy.gamification.xpLabel}
-            aria-valuenow={pct}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="relative h-2.5 w-full rounded-full bg-white/10 overflow-hidden"
-          >
-            <motion.div
-              initial={false}
-              animate={{ width: `${pct}%` }}
-              transition={reduceMotion ? { duration: 0.1 } : { type: "spring", stiffness: 110, damping: 18 }}
-              className="relative h-full rounded-full bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#10B981]"
-            >
-              {!reduceMotion && (
-                <motion.span
-                  aria-hidden="true"
-                  animate={{ x: ["-100%", "200%"] }}
-                  transition={{ duration: 2.2, repeat: Infinity, ease: "linear" }}
-                  className="absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/35 to-transparent"
-                />
-              )}
-            </motion.div>
-          </div>
+          <ProgressTrack
+            progress={ratio}
+            tone={founderUnlocked ? "success" : "accent"}
+            ariaLabel={copy.gamification.xpLabel}
+          />
         </div>
 
         {/* Action Controls */}
         <div className="flex items-center justify-end gap-2.5 shrink-0">
           {canSkip && canMutate && (
-            <button
+            <m.button
               type="button"
               disabled={loading}
               onClick={onSkip}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-xs font-medium text-white/75 hover:bg-white/10 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+              whileHover={loading ? undefined : hoverAnim}
+              whileTap={loading ? undefined : tapAnim}
+              transition={microTransition}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#353849] bg-[#1A1B25] px-3.5 py-2.5 text-xs font-medium text-[#A4ABB8] hover:bg-[#272835] hover:text-[#F8F9FB] transition-colors cursor-pointer disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
             >
-              <SkipForward className="w-3.5 h-3.5" />
+              <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{copy.controls.skipStep}</span>
-            </button>
+            </m.button>
           )}
 
-          <button
+          <m.button
             type="button"
             disabled={loading || !canMutate}
             onClick={onPrimaryAction}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#6D28D9] to-[#1D4ED8] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-violet-500/20 hover:opacity-95 transition-opacity cursor-pointer disabled:opacity-50 touch-manipulation"
+            whileHover={loading || !canMutate ? undefined : hoverAnim}
+            whileTap={loading || !canMutate ? undefined : tapAnim}
+            transition={microTransition}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-50 touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 focus-visible:ring-offset-[#090A0F]"
           >
-            {loading ? (
-              <>
+            <span>{loading ? copy.controls.saving : primaryLabel}</span>
+            <span className="inline-flex w-4 h-4 items-center justify-center shrink-0" aria-hidden="true">
+              {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>{copy.controls.saving}</span>
-              </>
-            ) : (
-              <>
-                <span>{primaryLabel}</span>
+              ) : (
                 <ArrowRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
+              )}
+            </span>
+          </m.button>
         </div>
       </div>
     </footer>

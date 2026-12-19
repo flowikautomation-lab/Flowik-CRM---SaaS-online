@@ -1,0 +1,1 @@
+import{c as e,i as t,r as n,s as r}from"./pt-BR-GU01k1D9.js";function i(t,n,i){let a=r(t,i?.in);return isNaN(n)?e(i?.in||t,NaN):(n&&a.setDate(a.getDate()+n),a)}function a(t){return e(t,Date.now())}function o(e,r,i){let[a,o]=t(i?.in,e,r);return+n(a)==+n(o)}function s(t,n){return o(e(n?.in||t,t),a(n?.in||t))}export{i,o as n,a as r,s as t};

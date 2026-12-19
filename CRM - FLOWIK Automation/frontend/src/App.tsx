@@ -4,9 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { TenantProvider, useTenant } from '@/contexts/TenantContext'
+import { ThemeProvider, useTheme } from '@/contexts/ThemeContext'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { OnboardingPage } from '@/pages/OnboardingPage'
 import { BrandLogo } from '@/components/BrandLogo'
+import { PageSkeleton, ShellSkeleton } from '@/components/ui/fintech'
 import { LANDING_URL } from '@/lib/supabase'
 import { Lock, ArrowRight } from 'lucide-react'
 
@@ -40,27 +42,23 @@ const ConfiguracoesPage = lazy(() =>
 const AdminPage = lazy(() =>
   import('@/pages/AdminPage').then((m) => ({ default: m.AdminPage }))
 )
-const ChamadasPage = lazy(() =>
-  import('@/pages/ChamadasPage').then((m) => ({ default: m.ChamadasPage }))
-)
-const CampanhasPage = lazy(() =>
-  import('@/pages/CampanhasPage').then((m) => ({ default: m.CampanhasPage }))
-)
 const ConsumoPage = lazy(() =>
   import('@/pages/ConsumoPage').then((m) => ({ default: m.ConsumoPage }))
 )
 const OSIntelligencePage = lazy(() =>
   import('@/pages/OSIntelligencePage').then((m) => ({ default: m.OSIntelligencePage }))
 )
+const UsuarioPage = lazy(() =>
+  import('@/pages/UsuarioPage').then((m) => ({ default: m.UsuarioPage }))
+)
+const IntegracoesPage = lazy(() =>
+  import('@/pages/IntegracoesPage').then((m) => ({ default: m.IntegracoesPage }))
+)
 
 const queryClient = new QueryClient()
 
 function PageLoader() {
-  return (
-    <div className="h-full w-full flex items-center justify-center text-xs font-mono text-[#A4ABB8] bg-[#0D0D12]">
-      Carregando módulo...
-    </div>
-  )
+  return <PageSkeleton />
 }
 
 class ErrorBoundary extends Component<
@@ -79,10 +77,10 @@ class ErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen w-full flex items-center justify-center bg-[#0D0D12] text-[#F8F9FB] p-6">
-          <div className="max-w-md w-full bg-[#14161F] border border-[#272835] rounded-2xl p-6 space-y-4 text-center">
+        <div className="min-h-screen w-full flex items-center justify-center bg-[var(--crm-bg)] text-[var(--crm-text)] p-6">
+          <div className="max-w-md w-full bg-[var(--crm-surface)] border border-[var(--crm-border)] rounded-2xl p-6 space-y-4 text-center">
             <h2 className="text-lg font-semibold">Algo deu errado na interface</h2>
-            <p className="text-xs text-[#A4ABB8] break-words">{this.state.message}</p>
+            <p className="text-xs text-[var(--crm-text-muted)] break-words">{this.state.message}</p>
             <button
               onClick={() => window.location.assign('/login')}
               className="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer"
@@ -100,14 +98,14 @@ class ErrorBoundary extends Component<
 function SubscriptionGateScreen() {
   const { signOut } = useAuth()
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-[#0D0D12] text-[#F8F9FB] p-4">
-      <div className="max-w-md w-full rounded-2xl border border-[#272835] bg-[#14161F] p-8 text-center space-y-5">
-        <BrandLogo layout="vertical" />
-        <div className="mx-auto w-11 h-11 rounded-full bg-[#1A1B25] border border-[#272835] flex items-center justify-center text-[#F8F9FB]">
+    <div className="min-h-screen w-full flex items-center justify-center bg-[var(--crm-bg)] text-[var(--crm-text)] p-4">
+      <div className="max-w-md w-full rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-8 text-center space-y-5">
+        <BrandLogo layout="vertical" surface="canvas" />
+        <div className="mx-auto w-11 h-11 rounded-full bg-[var(--crm-surface-2)] border border-[var(--crm-border)] flex items-center justify-center text-[var(--crm-text)]">
           <Lock className="w-5 h-5" />
         </div>
-        <h1 className="text-xl font-semibold text-[#F8F9FB]">Assinatura necessária para acessar o CRM</h1>
-        <p className="text-sm text-[#A4ABB8] leading-relaxed">
+        <h1 className="text-xl font-semibold text-[var(--crm-text)]">Assinatura necessária para acessar o CRM</h1>
+        <p className="text-sm text-[var(--crm-text-muted)] leading-relaxed">
           Sua conta está autenticada, mas o acesso ao ambiente FLOWIK CRM requer uma assinatura
           mensal ativa. Conclua o checkout ou regularize sua cobrança para liberar o workspace.
         </p>
@@ -136,11 +134,7 @@ function RedirectToLandingLogin() {
   useEffect(() => {
     window.location.replace('/login')
   }, [])
-  return (
-    <div className="h-screen w-screen flex items-center justify-center bg-[#0D0D12] text-xs font-mono text-[#A4ABB8]">
-      Redirecionando para login...
-    </div>
-  )
+  return <ShellSkeleton />
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -148,11 +142,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { tenants, currentTenant, hasActiveSubscription, loading: tenantLoading } = useTenant()
 
   if (authLoading || tenantLoading) {
-    return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#0D0D12] text-xs font-mono text-[#A4ABB8]">
-        Carregando workspace...
-      </div>
-    )
+    return <ShellSkeleton />
   }
 
   if (!user) {
@@ -186,23 +176,25 @@ function SuperAdminRoute({ children }: { children: React.ReactNode }) {
 function OnboardingRoute() {
   const { user, loading } = useAuth()
   if (loading) {
-    return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#0D0D12] text-xs font-mono text-[#A4ABB8]">
-        Carregando...
-      </div>
-    )
+    return <ShellSkeleton />
   }
   if (!user) return <RedirectToLandingLogin />
   return <OnboardingPage />
 }
 
+function ThemedToaster() {
+  const { theme } = useTheme()
+  return <Toaster richColors position="top-right" theme={theme} />
+}
+
 export function App() {
   return (
     <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <TenantProvider>
-            <BrowserRouter basename="/crm">
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <TenantProvider>
+              <BrowserRouter basename="/crm">
               <Suspense fallback={<PageLoader />}>
                 <Routes>
                   <Route path="/login" element={<RedirectToLandingLogin />} />
@@ -222,8 +214,10 @@ export function App() {
                     <Route path="/produtos" element={<ProdutosPage />} />
                     <Route path="/roteadores" element={<RoteadoresPage />} />
                     <Route path="/relatorios" element={<RelatoriosPage />} />
-                    <Route path="/chamadas" element={<ChamadasPage />} />
-                    <Route path="/campanhas" element={<CampanhasPage />} />
+                    <Route path="/integracoes" element={<IntegracoesPage />} />
+                    <Route path="/usuario" element={<UsuarioPage />} />
+                    <Route path="/chamadas" element={<Navigate to="/dashboard" replace />} />
+                    <Route path="/campanhas" element={<Navigate to="/dashboard" replace />} />
                     <Route path="/consumo" element={<ConsumoPage />} />
                     <Route path="/assistente" element={<OSIntelligencePage />} />
                     <Route path="/configuracoes" element={<ConfiguracoesPage />} />
@@ -240,10 +234,11 @@ export function App() {
                 </Routes>
               </Suspense>
             </BrowserRouter>
-            <Toaster richColors position="top-right" theme="dark" />
+            <ThemedToaster />
           </TenantProvider>
         </AuthProvider>
       </QueryClientProvider>
+      </ThemeProvider>
     </ErrorBoundary>
   )
 }

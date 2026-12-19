@@ -476,9 +476,9 @@ export const es: Dictionary = {
     },
     activities: {
       title: "Actividades Comerciales",
-      subtitle: "Registro cronológico de llamadas, correos, calificaciones IA y seguimientos.",
+      subtitle: "Registro cronológico de conversaciones por WhatsApp, correos, calificaciones IA y seguimientos.",
       logActivity: "Registrar Actividad",
-      placeholder: "Describe el seguimiento o nota de llamada...",
+      placeholder: "Describe el seguimiento o nota de la conversación...",
     },
     billing: {
       title: "Suscripción y Facturación",

@@ -1,17 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  format,
-  startOfMonth,
-  endOfMonth,
-  startOfWeek,
-  endOfWeek,
-  eachDayOfInterval,
-  isSameMonth,
-  isSameDay,
   addMonths,
-  subMonths,
   addWeeks,
+  eachDayOfInterval,
+  endOfMonth,
+  endOfWeek,
+  format,
+  isSameDay,
+  isSameMonth,
+  isToday,
+  startOfMonth,
+  startOfWeek,
+  subMonths,
   subWeeks,
 } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -20,26 +21,91 @@ import { useTenant } from '@/contexts/TenantContext'
 import type { Tables } from '@/types/database'
 import { toast } from 'sonner'
 import {
+  EmptyStateCard,
+  ErrorStateCard,
+  FintechButton,
+  FintechCard,
+  PageHeader,
+  SegmentedControl,
+  SkeletonBlock,
+  StatusBadge,
+  type BadgeTone,
+} from '@/components/ui/fintech'
+import {
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
-  Plus,
-  Bot,
-  UserCheck,
   MessageSquare,
+  Plus,
+  SlidersHorizontal,
   X,
-  Clock,
 } from 'lucide-react'
 
 type Appointment = Tables<'appointments'>
 type Contact = Tables<'contacts'>
 
-const STATUS_COLORS: Record<Appointment['status'], string> = {
-  agendado: 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/40 dark:text-blue-200',
-  confirmado: 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/40 dark:text-blue-200',
-  cancelado: 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-900/40 dark:text-rose-200 line-through',
-  concluido: 'bg-slate-200 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300',
-  faltou: 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-900/40 dark:text-amber-200',
+const STATUS_META: Record<Appointment['status'], { label: string; tone: BadgeTone; pill: string }> = {
+  agendado: {
+    label: 'Agendado',
+    tone: 'info',
+    pill: 'bg-[var(--crm-sky-soft)] text-[var(--crm-sky-text)] border-[rgba(16,106,151,0.28)]',
+  },
+  confirmado: {
+    label: 'Confirmado',
+    tone: 'success',
+    pill: 'bg-[var(--crm-success-soft)] text-[var(--crm-success-text)] border-[rgba(40,127,110,0.28)]',
+  },
+  cancelado: {
+    label: 'Cancelado',
+    tone: 'danger',
+    pill: 'bg-[var(--crm-danger-soft)] text-[var(--crm-danger-text)] border-[rgba(223,28,65,0.3)] line-through',
+  },
+  concluido: {
+    label: 'Concluído',
+    tone: 'neutral',
+    pill: 'bg-[var(--crm-surface-3)] text-[var(--crm-text-muted)] border-[var(--crm-border)]',
+  },
+  faltou: {
+    label: 'Faltou',
+    tone: 'warning',
+    pill: 'bg-[var(--crm-warning-soft)] text-[var(--crm-warning-text)] border-[rgba(217,130,24,0.28)]',
+  },
+}
+
+function AgendaSkeleton() {
+  return (
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5" aria-busy="true" aria-label="Carregando agenda">
+      <div className="flex items-center justify-between gap-4">
+        <div className="space-y-2">
+          <SkeletonBlock className="h-[31px] w-32" />
+          <SkeletonBlock className="h-[20px] w-72" />
+        </div>
+        <div className="flex items-center gap-2">
+          <SkeletonBlock className="h-9 w-9 rounded-full" />
+          <SkeletonBlock className="h-9 w-9 rounded-full" />
+          <SkeletonBlock className="h-9 w-40 rounded-lg" />
+        </div>
+      </div>
+
+      <FintechCard padding="p-4" className="flex items-center justify-between gap-4">
+        <SkeletonBlock className="h-9 w-52 rounded-lg" />
+        <SkeletonBlock className="h-9 w-56 rounded-lg" />
+        <SkeletonBlock className="h-9 w-24 rounded-lg" />
+      </FintechCard>
+
+      <FintechCard padding="p-0 overflow-hidden">
+        <div className="h-10 border-b border-[var(--crm-border)] bg-[var(--crm-surface-2)]" />
+        <div className="grid grid-cols-7 divide-x divide-y divide-[var(--crm-border)]">
+          {Array.from({ length: 35 }).map((_, i) => (
+            <div key={i} className="p-3 h-[104px] space-y-2">
+              <SkeletonBlock className="h-4 w-6 rounded" />
+              {i % 5 === 0 && <SkeletonBlock className="h-5 w-full rounded-md" />}
+            </div>
+          ))}
+        </div>
+      </FintechCard>
+    </div>
+  )
 }
 
 export function AgendaPage() {
@@ -49,35 +115,59 @@ export function AgendaPage() {
   const [refDate, setRefDate] = useState(new Date())
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [origemFilter, setOrigemFilter] = useState<'all' | 'ia' | 'humano'>('all')
   const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const filterRef = useRef<HTMLDivElement>(null)
 
   const [editing, setEditing] = useState<Partial<Appointment> | null>(null)
   const [saving, setSaving] = useState(false)
 
   const loadData = async () => {
     if (!currentTenant) return
-    const [aRes, cRes] = await Promise.all([
-      supabase
-        .from('appointments')
-        .select('*')
-        .eq('tenant_id', currentTenant.id)
-        .order('inicio', { ascending: true }),
-      supabase
-        .from('contacts')
-        .select('*')
-        .eq('tenant_id', currentTenant.id)
-        .order('nome', { ascending: true }),
-    ])
-    if (aRes.data) setAppointments(aRes.data)
-    if (cRes.data) setContacts(cRes.data)
+    setLoading(true)
+    setLoadError(null)
+    try {
+      const [aRes, cRes] = await Promise.all([
+        supabase
+          .from('appointments')
+          .select('*')
+          .eq('tenant_id', currentTenant.id)
+          .order('inicio', { ascending: true }),
+        supabase
+          .from('contacts')
+          .select('*')
+          .eq('tenant_id', currentTenant.id)
+          .order('nome', { ascending: true }),
+      ])
+      if (aRes.error) throw aRes.error
+      if (cRes.error) throw cRes.error
+      setAppointments(aRes.data || [])
+      setContacts(cRes.data || [])
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Erro ao carregar agenda.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
-    loadData()
+    void loadData()
   }, [currentTenant?.id])
 
-  // Realtime em appointments
+  useEffect(() => {
+    if (!filterOpen) return
+    const onDocClick = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
+        setFilterOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onDocClick)
+    return () => document.removeEventListener('mousedown', onDocClick)
+  }, [filterOpen])
+
   useEffect(() => {
     if (!currentTenant) return
     const channel = supabase
@@ -91,7 +181,7 @@ export function AgendaPage() {
           filter: `tenant_id=eq.${currentTenant.id}`,
         },
         (payload) => {
-          loadData()
+          void loadData()
           if (payload.eventType === 'INSERT') {
             const apt = payload.new as Appointment
             if (apt.origem === 'ia') {
@@ -103,7 +193,7 @@ export function AgendaPage() {
       .subscribe()
 
     return () => {
-      supabase.removeChannel(channel)
+      void supabase.removeChannel(channel)
     }
   }, [currentTenant?.id])
 
@@ -127,6 +217,8 @@ export function AgendaPage() {
     return eachDayOfInterval({ start, end })
   }, [refDate, view])
 
+  const activeFilterCount = (origemFilter !== 'all' ? 1 : 0) + (statusFilter !== 'all' ? 1 : 0)
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!currentTenant || !editing?.titulo || !editing.inicio || !editing.fim) return
@@ -149,14 +241,14 @@ export function AgendaPage() {
           .eq('id', editing.id)
           .eq('tenant_id', currentTenant.id)
         if (error) throw error
-        toast.success('Agendamento atualizado!')
+        toast.success('Agendamento atualizado.')
       } else {
         const { error } = await supabase.from('appointments').insert(payload)
         if (error) throw error
-        toast.success('Agendamento criado!')
+        toast.success('Agendamento criado.')
       }
       setEditing(null)
-      loadData()
+      await loadData()
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Erro ao salvar agendamento.')
     } finally {
@@ -177,254 +269,326 @@ export function AgendaPage() {
     })
   }
 
+  if (loading) {
+    return <AgendaSkeleton />
+  }
+
+  const timezone = currentTenant?.timezone || 'America/Sao_Paulo'
+
   return (
-    <div className="h-full flex flex-col overflow-hidden p-5 space-y-4">
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#272835]">
-        <div>
-          <h1 className="text-lg font-bold text-[#F8F9FB] tracking-tight">
-            Agenda
-          </h1>
-          <p className="text-xs text-slate-500 flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5" /> Fuso horário do workspace:{' '}
-            <strong>{currentTenant?.timezone || 'America/Sao_Paulo'}</strong>
-          </p>
-        </div>
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5">
+      <PageHeader
+        title="Agenda"
+        subtitle={`Compromissos e agendamentos do workspace · ${timezone}`}
+        actions={
+          <FintechButton variant="contrast" onClick={() => openNewModal()}>
+            <Plus className="w-4 h-4" />
+            <span>Novo agendamento</span>
+          </FintechButton>
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center bg-[#14161F] rounded-md border border-[#272835] divide-x divide-[#272835] dark:divide-[#272835] overflow-hidden">
-            {(['mes', 'semana', 'lista'] as const).map((v) => (
+      {loadError ? (
+        <ErrorStateCard description={loadError} onRetry={() => void loadData()} />
+      ) : (
+        <>
+          <FintechCard padding="p-4" className="flex flex-wrap items-center justify-between gap-3">
+            <SegmentedControl
+              options={[
+                { value: 'mes' as const, label: 'Mês' },
+                { value: 'semana' as const, label: 'Semana' },
+                { value: 'lista' as const, label: 'Lista' },
+              ]}
+              value={view}
+              onChange={setView}
+            />
+
+            <div className="flex items-center gap-2">
               <button
-                key={v}
-                onClick={() => setView(v)}
-                className={`px-3 py-1.5 text-xs font-semibold capitalize cursor-pointer transition-colors ${
-                  view === v
-                    ? 'bg-[#1D4ED8] text-white'
-                    : 'text-[#A4ABB8] hover:bg-slate-50 dark:hover:bg-[#2F3643]'
-                }`}
+                type="button"
+                aria-label="Período anterior"
+                onClick={() =>
+                  setRefDate(view === 'semana' ? subWeeks(refDate, 1) : subMonths(refDate, 1))
+                }
+                className="w-9 h-9 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] inline-flex items-center justify-center cursor-pointer transition-colors"
               >
-                {v === 'mes' ? 'Mês' : v}
+                <ChevronLeft className="w-4 h-4" />
               </button>
-            ))}
-          </div>
+              <span className="text-[14px] font-semibold text-[var(--crm-text)] min-w-[156px] text-center capitalize">
+                {format(refDate, 'MMMM yyyy', { locale: ptBR })}
+              </span>
+              <button
+                type="button"
+                aria-label="Próximo período"
+                onClick={() =>
+                  setRefDate(view === 'semana' ? addWeeks(refDate, 1) : addMonths(refDate, 1))
+                }
+                className="w-9 h-9 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] inline-flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <FintechButton variant="ghost" size="sm" onClick={() => setRefDate(new Date())}>
+                Hoje
+              </FintechButton>
+            </div>
 
-          <button
-            onClick={() => openNewModal()}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" /> Novo Agendamento
-          </button>
-        </div>
-      </div>
+            <div className="relative" ref={filterRef}>
+              <FintechButton
+                variant="secondary"
+                className="h-9"
+                onClick={() => setFilterOpen((v) => !v)}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Filtrar</span>
+                {activeFilterCount > 0 && (
+                  <span className="ml-0.5 px-1.5 py-0.5 rounded-md bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] text-[11px] font-semibold tabular-nums">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </FintechButton>
 
-      {/* Controles de navegação e filtros */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() =>
-              setRefDate(view === 'semana' ? subWeeks(refDate, 1) : subMonths(refDate, 1))
-            }
-            className="p-1.5 rounded-md border border-[#272835] bg-[#14161F] cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <span className="text-sm font-bold min-w-[160px] text-center capitalize">
-            {format(refDate, 'MMMM yyyy', { locale: ptBR })}
-          </span>
-          <button
-            onClick={() =>
-              setRefDate(view === 'semana' ? addWeeks(refDate, 1) : addMonths(refDate, 1))
-            }
-            className="p-1.5 rounded-md border border-[#272835] bg-[#14161F] cursor-pointer"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
+              {filterOpen && (
+                <div className="absolute right-0 mt-2 w-64 rounded-xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] p-4 space-y-3 shadow-xl z-30">
+                  <div className="space-y-1.5">
+                    <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                      Origem
+                    </label>
+                    <select
+                      value={origemFilter}
+                      onChange={(e) => setOrigemFilter(e.target.value as 'all' | 'ia' | 'humano')}
+                      className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                    >
+                      <option value="all">Todas as origens</option>
+                      <option value="ia">Criado por IA</option>
+                      <option value="humano">Criado por humano</option>
+                    </select>
+                  </div>
 
-        <div className="flex items-center gap-2">
-          <select
-            value={origemFilter}
-            onChange={(e) => setOrigemFilter(e.target.value as 'all' | 'ia' | 'humano')}
-            className="px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs"
-          >
-            <option value="all">Origem: Todas</option>
-            <option value="ia">Somente IA</option>
-            <option value="humano">Somente Humano</option>
-          </select>
+                  <div className="space-y-1.5">
+                    <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                      Status
+                    </label>
+                    <select
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                    >
+                      <option value="all">Todos os status</option>
+                      <option value="agendado">Agendado</option>
+                      <option value="confirmado">Confirmado</option>
+                      <option value="concluido">Concluído</option>
+                      <option value="cancelado">Cancelado</option>
+                      <option value="faltou">Faltou</option>
+                    </select>
+                  </div>
 
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs"
-          >
-            <option value="all">Status: Todos</option>
-            <option value="agendado">Agendado</option>
-            <option value="confirmado">Confirmado</option>
-            <option value="concluido">Concluído</option>
-            <option value="cancelado">Cancelado</option>
-            <option value="faltou">Faltou</option>
-          </select>
-        </div>
-      </div>
+                  <div className="flex justify-end gap-2 pt-1">
+                    <FintechButton
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setOrigemFilter('all')
+                        setStatusFilter('all')
+                        setFilterOpen(false)
+                      }}
+                    >
+                      Limpar
+                    </FintechButton>
+                    <FintechButton variant="contrast" size="sm" onClick={() => setFilterOpen(false)}>
+                      Aplicar
+                    </FintechButton>
+                  </div>
+                </div>
+              )}
+            </div>
+          </FintechCard>
 
-      {/* Visualização */}
-      <div className="flex-1 min-h-0 bg-[#14161F] rounded-md border border-[#272835] overflow-auto">
-        {view === 'lista' ? (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {filtered.length === 0 ? (
-              <div className="p-12 text-center text-xs text-slate-400">
-                <CalendarIcon className="w-10 h-10 mx-auto mb-2 opacity-40" />
-                Nenhum agendamento encontrado.
-              </div>
+          {view === 'lista' ? (
+            filtered.length === 0 ? (
+              <EmptyStateCard
+                icon={CalendarIcon}
+                title="Nenhum agendamento encontrado"
+                description="Crie um novo compromisso ou ajuste os filtros para visualizar sua agenda."
+                action={
+                  <FintechButton variant="contrast" onClick={() => openNewModal()}>
+                    <Plus className="w-4 h-4" />
+                    <span>Novo agendamento</span>
+                  </FintechButton>
+                }
+              />
             ) : (
-              filtered.map((apt) => {
-                const contact = contacts.find((c) => c.id === apt.contact_id)
-                return (
-                  <div
-                    key={apt.id}
-                    onClick={() =>
-                      setEditing({
-                        ...apt,
-                        inicio: format(new Date(apt.inicio), "yyyy-MM-dd'T'HH:mm"),
-                        fim: format(new Date(apt.fim), "yyyy-MM-dd'T'HH:mm"),
-                      })
-                    }
-                    className="p-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold">{apt.titulo}</span>
-                        <span
-                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
-                            STATUS_COLORS[apt.status]
-                          }`}
-                        >
-                          {apt.status}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-bold">
-                          {apt.origem === 'ia' ? (
-                            <Bot className="w-3 h-3" />
-                          ) : (
-                            <UserCheck className="w-3 h-3" />
-                          )}
-                          {apt.origem.toUpperCase()}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500">
-                        {format(new Date(apt.inicio), "dd/MM/yyyy 'às' HH:mm", {
-                          locale: ptBR,
-                        })}{' '}
-                        - {format(new Date(apt.fim), 'HH:mm')}
-                        {contact && ` • ${contact.nome || contact.telefone}`}
-                      </p>
-                    </div>
-                    {contact && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          navigate(`/inbox?contato=${contact.id}`)
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/30 text-blue-800 dark:text-blue-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              <FintechCard padding="p-0 overflow-hidden">
+                <div className="divide-y divide-[var(--crm-border)]">
+                  {filtered.map((apt) => {
+                    const contact = contacts.find((c) => c.id === apt.contact_id)
+                    const meta = STATUS_META[apt.status]
+                    return (
+                      <div
+                        key={apt.id}
+                        onClick={() =>
+                          setEditing({
+                            ...apt,
+                            inicio: format(new Date(apt.inicio), "yyyy-MM-dd'T'HH:mm"),
+                            fim: format(new Date(apt.fim), "yyyy-MM-dd'T'HH:mm"),
+                          })
+                        }
+                        className="px-5 py-4 flex flex-wrap items-center justify-between gap-4 hover:bg-[var(--crm-surface-2)]/60 cursor-pointer transition-colors"
                       >
-                        <MessageSquare className="w-3.5 h-3.5" /> Ver conversa
-                      </button>
-                    )}
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[14px] font-semibold text-[var(--crm-text)]">
+                              {apt.titulo}
+                            </span>
+                            <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
+                            <StatusBadge tone={apt.origem === 'ia' ? 'info' : 'neutral'}>
+                              {apt.origem === 'ia' ? 'IA' : 'Humano'}
+                            </StatusBadge>
+                          </div>
+                          <p className="text-[13px] text-[var(--crm-text-muted)] tabular-nums">
+                            {format(new Date(apt.inicio), "dd/MM/yyyy 'às' HH:mm", {
+                              locale: ptBR,
+                            })}{' '}
+                            – {format(new Date(apt.fim), 'HH:mm')}
+                            {contact && ` · ${contact.nome || contact.telefone}`}
+                          </p>
+                        </div>
+
+                        {contact && (
+                          <FintechButton
+                            variant="secondary"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              navigate(`/inbox?contato=${contact.id}`)
+                            }}
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            <span>Ver conversa</span>
+                          </FintechButton>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </FintechCard>
+            )
+          ) : (
+            <FintechCard padding="p-0 overflow-hidden">
+              <div className="overflow-x-auto">
+                <div className="min-w-[760px]">
+                  <div className="grid grid-cols-7 border-b border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-center py-2.5 text-[12px] font-medium text-[var(--crm-text-muted)]">
+                    {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d) => (
+                      <div key={d}>{d}</div>
+                    ))}
                   </div>
-                )
-              })
-            )}
-          </div>
-        ) : (
-          <div className="h-full flex flex-col min-w-[700px]">
-            <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-center py-2 text-xs font-bold text-slate-500">
-              {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d) => (
-                <div key={d}>{d}</div>
-              ))}
-            </div>
-            <div className="flex-1 grid grid-cols-7 auto-rows-fr divide-x divide-y divide-slate-100 dark:divide-slate-800">
-              {days.map((day) => {
-                const dayApts = filtered.filter((a) =>
-                  isSameDay(new Date(a.inicio), day)
-                )
-                const inMonth = isSameMonth(day, refDate)
-                return (
-                  <div
-                    key={day.toISOString()}
-                    onDoubleClick={() => openNewModal(day)}
-                    className={`p-2 min-h-[100px] space-y-1 ${
-                      !inMonth && view === 'mes' ? 'bg-slate-50/60 dark:bg-slate-950/40 opacity-60' : ''
-                    }`}
-                  >
-                    <div className="text-xs font-semibold text-slate-500">
-                      {format(day, 'd')}
-                    </div>
-                    <div className="space-y-1">
-                      {dayApts.map((apt) => (
-                        <button
-                          key={apt.id}
-                          onClick={() =>
-                            setEditing({
-                              ...apt,
-                              inicio: format(new Date(apt.inicio), "yyyy-MM-dd'T'HH:mm"),
-                              fim: format(new Date(apt.fim), "yyyy-MM-dd'T'HH:mm"),
-                            })
-                          }
-                          className={`w-full text-left px-2 py-1 rounded-md border text-[10px] font-semibold truncate cursor-pointer ${
-                            STATUS_COLORS[apt.status]
+                  <div className="grid grid-cols-7 auto-rows-fr divide-x divide-y divide-[var(--crm-border)]">
+                    {days.map((day) => {
+                      const dayApts = filtered.filter((a) => isSameDay(new Date(a.inicio), day))
+                      const inMonth = isSameMonth(day, refDate)
+                      const today = isToday(day)
+                      return (
+                        <div
+                          key={day.toISOString()}
+                          onDoubleClick={() => openNewModal(day)}
+                          className={`p-2.5 min-h-[116px] space-y-1.5 transition-colors ${
+                            !inMonth && view === 'mes'
+                              ? 'bg-[var(--crm-bg)]/70'
+                              : 'hover:bg-[var(--crm-surface-2)]/40'
                           }`}
                         >
-                          {format(new Date(apt.inicio), 'HH:mm')} {apt.titulo}
-                        </button>
-                      ))}
-                    </div>
+                          <div className="flex items-center justify-between">
+                            <span
+                              className={`text-[12px] font-medium tabular-nums inline-flex items-center justify-center ${
+                                today
+                                  ? 'w-6 h-6 rounded-full bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] font-semibold'
+                                  : !inMonth && view === 'mes'
+                                  ? 'text-[var(--crm-text-subtle)]'
+                                  : 'text-[var(--crm-text-muted)]'
+                              }`}
+                            >
+                              {format(day, 'd')}
+                            </span>
+                          </div>
+                          <div className="space-y-1">
+                            {dayApts.map((apt) => (
+                              <button
+                                key={apt.id}
+                                type="button"
+                                onClick={() =>
+                                  setEditing({
+                                    ...apt,
+                                    inicio: format(new Date(apt.inicio), "yyyy-MM-dd'T'HH:mm"),
+                                    fim: format(new Date(apt.fim), "yyyy-MM-dd'T'HH:mm"),
+                                  })
+                                }
+                                className={`w-full text-left px-2 py-1 rounded-md border text-[11px] font-medium truncate cursor-pointer tabular-nums ${
+                                  STATUS_META[apt.status].pill
+                                }`}
+                              >
+                                {format(new Date(apt.inicio), 'HH:mm')} {apt.titulo}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )
+                    })}
                   </div>
-                )
-              })}
-            </div>
-          </div>
-        )}
-      </div>
+                </div>
+              </div>
+            </FintechCard>
+          )}
+        </>
+      )}
 
-      {/* Modal Criar/Editar Agendamento */}
+      {/* Modal Criar / Editar Agendamento */}
       {editing && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-label={editing.id ? 'Detalhes do agendamento' : 'Novo agendamento'}
             onSubmit={handleSave}
-            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-md bg-[var(--crm-surface)] rounded-2xl border border-[var(--crm-border)] p-6 space-y-4"
           >
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-              <h3 className="text-base font-bold">
-                {editing.id ? 'Detalhes do Agendamento' : 'Novo Agendamento'}
-              </h3>
+            <div className="flex items-center justify-between border-b border-[var(--crm-border)] pb-3">
+              <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                {editing.id ? 'Detalhes do agendamento' : 'Novo agendamento'}
+              </h2>
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="p-1 rounded-lg hover:bg-slate-100 cursor-pointer"
+                aria-label="Fechar modal"
+                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold">Título *</label>
+            <div className="space-y-3.5">
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Título
+                </label>
                 <input
                   type="text"
                   required
                   value={editing.titulo || ''}
                   onChange={(e) => setEditing({ ...editing, titulo: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-semibold">Contato vinculado</label>
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Contato vinculado
+                </label>
                 <div className="flex gap-2">
                   <select
                     value={editing.contact_id || ''}
                     onChange={(e) =>
                       setEditing({ ...editing, contact_id: e.target.value || null })
                     }
-                    className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                    className="flex-1 h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
                   >
                     <option value="">Sem contato</option>
                     {contacts.map((c) => (
@@ -434,42 +598,48 @@ export function AgendaPage() {
                     ))}
                   </select>
                   {editing.contact_id && (
-                    <button
+                    <FintechButton
+                      variant="secondary"
                       type="button"
                       onClick={() => navigate(`/inbox?contato=${editing.contact_id}`)}
-                      className="px-3 py-2 rounded-xl bg-blue-50 text-blue-800 text-xs font-semibold cursor-pointer"
                     >
                       Inbox
-                    </button>
+                    </FintechButton>
                   )}
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold">Início *</label>
+                <div className="space-y-1.5">
+                  <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                    Início
+                  </label>
                   <input
                     type="datetime-local"
                     required
                     value={editing.inicio || ''}
                     onChange={(e) => setEditing({ ...editing, inicio: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] tabular-nums"
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold">Fim *</label>
+                <div className="space-y-1.5">
+                  <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                    Fim
+                  </label>
                   <input
                     type="datetime-local"
                     required
                     value={editing.fim || ''}
                     onChange={(e) => setEditing({ ...editing, fim: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] tabular-nums"
                   />
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-semibold">Status</label>
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Status
+                </label>
                 <select
                   value={editing.status || 'agendado'}
                   onChange={(e) =>
@@ -478,7 +648,7 @@ export function AgendaPage() {
                       status: e.target.value as Appointment['status'],
                     })
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
                 >
                   <option value="agendado">Agendado</option>
                   <option value="confirmado">Confirmado</option>
@@ -488,32 +658,26 @@ export function AgendaPage() {
                 </select>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-semibold">Descrição</label>
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Descrição
+                </label>
                 <textarea
                   rows={2}
                   value={editing.descricao || ''}
                   onChange={(e) => setEditing({ ...editing, descricao: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] resize-none"
                 />
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
-              >
+            <div className="flex justify-end gap-2 pt-3 border-t border-[var(--crm-border)]">
+              <FintechButton variant="secondary" type="button" onClick={() => setEditing(null)}>
                 Fechar
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold cursor-pointer"
-              >
-                {saving ? 'Salvando...' : 'Salvar'}
-              </button>
+              </FintechButton>
+              <FintechButton variant="contrast" type="submit" loading={saving}>
+                Salvar
+              </FintechButton>
             </div>
           </form>
         </div>

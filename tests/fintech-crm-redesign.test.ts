@@ -110,4 +110,81 @@ describe("Fintech Dashboard UI Dark Theme Redesign", () => {
     expect(assets).toContain("Inter Tight");
     expect(assets).toContain("FloMascot3D");
   });
+
+  it("enforces Phase 1 shell fidelity: inverse tokens, removals, SVG mark, support card, and user menu", () => {
+    const tokensMd = fs.readFileSync(path.resolve("TOKENS.md"), "utf8");
+    const globalsCss = fs.readFileSync(path.resolve("src/app/globals.css"), "utf8");
+    const viteCss = fs.readFileSync(
+      path.resolve("CRM - FLOWIK Automation/frontend/src/index.css"),
+      "utf8"
+    );
+
+    expect(tokensMd).toContain("--crm-inverse-surface");
+    expect(globalsCss).toContain("--crm-inverse-surface");
+    expect(viteCss).toContain("--crm-inverse-surface");
+    expect(viteCss).toContain(".crm-skeleton");
+
+    // Deprecated pages must not exist
+    expect(
+      fs.existsSync(path.resolve("CRM - FLOWIK Automation/frontend/src/pages/CampanhasPage.tsx"))
+    ).toBe(false);
+    expect(
+      fs.existsSync(path.resolve("CRM - FLOWIK Automation/frontend/src/pages/ChamadasPage.tsx"))
+    ).toBe(false);
+
+    // BrandLogo uses borderless SVG mark
+    const brandLogo = fs.readFileSync(
+      path.resolve("CRM - FLOWIK Automation/frontend/src/components/BrandLogo.tsx"),
+      "utf8"
+    );
+    expect(brandLogo).toContain("flowik-mark.svg");
+    expect(brandLogo).not.toContain("mix-blend-screen");
+    expect(brandLogo).not.toContain("border-[#272835]");
+
+    // AppLayout matches exact Section 3 nav, support card, user menu, and zero AI clichés
+    const appLayout = fs.readFileSync(
+      path.resolve("CRM - FLOWIK Automation/frontend/src/components/layout/AppLayout.tsx"),
+      "utf8"
+    );
+    for (const required of [
+      "PRINCIPAL",
+      "OPERAÇÃO",
+      "OUTROS",
+      "Integrações",
+      "Precisa de ajuda?",
+      "Falar com o suporte",
+      "Meu perfil",
+      "/usuario",
+      "/integracoes",
+      "flowik:support-card-dismissed:",
+    ]) {
+      expect(appLayout, `AppLayout should contain "${required}"`).toContain(required);
+    }
+    for (const forbidden of [
+      "Campanhas",
+      "Ligações",
+      "OPERAÇÃO & VOZ",
+      "font-mono",
+      "Gerenciar Plano",
+    ]) {
+      expect(appLayout, `AppLayout must NOT contain "${forbidden}"`).not.toContain(forbidden);
+    }
+
+    // Dashboard removes greeting and Omnichannel label
+    const dashboard = fs.readFileSync(
+      path.resolve("CRM - FLOWIK Automation/frontend/src/pages/DashboardPage.tsx"),
+      "utf8"
+    );
+    expect(dashboard).not.toContain("Bem-vindo de volta");
+    expect(dashboard).not.toContain("Omnichannel");
+    expect(dashboard).toContain("Visão geral do atendimento e do funil");
+
+    // Inverse light contrast check (dark ink on white surface)
+    expect(contrastRatio("#0D0D12", "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#666D80", "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
+
+    // Phase 1 deliverable docs exist
+    expect(fs.existsSync(path.resolve("FIDELITY.md"))).toBe(true);
+    expect(fs.existsSync(path.resolve("EXTRAPOLATIONS.md"))).toBe(true);
+  });
 });

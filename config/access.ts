@@ -23,6 +23,8 @@ export type ResourceKey =
   | "route:/audit"
   | "route:/settings/security"
   | "route:/settings/integrations"
+  | "route:/usuario"
+  | "route:/integracoes"
   | "route:/billing"
   | "api:leads:read"
   | "api:leads:write"
@@ -42,10 +44,10 @@ export type ResourceKey =
   | "api:billing:manage"
   | "api:privacy:export"
   | "api:privacy:delete"
-  | "api:channels:sms"
-  | "api:channels:voice"
   | "api:integrations:read"
   | "api:integrations:manage"
+  | "api:whatsapp:read"
+  | "api:whatsapp:manage"
   | "api:onboarding:manage";
 
 export interface ResourceRule {
@@ -201,6 +203,24 @@ export const ACCESS_MATRIX: Record<ResourceKey, ResourceRule> = {
   },
   "route:/settings/integrations": {
     resource: "route:/settings/integrations",
+    minimumPlan: "start",
+    requiredFeature: "shared_inbox",
+    allowedRoles: ALL_WORKSPACE_ROLES,
+    isMutation: false,
+    requiresMfaForAdmins: false,
+    allowDuringReadOnly: true,
+  },
+  "route:/usuario": {
+    resource: "route:/usuario",
+    minimumPlan: "start",
+    requiredFeature: "google_oauth_workspace_isolation",
+    allowedRoles: ALL_WORKSPACE_ROLES,
+    isMutation: false,
+    requiresMfaForAdmins: false,
+    allowDuringReadOnly: true,
+  },
+  "route:/integracoes": {
+    resource: "route:/integracoes",
     minimumPlan: "start",
     requiredFeature: "shared_inbox",
     allowedRoles: ALL_WORKSPACE_ROLES,
@@ -387,24 +407,6 @@ export const ACCESS_MATRIX: Record<ResourceKey, ResourceRule> = {
     requiresRecentReauth: true,
     allowDuringReadOnly: true,
   },
-  "api:channels:sms": {
-    resource: "api:channels:sms",
-    minimumPlan: "business",
-    requiredFeature: "sms_channel",
-    allowedRoles: ADMIN_AND_OWNER,
-    isMutation: true,
-    requiresMfaForAdmins: true,
-    allowDuringReadOnly: false,
-  },
-  "api:channels:voice": {
-    resource: "api:channels:voice",
-    minimumPlan: "business",
-    requiredFeature: "voice_calls_ai",
-    allowedRoles: ADMIN_AND_OWNER,
-    isMutation: true,
-    requiresMfaForAdmins: true,
-    allowDuringReadOnly: false,
-  },
   "api:integrations:read": {
     resource: "api:integrations:read",
     minimumPlan: "start",
@@ -418,6 +420,24 @@ export const ACCESS_MATRIX: Record<ResourceKey, ResourceRule> = {
     resource: "api:integrations:manage",
     minimumPlan: "start",
     requiredFeature: "shared_inbox",
+    allowedRoles: ADMIN_AND_OWNER,
+    isMutation: true,
+    requiresMfaForAdmins: false,
+    allowDuringReadOnly: false,
+  },
+  "api:whatsapp:read": {
+    resource: "api:whatsapp:read",
+    minimumPlan: "start",
+    requiredFeature: "whatsapp_ai_24_7",
+    allowedRoles: ADMIN_AND_OWNER,
+    isMutation: false,
+    requiresMfaForAdmins: false,
+    allowDuringReadOnly: true,
+  },
+  "api:whatsapp:manage": {
+    resource: "api:whatsapp:manage",
+    minimumPlan: "start",
+    requiredFeature: "whatsapp_ai_24_7",
     allowedRoles: ADMIN_AND_OWNER,
     isMutation: true,
     requiresMfaForAdmins: false,
@@ -614,4 +634,98 @@ export function evaluateStaffAccess(input: StaffAccessInput): {
     }
   }
   return { allowed: true };
+}
+
+// ============================================================================
+// Integrations Catalog Access Matrix (Start vs Professional/Business)
+// ============================================================================
+export type IntegrationAppKey =
+  | "google_calendar"
+  | "google_sheets"
+  | "whatsapp_waha"
+  | "whatsapp_meta"
+  | "notion"
+  | "webhooks"
+  | "telegram"
+  | "instagram_direct"
+  | "facebook_messenger"
+  | "olx"
+  | "webmotors";
+
+export interface IntegrationPlanRule {
+  minimumPlan: CanonicalPlanSlug;
+  availability: "active" | "coming_soon";
+}
+
+export const INTEGRATION_PLAN_ACCESS: Record<IntegrationAppKey, IntegrationPlanRule> = {
+  // Start plan (available on all plans)
+  google_calendar: { minimumPlan: "start", availability: "active" },
+  google_sheets: { minimumPlan: "start", availability: "active" },
+  whatsapp_waha: { minimumPlan: "start", availability: "active" },
+  whatsapp_meta: { minimumPlan: "start", availability: "active" },
+
+  // Professional & Business plans
+  notion: { minimumPlan: "professional", availability: "active" },
+  webhooks: { minimumPlan: "professional", availability: "active" },
+  telegram: { minimumPlan: "professional", availability: "active" },
+  instagram_direct: { minimumPlan: "professional", availability: "active" },
+  facebook_messenger: { minimumPlan: "professional", availability: "active" },
+
+  // Coming soon
+  olx: { minimumPlan: "professional", availability: "coming_soon" },
+  webmotors: { minimumPlan: "professional", availability: "coming_soon" },
+};
+
+export function evaluateIntegrationAccess(input: {
+  planSlug: string | null | undefined;
+  role: OrganizationRole | null | undefined;
+  channel: IntegrationAppKey;
+  isMutation: boolean;
+}): WorkspaceAccessDecision {
+  const rule = INTEGRATION_PLAN_ACCESS[input.channel];
+  if (!rule) {
+    return {
+      allowed: false,
+      httpStatus: 403,
+      code: "role_forbidden",
+      reason: "Integração desconhecida.",
+    };
+  }
+
+  if (rule.availability === "coming_soon") {
+    return {
+      allowed: false,
+      httpStatus: 403,
+      code: "feature_coming_soon",
+      minimumPlan: rule.minimumPlan,
+      reason: "Esta integração ainda está em desenvolvimento (em breve).",
+    };
+  }
+
+  if (input.isMutation && input.role !== "owner" && input.role !== "admin") {
+    return {
+      allowed: false,
+      httpStatus: 403,
+      code: "role_forbidden",
+      minimumPlan: rule.minimumPlan,
+      reason: "Somente Owner e Admin podem conectar, editar ou desconectar integrações.",
+    };
+  }
+
+  const canonicalPlan = normalizePlanSlug(input.planSlug);
+  if (!canonicalPlan || !planMeetsMinimum(canonicalPlan, rule.minimumPlan)) {
+    return {
+      allowed: false,
+      httpStatus: 403,
+      code: "plan_required",
+      minimumPlan: rule.minimumPlan,
+      reason: `Esta integração requer o plano ${PLAN_CATALOG[rule.minimumPlan].displayName} ou superior.`,
+    };
+  }
+
+  return {
+    allowed: true,
+    httpStatus: 200,
+    minimumPlan: rule.minimumPlan,
+  };
 }

@@ -1,39 +1,46 @@
-import { useState, useEffect } from 'react'
-import { Outlet, NavLink, useLocation } from 'react-router-dom'
+import React, { useState, useEffect, useRef, useMemo } from 'react'
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
+import { useTheme } from '@/contexts/ThemeContext'
 import { BrandLogo } from '@/components/BrandLogo'
-import { LANDING_URL } from '@/lib/supabase'
+import { ShellHeaderContext, SkeletonBlock } from '@/components/ui/fintech'
 import {
   LayoutDashboard,
   MessageSquare,
   Users,
   Calendar,
+  Bot,
+  GitMerge,
   Radio,
+  Plug,
   Package,
+  BarChart3,
+  Gauge,
   Settings,
   ShieldAlert,
-  LogOut,
-  GitMerge,
-  BarChart3,
   ChevronLeft,
   ChevronRight,
   Menu,
   X,
-  PhoneCall,
-  Megaphone,
-  Gauge,
-  CreditCard,
-  Bot,
+  Headphones,
+  User,
+  LogOut,
+  Search,
+  Bell,
+  Sun,
+  Moon,
 } from 'lucide-react'
+
+interface NavItem {
+  label: string
+  path: string
+  icon: React.ComponentType<{ className?: string }>
+}
 
 interface NavGroup {
   title: string
-  items: Array<{
-    label: string
-    path: string
-    icon: React.ComponentType<{ className?: string }>
-  }>
+  items: NavItem[]
 }
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -41,101 +48,229 @@ const ROUTE_TITLES: Record<string, string> = {
   '/inbox': 'Inbox',
   '/contatos': 'Contatos',
   '/agenda': 'Agenda',
-  '/chamadas': 'Ligações',
-  '/roteadores': 'Agentes',
   '/assistente': 'Assistente',
-  '/campanhas': 'Campanhas',
+  '/roteadores': 'Agentes',
   '/conexoes': 'Conexões',
+  '/integracoes': 'Integrações',
   '/produtos': 'Produtos',
   '/relatorios': 'Relatórios',
   '/consumo': 'Consumo',
   '/configuracoes': 'Configurações',
+  '/usuario': 'Meu perfil',
   '/admin': 'Administração',
 }
 
+const SUPPORT_EMAIL = 'support@flowik.online'
+const SUPPORT_EMAIL_URL =
+  'mailto:support@flowik.online?subject=Suporte%20Flowik%20CRM'
+const SUPPORT_WHATSAPP_LABEL = '+55 41 9885-0821'
+const SUPPORT_WHATSAPP_URL =
+  'https://wa.me/554198850821?text=Ol%C3%A1%2C%20preciso%20de%20suporte%20no%20Flowik%20CRM'
+
 export function AppLayout() {
-  const { profile, user, signOut } = useAuth()
-  const { currentTenant, subscription } = useTenant()
+  const { profile, user, loading: authLoading, signOut } = useAuth()
+  const { currentTenant } = useTenant()
+  const { theme, toggleTheme } = useTheme()
   const location = useLocation()
+  const navigate = useNavigate()
 
   const [collapsed, setCollapsed] = useState(() => {
-    return localStorage.getItem('sidebar-collapsed') === 'true'
+    try {
+      return localStorage.getItem('sidebar-collapsed') === 'true'
+    } catch {
+      return false
+    }
   })
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [supportModalOpen, setSupportModalOpen] = useState(false)
+
+  const supportDismissKey = `flowik:support-card-dismissed:${user?.id || 'anonymous'}`
+  const [supportDismissed, setSupportDismissed] = useState(() => {
+    try {
+      return localStorage.getItem(`flowik:support-card-dismissed:${user?.id || 'anonymous'}`) === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  const userMenuRef = useRef<HTMLDivElement>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const notifRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    document.documentElement.classList.add('dark')
-  }, [])
-
-  useEffect(() => {
-    localStorage.setItem('sidebar-collapsed', String(collapsed))
+    try {
+      localStorage.setItem('sidebar-collapsed', String(collapsed))
+    } catch {
+      // ignore storage errors
+    }
   }, [collapsed])
 
   useEffect(() => {
+    try {
+      setSupportDismissed(localStorage.getItem(supportDismissKey) === 'true')
+    } catch {
+      setSupportDismissed(false)
+    }
+  }, [supportDismissKey])
+
+  useEffect(() => {
     setMobileOpen(false)
+    setUserMenuOpen(false)
+    setSearchOpen(false)
+    setNotificationsOpen(false)
   }, [location.pathname])
 
-  const navGroups: NavGroup[] = [
-    {
-      title: 'PRINCIPAL',
-      items: [
-        { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-        { label: 'Inbox', path: '/inbox', icon: MessageSquare },
-        { label: 'Contatos', path: '/contatos', icon: Users },
-        { label: 'Agenda', path: '/agenda', icon: Calendar },
-      ],
-    },
-    {
-      title: 'OPERAÇÃO & VOZ',
-      items: [
-        { label: 'Assistente', path: '/assistente', icon: Bot },
-        { label: 'Agentes', path: '/roteadores', icon: GitMerge },
-        { label: 'Ligações', path: '/chamadas', icon: PhoneCall },
-        { label: 'Campanhas', path: '/campanhas', icon: Megaphone },
-      ],
-    },
-    {
-      title: 'PLATAFORMA',
-      items: [
-        { label: 'Conexões', path: '/conexoes', icon: Radio },
-        { label: 'Produtos', path: '/produtos', icon: Package },
-        { label: 'Relatórios', path: '/relatorios', icon: BarChart3 },
-        { label: 'Consumo', path: '/consumo', icon: Gauge },
-        { label: 'Configurações', path: '/configuracoes', icon: Settings },
-        ...(profile?.is_super_admin
-          ? [{ label: 'Administração', path: '/admin', icon: ShieldAlert }]
-          : []),
-      ],
-    },
-  ]
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setUserMenuOpen(false)
+        setSearchOpen(false)
+        setNotificationsOpen(false)
+        setSupportModalOpen(false)
+        setMobileOpen(false)
+      }
+    }
+    const onClickOutside = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false)
+      }
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotificationsOpen(false)
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('mousedown', onClickOutside)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('mousedown', onClickOutside)
+    }
+  }, [])
 
-  const currentModuleTitle = ROUTE_TITLES[location.pathname] || 'FLOWIK CRM'
+  useEffect(() => {
+    if (searchOpen) {
+      setTimeout(() => searchInputRef.current?.focus(), 0)
+    } else {
+      setSearchQuery('')
+    }
+  }, [searchOpen])
+
+  const navGroups: NavGroup[] = useMemo(
+    () => [
+      {
+        title: 'PRINCIPAL',
+        items: [
+          { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+          { label: 'Inbox', path: '/inbox', icon: MessageSquare },
+          { label: 'Contatos', path: '/contatos', icon: Users },
+          { label: 'Agenda', path: '/agenda', icon: Calendar },
+        ],
+      },
+      {
+        title: 'OPERAÇÃO',
+        items: [
+          { label: 'Assistente', path: '/assistente', icon: Bot },
+          { label: 'Agentes', path: '/roteadores', icon: GitMerge },
+        ],
+      },
+      {
+        title: 'OUTROS',
+        items: [
+          { label: 'Conexões', path: '/conexoes', icon: Radio },
+          { label: 'Integrações', path: '/integracoes', icon: Plug },
+          { label: 'Produtos', path: '/produtos', icon: Package },
+          { label: 'Relatórios', path: '/relatorios', icon: BarChart3 },
+          { label: 'Consumo', path: '/consumo', icon: Gauge },
+          { label: 'Configurações', path: '/configuracoes', icon: Settings },
+        ],
+      },
+      ...(profile?.is_super_admin
+        ? [
+            {
+              title: 'ADMINISTRAÇÃO',
+              items: [{ label: 'Administração', path: '/admin', icon: ShieldAlert }],
+            },
+          ]
+        : []),
+    ],
+    [profile?.is_super_admin]
+  )
+
+  const allNavItems = useMemo(
+    () => [
+      ...navGroups.flatMap((g) => g.items.map((item) => ({ ...item, group: g.title }))),
+      { label: 'Meu perfil', path: '/usuario', icon: User, group: 'CONTA' },
+    ],
+    [navGroups]
+  )
+
+  const filteredSearchItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return allNavItems
+    return allNavItems.filter(
+      (item) => item.label.toLowerCase().includes(q) || item.group.toLowerCase().includes(q)
+    )
+  }, [allNavItems, searchQuery])
+
+  const currentModuleTitle = ROUTE_TITLES[location.pathname] || 'Flowik CRM'
   const displayName =
     profile?.nome || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Usuário'
-  const displayEmail = user?.email || currentTenant?.nome || 'Workspace'
-  const planBadge = subscription?.plan_name || currentTenant?.plano || 'Ativo'
+  const displayEmail = user?.email || currentTenant?.nome || ''
+  const avatarUrl =
+    profile?.avatar_url ||
+    (typeof user?.user_metadata?.avatar_url === 'string' ? user.user_metadata.avatar_url : null)
+
+  const handleDismissSupport = () => {
+    setSupportDismissed(true)
+    try {
+      localStorage.setItem(supportDismissKey, 'true')
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   const handleSignOut = async () => {
+    setUserMenuOpen(false)
     await signOut()
     window.location.assign('/login')
   }
 
+  const shellHeaderValue = useMemo(
+    () => ({
+      openSearch: () => {
+        setNotificationsOpen(false)
+        setSearchOpen(true)
+      },
+      toggleNotifications: () => {
+        setSearchOpen(false)
+        setNotificationsOpen((v) => !v)
+      },
+      unreadCount: 0,
+      theme,
+      toggleTheme,
+    }),
+    [theme, toggleTheme]
+  )
+
   const sidebarBody = (isMobile: boolean) => {
     const isCompact = !isMobile && collapsed
     return (
-      <div className="relative flex flex-col h-full min-h-0 bg-[#090A0F] border-r border-[#272835] text-[#F8F9FB]">
-        {/* Header Logo + circular collapse button matching Figma Fintech Dashboard */}
+      <div className="relative flex flex-col h-full min-h-0 bg-[var(--crm-sidebar)] border-r border-[var(--crm-sidebar-border)] text-[var(--crm-sidebar-text)]">
+        {/* Top Logo Block — matches Figma LOGO / Finance App */}
         <div
-          className={`h-16 border-b border-[#272835] flex items-center shrink-0 ${
-            isCompact ? 'justify-center px-2' : 'justify-between px-4'
+          className={`h-[64px] flex items-center shrink-0 ${
+            isCompact ? 'justify-center px-2' : 'justify-between px-5'
           }`}
         >
-          <BrandLogo collapsed={isCompact} />
+          <BrandLogo collapsed={isCompact} surface="sidebar" />
           {isMobile && (
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              className="p-1.5 rounded-lg text-[#A4ABB8] hover:text-[#F8F9FB] hover:bg-[#1A1B25] cursor-pointer"
+              className="p-1.5 rounded-lg text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] cursor-pointer"
               aria-label="Fechar menu"
             >
               <X className="w-5 h-5" />
@@ -143,56 +278,64 @@ export function AppLayout() {
           )}
         </div>
 
+        {/* Circular inverse-light collapse toggle sitting on sidebar right border */}
         {!isMobile && (
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
             aria-label={isCompact ? 'Expandir barra lateral' : 'Recolher barra lateral'}
-            className="hidden lg:flex absolute -right-3.5 top-[18px] z-20 w-7 h-7 rounded-full border border-[#272835] bg-[#14161F] hover:bg-[#1A1B25] text-[#A4ABB8] hover:text-[#F8F9FB] items-center justify-center transition-colors cursor-pointer"
+            title={isCompact ? 'Expandir barra lateral' : 'Recolher barra lateral'}
+            className="hidden lg:flex absolute -right-3.5 top-[18px] z-20 w-7 h-7 rounded-full border border-[var(--crm-inverse-border)] bg-[var(--crm-inverse-surface)] hover:bg-[var(--crm-inverse-surface-2)] text-[var(--crm-inverse-text)] items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--crm-accent)]"
           >
-            {isCompact ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+            {isCompact ? (
+              <ChevronRight className="w-3.5 h-3.5 stroke-[2.25]" />
+            ) : (
+              <ChevronLeft className="w-3.5 h-3.5 stroke-[2.25]" />
+            )}
           </button>
         )}
 
         {/* Categorized Navigation */}
         <nav
+          aria-label="Navegação principal"
           className={`flex-1 overflow-y-auto min-h-0 ${
-            isCompact ? 'px-2.5 py-4 space-y-3' : 'px-3 py-4 space-y-5'
+            isCompact ? 'px-2.5 py-1.5 space-y-2.5' : 'px-3 py-1.5 space-y-3.5'
           }`}
         >
           {navGroups.map((group, idx) => (
             <div key={group.title}>
               {!isCompact ? (
-                <p className="px-3 mb-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#808897] select-none">
+                <p className="px-3 mb-1.5 text-[11px] leading-[15px] font-medium tracking-[0.04em] text-[var(--crm-sidebar-text-subtle)] select-none">
                   {group.title}
                 </p>
               ) : (
-                idx > 0 && <div className="mx-2 my-2 border-t border-[#272835]" />
+                idx > 0 && <div className="mx-2 my-1.5 border-t border-[var(--crm-sidebar-border)]" />
               )}
 
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const Icon = item.icon
                   return (
                     <NavLink
                       key={item.path}
                       to={item.path}
-                      title={item.label}
+                      title={isCompact ? item.label : undefined}
+                      aria-label={isCompact ? item.label : undefined}
                       className={({ isActive }) =>
                         isCompact
                           ? `flex items-center justify-center h-9 w-full rounded-[10px] transition-colors ${
                               isActive
-                                ? 'bg-[#F8F9FB] text-[#0D0D12]'
-                                : 'text-[#A4ABB8] hover:text-[#F8F9FB] hover:bg-[#14161F]'
+                                ? 'bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)]'
+                                : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)]'
                             }`
-                          : `flex items-center gap-3 px-3 py-2 rounded-[10px] text-[13px] transition-colors ${
+                          : `flex items-center gap-3 h-9 px-3 rounded-[10px] text-[14px] leading-[20px] transition-colors ${
                               isActive
-                                ? 'bg-[#F8F9FB] text-[#0D0D12] font-semibold'
-                                : 'text-[#A4ABB8] hover:text-[#F8F9FB] hover:bg-[#14161F] font-medium'
+                                ? 'bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)] font-semibold'
+                                : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] font-medium'
                             }`
                       }
                     >
-                      <Icon className="w-[17px] h-[17px] shrink-0" />
+                      <Icon className="w-[17px] h-[17px] stroke-[1.75] shrink-0" />
                       {!isCompact && <span className="truncate">{item.label}</span>}
                     </NavLink>
                   )
@@ -202,131 +345,440 @@ export function AppLayout() {
           ))}
         </nav>
 
-        {/* Bottom Plan Card (matching Figma Support card + Section 5 requirement) */}
-        <div className={`shrink-0 border-t border-[#272835] ${isCompact ? 'p-2.5 space-y-2' : 'p-3 space-y-3'}`}>
-          {!isCompact ? (
-            <div className="rounded-xl border border-[#272835] bg-[#14161F] p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <CreditCard className="w-4 h-4 text-[#A4ABB8] shrink-0" />
-                  <span className="text-[12px] font-semibold text-[#F8F9FB] truncate">
-                    Plano {planBadge}
-                  </span>
+        {/* Bottom Support Card (Inverse Light — matches Figma "Need Support?") + User Row */}
+        <div className={`shrink-0 ${isCompact ? 'p-2.5 space-y-2' : 'p-3 space-y-2.5'}`}>
+          {!supportDismissed &&
+            (!isCompact ? (
+              <div className="rounded-[12px] bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)] p-3 space-y-2 border border-[var(--crm-inverse-border)]">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Headphones className="w-4 h-4 text-[var(--crm-inverse-text)] shrink-0 stroke-[1.75]" />
+                    <span className="text-[13px] leading-[18px] font-semibold text-[var(--crm-inverse-text)] truncate">
+                      Precisa de ajuda?
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDismissSupport}
+                    aria-label="Dispensar cartão de suporte"
+                    className="p-0.5 rounded-md text-[var(--crm-inverse-text-muted)] hover:text-[var(--crm-inverse-text)] hover:bg-[var(--crm-inverse-surface-2)] cursor-pointer transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#40C4AA]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#40C4AA]" />
-                  Ativo
-                </span>
+                <p className="text-[12px] leading-[17px] text-[var(--crm-inverse-text-muted)]">
+                  Fale com um especialista da Flowik para obter suporte.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSupportModalOpen(true)}
+                  className="w-full inline-flex items-center justify-center rounded-[8px] border border-[var(--crm-inverse-border)] bg-[var(--crm-inverse-surface)] hover:bg-[var(--crm-inverse-surface-2)] py-2 text-[12px] leading-[17px] font-semibold text-[var(--crm-inverse-text)] transition-colors cursor-pointer"
+                >
+                  Falar com o suporte
+                </button>
               </div>
-              <p className="text-[11px] leading-[15px] text-[#808897]">
-                Gerencie assinatura, limites de leads e créditos do workspace.
-              </p>
-              <a
-                href={`${LANDING_URL}/billing`}
-                className="w-full inline-flex items-center justify-center rounded-lg border border-[#353849] bg-[#1A1B25] hover:bg-[#272835] py-1.5 text-[12px] font-medium text-[#F8F9FB] transition-colors"
-              >
-                Gerenciar Plano
-              </a>
-            </div>
-          ) : (
-            <a
-              href={`${LANDING_URL}/billing`}
-              title={`Plano ${planBadge} — Gerenciar`}
-              className="flex items-center justify-center h-9 w-full rounded-lg border border-[#272835] bg-[#14161F] text-[#A4ABB8] hover:text-[#F8F9FB] hover:bg-[#1A1B25]"
-            >
-              <CreditCard className="w-4 h-4" />
-            </a>
-          )}
-
-          {/* User Profile Row */}
-          {!isCompact ? (
-            <div className="flex items-center justify-between gap-2.5 px-1 py-1">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-[#1A1B25] border border-[#353849] text-[#F8F9FB] flex items-center justify-center text-xs font-semibold shrink-0">
-                  {displayName.charAt(0).toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[12px] font-semibold text-[#F8F9FB] truncate">{displayName}</p>
-                  <p className="text-[11px] text-[#808897] truncate">{displayEmail}</p>
-                </div>
-              </div>
+            ) : (
               <button
                 type="button"
-                onClick={handleSignOut}
-                title="Sair da conta"
-                aria-label="Sair da conta"
-                className="w-7 h-7 rounded-full border border-[#272835] bg-[#14161F] hover:bg-[#1A1B25] text-[#A4ABB8] hover:text-[#ED8296] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                onClick={() => setSupportModalOpen(true)}
+                title="Precisa de ajuda? Falar com o suporte"
+                aria-label="Falar com o suporte"
+                className="flex items-center justify-center h-10 w-full rounded-[10px] bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)] hover:bg-[var(--crm-inverse-surface-2)] transition-colors cursor-pointer"
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <Headphones className="w-[18px] h-[18px] stroke-[1.75]" />
               </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleSignOut}
-              title="Sair da conta"
-              aria-label="Sair da conta"
-              className="flex items-center justify-center h-9 w-full rounded-lg text-[#A4ABB8] hover:text-[#ED8296] hover:bg-[#14161F] cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          )}
+            ))}
+
+          {/* User Profile Footer Row with Popover Menu */}
+          <div ref={!isMobile ? userMenuRef : undefined} className="relative">
+            {authLoading ? (
+              !isCompact ? (
+                <div className="flex items-center justify-between gap-2.5 px-1 py-1.5" aria-busy="true">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <SkeletonBlock className="w-9 h-9 rounded-full shrink-0" />
+                    <div className="space-y-1.5">
+                      <SkeletonBlock className="h-3 w-20" />
+                      <SkeletonBlock className="h-2.5 w-28" />
+                    </div>
+                  </div>
+                  <SkeletonBlock className="w-7 h-7 rounded-full shrink-0" />
+                </div>
+              ) : (
+                <div className="flex justify-center py-1">
+                  <SkeletonBlock className="w-9 h-9 rounded-full" />
+                </div>
+              )
+            ) : !isCompact ? (
+              <button
+                type="button"
+                onClick={() => setUserMenuOpen((open) => !open)}
+                aria-haspopup="menu"
+                aria-expanded={userMenuOpen}
+                className="w-full flex items-center justify-between gap-2.5 px-1 py-1.5 rounded-[10px] hover:bg-[var(--crm-sidebar-hover)] transition-colors cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--crm-accent)]"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {avatarUrl ? (
+                    <img
+                      src={avatarUrl}
+                      alt={displayName}
+                      className="w-9 h-9 rounded-full object-cover shrink-0 border border-[var(--crm-sidebar-border)]"
+                    />
+                  ) : (
+                    <div className="w-9 h-9 rounded-full bg-[var(--crm-sidebar-hover)] border border-[var(--crm-sidebar-border)] text-[var(--crm-sidebar-text)] flex items-center justify-center text-[13px] font-semibold shrink-0">
+                      {displayName.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-[13px] leading-[18px] font-semibold text-[var(--crm-sidebar-text)] truncate">
+                      {displayName}
+                    </p>
+                    <p className="text-[12px] leading-[16px] text-[var(--crm-sidebar-text-subtle)] truncate">
+                      {displayEmail}
+                    </p>
+                  </div>
+                </div>
+                <span className="w-7 h-7 rounded-full bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)] flex items-center justify-center shrink-0">
+                  <ChevronRight className="w-3.5 h-3.5 stroke-[2.25]" />
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setUserMenuOpen((open) => !open)}
+                title={displayName}
+                aria-label="Abrir menu da conta"
+                aria-haspopup="menu"
+                aria-expanded={userMenuOpen}
+                className="flex items-center justify-center h-10 w-full rounded-[10px] hover:bg-[var(--crm-sidebar-hover)] cursor-pointer transition-colors"
+              >
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={displayName}
+                    className="w-8 h-8 rounded-full object-cover border border-[var(--crm-sidebar-border)]"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-[var(--crm-sidebar-hover)] border border-[var(--crm-sidebar-border)] text-[var(--crm-sidebar-text)] flex items-center justify-center text-[12px] font-semibold">
+                    {displayName.charAt(0).toUpperCase()}
+                  </div>
+                )}
+              </button>
+            )}
+
+            {/* Popover Account Menu */}
+            {userMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Menu do usuário"
+                className={`absolute z-40 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-1.5 min-w-[200px] ${
+                  isCompact ? 'left-full bottom-0 ml-2' : 'left-0 right-0 bottom-full mb-2'
+                }`}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUserMenuOpen(false)
+                    navigate('/usuario')
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] transition-colors cursor-pointer"
+                >
+                  <User className="w-4 h-4 text-[var(--crm-text-muted)]" />
+                  <span>Meu perfil</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUserMenuOpen(false)
+                    navigate('/configuracoes')
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] transition-colors cursor-pointer"
+                >
+                  <Settings className="w-4 h-4 text-[var(--crm-text-muted)]" />
+                  <span>Configurações</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    toggleTheme()
+                    setUserMenuOpen(false)
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] transition-colors cursor-pointer"
+                >
+                  {theme === 'light' ? (
+                    <Moon className="w-4 h-4 text-[var(--crm-text-muted)]" />
+                  ) : (
+                    <Sun className="w-4 h-4 text-[var(--crm-text-muted)]" />
+                  )}
+                  <span>{theme === 'light' ? 'Tema escuro' : 'Tema claro'}</span>
+                </button>
+                <div className="my-1 border-t border-[var(--crm-border)]" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleSignOut}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[var(--crm-danger-text)] hover:bg-[var(--crm-danger-soft)] transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Sair</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#0D0D12] text-[#F8F9FB]">
-      {/* Desktop Sidebar */}
-      <aside
-        className={`hidden lg:flex flex-col shrink-0 transition-[width] duration-200 relative ${
-          collapsed ? 'w-[72px]' : 'w-[240px]'
-        }`}
-      >
-        {sidebarBody(false)}
-      </aside>
+    <ShellHeaderContext.Provider value={shellHeaderValue}>
+      <div className="flex h-screen w-screen overflow-hidden bg-[var(--crm-bg)] text-[var(--crm-text)]">
+        {/* Desktop Sidebar */}
+        <aside
+          className={`hidden lg:flex flex-col shrink-0 transition-[width] duration-200 relative ${
+            collapsed ? 'w-[72px]' : 'w-[240px]'
+          }`}
+        >
+          {sidebarBody(false)}
+        </aside>
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-black/70"
-            onClick={() => setMobileOpen(false)}
-            aria-hidden="true"
-          />
-          <aside className="relative z-10 w-[260px] max-w-[82vw] h-full flex flex-col">
-            {sidebarBody(true)}
-          </aside>
-        </div>
-      )}
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-[#0D0D12]">
-        {/* Mobile Header (hidden on desktop so Figma PageHeader sits flush at top) */}
-        <header className="lg:hidden h-14 px-4 border-b border-[#272835] bg-[#090A0F] flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              aria-label="Abrir menu"
-              className="p-2 -ml-2 rounded-lg text-[#A4ABB8] hover:text-[#F8F9FB] hover:bg-[#1A1B25] cursor-pointer"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <span className="text-[14px] font-semibold text-[#F8F9FB] truncate">
-              {currentModuleTitle}
-            </span>
+        {/* Mobile Drawer */}
+        {mobileOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden flex">
+            <div
+              className="fixed inset-0 bg-black/70"
+              onClick={() => setMobileOpen(false)}
+              aria-hidden="true"
+            />
+            <aside className="relative z-10 w-[260px] max-w-[82vw] h-full flex flex-col">
+              {sidebarBody(true)}
+            </aside>
           </div>
-          <span className="text-[11px] text-[#808897] truncate max-w-[140px]">
-            {currentTenant?.nome || 'FLOWIK'}
-          </span>
-        </header>
+        )}
 
-        <main className="flex-1 min-h-0 overflow-y-auto bg-[#0D0D12]">
-          <Outlet />
-        </main>
+        {/* Main Content Area */}
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-[var(--crm-bg)] relative">
+          {/* Mobile Header */}
+          <header className="lg:hidden h-14 px-4 border-b border-[var(--crm-sidebar-border)] bg-[var(--crm-sidebar)] flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                aria-label="Abrir menu"
+                className="p-2 -ml-2 rounded-lg text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] cursor-pointer"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <span className="text-[14px] font-semibold text-[var(--crm-sidebar-text)] truncate">
+                {currentModuleTitle}
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={theme === 'light' ? 'Ativar modo escuro' : 'Ativar modo claro'}
+                className="p-2 rounded-lg text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] cursor-pointer"
+              >
+                {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={shellHeaderValue.openSearch}
+                aria-label="Buscar no CRM"
+                className="p-2 rounded-lg text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] cursor-pointer"
+              >
+                <Search className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={shellHeaderValue.toggleNotifications}
+                aria-label="Notificações"
+                className="p-2 rounded-lg text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] cursor-pointer"
+              >
+                <Bell className="w-4 h-4" />
+              </button>
+            </div>
+          </header>
+
+          {/* Notifications Dropdown anchored top-right */}
+          {notificationsOpen && (
+            <div
+              ref={notifRef}
+              role="dialog"
+              aria-label="Notificações"
+              className="fixed lg:absolute top-16 right-5 z-40 w-[300px] rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-4 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="text-[14px] font-semibold text-[var(--crm-text)]">Notificações</h2>
+                <button
+                  type="button"
+                  onClick={() => setNotificationsOpen(false)}
+                  aria-label="Fechar notificações"
+                  className="p-1 rounded-md text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="py-6 text-center space-y-1">
+                <p className="text-[13px] font-medium text-[var(--crm-text-muted)]">
+                  Nenhuma notificação por enquanto
+                </p>
+                <p className="text-[12px] text-[var(--crm-text-subtle)]">
+                  Atualizações de conversas e agenda aparecerão aqui.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Quick Route Search Modal */}
+          {searchOpen && (
+            <div
+              className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center pt-[12vh] px-4"
+              onClick={() => setSearchOpen(false)}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Buscar no CRM"
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[460px] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] overflow-hidden"
+              >
+                <div className="flex items-center gap-2.5 px-4 py-3 border-b border-[var(--crm-border)]">
+                  <Search className="w-4 h-4 text-[var(--crm-text-subtle)] shrink-0" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Ir para uma página..."
+                    className="flex-1 bg-transparent text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSearchOpen(false)}
+                    aria-label="Fechar busca"
+                    className="p-1 rounded-md text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="max-h-[300px] overflow-y-auto p-2 space-y-0.5">
+                  {filteredSearchItems.length === 0 ? (
+                    <p className="px-3 py-6 text-center text-[13px] text-[var(--crm-text-muted)]">
+                      Nenhum resultado encontrado.
+                    </p>
+                  ) : (
+                    filteredSearchItems.map((item) => {
+                      const Icon = item.icon
+                      return (
+                        <button
+                          key={item.path}
+                          type="button"
+                          onClick={() => {
+                            setSearchOpen(false)
+                            navigate(item.path)
+                          }}
+                          className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-[14px] text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] transition-colors cursor-pointer text-left"
+                        >
+                          <span className="flex items-center gap-3 min-w-0">
+                            <Icon className="w-4 h-4 text-[var(--crm-text-muted)] shrink-0" />
+                            <span className="truncate font-medium">{item.label}</span>
+                          </span>
+                          <span className="text-[12px] text-[var(--crm-text-subtle)] shrink-0">
+                            {item.group}
+                          </span>
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Official Support Modal */}
+          {supportModalOpen && (
+            <div
+              className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+              onClick={() => setSupportModalOpen(false)}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Falar com o suporte Flowik"
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[420px] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <h2 className="text-[18px] leading-[25px] font-semibold text-[var(--crm-text)]">
+                      Suporte Flowik
+                    </h2>
+                    <p className="text-[13px] leading-[18px] text-[var(--crm-text-muted)]">
+                      Escolha o canal oficial para falar com a nossa equipe.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSupportModalOpen(false)}
+                    aria-label="Fechar suporte"
+                    className="p-1 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  <a
+                    href={SUPPORT_WHATSAPP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] hover:border-[var(--crm-border-strong)] p-4 transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-9 h-9 rounded-lg bg-[var(--crm-success-soft)] text-[var(--crm-success)] flex items-center justify-center shrink-0">
+                        <MessageSquare className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[14px] font-semibold text-[var(--crm-text)]">WhatsApp</p>
+                        <p className="text-[12px] text-[var(--crm-text-muted)] tabular-nums">
+                          {SUPPORT_WHATSAPP_LABEL}
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[var(--crm-text-subtle)] shrink-0" />
+                  </a>
+
+                  <a
+                    href={SUPPORT_EMAIL_URL}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] hover:border-[var(--crm-border-strong)] p-4 transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-9 h-9 rounded-lg bg-[var(--crm-accent-soft)] text-[var(--crm-accent)] flex items-center justify-center shrink-0">
+                        <Headphones className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[14px] font-semibold text-[var(--crm-text)]">E-mail</p>
+                        <p className="text-[12px] text-[var(--crm-text-muted)] truncate">
+                          {SUPPORT_EMAIL}
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[var(--crm-text-subtle)] shrink-0" />
+                  </a>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <main className="flex-1 min-h-0 overflow-y-auto bg-[var(--crm-bg)]">
+            <Outlet />
+          </main>
+        </div>
       </div>
-    </div>
+    </ShellHeaderContext.Provider>
   )
 }

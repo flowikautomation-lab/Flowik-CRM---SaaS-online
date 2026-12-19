@@ -2,15 +2,13 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Flame, Gauge, Volume2, VolumeX, Wind } from "lucide-react";
-import {
-  useOnboardingQuality,
-  type QualityPreference,
-} from "@/lib/onboarding/quality-tier";
+import { m } from "framer-motion";
+import { CheckCircle2, Flame, Volume2, VolumeX, Wind } from "lucide-react";
+import { useOnboardingQuality } from "@/lib/onboarding/quality-tier";
+import { MOTION_VARIANTS } from "@/lib/motion";
 import {
   ONBOARDING_STEPS,
   getStepDefinition,
-  type FloState,
   type OnboardingBadgeKey,
   type OnboardingGoalKey,
   type OnboardingSegmentKey,
@@ -36,13 +34,16 @@ import {
   skipOnboardingStepAction,
   verifyWhatsappStepAction,
 } from "@/app/onboarding/actions";
-import { BackgroundShader } from "./BackgroundShader";
 import { Timeline } from "./Timeline";
-import { FloMascot } from "./FloMascot";
 import { XPBar } from "./XPBar";
 import { BadgeToast } from "./BadgeToast";
 import { StepStage } from "./StepStage";
 import { OnboardingWebVitals } from "./OnboardingWebVitals";
+import {
+  OnboardingCompanionPanel,
+  OnboardingMotionProvider,
+  useStepDirection,
+} from "./motion";
 import { StepKnowledge, StepWelcome, StepWhatsapp } from "./steps/StepEarlyStages";
 import {
   StepFunnel,
@@ -65,6 +66,8 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
   const [loading, setLoading] = useState(false);
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [knowledgeShakeKey, setKnowledgeShakeKey] = useState(0);
+  const [launchShakeKey, setLaunchShakeKey] = useState(0);
 
   // Audio strictly muted by default (user opt-in)
   const [soundEnabled, setSoundEnabled] = useState(false);
@@ -155,16 +158,27 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
 
   const copy = useMemo(() => getOnboardingCopy(locale), [locale]);
   const activeDef = getStepDefinition(currentStepKey);
-  const [floState, setFloState] = useState<FloState>(activeDef.floDefaultState);
+  const orderedStepKeys = useMemo(
+    () => snapshot.steps.map((s) => s.stepKey),
+    [snapshot.steps]
+  );
+  const { direction, currentIndex, totalSteps } = useStepDirection(
+    orderedStepKeys,
+    currentStepKey
+  );
+  const stepAnnouncement = useMemo(
+    () =>
+      copy.a11yLive.stepAnnouncement
+        .replace("{current}", String(currentIndex + 1))
+        .replace("{total}", String(totalSteps))
+        .replace("{title}", copy.steps[currentStepKey].navTitle),
+    [copy, currentIndex, currentStepKey, totalSteps]
+  );
   const [toastEvent, setToastEvent] = useState<{
     id: string;
     xpAwarded: number;
     badgeKey: OnboardingBadgeKey | null;
   } | null>(null);
-
-  useEffect(() => {
-    setFloState(getStepDefinition(currentStepKey).floDefaultState);
-  }, [currentStepKey]);
 
   const triggerReward = useCallback(
     (xpAwarded: number, badgeKey: OnboardingBadgeKey | null, celebrate = false) => {
@@ -247,7 +261,6 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
     setSnapshot(nextSnap);
     setCurrentStepKey(nextSnap.currentStepKey);
     if (xpDelta > 0 || badge) {
-      setFloState("celebrating");
       triggerReward(xpAwardedValue(xpDelta), badge, nextSnap.founderBadgeUnlocked);
     }
   };
@@ -331,7 +344,6 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           docs: [json.doc, ...prev.knowledge.docs],
         },
       }));
-      setFloState("celebrating");
     } finally {
       setUploadingPdf(false);
     }
@@ -396,6 +408,10 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           break;
         }
         case "knowledge": {
+          if (description.trim().length < 10) {
+            setKnowledgeShakeKey((k) => k + 1);
+            return setErrorBanner(copy.steps.knowledge.descriptionMinHint);
+          }
           const res = await saveKnowledgeStepAction({ description, tone, faqs });
           if (!res.ok) return setErrorBanner(res.error || "Error");
           syncAfterServerUpdate(res.snapshot, (res.snapshot?.totalXp ?? prevXp) - prevXp, res.unlockedBadge ?? null);
@@ -436,7 +452,8 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
         }
         case "launch": {
           if (!aiDisclosureChecked || !handoffChecked || !hoursChecked) {
-            return setErrorBanner("Confirme os 3 itens do checklist antes de ativar.");
+            setLaunchShakeKey((k) => k + 1);
+            return setErrorBanner(copy.steps.launch.checklistError);
           }
           const res = await activateOnboardingAction({
             aiDisclosureEnabled: true,
@@ -487,125 +504,117 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
   };
 
   return (
-    <div className="crm-theme crm-grid-bg relative min-h-screen bg-[#0D0D12] text-[#F8F9FB] flex flex-col">
-      <OnboardingWebVitals qualityTier={qualityState.tier} />
-      <a
-        href="#onboarding-stage"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-blue-600 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
-      >
-        {copy.sceneA11y.skipToStage}
-      </a>
-      <BackgroundShader
-        primaryColor={activeDef.shaderColors.primary}
-        secondaryColor={activeDef.shaderColors.secondary}
-        reduceMotion={reduceMotion}
-        quality={qualityState.tier}
-      />
+    <OnboardingMotionProvider
+      reduceMotion={reduceMotion}
+      onReduceMotionChange={(next) => {
+        setReduceMotion(next);
+      }}
+    >
+      <div className="crm-theme relative min-h-screen bg-[#0D0D12] text-[#F8F9FB] flex flex-col">
+        <OnboardingWebVitals qualityTier={qualityState.tier} />
+        <a
+          href="#onboarding-stage"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[#2563EB] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+        >
+          {copy.sceneA11y.skipToStage}
+        </a>
 
-      <BadgeToast event={toastEvent} copy={copy} reduceMotion={reduceMotion} />
+        <BadgeToast event={toastEvent} copy={copy} reduceMotion={reduceMotion} />
 
-      {/* Top Bar */}
-      <header className="relative z-20 border-b border-[#272835] bg-[#0D0D12]/70  px-4 sm:px-6 py-3">
-        <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <FlowikLogo href="/dashboard" size="sm" />
-            <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-[#272835] bg-white/5 px-2.5 py-0.5 text-[11px] font-mono text-white/80">
-              <CheckCircle2 className="w-3 h-3 text-[#40C4AA]" />
-              {copy.meta.title}
-            </span>
-          </div>
+        {/* Top Bar */}
+        <header className="relative z-20 border-b border-[#272835] bg-[#090A0F] px-4 sm:px-6 py-3">
+          <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <FlowikLogo href="/dashboard" size="sm" />
+              <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-[#272835] bg-[#14161F] px-2.5 py-0.5 text-[11px] font-mono text-[#A4ABB8]">
+                <CheckCircle2 className="w-3 h-3 text-[#40C4AA]" aria-hidden="true" />
+                {copy.meta.title}
+              </span>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {snapshot.isTrial && snapshot.streakDays > 0 && (
-              <span
-                title={copy.gamification.streakLabel}
-                className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-[rgba(255,189,76,0.12)] px-2.5 py-1 text-[11px] font-mono text-[#FFBD4C]"
+            <div className="flex flex-wrap items-center gap-2">
+              {snapshot.isTrial && snapshot.streakDays > 0 && (
+                <span
+                  title={copy.gamification.streakLabel}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#FFBD4C]/30 bg-[rgba(255,189,76,0.12)] px-2.5 py-1 text-[11px] font-mono tabular-nums text-[#FFBD4C]"
+                >
+                  <Flame className="w-3 h-3 text-[#FFBD4C]" aria-hidden="true" />
+                  {snapshot.streakDays} {copy.gamification.streakDays}
+                </span>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setSoundEnabled((s) => !s)}
+                aria-pressed={soundEnabled}
+                aria-label={soundEnabled ? copy.controls.soundOn : copy.controls.soundOff}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#272835] bg-[#14161F] px-2.5 py-1.5 text-xs text-[#A4ABB8] hover:bg-[#1A1B25] hover:text-[#F8F9FB] cursor-pointer transition-colors"
               >
-                <Flame className="w-3 h-3 text-[#FFBD4C]" />
-                {snapshot.streakDays} {copy.gamification.streakDays}
-              </span>
-            )}
+                {soundEnabled ? (
+                  <Volume2 className="w-3.5 h-3.5 text-[#40C4AA]" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span className="hidden md:inline">
+                  {soundEnabled ? copy.controls.soundOn : copy.controls.soundOff}
+                </span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setSoundEnabled((s) => !s)}
-              aria-pressed={soundEnabled}
-              aria-label={soundEnabled ? copy.controls.soundOn : copy.controls.soundOff}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#272835] bg-white/5 px-2.5 py-1.5 text-xs text-white/75 hover:bg-white/10 cursor-pointer"
-            >
-              {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-[#40C4AA]" /> : <VolumeX className="w-3.5 h-3.5" />}
-              <span className="hidden md:inline">
-                {soundEnabled ? copy.controls.soundOn : copy.controls.soundOff}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleReduceMotion}
-              aria-pressed={reduceMotion}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#272835] bg-white/5 px-2.5 py-1.5 text-xs text-white/75 hover:bg-white/10 cursor-pointer"
-            >
-              <Wind className="w-3.5 h-3.5 text-blue-300" />
-              <span className="hidden md:inline">
-                {reduceMotion ? copy.controls.reduceMotionOn : copy.controls.reduceMotionOff}
-              </span>
-            </button>
-
-            <label className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-[#272835] bg-white/5 px-2.5 py-1.5 text-xs text-white/75">
-              <Gauge className="w-3.5 h-3.5 text-sky-300" />
-              <select
-                aria-label={copy.quality.label}
-                value={qualityState.preference}
-                onChange={(e) => qualityState.setPreference(e.target.value as QualityPreference)}
-                className="bg-transparent text-xs text-white focus:outline-none cursor-pointer"
+              <button
+                type="button"
+                onClick={toggleReduceMotion}
+                aria-pressed={reduceMotion}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#272835] bg-[#14161F] px-2.5 py-1.5 text-xs text-[#A4ABB8] hover:bg-[#1A1B25] hover:text-[#F8F9FB] cursor-pointer transition-colors"
               >
-                <option value="auto" className="bg-[#14161F]">{copy.quality.auto}</option>
-                <option value="high" className="bg-[#14161F]">{copy.quality.high}</option>
-                <option value="medium" className="bg-[#14161F]">{copy.quality.medium}</option>
-                <option value="low" className="bg-[#14161F]">{copy.quality.low}</option>
-              </select>
-            </label>
+                <Wind className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
+                <span className="hidden md:inline">
+                  {reduceMotion ? copy.controls.reduceMotionOn : copy.controls.reduceMotionOff}
+                </span>
+              </button>
 
-            <LanguageSelector compact />
+              <LanguageSelector compact />
 
-            <Link
-              href="/settings"
-              className="rounded-xl border border-[#272835] px-3 py-1.5 text-xs font-medium text-white/75 hover:text-white hover:bg-white/10"
-            >
-              {copy.controls.backToSettings}
-            </Link>
+              <Link
+                href="/settings"
+                className="rounded-lg border border-[#272835] px-3 py-1.5 text-xs font-medium text-[#A4ABB8] hover:text-[#F8F9FB] hover:bg-[#1A1B25] transition-colors"
+              >
+                {copy.controls.backToSettings}
+              </Link>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main 3-Column Desktop / Responsive Mobile Layout */}
-      <main className="relative z-10 flex-1 mx-auto max-w-7xl w-full px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_260px] gap-5 items-start">
-        <Timeline
-          steps={snapshot.steps}
-          currentStepKey={currentStepKey}
-          onSelectStep={handleSelectStep}
-          copy={copy}
-          bonusMap={bonusMap}
-          reduceMotion={reduceMotion}
-        />
-
-        <div className="space-y-4 min-w-0">
-          {/* Mobile Flo Tip Bubble sits right above stage cleanly */}
-          <div className="lg:hidden">
-            <FloMascot
-              stepKey={currentStepKey}
-              state={floState}
-              copy={copy}
-              reduceMotion={reduceMotion}
-            />
-          </div>
-
-          <StepStage
-            stepKey={currentStepKey}
+        {/* Main 3-Column Desktop / Responsive Mobile Layout */}
+        <m.main
+          variants={reduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.fadeUp}
+          initial="hidden"
+          animate="visible"
+          className="relative z-10 flex-1 mx-auto max-w-7xl w-full px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_260px] gap-5 items-start"
+        >
+          <Timeline
+            steps={snapshot.steps}
+            currentStepKey={currentStepKey}
+            onSelectStep={handleSelectStep}
+            copy={copy}
+            bonusMap={bonusMap}
             reduceMotion={reduceMotion}
-            errorBanner={errorBanner}
-            readOnlyNotice={snapshot.canMutate ? null : copy.meta.readOnlyBanner}
-          >
+          />
+
+          <div className="space-y-4 min-w-0">
+            <OnboardingCompanionPanel
+              stepKey={currentStepKey}
+              copy={copy}
+              variant="mobile"
+            />
+
+            <StepStage
+              stepKey={currentStepKey}
+              direction={direction}
+              announcement={stepAnnouncement}
+              reduceMotion={reduceMotion}
+              errorBanner={errorBanner}
+              readOnlyNotice={snapshot.canMutate ? null : copy.meta.readOnlyBanner}
+            >
             {currentStepKey === "welcome" && (
               <StepWelcome
                 goal={goal}
@@ -658,10 +667,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                 copy={copy}
                 reduceMotion={reduceMotion}
                 canMutate={snapshot.canMutate}
-                quality={qualityState.tier}
-                is3dReady={qualityState.is3dDeferredReady}
-                dpr={qualityState.dpr}
-                onContextLost={qualityState.downgradeToLow}
+                validationShakeKey={knowledgeShakeKey}
               />
             )}
 
@@ -672,11 +678,6 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                 setSelectedQuestions={setSelectedQuestions}
                 copy={copy}
                 canMutate={snapshot.canMutate}
-                quality={qualityState.tier}
-                is3dReady={qualityState.is3dDeferredReady}
-                dpr={qualityState.dpr}
-                onContextLost={qualityState.downgradeToLow}
-                reduceMotion={reduceMotion}
               />
             )}
 
@@ -689,11 +690,6 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                 planSlug={snapshot.planSlug}
                 copy={copy}
                 canMutate={snapshot.canMutate}
-                quality={qualityState.tier}
-                is3dReady={qualityState.is3dDeferredReady}
-                dpr={qualityState.dpr}
-                onContextLost={qualityState.downgradeToLow}
-                reduceMotion={reduceMotion}
               />
             )}
 
@@ -715,11 +711,6 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                 loading={loading}
                 copy={copy}
                 canMutate={snapshot.canMutate}
-                quality={qualityState.tier}
-                is3dReady={qualityState.is3dDeferredReady}
-                dpr={qualityState.dpr}
-                onContextLost={qualityState.downgradeToLow}
-                reduceMotion={reduceMotion}
               />
             )}
 
@@ -733,12 +724,9 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                 setHoursChecked={setHoursChecked}
                 founderUnlocked={snapshot.founderBadgeUnlocked}
                 copy={copy}
-                reduceMotion={reduceMotion}
                 canMutate={snapshot.canMutate}
-                quality={qualityState.tier}
-                is3dReady={qualityState.is3dDeferredReady}
-                dpr={qualityState.dpr}
-                onContextLost={qualityState.downgradeToLow}
+                totalXp={snapshot.totalXp}
+                validationShakeKey={launchShakeKey}
               />
             )}
 
@@ -756,19 +744,12 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           </StepStage>
         </div>
 
-        <div className="hidden lg:block">
-          <FloMascot
-            stepKey={currentStepKey}
-            state={floState}
-            copy={copy}
-            reduceMotion={reduceMotion}
-            quality={qualityState.tier}
-            is3dReady={qualityState.is3dDeferredReady}
-            dpr={qualityState.dpr}
-            onContextLost={qualityState.downgradeToLow}
-          />
-        </div>
-      </main>
+        <OnboardingCompanionPanel
+          stepKey={currentStepKey}
+          copy={copy}
+          variant="desktop"
+        />
+      </m.main>
 
       <XPBar
         totalXp={snapshot.totalXp}
@@ -783,6 +764,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
         copy={copy}
         reduceMotion={reduceMotion}
       />
-    </div>
+      </div>
+    </OnboardingMotionProvider>
   );
 }

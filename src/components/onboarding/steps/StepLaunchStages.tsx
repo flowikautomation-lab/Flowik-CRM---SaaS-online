@@ -2,13 +2,27 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
-import { Award, CheckCircle2, Flame, Send, ShieldCheck, Sparkles } from "lucide-react";
+import { AnimatePresence, m } from "framer-motion";
+import { ArrowRight, Award, Flame, Send, ShieldCheck } from "lucide-react";
 import type { OnboardingCopy } from "@/i18n/onboarding";
 import type { OnboardingSnapshot } from "@/lib/onboarding/server";
 import type { SandboxReplyData } from "@/app/onboarding/actions";
-import { StageSceneSlot } from "@/components/onboarding/StageSceneSlot";
 import type { QualityTier } from "@/lib/onboarding/quality-tier";
+import {
+  MOTION_DISTANCES,
+  MOTION_DURATIONS,
+  MOTION_EASINGS,
+  MOTION_VARIANTS,
+} from "@/lib/motion";
+import {
+  AnimatedCheck,
+  AnimatedField,
+  CountUp,
+  ProgressTrack,
+  StepBlockItem,
+  StepBlockStagger,
+  useMotionPreferences,
+} from "@/components/onboarding/motion";
 
 export interface SandboxMessageItem {
   id: string;
@@ -17,6 +31,12 @@ export interface SandboxMessageItem {
   scoreData?: SandboxReplyData;
 }
 
+const SCORE_TONES = {
+  hot: "border-[#40C4AA]/40 bg-[rgba(64,196,170,0.14)] text-[#40C4AA]",
+  warm: "border-[#FFBD4C]/40 bg-[rgba(255,189,76,0.14)] text-[#FFBD4C]",
+  cold: "border-[#33CFFF]/40 bg-[rgba(51,207,255,0.12)] text-[#33CFFF]",
+} as const;
+
 export function StepSandbox({
   snapshot,
   messages,
@@ -24,11 +44,6 @@ export function StepSandbox({
   loading,
   copy,
   canMutate,
-  quality = "low",
-  is3dReady = false,
-  dpr = [1, 1],
-  onContextLost,
-  reduceMotion = false,
 }: {
   snapshot: OnboardingSnapshot;
   messages: SandboxMessageItem[];
@@ -42,9 +57,14 @@ export function StepSandbox({
   onContextLost?: () => void;
   reduceMotion?: boolean;
 }) {
+  const { shouldReduceMotion, shouldPauseLoops } = useMotionPreferences();
   const [draft, setDraft] = useState("");
   const remaining = Math.max(0, snapshot.sandbox.maxMessages - snapshot.sandbox.messagesUsed);
-  const latestScore = [...messages].reverse().find((m) => m.scoreData)?.scoreData;
+  const latestScore = [...messages].reverse().find((msg) => msg.scoreData)?.scoreData;
+  const tempKey =
+    latestScore?.leadTemp === "hot" || latestScore?.leadTemp === "cold"
+      ? latestScore.leadTemp
+      : "warm";
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,87 +74,159 @@ export function StepSandbox({
     await onSendSandboxMessage(text);
   };
 
+  const hoverAnim = shouldReduceMotion ? undefined : { y: MOTION_DISTANCES.hoverLiftY };
+  const tapAnim = shouldReduceMotion ? undefined : { scale: MOTION_DISTANCES.tapScale };
+  const microTransition = {
+    duration: MOTION_DURATIONS.instant,
+    ease: MOTION_EASINGS.standard,
+  };
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <StepBlockStagger className="space-y-5">
+      <StepBlockItem index={0} className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-xl sm:text-2xl font-semibold text-white">{copy.steps.sandbox.title}</h2>
-          <p className="text-sm text-white/60 mt-1">{copy.steps.sandbox.subtitle}</p>
+          <h2 tabIndex={-1} className="text-xl sm:text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+            {copy.steps.sandbox.title}
+          </h2>
+          <p className="text-sm text-[#A4ABB8] mt-1">{copy.steps.sandbox.subtitle}</p>
         </div>
-        <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-mono text-white/80">
-          {copy.steps.sandbox.budgetLabel}: {remaining}
+        <span className="rounded-full border border-[#272835] bg-[#1A1B25] px-3 py-1 text-xs font-mono tabular-nums text-[#F8F9FB]">
+          {copy.steps.sandbox.budgetLabel}: <CountUp value={remaining} />
         </span>
-      </div>
+      </StepBlockItem>
 
-      <StageSceneSlot
-        scene="chatBubbles"
-        quality={quality}
-        is3dReady={is3dReady && !reduceMotion}
-        dpr={dpr}
-        onContextLost={onContextLost}
-        leadTemp={latestScore?.leadTemp ?? "warm"}
-        a11yLabel={copy.sceneA11y.chatBubbles}
-      />
+      <StepBlockItem index={1}>
+        <div className="rounded-xl border border-[#272835] bg-[#0D0D12] p-4 space-y-3 min-h-[180px] max-h-[250px] overflow-y-auto">
+          {messages.length === 0 && !loading ? (
+            <p className="text-xs text-[#808897] text-center py-10">
+              {copy.steps.sandbox.minInteractionsHint}
+            </p>
+          ) : (
+            <AnimatePresence initial={false}>
+              {messages.map((msg) => (
+                <m.div
+                  key={msg.id}
+                  variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.fadeUp}
+                  initial="hidden"
+                  animate="visible"
+                  exit="exit"
+                  className={`flex ${msg.sender === "lead" ? "justify-end" : "justify-start"}`}
+                >
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                      msg.sender === "lead"
+                        ? "bg-[#2563EB] text-white"
+                        : "bg-[#1A1B25] border border-[#272835] text-[#F8F9FB]"
+                    }`}
+                  >
+                    {msg.text}
+                  </div>
+                </m.div>
+              ))}
 
-      <div className="rounded-2xl border border-white/10 bg-[#141419] p-4 space-y-3 min-h-[160px] max-h-[240px] overflow-y-auto">
-        {messages.length === 0 ? (
-          <p className="text-xs text-white/50 text-center py-8">
-            {copy.steps.sandbox.minInteractionsHint}
-          </p>
-        ) : (
-          messages.map((m) => (
-            <div
-              key={m.id}
-              className={`flex ${m.sender === "lead" ? "justify-end" : "justify-start"}`}
-            >
-              <div
-                className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
-                  m.sender === "lead"
-                    ? "bg-[#246BFF] text-white"
-                    : "bg-[#18181F] border border-white/10 text-white/90"
-                }`}
-              >
-                {m.text}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-
-      {latestScore && (
-        <div
-          aria-live="polite"
-          className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
-        >
-          <div className="flex items-center gap-2">
-            <Flame className="w-4 h-4 text-emerald-300 shrink-0" />
-            <span className="text-white/90">{latestScore.intentSummary}</span>
-          </div>
-          <span className="font-mono font-semibold text-emerald-300">
-            {copy.steps.sandbox.liveScoreTitle}: {latestScore.leadScore} ({latestScore.leadTemp.toUpperCase()})
-          </span>
+              {loading && (
+                <m.div
+                  key="ai-typing"
+                  variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.fadeUp}
+                  initial="hidden"
+                  animate="visible"
+                  exit="exit"
+                  className="flex justify-start"
+                >
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="inline-flex items-center gap-1.5 rounded-2xl bg-[#1A1B25] border border-[#272835] px-4 py-3"
+                  >
+                    <span className="sr-only">{copy.steps.sandbox.typingLabel}</span>
+                    {[0, 1, 2].map((dot) => (
+                      <m.span
+                        key={dot}
+                        aria-hidden="true"
+                        animate={shouldPauseLoops ? undefined : { y: [0, -4, 0] }}
+                        transition={
+                          shouldPauseLoops
+                            ? undefined
+                            : {
+                                duration: MOTION_DURATIONS.slow,
+                                repeat: Infinity,
+                                delay: dot * 0.12,
+                                ease: "easeInOut",
+                              }
+                        }
+                        className="w-1.5 h-1.5 rounded-full bg-[#A4ABB8]"
+                      />
+                    ))}
+                  </div>
+                </m.div>
+              )}
+            </AnimatePresence>
+          )}
         </div>
-      )}
+      </StepBlockItem>
 
-      <form onSubmit={handleSend} className="flex gap-2">
-        <input
-          type="text"
-          disabled={!canMutate || remaining <= 0 || loading}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={copy.steps.sandbox.inputPlaceholder}
-          className="flex-1 rounded-xl border border-white/15 bg-[#141419] px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-violet-400"
-        />
-        <button
-          type="submit"
-          disabled={!canMutate || draft.trim().length < 2 || remaining <= 0 || loading}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-black hover:bg-white/90 disabled:opacity-45 cursor-pointer"
-        >
-          <Send className="w-3.5 h-3.5" />
-          <span>{copy.steps.sandbox.sendButton}</span>
-        </button>
-      </form>
-    </div>
+      <AnimatePresence mode="wait" initial={false}>
+        {latestScore && (
+          <m.div
+            key={`${latestScore.leadScore}-${latestScore.leadTemp}`}
+            aria-live="polite"
+            variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.popIn}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className={`rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs ${SCORE_TONES[tempKey]}`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Flame className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="text-[#F8F9FB] truncate">{latestScore.intentSummary}</span>
+            </div>
+            <span className="font-mono font-semibold tabular-nums shrink-0">
+              {copy.steps.sandbox.liveScoreTitle}:{" "}
+              <CountUp
+                value={latestScore.leadScore}
+                from={0}
+                animateOnMount
+                suffix={` (${latestScore.leadTemp.toUpperCase()})`}
+              />
+            </span>
+          </m.div>
+        )}
+      </AnimatePresence>
+
+      <StepBlockItem index={2}>
+        <form onSubmit={handleSend} className="flex gap-2 items-center">
+          <AnimatedField className="flex-1">
+            <input
+              type="text"
+              disabled={!canMutate || remaining <= 0 || loading}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={copy.steps.sandbox.inputPlaceholder}
+              className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none"
+            />
+          </AnimatedField>
+          <m.button
+            type="submit"
+            disabled={!canMutate || draft.trim().length < 2 || remaining <= 0 || loading}
+            whileHover={
+              !canMutate || draft.trim().length < 2 || remaining <= 0 || loading
+                ? undefined
+                : hoverAnim
+            }
+            whileTap={
+              !canMutate || draft.trim().length < 2 || remaining <= 0 || loading
+                ? undefined
+                : tapAnim
+            }
+            transition={microTransition}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-45 cursor-pointer shrink-0 transition-colors"
+          >
+            <Send className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{copy.steps.sandbox.sendButton}</span>
+          </m.button>
+        </form>
+      </StepBlockItem>
+    </StepBlockStagger>
   );
 }
 
@@ -147,12 +239,9 @@ export function StepLaunch({
   setHoursChecked,
   founderUnlocked,
   copy,
-  reduceMotion,
   canMutate,
-  quality = "low",
-  is3dReady = false,
-  dpr = [1, 1],
-  onContextLost,
+  totalXp,
+  validationShakeKey = 0,
 }: {
   aiDisclosureChecked: boolean;
   setAiDisclosureChecked: (v: boolean) => void;
@@ -162,93 +251,191 @@ export function StepLaunch({
   setHoursChecked: (v: boolean) => void;
   founderUnlocked: boolean;
   copy: OnboardingCopy;
-  reduceMotion: boolean;
+  reduceMotion?: boolean;
   canMutate: boolean;
   quality?: QualityTier;
   is3dReady?: boolean;
   dpr?: [number, number];
   onContextLost?: () => void;
+  totalXp?: number;
+  validationShakeKey?: number;
 }) {
+  const { shouldReduceMotion } = useMotionPreferences();
+
+  // Single coordinated completion sequence capped at <= 1.2s
   if (founderUnlocked) {
+    const t = (delay: number, duration: number = MOTION_DURATIONS.normal) =>
+      shouldReduceMotion
+        ? { duration: MOTION_DURATIONS.reduced, delay: 0 }
+        : { duration, delay, ease: MOTION_EASINGS.standard };
+
+    const summaryRows = [
+      {
+        label: copy.steps.launch.summaryStatusLabel,
+        value: copy.steps.launch.summaryStatusValue,
+      },
+      {
+        label: copy.steps.launch.summaryComplianceLabel,
+        value: copy.steps.launch.summaryComplianceValue,
+      },
+      {
+        label: copy.steps.launch.summaryRewardLabel,
+        value:
+          typeof totalXp === "number"
+            ? `${copy.gamification.founderUnlocked} · ${totalXp} ${copy.gamification.xpLabel}`
+            : copy.gamification.founderUnlocked,
+      },
+    ];
+
     return (
-      <div className="text-center py-4 space-y-5">
-        <StageSceneSlot
-          scene="celebration"
-          quality={quality}
-          is3dReady={is3dReady && !reduceMotion}
-          dpr={dpr}
-          onContextLost={onContextLost}
-          a11yLabel={copy.sceneA11y.celebration}
-        />
-        <div>
-          <h2 className="text-2xl font-semibold text-white">{copy.steps.launch.celebrationTitle}</h2>
-          <p className="text-sm text-white/65 mt-1">{copy.steps.launch.celebrationSubtitle}</p>
-        </div>
-        <div className="flex flex-wrap justify-center gap-3 pt-2">
-          <Link
-            href="/inbox"
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#8B5CF6] to-[#10B981] px-5 py-2.5 text-sm font-semibold text-white"
+      <div className="space-y-6 py-2">
+        {/* 1) Rail completes (0.00s - 0.35s) + Final check node draws */}
+        <div className="space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="flex-1">
+              <ProgressTrack progress={1} tone="success" ariaLabel={copy.steps.launch.title} />
+            </div>
+            <m.div
+              initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={t(0, MOTION_DURATIONS.normal)}
+              className="w-10 h-10 rounded-full border border-[#40C4AA]/50 bg-[rgba(64,196,170,0.16)] flex items-center justify-center shrink-0"
+            >
+              <AnimatedCheck size={20} strokeWidth={2.6} className="text-[#40C4AA]" />
+            </m.div>
+          </div>
+
+          {/* 2) Title & subtitle fadeUp (0.18s - 0.53s) */}
+          <m.div
+            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={t(0.18, MOTION_DURATIONS.normal)}
           >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>{copy.controls.backToCrm}</span>
+            <h2 tabIndex={-1} className="text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+              {copy.steps.launch.celebrationTitle}
+            </h2>
+            <p className="text-sm text-[#A4ABB8] mt-1">{copy.steps.launch.celebrationSubtitle}</p>
+          </m.div>
+        </div>
+
+        {/* 3) Summary card staggers in (0.35s - 0.80s) */}
+        <m.div
+          initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={t(0.35, MOTION_DURATIONS.normal)}
+          className="rounded-xl border border-[#272835] bg-[#1A1B25] divide-y divide-[#272835]"
+        >
+          {summaryRows.map((row, idx) => (
+            <m.div
+              key={row.label}
+              initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={t(0.42 + idx * 0.08, MOTION_DURATIONS.fast)}
+              className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+            >
+              <span className="text-[#808897]">{row.label}</span>
+              <span className="text-[#F8F9FB] font-medium inline-flex items-center gap-1.5">
+                {idx === 2 && <Award className="w-3.5 h-3.5 text-[#40C4AA]" aria-hidden="true" />}
+                <span>{row.value}</span>
+              </span>
+            </m.div>
+          ))}
+        </m.div>
+
+        {/* 4) Primary Dashboard CTA finishes cleanly <= 1.15s */}
+        <m.div
+          initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={t(0.75, MOTION_DURATIONS.normal)}
+          className="flex flex-wrap items-center gap-3 pt-1"
+        >
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white transition-colors"
+          >
+            <span>{copy.steps.launch.goToDashboardCta}</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Link>
           <Link
             href="/settings"
-            className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-medium text-white hover:bg-white/10"
+            className="inline-flex items-center gap-2 rounded-lg border border-[#353849] bg-[#1A1B25] hover:bg-[#272835] px-4 py-2.5 text-sm font-medium text-[#F8F9FB] transition-colors"
           >
             <span>{copy.controls.backToSettings}</span>
           </Link>
-        </div>
+        </m.div>
       </div>
     );
   }
 
+  const checklist = [
+    {
+      checked: aiDisclosureChecked,
+      set: setAiDisclosureChecked,
+      label: copy.steps.launch.checkAiDisclosure,
+    },
+    {
+      checked: handoffChecked,
+      set: setHandoffChecked,
+      label: copy.steps.launch.checkHumanHandoff,
+    },
+    {
+      checked: hoursChecked,
+      set: setHoursChecked,
+      label: copy.steps.launch.checkBusinessHours,
+    },
+  ];
+
   return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="text-xl sm:text-2xl font-semibold text-white">{copy.steps.launch.title}</h2>
-        <p className="text-sm text-white/60 mt-1">{copy.steps.launch.subtitle}</p>
-      </div>
+    <StepBlockStagger className="space-y-5">
+      <StepBlockItem index={0}>
+        <h2 tabIndex={-1} className="text-xl sm:text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+          {copy.steps.launch.title}
+        </h2>
+        <p className="text-sm text-[#A4ABB8] mt-1">{copy.steps.launch.subtitle}</p>
+      </StepBlockItem>
 
-      <div className="space-y-3">
-        {[
-          {
-            checked: aiDisclosureChecked,
-            set: setAiDisclosureChecked,
-            label: copy.steps.launch.checkAiDisclosure,
-          },
-          {
-            checked: handoffChecked,
-            set: setHandoffChecked,
-            label: copy.steps.launch.checkHumanHandoff,
-          },
-          {
-            checked: hoursChecked,
-            set: setHoursChecked,
-            label: copy.steps.launch.checkBusinessHours,
-          },
-        ].map((item) => (
-          <label
-            key={item.label}
-            className="flex items-start gap-3 rounded-xl border border-white/12 bg-[#141419] p-4 text-sm text-white cursor-pointer hover:border-white/25"
-          >
-            <input
-              type="checkbox"
-              disabled={!canMutate}
-              checked={item.checked}
-              onChange={(e) => item.set(e.target.checked)}
-              className="mt-1 rounded border-white/30 bg-[#0E0E13] text-emerald-500"
-            />
-            <span className="leading-relaxed">{item.label}</span>
-          </label>
-        ))}
-      </div>
+      <StepBlockItem index={1} className="space-y-3">
+        {checklist.map((item) => {
+          const shouldShake = !shouldReduceMotion && validationShakeKey > 0 && !item.checked;
+          return (
+            <m.label
+              key={`${item.label}-${shouldShake ? validationShakeKey : 0}`}
+              variants={MOTION_VARIANTS.errorShake}
+              initial="idle"
+              animate={shouldShake ? "shake" : "idle"}
+              className={`flex items-start justify-between gap-3 rounded-xl border p-4 text-sm cursor-pointer transition-colors ${
+                item.checked
+                  ? "border-[#40C4AA]/40 bg-[rgba(64,196,170,0.08)] text-[#F8F9FB]"
+                  : "border-[#272835] bg-[#1A1B25] text-[#A4ABB8] hover:border-[#353849] hover:text-[#F8F9FB]"
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  disabled={!canMutate}
+                  checked={item.checked}
+                  onChange={(e) => item.set(e.target.checked)}
+                  className="mt-0.5 rounded border-[#353849] bg-[#14161F] accent-[#40C4AA]"
+                />
+                <span className="leading-relaxed">{item.label}</span>
+              </div>
+              <span className="w-4 h-4 shrink-0 mt-0.5 flex items-center justify-center">
+                {item.checked && (
+                  <AnimatedCheck size={14} strokeWidth={2.5} className="text-[#40C4AA]" />
+                )}
+              </span>
+            </m.label>
+          );
+        })}
+      </StepBlockItem>
 
-      <div className="rounded-xl border border-violet-500/25 bg-violet-500/10 p-3.5 flex items-center gap-2.5 text-xs text-violet-200">
-        <ShieldCheck className="w-4 h-4 text-violet-300 shrink-0" />
-        <span>{copy.gamification.founderGoal}</span>
-      </div>
-    </div>
+      <StepBlockItem index={2}>
+        <div className="rounded-xl border border-[#272835] bg-[#1A1B25] p-3.5 flex items-center gap-2.5 text-xs text-[#A4ABB8]">
+          <ShieldCheck className="w-4 h-4 text-[#40C4AA] shrink-0" aria-hidden="true" />
+          <span>{copy.gamification.founderGoal}</span>
+        </div>
+      </StepBlockItem>
+    </StepBlockStagger>
   );
 }
 
@@ -268,27 +455,35 @@ export function StepBonus({
   const data = copy.steps[stepKey];
 
   return (
-    <div className="space-y-5">
-      <div className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/35 bg-violet-500/15 px-3 py-1 text-xs font-mono text-violet-200">
-        <Sparkles className="w-3.5 h-3.5" />
-        <span>{copy.timeline.bonusTag}</span>
-      </div>
+    <StepBlockStagger className="space-y-5">
+      <StepBlockItem index={0}>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2563EB]/40 bg-[rgba(37,99,235,0.14)] px-2.5 py-0.5 text-[11px] font-mono font-semibold text-[#EFF8FF]">
+          PRO · {copy.timeline.bonusTag}
+        </span>
+      </StepBlockItem>
 
-      <div>
-        <h2 className="text-xl sm:text-2xl font-semibold text-white">{data.title}</h2>
-        <p className="text-sm text-white/60 mt-1">{data.subtitle}</p>
-      </div>
+      <StepBlockItem index={1}>
+        <h2 tabIndex={-1} className="text-xl sm:text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+          {data.title}
+        </h2>
+        <p className="text-sm text-[#A4ABB8] mt-1">{data.subtitle}</p>
+      </StepBlockItem>
 
-      <label className="flex items-center gap-3 rounded-xl border border-white/12 bg-[#141419] p-4 text-sm text-white cursor-pointer">
-        <input
-          type="checkbox"
-          disabled={!canMutate}
-          checked={enabled}
-          onChange={(e) => setEnabled(e.target.checked)}
-          className="rounded border-white/30 bg-[#0E0E13] text-emerald-500"
-        />
-        <span>{data.toggleLabel}</span>
-      </label>
-    </div>
+      <StepBlockItem index={2}>
+        <label className="flex items-center justify-between gap-3 rounded-xl border border-[#272835] bg-[#1A1B25] p-4 text-sm text-[#F8F9FB] cursor-pointer hover:border-[#353849] transition-colors">
+          <div className="flex items-center gap-3">
+            <input
+              type="checkbox"
+              disabled={!canMutate}
+              checked={enabled}
+              onChange={(e) => setEnabled(e.target.checked)}
+              className="rounded border-[#353849] bg-[#14161F] accent-[#2563EB]"
+            />
+            <span>{data.toggleLabel}</span>
+          </div>
+          {enabled && <AnimatedCheck size={14} strokeWidth={2.5} className="text-[#40C4AA]" />}
+        </label>
+      </StepBlockItem>
+    </StepBlockStagger>
   );
 }

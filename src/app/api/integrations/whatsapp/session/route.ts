@@ -1,0 +1,306 @@
+import { NextRequest } from "next/server";
+import { getEffectiveWorkspaceLimits } from "@config/plans";
+import { authorizeWorkspaceRequest } from "@/lib/security/authorize";
+import { emitSecurityEvent } from "@/lib/security/audit";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import {
+  CURRENT_RISK_ACK_VERSION,
+  generateManagedSessionName,
+  isActiveWhatsAppStatus,
+  toSafeWhatsAppSessionDTO,
+} from "@/lib/whatsapp/types";
+import { getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
+import {
+  WahaCapacityError,
+  WahaUnavailableError,
+  getWahaAdapter,
+} from "@/lib/whatsapp/waha-adapter";
+import {
+  createSessionBodySchema,
+  createSupabaseWhatsAppRepository,
+  detectUntrustedOverrideKeys,
+  getWhatsAppSessionRepository,
+  jsonNoStore,
+} from "@/lib/whatsapp/session-service";
+
+function withNoStoreRateLimit(rl: Awaited<ReturnType<typeof checkRateLimit>>, msg: string) {
+  const res = buildRateLimitResponse(rl, msg);
+  res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  res.headers.set("Pragma", "no-cache");
+  res.headers.set("X-Content-Type-Options", "nosniff");
+  return res;
+}
+
+function attachNoStore(res: Response) {
+  res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  res.headers.set("Pragma", "no-cache");
+  res.headers.set("X-Content-Type-Options", "nosniff");
+  return res;
+}
+
+/**
+ * POST /api/integrations/whatsapp/session
+ * Creates or reuses the workspace's managed WhatsApp QR session.
+ * Strictly owner/admin, CSRF-protected, requires explicit risk acknowledgment,
+ * enforces plan limits and global MAX_WAHA_SESSIONS capacity.
+ * Ignores any WAHA URL, API key, session name, or webhook URL passed by the client.
+ */
+export async function POST(req: NextRequest) {
+  const auth = await authorizeWorkspaceRequest(req, "api:whatsapp:manage");
+  if (!auth.ok) return attachNoStore(auth.response);
+
+  const userRl = await checkRateLimit("whatsapp_session_mutate", `user:${auth.ctx.userId}`);
+  if (!userRl.allowed) {
+    return withNoStoreRateLimit(userRl, "Muitas tentativas. Aguarde alguns segundos.");
+  }
+  const wsRl = await checkRateLimit("whatsapp_session_mutate", `ws:${auth.ctx.organizationId}`);
+  if (!wsRl.allowed) {
+    return withNoStoreRateLimit(wsRl, "Muitas tentativas no workspace. Aguarde alguns segundos.");
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await req.json();
+  } catch {
+    return jsonNoStore(
+      { error: "Não foi possível processar a solicitação.", code: "invalid_json" },
+      { status: 400 }
+    );
+  }
+
+  // Audit & ignore any attempt to override infrastructure settings from the client
+  const untrustedKeys = detectUntrustedOverrideKeys(rawBody);
+  if (untrustedKeys.length > 0) {
+    await emitSecurityEvent({
+      organizationId: auth.ctx.organizationId,
+      requestId: auth.ctx.requestId,
+      actorUserId: auth.ctx.userId,
+      eventType: "whatsapp_untrusted_override_ignored",
+      resource: "api:whatsapp:manage",
+      severity: "warning",
+      ipAddress: auth.ctx.ipAddress,
+      metadata: { ignoredKeys: untrustedKeys },
+    });
+  }
+
+  const parsed = createSessionBodySchema.safeParse(rawBody);
+  if (!parsed.success) {
+    await emitSecurityEvent({
+      organizationId: auth.ctx.organizationId,
+      requestId: auth.ctx.requestId,
+      actorUserId: auth.ctx.userId,
+      eventType: "whatsapp_session_blocked",
+      resource: "api:whatsapp:manage",
+      severity: "info",
+      ipAddress: auth.ctx.ipAddress,
+      metadata: { reason: "risk_ack_required" },
+    });
+    return jsonNoStore(
+      {
+        error: "Confirme a ciência de risco antes de gerar o QR code.",
+        code: "risk_ack_required",
+      },
+      { status: 400 }
+    );
+  }
+
+  const repoOverride = getWhatsAppSessionRepository();
+  const repo = repoOverride ?? (() => {
+    const admin = createSupabaseAdminClient();
+    return admin ? createSupabaseWhatsAppRepository(admin) : null;
+  })();
+
+  if (!repo) {
+    return jsonNoStore(
+      { error: "Não foi possível gerar o QR agora. Tente novamente em instantes.", status: "error", code: "db_unavailable" },
+      { status: 503 }
+    );
+  }
+
+  let config;
+  try {
+    config = getWahaRuntimeConfig();
+  } catch {
+    await emitSecurityEvent({
+      organizationId: auth.ctx.organizationId,
+      requestId: auth.ctx.requestId,
+      actorUserId: auth.ctx.userId,
+      eventType: "whatsapp_session_failed",
+      resource: "api:whatsapp:manage",
+      severity: "critical",
+      ipAddress: auth.ctx.ipAddress,
+      metadata: { reason: "invalid_waha_config" },
+    });
+    return jsonNoStore(
+      { error: "Não foi possível gerar o QR agora. Tente novamente em instantes.", status: "error", code: "waha_unavailable" },
+      { status: 503 }
+    );
+  }
+
+  const forceNew = Boolean(parsed.data.forceNew);
+  const existingSessions = await repo.listWorkspaceSessions(auth.ctx.organizationId);
+  const activeSessions = existingSessions.filter((s) => isActiveWhatsAppStatus(s.connection_status));
+  const reusable = !forceNew ? existingSessions[0] ?? null : null;
+
+  // Return immediately when reusing an already connected session
+  if (reusable && reusable.connection_status === "connected" && !forceNew) {
+    return jsonNoStore(
+      { session: toSafeWhatsAppSessionDTO(reusable), reused: true },
+      { status: 200 }
+    );
+  }
+
+  const limits = getEffectiveWorkspaceLimits({
+    planSlug: auth.ctx.entitlements.planSlug,
+    isTrialing: auth.ctx.entitlements.isTrial,
+  });
+  const maxNumbers = limits.maxWhatsappNumbers;
+
+  const isReusableAlreadyActive = Boolean(reusable && isActiveWhatsAppStatus(reusable.connection_status));
+  const projectedActiveCount = isReusableAlreadyActive
+    ? activeSessions.length
+    : activeSessions.length + 1;
+
+  if (projectedActiveCount > maxNumbers) {
+    await emitSecurityEvent({
+      organizationId: auth.ctx.organizationId,
+      requestId: auth.ctx.requestId,
+      actorUserId: auth.ctx.userId,
+      eventType: "whatsapp_session_blocked",
+      resource: "api:whatsapp:manage",
+      severity: "warning",
+      ipAddress: auth.ctx.ipAddress,
+      metadata: { reason: "plan_limit_exceeded", activeCount: activeSessions.length, maxNumbers },
+    });
+    return jsonNoStore(
+      {
+        error: `Limite de números de WhatsApp do seu plano atingido (${maxNumbers}).`,
+        status: "plan_limit",
+        code: "plan_limit_exceeded",
+        maxNumbers,
+      },
+      { status: 403 }
+    );
+  }
+
+  const globalActiveCount = await repo.countGlobalActiveSessions(reusable?.id);
+  if (globalActiveCount >= config.maxSessions) {
+    await emitSecurityEvent({
+      organizationId: auth.ctx.organizationId,
+      requestId: auth.ctx.requestId,
+      actorUserId: auth.ctx.userId,
+      eventType: "whatsapp_capacity_exceeded",
+      resource: "api:whatsapp:manage",
+      severity: "warning",
+      ipAddress: auth.ctx.ipAddress,
+      metadata: { globalActiveCount, maxSessions: config.maxSessions },
+    });
+    return jsonNoStore(
+      {
+        error: "Não foi possível gerar o QR agora. Tente novamente em instantes.",
+        status: "no_capacity",
+        code: "no_capacity",
+      },
+      { status: 503 }
+    );
+  }
+
+  const tenantId = reusable?.tenant_id ?? (await repo.resolveTenantId(auth.ctx.organizationId));
+  if (!tenantId) {
+    return jsonNoStore(
+      {
+        error: "Não foi possível gerar o QR agora. Tente novamente em instantes.",
+        status: "error",
+        code: "tenant_not_found",
+      },
+      { status: 404 }
+    );
+  }
+
+  const managedSessionName = reusable?.waha_session_name || generateManagedSessionName();
+  const adapter = getWahaAdapter();
+  let snapshot;
+  try {
+    snapshot = await adapter.createAndStartSession({
+      sessionName: managedSessionName,
+      webhookUrl: config.webhookPublicUrl,
+      webhookHmacSecret: config.webhookHmacSecret || "",
+    });
+  } catch (err) {
+    if (err instanceof WahaCapacityError) {
+      await emitSecurityEvent({
+        organizationId: auth.ctx.organizationId,
+        requestId: auth.ctx.requestId,
+        actorUserId: auth.ctx.userId,
+        eventType: "whatsapp_capacity_exceeded",
+        resource: "api:whatsapp:manage",
+        severity: "warning",
+        ipAddress: auth.ctx.ipAddress,
+        metadata: { reason: "waha_upstream_capacity" },
+      });
+      return jsonNoStore(
+        {
+          error: "Não foi possível gerar o QR agora. Tente novamente em instantes.",
+          status: "no_capacity",
+          code: "no_capacity",
+        },
+        { status: 503 }
+      );
+    }
+
+    const isUnavailable = err instanceof WahaUnavailableError;
+    await emitSecurityEvent({
+      organizationId: auth.ctx.organizationId,
+      requestId: auth.ctx.requestId,
+      actorUserId: auth.ctx.userId,
+      eventType: "whatsapp_session_failed",
+      resource: "api:whatsapp:manage",
+      severity: "warning",
+      ipAddress: auth.ctx.ipAddress,
+      metadata: { reason: isUnavailable ? "waha_unavailable" : "adapter_error" },
+    });
+    return jsonNoStore(
+      {
+        error: "Não foi possível gerar o QR agora. Tente novamente em instantes.",
+        status: "error",
+        code: "waha_unavailable",
+      },
+      { status: 503 }
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  const saved = await repo.upsertSession({
+    id: reusable?.id,
+    workspaceId: auth.ctx.organizationId,
+    tenantId,
+    wahaSessionName: managedSessionName,
+    status: snapshot.status,
+    phoneLast4: snapshot.phoneLast4,
+    riskAckVersion: parsed.data.riskAckVersion || CURRENT_RISK_ACK_VERSION,
+    riskAckBy: auth.ctx.userId,
+    riskAckAt: nowIso,
+  });
+
+  await emitSecurityEvent({
+    organizationId: auth.ctx.organizationId,
+    requestId: auth.ctx.requestId,
+    actorUserId: auth.ctx.userId,
+    eventType: reusable ? "whatsapp_session_reused" : "whatsapp_session_created",
+    resource: "api:whatsapp:manage",
+    severity: "info",
+    ipAddress: auth.ctx.ipAddress,
+    metadata: {
+      sessionId: saved.id,
+      status: saved.connection_status,
+      riskAckVersion: saved.risk_ack_version,
+      mode: adapter.mode,
+    },
+  });
+
+  return jsonNoStore(
+    { session: toSafeWhatsAppSessionDTO(saved), reused: Boolean(reusable) },
+    { status: reusable ? 200 : 201 }
+  );
+}

@@ -5,9 +5,14 @@ import { emitSecurityEvent } from "@/lib/security/audit";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
+  INTEGRATION_PLAN_ACCESS,
+  evaluateIntegrationAccess,
+} from "@config/access";
+import {
   CHANNEL_CATALOG,
   CHANNEL_KEYS,
   CHANNEL_SAVE_REQUEST_SCHEMA,
+  CHANNEL_TOGGLE_REQUEST_SCHEMA,
   buildMaskedSecrets,
   decryptChannelSecrets,
   encryptChannelSecrets,
@@ -70,12 +75,22 @@ export async function GET(req: NextRequest) {
   const channels = CHANNEL_KEYS.map((key) => {
     const meta = CHANNEL_CATALOG[key];
     const row = byChannel.get(key);
+    const planRule = INTEGRATION_PLAN_ACCESS[key];
+    const decision = evaluateIntegrationAccess({
+      planSlug: auth.ctx.entitlements.planSlug,
+      role: auth.ctx.role,
+      channel: key,
+      isMutation: false,
+    });
     return {
       channel: key,
       group: meta.group,
       label: meta.label,
       providerLabel: meta.providerLabel,
       supportsMetaChallenge: meta.supportsMetaChallenge,
+      minimumPlan: planRule.minimumPlan,
+      availability: planRule.availability,
+      allowedOnCurrentPlan: decision.allowed,
       configured: Boolean(row),
       status: (row?.status ?? "disconnected") as "connected" | "disconnected" | "error",
       publicConfig: (row?.public_config as Record<string, unknown>) ?? {},
@@ -92,6 +107,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     channels,
+    planSlug: auth.ctx.entitlements.planSlug,
     recentEvents: events ?? [],
     billing: org
       ? {
@@ -136,6 +152,19 @@ export async function POST(req: NextRequest) {
   }
 
   const { channel, syncEnabled, validateNow, config } = parsedReq.data;
+
+  const planDecision = evaluateIntegrationAccess({
+    planSlug: auth.ctx.entitlements.planSlug,
+    role: auth.ctx.role,
+    channel,
+    isMutation: true,
+  });
+  if (!planDecision.allowed) {
+    return NextResponse.json(
+      { error: planDecision.reason, code: planDecision.code, minimumPlan: planDecision.minimumPlan },
+      { status: planDecision.httpStatus }
+    );
+  }
 
   let publicConfig: Record<string, string>;
   let incomingSecrets: Record<string, string>;
@@ -277,6 +306,73 @@ export async function POST(req: NextRequest) {
     },
     liveTest,
   });
+}
+
+export async function PATCH(req: NextRequest) {
+  const auth = await authorizeWorkspaceRequest(req, "api:integrations:manage");
+  if (!auth.ok) return auth.response;
+
+  const rl = await checkRateLimit("api", `integrations:manage:${auth.ctx.organizationId}`);
+  if (!rl.allowed) return buildRateLimitResponse(rl);
+
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "JSON inválido." }, { status: 400 });
+  }
+
+  const parsed = CHANNEL_TOGGLE_REQUEST_SCHEMA.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Payload inválido." }, { status: 400 });
+  }
+
+  const { channel, syncEnabled } = parsed.data;
+  const planDecision = evaluateIntegrationAccess({
+    planSlug: auth.ctx.entitlements.planSlug,
+    role: auth.ctx.role,
+    channel,
+    isMutation: true,
+  });
+  if (!planDecision.allowed) {
+    return NextResponse.json(
+      { error: planDecision.reason, code: planDecision.code, minimumPlan: planDecision.minimumPlan },
+      { status: planDecision.httpStatus }
+    );
+  }
+
+  const admin = createSupabaseAdminClient();
+  if (!admin) {
+    return NextResponse.json({ error: "Database service unavailable" }, { status: 503 });
+  }
+
+  const nowIso = new Date().toISOString();
+  const { error } = await admin
+    .from("channel_integrations")
+    .update({
+      sync_enabled: syncEnabled,
+      updated_by: auth.ctx.userId,
+      updated_at: nowIso,
+    })
+    .eq("organization_id", auth.ctx.organizationId)
+    .eq("channel", channel);
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  await emitSecurityEvent({
+    organizationId: auth.ctx.organizationId,
+    requestId: auth.ctx.requestId,
+    actorUserId: auth.ctx.userId,
+    eventType: `integration:${channel}:toggled`,
+    resource: "api:integrations:manage",
+    severity: "info",
+    ipAddress: auth.ctx.ipAddress,
+    metadata: { channel, syncEnabled },
+  });
+
+  return NextResponse.json({ ok: true, channel, syncEnabled });
 }
 
 export async function DELETE(req: NextRequest) {

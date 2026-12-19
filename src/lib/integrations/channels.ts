@@ -8,6 +8,11 @@ export const CHANNEL_KEYS = [
   "whatsapp_meta",
   "instagram_direct",
   "facebook_messenger",
+  "google_calendar",
+  "google_sheets",
+  "notion",
+  "webhooks",
+  "telegram",
   "olx",
   "webmotors",
 ] as const;
@@ -17,7 +22,17 @@ export type ChannelStatus = "connected" | "disconnected" | "error";
 
 export interface ChannelMeta {
   key: ChannelKey;
-  group: "whatsapp" | "instagram" | "facebook" | "olx" | "webmotors";
+  group:
+    | "whatsapp"
+    | "instagram"
+    | "facebook"
+    | "google_calendar"
+    | "google_sheets"
+    | "notion"
+    | "webhooks"
+    | "telegram"
+    | "olx"
+    | "webmotors";
   label: string;
   providerLabel: string;
   supportsMetaChallenge: boolean;
@@ -52,6 +67,41 @@ export const CHANNEL_CATALOG: Record<ChannelKey, ChannelMeta> = {
     providerLabel: "Meta Graph API",
     supportsMetaChallenge: true,
   },
+  google_calendar: {
+    key: "google_calendar",
+    group: "google_calendar",
+    label: "Google Calendar",
+    providerLabel: "Google Calendar API v3",
+    supportsMetaChallenge: false,
+  },
+  google_sheets: {
+    key: "google_sheets",
+    group: "google_sheets",
+    label: "Google Sheets",
+    providerLabel: "Google Sheets API v4",
+    supportsMetaChallenge: false,
+  },
+  notion: {
+    key: "notion",
+    group: "notion",
+    label: "Notion",
+    providerLabel: "Notion API (2022-06-28)",
+    supportsMetaChallenge: false,
+  },
+  webhooks: {
+    key: "webhooks",
+    group: "webhooks",
+    label: "Webhooks",
+    providerLabel: "HTTP HTTPS + HMAC-SHA256",
+    supportsMetaChallenge: false,
+  },
+  telegram: {
+    key: "telegram",
+    group: "telegram",
+    label: "Telegram",
+    providerLabel: "Telegram Bot API",
+    supportsMetaChallenge: false,
+  },
   olx: {
     key: "olx",
     group: "olx",
@@ -73,6 +123,11 @@ export const CHANNEL_SECRET_FIELDS: Record<ChannelKey, readonly string[]> = {
   whatsapp_meta: ["accessToken", "appSecret"],
   instagram_direct: ["accessToken", "appSecret"],
   facebook_messenger: ["pageAccessToken", "appSecret"],
+  google_calendar: ["accessToken"],
+  google_sheets: ["accessToken"],
+  notion: ["integrationToken"],
+  webhooks: ["signingSecret"],
+  telegram: ["botToken", "webhookSecret"],
   olx: ["accessToken", "webhookSecret"],
   webmotors: ["apiKey", "webhookSecret"],
 };
@@ -116,6 +171,37 @@ export const facebookMessengerSchema = z.object({
   appSecret: z.string().trim().min(8).max(512).optional(),
 });
 
+export const googleCalendarSchema = z.object({
+  calendarId: z.string().trim().min(1).max(256).default("primary"),
+  accessToken: z.string().trim().min(10).max(4096).optional(),
+});
+
+export const googleSheetsSchema = z.object({
+  spreadsheetId: z.string().trim().min(10, "Informe o Spreadsheet ID do Google Sheets.").max(256),
+  sheetName: z.string().trim().max(128).optional(),
+  accessToken: z.string().trim().min(10).max(4096).optional(),
+});
+
+export const notionSchema = z.object({
+  databaseId: z.string().trim().max(128).optional(),
+  integrationToken: z.string().trim().min(10).max(1024).optional(),
+});
+
+export const webhooksSchema = z.object({
+  endpointUrl: safeHttpsUrl,
+  events: z
+    .string()
+    .trim()
+    .max(512)
+    .default("lead.created,message.received,stage.changed"),
+  signingSecret: z.string().trim().min(8).max(512).optional(),
+});
+
+export const telegramSchema = z.object({
+  botToken: z.string().trim().min(15).max(256).optional(),
+  webhookSecret: z.string().trim().min(8).max(256).optional(),
+});
+
 export const olxSchema = z.object({
   apiBaseUrl: safeHttpsUrl.default("https://apps.olx.com.br"),
   clientId: z.string().trim().min(2, "Informe o Client ID da OLX.").max(256),
@@ -143,6 +229,11 @@ export const CHANNEL_TEST_REQUEST_SCHEMA = z.object({
   config: z.record(z.string(), z.unknown()).optional(),
 });
 
+export const CHANNEL_TOGGLE_REQUEST_SCHEMA = z.object({
+  channel: z.enum(CHANNEL_KEYS),
+  syncEnabled: z.boolean(),
+});
+
 export function parseChannelConfig(
   channel: ChannelKey,
   rawConfig: Record<string, unknown>
@@ -166,6 +257,21 @@ export function parseChannelConfig(
       break;
     case "facebook_messenger":
       parsed = facebookMessengerSchema.parse(cleaned);
+      break;
+    case "google_calendar":
+      parsed = googleCalendarSchema.parse(cleaned);
+      break;
+    case "google_sheets":
+      parsed = googleSheetsSchema.parse(cleaned);
+      break;
+    case "notion":
+      parsed = notionSchema.parse(cleaned);
+      break;
+    case "webhooks":
+      parsed = webhooksSchema.parse(cleaned);
+      break;
+    case "telegram":
+      parsed = telegramSchema.parse(cleaned);
       break;
     case "olx":
       parsed = olxSchema.parse(cleaned);
@@ -258,15 +364,11 @@ function extractApiError(data: Record<string, unknown> | null, fallback: string)
     const msg = (nestedErr as Record<string, unknown>).message;
     if (typeof msg === "string" && msg) return msg;
   }
+  if (typeof data.description === "string" && data.description) return data.description;
   if (typeof data.message === "string" && data.message) return data.message;
   return fallback;
 }
 
-/**
- * Executes a real, outbound HTTP check against the provider API.
- * Never mocks success: any missing credential, SSRF violation, HTTP non-2xx,
- * or network failure returns status "error" with the real diagnostic reason.
- */
 export async function testChannelConnectionLive(
   channel: ChannelKey,
   publicConfig: Record<string, string>,
@@ -276,6 +378,8 @@ export async function testChannelConnectionLive(
 
   try {
     let url: URL;
+    let method: "GET" | "POST" = "GET";
+    let body: string | undefined;
     const headers: Record<string, string> = { Accept: "application/json" };
 
     switch (channel) {
@@ -350,6 +454,103 @@ export async function testChannelConnectionLive(
         break;
       }
 
+      case "google_calendar": {
+        const calendarId = publicConfig.calendarId || "primary";
+        const accessToken = secrets.accessToken;
+        if (!accessToken) {
+          return {
+            ok: false,
+            status: "error",
+            error: "Informe o Access Token OAuth do Google Calendar (escopo calendar.events).",
+            testedAt,
+          };
+        }
+        url = assertSafeExternalUrl(
+          `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}`
+        );
+        headers["Authorization"] = `Bearer ${accessToken}`;
+        break;
+      }
+
+      case "google_sheets": {
+        const spreadsheetId = publicConfig.spreadsheetId;
+        const accessToken = secrets.accessToken;
+        if (!spreadsheetId || !accessToken) {
+          return {
+            ok: false,
+            status: "error",
+            error: "Credenciais Google Sheets incompletas (Spreadsheet ID e Access Token obrigatórios).",
+            testedAt,
+          };
+        }
+        url = assertSafeExternalUrl(
+          `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=spreadsheetId,properties.title`
+        );
+        headers["Authorization"] = `Bearer ${accessToken}`;
+        break;
+      }
+
+      case "notion": {
+        const integrationToken = secrets.integrationToken;
+        if (!integrationToken) {
+          return {
+            ok: false,
+            status: "error",
+            error: "Informe o Internal Integration Token do Notion.",
+            testedAt,
+          };
+        }
+        url = assertSafeExternalUrl("https://api.notion.com/v1/users/me");
+        headers["Authorization"] = `Bearer ${integrationToken}`;
+        headers["Notion-Version"] = "2022-06-28";
+        break;
+      }
+
+      case "webhooks": {
+        const endpointUrl = publicConfig.endpointUrl;
+        if (!endpointUrl) {
+          return {
+            ok: false,
+            status: "error",
+            error: "Informe uma URL HTTPS pública para o Webhook.",
+            testedAt,
+          };
+        }
+        url = assertSafeExternalUrl(endpointUrl);
+        method = "POST";
+        body = JSON.stringify({
+          event: "integration.ping",
+          source: "flowik_crm",
+          sentAt: testedAt,
+        });
+        headers["Content-Type"] = "application/json";
+        headers["X-Flowik-Event"] = "integration.ping";
+        if (secrets.signingSecret) {
+          const sig = crypto
+            .createHmac("sha256", secrets.signingSecret)
+            .update(body, "utf8")
+            .digest("hex");
+          headers["X-Flowik-Signature-256"] = `sha256=${sig}`;
+        }
+        break;
+      }
+
+      case "telegram": {
+        const botToken = secrets.botToken;
+        if (!botToken) {
+          return {
+            ok: false,
+            status: "error",
+            error: "Informe o Bot Token fornecido pelo @BotFather.",
+            testedAt,
+          };
+        }
+        url = assertSafeExternalUrl(
+          `https://api.telegram.org/bot${encodeURIComponent(botToken)}/getMe`
+        );
+        break;
+      }
+
       case "olx": {
         const rawBase = (publicConfig.apiBaseUrl || "https://apps.olx.com.br").replace(/\/+$/, "");
         const clientId = publicConfig.clientId;
@@ -397,8 +598,9 @@ export async function testChannelConnectionLive(
     }
 
     const res = await fetch(url.toString(), {
-      method: "GET",
+      method,
       headers,
+      body,
       cache: "no-store",
       signal: AbortSignal.timeout(10000),
     });
@@ -416,10 +618,28 @@ export async function testChannelConnectionLive(
 
     const identity: Record<string, string> = {};
     if (data) {
-      for (const field of ["name", "username", "verified_name", "display_phone_number", "quality_rating", "status", "email"]) {
+      for (const field of [
+        "name",
+        "username",
+        "verified_name",
+        "display_phone_number",
+        "quality_rating",
+        "status",
+        "email",
+        "summary",
+      ]) {
         if (typeof data[field] === "string" && data[field]) {
           identity[field] = data[field] as string;
         }
+      }
+      if (data.properties && typeof data.properties === "object") {
+        const title = (data.properties as Record<string, unknown>).title;
+        if (typeof title === "string" && title) identity.title = title;
+      }
+      if (data.result && typeof data.result === "object") {
+        const tg = data.result as Record<string, unknown>;
+        if (typeof tg.username === "string" && tg.username) identity.username = `@${tg.username}`;
+        if (typeof tg.first_name === "string" && tg.first_name) identity.name = tg.first_name;
       }
       if (typeof data.id === "string" || typeof data.id === "number") {
         identity.id = String(data.id);
@@ -484,6 +704,50 @@ export function normalizeInboundLeadPayload(
   payload: Record<string, unknown>
 ): NormalizedInboundLead | null {
   switch (channel) {
+    case "google_calendar":
+    case "google_sheets":
+    case "notion":
+      return null;
+
+    case "telegram": {
+      const msg = (payload.message && typeof payload.message === "object"
+        ? payload.message
+        : payload.edited_message && typeof payload.edited_message === "object"
+          ? payload.edited_message
+          : null) as Record<string, unknown> | null;
+      if (!msg) return null;
+      const from = (msg.from && typeof msg.from === "object" ? msg.from : {}) as Record<string, unknown>;
+      const first = typeof from.first_name === "string" ? from.first_name : "";
+      const last = typeof from.last_name === "string" ? from.last_name : "";
+      const fullName = `${first} ${last}`.trim();
+      const username = typeof from.username === "string" ? `@${from.username}` : "";
+      const text = typeof msg.text === "string" ? msg.text : null;
+      return {
+        externalId: typeof msg.message_id === "number" || typeof msg.message_id === "string" ? String(msg.message_id) : null,
+        name: fullName || username || "Lead Telegram",
+        phone: null,
+        email: null,
+        message: text,
+        source: "telegram",
+      };
+    }
+
+    case "webhooks": {
+      const name = typeof payload.name === "string" ? payload.name : typeof payload.nome === "string" ? payload.nome : "";
+      const email = typeof payload.email === "string" ? payload.email : null;
+      const phone = typeof payload.phone === "string" ? payload.phone : typeof payload.telefone === "string" ? payload.telefone : null;
+      const message = typeof payload.message === "string" ? payload.message : typeof payload.mensagem === "string" ? payload.mensagem : null;
+      if (!name && !email && !phone) return null;
+      return {
+        externalId: typeof payload.id === "string" || typeof payload.id === "number" ? String(payload.id) : null,
+        name: name || "Lead Webhook",
+        phone,
+        email,
+        message,
+        source: "webhooks",
+      };
+    }
+
     case "whatsapp_meta":
     case "instagram_direct":
     case "facebook_messenger": {

@@ -1,44 +1,94 @@
 import crypto from "crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { wahaWebhookSchema } from "@/lib/security/validation";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import { emitSecurityEvent } from "@/lib/security/audit";
 import { extractClientIp } from "@/lib/security/session";
-import { recordFirstRealLeadQualified } from "@/lib/onboarding/analytics";
+import { mapWahaStatusToManagedStatus } from "@/lib/whatsapp/types";
+import { forwardWahaMessageToN8n } from "@/lib/whatsapp/webhook-forwarder";
+import {
+  computeTimeToConnectMs,
+  recordWebhookFailureAndCheckAlert,
+} from "@/lib/whatsapp/observability";
+import {
+  createSupabaseWhatsAppRepository,
+  extractWahaPhoneLast4,
+  getWhatsAppSessionRepository,
+  hasSecretInQueryParams,
+  jsonNoStore,
+  verifyWahaWebhookSignature,
+} from "@/lib/whatsapp/session-service";
 
 const MAX_REPLAY_AGE_SECONDS = 300;
 
-function verifyWahaHmac(rawBody: string, signatureHeader: string | null, secret: string): boolean {
-  if (!signatureHeader) return false;
-  const cleanSig = signatureHeader.replace(/^sha256=/i, "").trim().toLowerCase();
-  const expected = crypto.createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
-  const bufA = Buffer.from(cleanSig, "utf8");
-  const bufB = Buffer.from(expected, "utf8");
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
+function parseTimestampSeconds(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return null;
+  // Convert milliseconds to seconds when needed
+  return num > 1e12 ? Math.floor(num / 1000) : Math.floor(num);
 }
 
 /**
- * High-throughput WAHA WhatsApp webhook ingestion (< 1s ack + async queue + DLQ).
- * Protected by HMAC-SHA256 signature, timestamp replay window, and idempotent queue insert.
+ * High-throughput WAHA webhook ingestion (< 1s ack + idempotent async queue).
+ * Security controls:
+ *   - Rejects secrets passed in URL query parameters
+ *   - Validates HMAC signature in constant time (supports x-waha-signature SHA-256
+ *     and native WAHA x-webhook-hmac + x-webhook-hmac-algorithm SHA-512/SHA-256)
+ *   - Enforces timestamp replay tolerance (300s)
+ *   - Confirms session belongs to a registered workspace before accepting
+ *   - Updates status strictly via least-privilege DB RPC
+ *   - Never logs or returns WAHA session names, keys, or URLs
  */
 export async function POST(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") || crypto.randomUUID();
   const ipAddress = extractClientIp(req);
-  const webhookSecret = process.env.WAHA_WEBHOOK_HMAC_SECRET;
 
+  async function trackWebhookFailure(reason: string, organizationId?: string | null) {
+    const spike = recordWebhookFailureAndCheckAlert({ scope: "waha_webhook" });
+    if (spike.shouldAlert) {
+      await emitSecurityEvent({
+        organizationId: organizationId ?? null,
+        requestId,
+        actorType: "webhook",
+        eventType: "waha_webhook_failure_spike",
+        resource: "api:webhooks:waha",
+        severity: "critical",
+        ipAddress,
+        metadata: { failureCount: spike.count, latestReason: reason },
+      });
+    }
+  }
+
+  if (hasSecretInQueryParams(req.nextUrl)) {
+    await emitSecurityEvent({
+      requestId,
+      actorType: "webhook",
+      eventType: "waha_webhook_secret_in_url_rejected",
+      resource: "api:webhooks:waha",
+      severity: "warning",
+      ipAddress,
+    });
+    await trackWebhookFailure("secret_in_url");
+    return jsonNoStore(
+      { error: "Secrets must not be passed in URL query parameters." },
+      { status: 400 }
+    );
+  }
+
+  const webhookSecret = process.env.WAHA_WEBHOOK_HMAC_SECRET?.trim();
   if (!webhookSecret) {
-    return NextResponse.json(
-      { error: "WAHA_WEBHOOK_HMAC_SECRET is not configured" },
+    return jsonNoStore(
+      { error: "Webhook verification secret is not configured." },
       { status: 503 }
     );
   }
 
-  const tsHeader = req.headers.get("x-waha-timestamp");
+  const tsHeader = req.headers.get("x-waha-timestamp") || req.headers.get("x-webhook-timestamp");
   if (tsHeader) {
-    const tsSec = Number(tsHeader);
-    if (!Number.isFinite(tsSec) || Math.abs(Math.floor(Date.now() / 1000) - tsSec) > MAX_REPLAY_AGE_SECONDS) {
+    const tsSec = parseTimestampSeconds(tsHeader);
+    if (tsSec === null || Math.abs(Math.floor(Date.now() / 1000) - tsSec) > MAX_REPLAY_AGE_SECONDS) {
       await emitSecurityEvent({
         requestId,
         actorType: "webhook",
@@ -46,15 +96,33 @@ export async function POST(req: NextRequest) {
         resource: "api:webhooks:waha",
         severity: "warning",
         ipAddress,
-        metadata: { tsHeader },
       });
-      return NextResponse.json({ error: "Stale webhook timestamp" }, { status: 400 });
+      await trackWebhookFailure("replay_rejected_header");
+      return jsonNoStore({ error: "Stale webhook timestamp." }, { status: 400 });
     }
   }
 
   const rawBody = await req.text();
-  const sigHeader = req.headers.get("x-waha-signature");
-  if (!verifyWahaHmac(rawBody, sigHeader, webhookSecret)) {
+  const nativeHmac = req.headers.get("x-webhook-hmac");
+  const nativeAlg = req.headers.get("x-webhook-hmac-algorithm");
+  const customSig = req.headers.get("x-waha-signature");
+
+  const validSignature = nativeHmac
+    ? verifyWahaWebhookSignature({
+        rawBody,
+        signatureHeader: nativeHmac,
+        algorithmHeader: nativeAlg,
+        secret: webhookSecret,
+        defaultAlgorithm: "sha512",
+      })
+    : verifyWahaWebhookSignature({
+        rawBody,
+        signatureHeader: customSig,
+        secret: webhookSecret,
+        defaultAlgorithm: "sha256",
+      });
+
+  if (!validSignature) {
     await emitSecurityEvent({
       requestId,
       actorType: "webhook",
@@ -63,96 +131,215 @@ export async function POST(req: NextRequest) {
       severity: "critical",
       ipAddress,
     });
-    return NextResponse.json({ error: "Invalid WAHA webhook signature" }, { status: 401 });
+    await trackWebhookFailure("invalid_signature");
+    return jsonNoStore({ error: "Invalid webhook signature." }, { status: 401 });
   }
 
   let parsedJson: unknown;
   try {
     parsedJson = JSON.parse(rawBody);
   } catch {
-    return NextResponse.json({ error: "Malformed JSON" }, { status: 400 });
+    return jsonNoStore({ error: "Malformed JSON." }, { status: 400 });
   }
 
   const parsed = wahaWebhookSchema.safeParse(parsedJson);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Invalid WAHA webhook structure", details: parsed.error.flatten() },
+    return jsonNoStore(
+      { error: "Invalid webhook structure." },
       { status: 400 }
     );
   }
 
-  const rl = await checkRateLimit("webhook", `waha:${parsed.data.session}`);
+  // Fallback replay check from payload timestamp when header timestamp is absent
+  if (!tsHeader && "timestamp" in parsed.data && parsed.data.timestamp !== undefined) {
+    const payloadTs = parseTimestampSeconds(parsed.data.timestamp);
+    if (
+      payloadTs !== null &&
+      Math.abs(Math.floor(Date.now() / 1000) - payloadTs) > MAX_REPLAY_AGE_SECONDS
+    ) {
+      await emitSecurityEvent({
+        requestId,
+        actorType: "webhook",
+        eventType: "waha_webhook_replay_rejected",
+        resource: "api:webhooks:waha",
+        severity: "warning",
+        ipAddress,
+      });
+      await trackWebhookFailure("replay_rejected_payload");
+      return jsonNoStore({ error: "Stale webhook timestamp." }, { status: 400 });
+    }
+  }
+
+  // Hash session identifier before placing in rate-limit bucket key
+  const sessionBucketHash = crypto
+    .createHash("sha256")
+    .update(parsed.data.session)
+    .digest("hex")
+    .slice(0, 16);
+
+  const rl = await checkRateLimit("webhook", `waha:${sessionBucketHash}`);
   if (!rl.allowed) {
-    return buildRateLimitResponse(rl, "WAHA ingestion rate limit exceeded");
+    const res = buildRateLimitResponse(rl, "Webhook rate limit exceeded.");
+    res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    res.headers.set("Pragma", "no-cache");
+    res.headers.set("X-Content-Type-Options", "nosniff");
+    return res;
   }
 
-  const admin = createSupabaseAdminClient();
-  if (!admin) {
-    return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+  const repoOverride = getWhatsAppSessionRepository();
+  const repo = repoOverride ?? (() => {
+    const admin = createSupabaseAdminClient();
+    return admin ? createSupabaseWhatsAppRepository(admin) : null;
+  })();
+
+  if (!repo) {
+    return jsonNoStore({ error: "Database unavailable." }, { status: 503 });
   }
 
-  // Resolve workspace strictly by registered WhatsApp session name
-  const { data: waSession } = await admin
-    .from("whatsapp_sessions")
-    .select("tenant_id")
-    .eq("session_name", parsed.data.session)
-    .maybeSingle();
-
-  const idempotencyKey =
-    parsed.data.id ||
-    crypto
-      .createHash("sha256")
-      .update(`${parsed.data.session}:${rawBody}`)
-      .digest("hex");
-
-  const { error: insertErr } = await admin.from("webhook_ingestion_queue").insert({
-    organization_id: waSession?.tenant_id ?? null,
-    source: "waha",
-    idempotency_key: idempotencyKey,
-    payload: parsed.data,
-    status: "queued",
-  });
-
-  if (insertErr && insertErr.code === "23505") {
-    return NextResponse.json({ accepted: true, duplicate: true }, { status: 202 });
-  }
-
-  if (insertErr) {
-    return NextResponse.json({ error: "Failed to enqueue webhook" }, { status: 500 });
-  }
-
-  // Alert monitoring if WAHA session went disconnected/failed
-  if (
-    parsed.data.event === "session.status" &&
-    String(parsed.data.payload?.status || "").toUpperCase() === "FAILED"
-  ) {
+  // Confirm session belongs to a known workspace before accepting
+  const waSession = await repo.findSessionByWahaName(parsed.data.session);
+  if (!waSession || !waSession.workspace_id) {
     await emitSecurityEvent({
-      organizationId: waSession?.tenant_id ?? null,
       requestId,
       actorType: "webhook",
-      eventType: "waha_session_disconnected",
+      eventType: "waha_webhook_unknown_session",
       resource: "api:webhooks:waha",
-      severity: "critical",
+      severity: "warning",
       ipAddress,
-      metadata: { session: parsed.data.session },
+      metadata: { event: parsed.data.event, sessionHash: sessionBucketHash },
     });
+    await trackWebhookFailure("unknown_session");
+    return jsonNoStore({ error: "Unknown session." }, { status: 404 });
   }
 
-  // Record activation milestone `first_real_lead_qualified` on real inbound WhatsApp message
-  if (parsed.data.event === "message" && waSession?.tenant_id) {
-    const { data: tenantRow } = await admin
-      .from("tenants")
-      .select("organization_id, onboarding_completed")
-      .eq("id", waSession.tenant_id)
-      .maybeSingle();
+  const idempotencyKey =
+    req.headers.get("x-webhook-request-id")?.trim() ||
+    parsed.data.id ||
+    crypto.createHash("sha256").update(`${waSession.id}:${rawBody}`).digest("hex");
 
-    if (tenantRow?.organization_id && tenantRow.onboarding_completed) {
-      await recordFirstRealLeadQualified({
-        workspaceId: tenantRow.organization_id as string,
-        source: "whatsapp_waha",
+  let enqueueResult: { duplicate: boolean };
+  try {
+    enqueueResult = await repo.enqueueWebhookEvent({
+      workspaceId: waSession.workspace_id,
+      idempotencyKey,
+      payload: parsed.data,
+    });
+  } catch {
+    await emitSecurityEvent({
+      organizationId: waSession.workspace_id,
+      requestId,
+      actorType: "webhook",
+      eventType: "waha_webhook_enqueue_failed",
+      resource: "api:webhooks:waha",
+      severity: "warning",
+      ipAddress,
+      metadata: { sessionId: waSession.id },
+    });
+    await trackWebhookFailure("enqueue_failed", waSession.workspace_id);
+    return jsonNoStore({ error: "Failed to enqueue webhook." }, { status: 500 });
+  }
+
+  if (enqueueResult.duplicate) {
+    return jsonNoStore({ accepted: true, duplicate: true }, { status: 202 });
+  }
+
+  // Process session.status transitions immediately via least-privilege RPC
+  if (parsed.data.event === "session.status") {
+    const mappedStatus = mapWahaStatusToManagedStatus(parsed.data.payload?.status);
+    const phoneLast4 = extractWahaPhoneLast4(parsed.data.payload);
+
+    await repo.updateStatusViaRpc({
+      wahaSessionName: waSession.waha_session_name,
+      status: mappedStatus,
+      phoneLast4,
+    });
+
+    if (mappedStatus === "connected") {
+      const timeToConnectMs = computeTimeToConnectMs({
+        startedAtIso: waSession.risk_ack_at ?? waSession.created_at,
+      });
+      await repo.syncChannelIntegrationStatus({
+        workspaceId: waSession.workspace_id,
+        tenantId: waSession.tenant_id,
+        status: "connected",
+      });
+      await emitSecurityEvent({
+        organizationId: waSession.workspace_id,
+        requestId,
+        actorType: "webhook",
+        eventType: "whatsapp_session_connected",
+        resource: "api:webhooks:waha",
+        severity: "info",
+        ipAddress,
+        metadata: {
+          sessionId: waSession.id,
+          phoneLast4,
+          ...(timeToConnectMs !== null ? { timeToConnectMs } : {}),
+        },
+      });
+    } else if (mappedStatus === "failed") {
+      await repo.syncChannelIntegrationStatus({
+        workspaceId: waSession.workspace_id,
+        tenantId: waSession.tenant_id,
+        status: "error",
+      });
+      await emitSecurityEvent({
+        organizationId: waSession.workspace_id,
+        requestId,
+        actorType: "webhook",
+        eventType: "whatsapp_session_failed",
+        resource: "api:webhooks:waha",
+        severity: "critical",
+        ipAddress,
+        metadata: { sessionId: waSession.id },
+      });
+    } else if (mappedStatus === "disconnected") {
+      const unexpectedDrop = waSession.connection_status === "connected";
+      await repo.syncChannelIntegrationStatus({
+        workspaceId: waSession.workspace_id,
+        tenantId: waSession.tenant_id,
+        status: "disconnected",
+      });
+      await emitSecurityEvent({
+        organizationId: waSession.workspace_id,
+        requestId,
+        actorType: "webhook",
+        eventType: "whatsapp_session_disconnected",
+        resource: "api:webhooks:waha",
+        severity: unexpectedDrop ? "critical" : "warning",
+        ipAddress,
+        metadata: {
+          sessionId: waSession.id,
+          ...(unexpectedDrop ? { unexpectedDrop: true } : {}),
+        },
       });
     }
   }
 
-  return NextResponse.json({ accepted: true, queued: true, requestId }, { status: 202 });
+  // Schedule async forwarding & onboarding milestone without blocking < 1s ack
+  if (parsed.data.event === "message") {
+    const forwardMeta = {
+      workspaceId: waSession.workspace_id,
+      sessionId: waSession.id,
+      requestId,
+    };
+    const asyncWork = async () => {
+      await Promise.allSettled([
+        forwardWahaMessageToN8n(parsed.data as Record<string, unknown>, forwardMeta),
+        repo.recordFirstRealLeadMilestone({
+          workspaceId: waSession.workspace_id!,
+          tenantId: waSession.tenant_id,
+        }),
+      ]);
+    };
+
+    try {
+      after(asyncWork);
+    } catch {
+      // Outside Next.js request context (e.g., unit tests): run fire-and-forget
+      void asyncWork().catch(() => undefined);
+    }
+  }
+
+  return jsonNoStore({ accepted: true, queued: true, requestId }, { status: 202 });
 }

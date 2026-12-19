@@ -474,9 +474,9 @@ export const en = {
     },
     activities: {
       title: "Sales Activities",
-      subtitle: "Chronological log of calls, emails, AI qualifications, and follow-ups.",
+      subtitle: "Chronological log of WhatsApp conversations, emails, AI qualifications, and follow-ups.",
       logActivity: "Log Activity",
-      placeholder: "Describe the follow-up or call note...",
+      placeholder: "Describe the follow-up or conversation note...",
     },
     billing: {
       title: "Subscription & Billing",

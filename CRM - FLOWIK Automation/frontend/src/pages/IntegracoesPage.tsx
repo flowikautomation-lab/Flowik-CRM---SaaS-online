@@ -1,0 +1,1350 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
+import { useAuth } from '@/contexts/AuthContext'
+import { useTenant } from '@/contexts/TenantContext'
+import { supabase } from '@/lib/supabase'
+import { WhatsAppQrModal } from '@/components/integrations/WhatsAppQrModal'
+import {
+  FintechButton,
+  FintechCard,
+  PageHeader,
+  SkeletonBlock,
+  StatusBadge,
+  ToggleSwitch,
+  UnderlineTabs,
+} from '@/components/ui/fintech'
+import {
+  AlertCircle,
+  Bell,
+  Calendar,
+  Camera,
+  Check,
+  Copy,
+  ExternalLink,
+  FileText,
+  Lock,
+  MessageCircle,
+  MessagesSquare,
+  Plus,
+  RefreshCw,
+  Search,
+  Send,
+  ShoppingBag,
+  SlidersHorizontal,
+  Table2,
+  Webhook,
+  X,
+  Car,
+} from 'lucide-react'
+
+type ChannelKey =
+  | 'whatsapp_waha'
+  | 'whatsapp_meta'
+  | 'instagram_direct'
+  | 'facebook_messenger'
+  | 'google_calendar'
+  | 'google_sheets'
+  | 'notion'
+  | 'webhooks'
+  | 'telegram'
+  | 'olx'
+  | 'webmotors'
+
+type CatalogId =
+  | 'google_calendar'
+  | 'google_sheets'
+  | 'whatsapp'
+  | 'notion'
+  | 'webhooks'
+  | 'telegram'
+  | 'instagram_direct'
+  | 'facebook_messenger'
+  | 'olx'
+  | 'webmotors'
+
+type IntegrationCategory = 'canais' | 'produtividade' | 'automacao'
+type FilterTab = 'todos' | 'conectados' | 'desconectados'
+
+interface FieldSpec {
+  name: string
+  label: string
+  placeholder: string
+  type: 'text' | 'url' | 'password'
+  required?: boolean
+  helper?: string
+}
+
+interface CatalogApp {
+  id: CatalogId
+  channels: ChannelKey[]
+  name: string
+  description: string
+  category: IntegrationCategory
+  minimumPlan: 'start' | 'professional'
+  availability: 'active' | 'coming_soon'
+  docsUrl: string
+  tileBg: string
+  tileFg: string
+  icon: React.ComponentType<{ className?: string }>
+  scopes?: string
+}
+
+interface ServerChannelDTO {
+  channel: ChannelKey
+  status: 'connected' | 'disconnected' | 'error'
+  publicConfig: Record<string, unknown>
+  secretsMasked: Record<string, string>
+  webhookUrl: string | null
+  syncEnabled: boolean
+  lastTestedAt: string | null
+  lastError: string | null
+  allowedOnCurrentPlan?: boolean
+}
+
+const CATALOG_APPS: CatalogApp[] = [
+  {
+    id: 'google_calendar',
+    channels: ['google_calendar'],
+    name: 'Google Calendar',
+    description: 'Sincronize agendamentos comerciais e disponibilidade de reuniões automaticamente.',
+    category: 'produtividade',
+    minimumPlan: 'start',
+    availability: 'active',
+    docsUrl: 'https://developers.google.com/calendar',
+    tileBg: '#1A73E8',
+    tileFg: '#FFFFFF',
+    icon: Calendar,
+    scopes: 'calendar.events',
+  },
+  {
+    id: 'google_sheets',
+    channels: ['google_sheets'],
+    name: 'Google Sheets',
+    description: 'Envie leads qualificados e atualizações de funil diretamente para suas planilhas.',
+    category: 'produtividade',
+    minimumPlan: 'start',
+    availability: 'active',
+    docsUrl: 'https://developers.google.com/sheets/api',
+    tileBg: '#0F9D58',
+    tileFg: '#FFFFFF',
+    icon: Table2,
+    scopes: 'spreadsheets',
+  },
+  {
+    id: 'whatsapp',
+    channels: ['whatsapp_waha'],
+    name: 'WhatsApp',
+    description: 'Conecte seu WhatsApp por QR code para atendimento e qualificação automática no CRM.',
+    category: 'canais',
+    minimumPlan: 'start',
+    availability: 'active',
+    docsUrl: 'https://faq.whatsapp.com',
+    tileBg: '#25D366',
+    tileFg: '#0D0D12',
+    icon: MessageCircle,
+  },
+  {
+    id: 'notion',
+    channels: ['notion'],
+    name: 'Notion',
+    description: 'Sincronize bases de leads, notas de atendimento e playbooks comerciais com seu Notion.',
+    category: 'produtividade',
+    minimumPlan: 'professional',
+    availability: 'active',
+    docsUrl: 'https://developers.notion.com',
+    tileBg: '#FFFFFF',
+    tileFg: '#0D0D12',
+    icon: FileText,
+    scopes: 'insert_content, read_content',
+  },
+  {
+    id: 'webhooks',
+    channels: ['webhooks'],
+    name: 'Webhooks',
+    description: 'Envie e receba eventos automaticamente em endpoints HTTPS próprios assinados via HMAC.',
+    category: 'automacao',
+    minimumPlan: 'professional',
+    availability: 'active',
+    docsUrl: 'https://docs.flowik.online/webhooks',
+    tileBg: '#353849',
+    tileFg: '#F8F9FB',
+    icon: Webhook,
+  },
+  {
+    id: 'telegram',
+    channels: ['telegram'],
+    name: 'Telegram',
+    description: 'Receba mensagens de leads pelo seu Bot do Telegram direto na caixa de entrada.',
+    category: 'canais',
+    minimumPlan: 'professional',
+    availability: 'active',
+    docsUrl: 'https://core.telegram.org/bots/api',
+    tileBg: '#229ED9',
+    tileFg: '#FFFFFF',
+    icon: Send,
+  },
+  {
+    id: 'instagram_direct',
+    channels: ['instagram_direct'],
+    name: 'Instagram Direct',
+    description: 'Capture e responda mensagens diretas do perfil comercial pela Meta Graph API.',
+    category: 'canais',
+    minimumPlan: 'professional',
+    availability: 'active',
+    docsUrl: 'https://developers.facebook.com/docs/instagram-platform',
+    tileBg: '#E1306C',
+    tileFg: '#FFFFFF',
+    icon: Camera,
+    scopes: 'instagram_manage_messages',
+  },
+  {
+    id: 'facebook_messenger',
+    channels: ['facebook_messenger'],
+    name: 'Facebook Messenger',
+    description: 'Centralize conversas da sua página do Facebook com histórico unificado por lead.',
+    category: 'canais',
+    minimumPlan: 'professional',
+    availability: 'active',
+    docsUrl: 'https://developers.facebook.com/docs/messenger-platform',
+    tileBg: '#0084FF',
+    tileFg: '#FFFFFF',
+    icon: MessagesSquare,
+    scopes: 'pages_messaging',
+  },
+  {
+    id: 'olx',
+    channels: ['olx'],
+    name: 'OLX',
+    description: 'Captura automática de contatos vindos de anúncios publicados na OLX.',
+    category: 'canais',
+    minimumPlan: 'professional',
+    availability: 'coming_soon',
+    docsUrl: 'https://developers.olx.com.br',
+    tileBg: '#6E0AD6',
+    tileFg: '#FFFFFF',
+    icon: ShoppingBag,
+  },
+  {
+    id: 'webmotors',
+    channels: ['webmotors'],
+    name: 'Webmotors',
+    description: 'Receba propostas e leads de veículos diretamente no seu funil comercial.',
+    category: 'canais',
+    minimumPlan: 'professional',
+    availability: 'coming_soon',
+    docsUrl: 'https://www.webmotors.com.br',
+    tileBg: '#E31C23',
+    tileFg: '#FFFFFF',
+    icon: Car,
+  },
+]
+
+const CHANNEL_FIELDS: Partial<Record<ChannelKey, FieldSpec[]>> = {
+  google_calendar: [
+    {
+      name: 'calendarId',
+      label: 'Calendar ID',
+      placeholder: 'primary',
+      type: 'text',
+      required: true,
+      helper: 'Use "primary" para a agenda principal ou o ID da agenda compartilhada.',
+    },
+    {
+      name: 'accessToken',
+      label: 'Access Token OAuth (calendar.events)',
+      placeholder: 'ya29...',
+      type: 'password',
+      required: true,
+      helper: 'Armazenado com criptografia AES-256-GCM no servidor.',
+    },
+  ],
+  google_sheets: [
+    {
+      name: 'spreadsheetId',
+      label: 'Spreadsheet ID',
+      placeholder: '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms',
+      type: 'text',
+      required: true,
+    },
+    {
+      name: 'sheetName',
+      label: 'Nome da aba (opcional)',
+      placeholder: 'Leads',
+      type: 'text',
+    },
+    {
+      name: 'accessToken',
+      label: 'Access Token OAuth (spreadsheets)',
+      placeholder: 'ya29...',
+      type: 'password',
+      required: true,
+    },
+  ],
+  whatsapp_meta: [
+    {
+      name: 'phoneNumberId',
+      label: 'Phone Number ID (Meta)',
+      placeholder: '104293847561029',
+      type: 'text',
+      required: true,
+    },
+    {
+      name: 'wabaId',
+      label: 'WABA ID',
+      placeholder: '192837465564738',
+      type: 'text',
+      required: true,
+    },
+    {
+      name: 'accessToken',
+      label: 'Access Token permanente',
+      placeholder: 'EAAG...',
+      type: 'password',
+      required: true,
+    },
+    {
+      name: 'appSecret',
+      label: 'App Secret (opcional)',
+      placeholder: 'Valida assinatura X-Hub-Signature-256',
+      type: 'password',
+    },
+  ],
+  notion: [
+    {
+      name: 'integrationToken',
+      label: 'Internal Integration Token',
+      placeholder: 'ntn_... ou secret_...',
+      type: 'password',
+      required: true,
+    },
+    {
+      name: 'databaseId',
+      label: 'Database ID (opcional)',
+      placeholder: 'ID do banco de dados compartilhado',
+      type: 'text',
+    },
+  ],
+  webhooks: [
+    {
+      name: 'endpointUrl',
+      label: 'URL de destino (HTTPS)',
+      placeholder: 'https://hooks.seudominio.com.br/flowik',
+      type: 'url',
+      required: true,
+    },
+    {
+      name: 'events',
+      label: 'Eventos inscritos',
+      placeholder: 'lead.created,message.received,stage.changed',
+      type: 'text',
+    },
+    {
+      name: 'signingSecret',
+      label: 'Segredo HMAC-SHA256 (opcional)',
+      placeholder: 'Mínimo 8 caracteres',
+      type: 'password',
+    },
+  ],
+  telegram: [
+    {
+      name: 'botToken',
+      label: 'Bot Token (@BotFather)',
+      placeholder: '123456789:AAH...',
+      type: 'password',
+      required: true,
+    },
+    {
+      name: 'webhookSecret',
+      label: 'Segredo do webhook (opcional)',
+      placeholder: 'Mínimo 8 caracteres',
+      type: 'password',
+    },
+  ],
+  instagram_direct: [
+    {
+      name: 'igAccountId',
+      label: 'Instagram Business Account ID',
+      placeholder: '17841400000000000',
+      type: 'text',
+      required: true,
+    },
+    {
+      name: 'pageId',
+      label: 'Facebook Page ID (opcional)',
+      placeholder: '1029384756',
+      type: 'text',
+    },
+    {
+      name: 'accessToken',
+      label: 'Access Token (instagram_manage_messages)',
+      placeholder: 'EAAG...',
+      type: 'password',
+      required: true,
+    },
+    {
+      name: 'appSecret',
+      label: 'App Secret (opcional)',
+      placeholder: 'App Secret do Meta Developers',
+      type: 'password',
+    },
+  ],
+  facebook_messenger: [
+    {
+      name: 'pageId',
+      label: 'Facebook Page ID',
+      placeholder: '1029384756',
+      type: 'text',
+      required: true,
+    },
+    {
+      name: 'pageAccessToken',
+      label: 'Page Access Token',
+      placeholder: 'EAAG...',
+      type: 'password',
+      required: true,
+    },
+    {
+      name: 'appSecret',
+      label: 'App Secret (opcional)',
+      placeholder: 'App Secret do Meta Developers',
+      type: 'password',
+    },
+  ],
+}
+
+export function IntegracoesSkeleton() {
+  return (
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6" aria-busy="true" aria-label="Carregando integrações">
+      <div className="flex items-center justify-between gap-4">
+        <div className="space-y-2">
+          <SkeletonBlock className="h-[31px] w-44" />
+          <SkeletonBlock className="h-[20px] w-80" />
+        </div>
+        <SkeletonBlock className="h-10 w-36 rounded-lg" />
+      </div>
+
+      <div className="flex gap-6 border-b border-[var(--crm-border)] pb-3">
+        <SkeletonBlock className="h-5 w-28" />
+        <SkeletonBlock className="h-5 w-24" />
+        <SkeletonBlock className="h-5 w-28" />
+      </div>
+
+      <div className="flex gap-3">
+        <SkeletonBlock className="h-10 flex-1 rounded-lg" />
+        <SkeletonBlock className="h-10 w-24 rounded-lg" />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <FintechCard key={i} className="h-[204px] flex flex-col justify-between">
+            <div className="flex items-start justify-between">
+              <SkeletonBlock className="w-11 h-11 rounded-xl" />
+              <SkeletonBlock className="w-4 h-4" />
+            </div>
+            <div className="space-y-2">
+              <SkeletonBlock className="h-4 w-32" />
+              <SkeletonBlock className="h-3.5 w-full" />
+              <SkeletonBlock className="h-3.5 w-4/5" />
+            </div>
+            <div className="flex items-center justify-between pt-2">
+              <SkeletonBlock className="h-8 w-24 rounded-lg" />
+              <SkeletonBlock className="h-[22px] w-10 rounded-full" />
+            </div>
+          </FintechCard>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function normalizePlanSlug(raw: string | null | undefined): 'start' | 'professional' | 'business' {
+  const cleaned = (raw || '').trim().toLowerCase()
+  if (cleaned === 'business') return 'business'
+  if (cleaned === 'professional') return 'professional'
+  return 'start'
+}
+
+export function IntegracoesPage() {
+  const { profile } = useAuth()
+  const { currentTenant, subscription } = useTenant()
+  const [serverChannels, setServerChannels] = useState<Map<ChannelKey, ServerChannelDTO>>(new Map())
+  const [whatsappConnected, setWhatsappConnected] = useState(false)
+  const [whatsappModalOpen, setWhatsappModalOpen] = useState(false)
+  const [planSlug, setPlanSlug] = useState<'start' | 'professional' | 'business'>(() =>
+    normalizePlanSlug(subscription?.plan_slug || currentTenant?.plano)
+  )
+  const [canManage, setCanManage] = useState(true)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const [tab, setTab] = useState<FilterTab>('todos')
+  const [search, setSearch] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState<'todos' | IntegrationCategory>('todos')
+  const [planFilter, setPlanFilter] = useState<'todos' | 'liberados' | 'em_breve'>('todos')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const filterRef = useRef<HTMLDivElement>(null)
+
+  const [waitlist, setWaitlist] = useState<string[]>([])
+
+  // Modal state
+  const [activeApp, setActiveApp] = useState<CatalogApp | null>(null)
+  const [selectedChannel, setSelectedChannel] = useState<ChannelKey>('google_calendar')
+  const [draftConfig, setDraftConfig] = useState<Record<string, string>>({})
+  const [saving, setSaving] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null)
+  const [disconnectTarget, setDisconnectTarget] = useState<{
+    app: CatalogApp
+    channel: ChannelKey
+  } | null>(null)
+  const [disconnecting, setDisconnecting] = useState(false)
+
+  useEffect(() => {
+    const prefs = (currentTenant?.crm_preferences || {}) as Record<string, unknown>
+    if (Array.isArray(prefs.integration_waitlist)) {
+      setWaitlist(prefs.integration_waitlist.filter((x): x is string => typeof x === 'string'))
+    }
+  }, [currentTenant?.crm_preferences])
+
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
+        setFilterOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFilterOpen(false)
+        setActiveApp(null)
+        setDisconnectTarget(null)
+      }
+    }
+    document.addEventListener('mousedown', onOutside)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onOutside)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [])
+
+  const loadIntegrations = useCallback(async (opts?: { silent?: boolean }) => {
+    const isSilent = Boolean(opts?.silent)
+    if (!isSilent) {
+      setLoading(true)
+      setError(null)
+    }
+    try {
+      const wsHeaders: Record<string, string> = currentTenant?.organization_id
+        ? { 'x-organization-id': currentTenant.organization_id }
+        : {}
+      const [res, waRes] = await Promise.all([
+        fetch('/api/integrations/channels', { cache: 'no-store', headers: wsHeaders }),
+        fetch('/api/integrations/whatsapp/status', {
+          cache: 'no-store',
+          headers: wsHeaders,
+          credentials: 'same-origin',
+        }).catch(() => null),
+      ])
+      if (!res.ok) {
+        if (res.status === 401) {
+          throw new Error('Sessão expirada. Faça login novamente.')
+        }
+        throw new Error(`Não foi possível carregar as integrações (HTTP ${res.status}).`)
+      }
+      const data = (await res.json()) as {
+        channels?: ServerChannelDTO[]
+        planSlug?: 'start' | 'professional' | 'business'
+        permissions?: { canManage?: boolean }
+      }
+      const map = new Map<ChannelKey, ServerChannelDTO>()
+      for (const ch of data.channels || []) {
+        map.set(ch.channel, ch)
+      }
+      setServerChannels(map)
+
+      if (waRes && waRes.ok) {
+        const waData = (await waRes.json().catch(() => ({}))) as {
+          session?: { status?: string } | null
+        }
+        setWhatsappConnected(waData.session?.status === 'connected')
+      } else {
+        setWhatsappConnected(map.get('whatsapp_waha')?.status === 'connected')
+      }
+
+      if (data.planSlug) {
+        setPlanSlug(data.planSlug)
+      } else {
+        setPlanSlug(normalizePlanSlug(subscription?.plan_slug || currentTenant?.plano))
+      }
+      if (typeof data.permissions?.canManage === 'boolean') {
+        setCanManage(data.permissions.canManage)
+      }
+    } catch (err) {
+      if (!isSilent) {
+        setError(err instanceof Error ? err.message : 'Erro ao carregar integrações.')
+      }
+    } finally {
+      if (!isSilent) {
+        setLoading(false)
+      }
+    }
+  }, [currentTenant?.organization_id, currentTenant?.plano, subscription?.plan_slug])
+
+  useEffect(() => {
+    void loadIntegrations()
+  }, [loadIntegrations])
+
+  const getAppState = useCallback(
+    (app: CatalogApp) => {
+      const primaryDto =
+        app.channels
+          .map((ch) => serverChannels.get(ch))
+          .find((dto) => dto?.status === 'connected') ||
+        serverChannels.get(app.channels[0])
+      const connected =
+        app.id === 'whatsapp'
+          ? whatsappConnected || primaryDto?.status === 'connected'
+          : primaryDto?.status === 'connected'
+      const syncEnabled =
+        app.id === 'whatsapp'
+          ? connected && (primaryDto ? Boolean(primaryDto.syncEnabled) : true)
+          : Boolean(primaryDto?.syncEnabled)
+      const isAllowed =
+        app.availability === 'active' &&
+        (app.minimumPlan === 'start' || planSlug === 'professional' || planSlug === 'business')
+      return {
+        connected,
+        syncEnabled,
+        primaryDto,
+        isAllowed,
+      }
+    },
+    [planSlug, serverChannels, whatsappConnected]
+  )
+
+  const counts = useMemo(() => {
+    let connectedCount = 0
+    for (const app of CATALOG_APPS) {
+      if (getAppState(app).connected) connectedCount++
+    }
+    return {
+      todos: CATALOG_APPS.length,
+      conectados: connectedCount,
+      desconectados: CATALOG_APPS.length - connectedCount,
+    }
+  }, [getAppState])
+
+  const visibleApps = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return CATALOG_APPS.filter((app) => {
+      const state = getAppState(app)
+      if (tab === 'conectados' && !state.connected) return false
+      if (tab === 'desconectados' && state.connected) return false
+      if (categoryFilter !== 'todos' && app.category !== categoryFilter) return false
+      if (planFilter === 'liberados' && !state.isAllowed) return false
+      if (planFilter === 'em_breve' && app.availability !== 'coming_soon') return false
+      if (
+        q &&
+        !app.name.toLowerCase().includes(q) &&
+        !app.description.toLowerCase().includes(q)
+      ) {
+        return false
+      }
+      return true
+    })
+  }, [categoryFilter, getAppState, planFilter, search, tab])
+
+  const openAppModal = (app: CatalogApp) => {
+    if (app.id === 'whatsapp') {
+      setWhatsappModalOpen(true)
+      return
+    }
+    const initialChannel =
+      app.channels.find((ch) => serverChannels.get(ch)?.status === 'connected') ||
+      app.channels[0]
+    setActiveApp(app)
+    setSelectedChannel(initialChannel)
+    setTestResult(null)
+    const dto = serverChannels.get(initialChannel)
+    const initialDraft: Record<string, string> = {}
+    if (dto?.publicConfig) {
+      for (const [k, v] of Object.entries(dto.publicConfig)) {
+        if (typeof v === 'string') initialDraft[k] = v
+      }
+    }
+    setDraftConfig(initialDraft)
+  }
+
+  const openStaffMetaModal = () => {
+    const waApp = CATALOG_APPS.find((a) => a.id === 'whatsapp')
+    if (!waApp) return
+    setActiveApp(waApp)
+    setSelectedChannel('whatsapp_meta')
+    setTestResult(null)
+    const dto = serverChannels.get('whatsapp_meta')
+    const initialDraft: Record<string, string> = {}
+    if (dto?.publicConfig) {
+      for (const [k, v] of Object.entries(dto.publicConfig)) {
+        if (typeof v === 'string') initialDraft[k] = v
+      }
+    }
+    setDraftConfig(initialDraft)
+  }
+
+  const handleToggleNotify = async (appId: string) => {
+    if (!currentTenant) return
+    const exists = waitlist.includes(appId)
+    const next = exists ? waitlist.filter((x) => x !== appId) : [...waitlist, appId]
+    setWaitlist(next)
+    const currentPrefs = (currentTenant.crm_preferences || {}) as Record<string, unknown>
+    const { error: upErr } = await (
+      supabase as unknown as {
+        from: (t: string) => {
+          update: (v: Record<string, unknown>) => {
+            eq: (c: string, val: string) => Promise<{ error: { message: string } | null }>
+          }
+        }
+      }
+    )
+      .from('tenants')
+      .update({
+        crm_preferences: { ...currentPrefs, integration_waitlist: next },
+      })
+      .eq('id', currentTenant.id)
+    if (upErr) {
+      setWaitlist(waitlist)
+      toast.error('Não foi possível salvar preferência de aviso.')
+      return
+    }
+    toast.success(
+      exists
+        ? 'Aviso removido.'
+        : 'Vamos avisar você assim que esta integração estiver disponível.'
+    )
+  }
+
+  const handleCardToggle = async (app: CatalogApp, nextChecked: boolean) => {
+    const state = getAppState(app)
+    if (!canManage) {
+      toast.error('Somente Owner e Admin podem conectar ou desconectar integrações.')
+      return
+    }
+    if (!state.isAllowed) return
+    if (app.id === 'whatsapp') {
+      setWhatsappModalOpen(true)
+      return
+    }
+    if (!nextChecked && state.connected && state.primaryDto) {
+      setDisconnectTarget({ app, channel: state.primaryDto.channel })
+      return
+    }
+    if (nextChecked && !state.connected) {
+      openAppModal(app)
+      return
+    }
+    if (state.primaryDto) {
+      try {
+        const res = await fetch('/api/integrations/channels', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ channel: state.primaryDto.channel, syncEnabled: nextChecked }),
+        })
+        if (!res.ok) {
+          const err = (await res.json().catch(() => ({}))) as { error?: string }
+          throw new Error(err.error || 'Falha ao atualizar status.')
+        }
+        await loadIntegrations()
+        toast.success(nextChecked ? 'Sincronização ativada.' : 'Sincronização pausada.')
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Erro ao atualizar toggle.')
+      }
+    }
+  }
+
+  const handleTestConnection = async () => {
+    setTesting(true)
+    setTestResult(null)
+    try {
+      const res = await fetch('/api/integrations/channels/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channel: selectedChannel, config: draftConfig }),
+      })
+      const data = (await res.json()) as {
+        ok?: boolean
+        error?: string
+        identity?: Record<string, string>
+      }
+      if (!res.ok || !data.ok) {
+        setTestResult({
+          ok: false,
+          message: data.error || 'Não foi possível validar as credenciais.',
+        })
+        return
+      }
+      const identityLabel =
+        data.identity?.name || data.identity?.username || data.identity?.title || 'Credenciais válidas'
+      setTestResult({ ok: true, message: `Conexão verificada: ${identityLabel}.` })
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        message: err instanceof Error ? err.message : 'Erro de rede ao testar conexão.',
+      })
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  const handleSaveIntegration = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!canManage) return
+    setSaving(true)
+    setTestResult(null)
+    try {
+      const res = await fetch('/api/integrations/channels', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          channel: selectedChannel,
+          syncEnabled: true,
+          validateNow: true,
+          config: draftConfig,
+        }),
+      })
+      const data = (await res.json()) as {
+        error?: string
+        integration?: { status?: string; lastError?: string | null }
+      }
+      if (!res.ok) {
+        throw new Error(data.error || 'Não foi possível salvar a integração.')
+      }
+      await loadIntegrations()
+      if (data.integration?.status === 'connected') {
+        toast.success(`${activeApp?.name} conectado com sucesso!`)
+        setActiveApp(null)
+      } else {
+        setTestResult({
+          ok: false,
+          message:
+            data.integration?.lastError ||
+            'Credenciais salvas, mas a verificação externa retornou erro.',
+        })
+      }
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        message: err instanceof Error ? err.message : 'Erro ao salvar integração.',
+      })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleConfirmDisconnect = async () => {
+    if (!disconnectTarget) return
+    setDisconnecting(true)
+    try {
+      const res = await fetch(
+        `/api/integrations/channels?channel=${encodeURIComponent(disconnectTarget.channel)}`,
+        { method: 'DELETE' }
+      )
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string }
+        throw new Error(data.error || 'Erro ao desconectar.')
+      }
+      toast.success(`${disconnectTarget.app.name} desconectado.`)
+      setDisconnectTarget(null)
+      setActiveApp(null)
+      await loadIntegrations()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao desconectar.')
+    } finally {
+      setDisconnecting(false)
+    }
+  }
+
+  if (loading) {
+    return <IntegracoesSkeleton />
+  }
+
+  if (error) {
+    return (
+      <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
+        <PageHeader
+          title="Integrações"
+          subtitle="Conecte e sincronize aplicativos externos com o Flowik CRM"
+        />
+        <FintechCard className="py-16 flex flex-col items-center justify-center text-center gap-4">
+          <div className="w-12 h-12 rounded-full bg-[var(--crm-danger-soft)] text-[var(--crm-danger-text)] flex items-center justify-center">
+            <AlertCircle className="w-5 h-5" />
+          </div>
+          <div className="space-y-1 max-w-md">
+            <h2 className="text-[18px] font-semibold text-[var(--crm-text)]">
+              Erro ao carregar integrações
+            </h2>
+            <p className="text-[14px] text-[var(--crm-text-muted)]">{error}</p>
+          </div>
+          <FintechButton variant="contrast" onClick={() => void loadIntegrations()}>
+            <RefreshCw className="w-4 h-4" />
+            <span>Tentar novamente</span>
+          </FintechButton>
+        </FintechCard>
+      </div>
+    )
+  }
+
+  const activeFields = CHANNEL_FIELDS[selectedChannel] || []
+  const activeChannelDto = serverChannels.get(selectedChannel)
+
+  return (
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
+      <PageHeader
+        title="Integrações"
+        subtitle="Conecte e sincronize aplicativos externos com o Flowik CRM"
+        actions={
+          <FintechButton
+            variant="contrast"
+            onClick={() => openAppModal(CATALOG_APPS[0])}
+            disabled={!canManage}
+          >
+            <Plus className="w-4 h-4" />
+            <span>Nova integração</span>
+          </FintechButton>
+        }
+      />
+
+      <UnderlineTabs<FilterTab>
+        activeId={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'todos', label: 'Todos os apps', count: counts.todos },
+          { id: 'conectados', label: 'Conectados', count: counts.conectados },
+          { id: 'desconectados', label: 'Desconectados', count: counts.desconectados },
+        ]}
+      />
+
+      {/* Search & Filter Row matching Figma Integrations */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-[var(--crm-text-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar integrações..."
+            className="w-full h-10 pl-10 pr-4 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-accent)]"
+          />
+        </div>
+
+        <div ref={filterRef} className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setFilterOpen((v) => !v)}
+            aria-expanded={filterOpen}
+            className="h-10 px-4 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] hover:bg-[var(--crm-surface-2)] text-[13px] font-medium text-[var(--crm-text)] inline-flex items-center gap-2 cursor-pointer transition-colors"
+          >
+            <SlidersHorizontal className="w-4 h-4 text-[var(--crm-text-muted)]" />
+            <span>Filtrar</span>
+            {(categoryFilter !== 'todos' || planFilter !== 'todos') && (
+              <span className="w-2 h-2 rounded-full bg-[var(--crm-accent)]" />
+            )}
+          </button>
+
+          {filterOpen && (
+            <div
+              role="dialog"
+              aria-label="Filtrar integrações"
+              className="absolute right-0 mt-2 z-30 w-[250px] rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-4 space-y-3"
+            >
+              <div className="space-y-1.5">
+                <label className="block text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Categoria
+                </label>
+                <select
+                  value={categoryFilter}
+                  onChange={(e) =>
+                    setCategoryFilter(e.target.value as 'todos' | IntegrationCategory)
+                  }
+                  className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                >
+                  <option value="todos">Todas</option>
+                  <option value="canais">Canais</option>
+                  <option value="produtividade">Produtividade</option>
+                  <option value="automacao">Automação</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Disponibilidade
+                </label>
+                <select
+                  value={planFilter}
+                  onChange={(e) =>
+                    setPlanFilter(e.target.value as 'todos' | 'liberados' | 'em_breve')
+                  }
+                  className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                >
+                  <option value="todos">Todas</option>
+                  <option value="liberados">Liberadas no meu plano</option>
+                  <option value="em_breve">Em breve</option>
+                </select>
+              </div>
+              <div className="flex justify-between pt-1">
+                <FintechButton
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setCategoryFilter('todos')
+                    setPlanFilter('todos')
+                  }}
+                >
+                  Limpar
+                </FintechButton>
+                <FintechButton variant="contrast" size="sm" onClick={() => setFilterOpen(false)}>
+                  Aplicar
+                </FintechButton>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 4-column responsive grid matching Figma Integrations */}
+      {visibleApps.length === 0 ? (
+        <FintechCard className="py-14 text-center space-y-1">
+          <p className="text-[15px] font-semibold text-[var(--crm-text)]">
+            Nenhuma integração encontrada
+          </p>
+          <p className="text-[13px] text-[var(--crm-text-muted)]">
+            Ajuste sua busca ou limpe os filtros selecionados.
+          </p>
+        </FintechCard>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+          {visibleApps.map((app) => {
+            const Icon = app.icon
+            const state = getAppState(app)
+            const isWaitlisted = waitlist.includes(app.id)
+
+            return (
+              <FintechCard
+                key={app.id}
+                className="flex flex-col justify-between gap-5 min-h-[208px]"
+              >
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div
+                      className="w-11 h-11 rounded-xl border border-[var(--crm-border)] flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: app.tileBg, color: app.tileFg }}
+                    >
+                      <Icon className="w-5 h-5 stroke-[2]" />
+                    </div>
+                    <a
+                      href={app.docsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`Documentação de ${app.name}`}
+                      aria-label={`Documentação de ${app.name}`}
+                      className="p-1 rounded-md text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] transition-colors"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-[15px] leading-[20px] font-semibold text-[var(--crm-text)] truncate">
+                        {app.name}
+                      </h2>
+                      {app.availability === 'coming_soon' && (
+                        <StatusBadge tone="neutral">Em breve</StatusBadge>
+                      )}
+                    </div>
+                    <p className="text-[13px] leading-[18px] text-[var(--crm-text-muted)] line-clamp-2">
+                      {app.description}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Bottom Action Row matching Figma */}
+                <div className="flex items-center justify-between gap-2">
+                  {app.availability === 'coming_soon' ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled
+                        className="h-8 px-3 rounded-lg bg-[var(--crm-surface-2)] border border-[var(--crm-border)] text-[12px] font-semibold text-[var(--crm-text-subtle)] cursor-not-allowed"
+                      >
+                        Em breve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleNotify(app.id)}
+                        className={`h-8 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors border ${
+                          isWaitlisted
+                            ? 'border-[var(--crm-success)] bg-[var(--crm-success-soft)] text-[var(--crm-success)]'
+                            : 'border-[var(--crm-border)] bg-[var(--crm-surface)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)]'
+                        }`}
+                      >
+                        {isWaitlisted ? (
+                          <Check className="w-3.5 h-3.5" />
+                        ) : (
+                          <Bell className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isWaitlisted ? 'Aviso ativo' : 'Avisar-me'}</span>
+                      </button>
+                    </>
+                  ) : !state.isAllowed ? (
+                    <>
+                      <Link
+                        to="/configuracoes?tab=plano"
+                        className="h-8 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] hover:border-[var(--crm-border-strong)] text-[12px] font-semibold text-[var(--crm-text)] inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Lock className="w-3.5 h-3.5 text-[var(--crm-text-subtle)]" />
+                        <span>Plano Professional</span>
+                      </Link>
+                      <ToggleSwitch
+                        checked={false}
+                        disabled
+                        onChange={() => undefined}
+                        label={`${app.name} requer plano Professional`}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openAppModal(app)}
+                        className={`h-8 px-3.5 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer ${
+                          state.connected
+                            ? 'bg-[var(--crm-success-soft)] text-[var(--crm-success-text)] border border-[rgba(40,127,110,0.35)] hover:brightness-95'
+                            : 'bg-[var(--crm-surface-3)] text-[var(--crm-text)] border border-[var(--crm-border-strong)] hover:bg-[var(--crm-primary-pill)] hover:text-[var(--crm-primary-pill-fg)]'
+                        }`}
+                      >
+                        {state.connected ? 'Conectado' : 'Conectar'}
+                      </button>
+
+                      <ToggleSwitch
+                        checked={state.connected && state.syncEnabled}
+                        disabled={!canManage}
+                        onChange={(next) => void handleCardToggle(app, next)}
+                        label={`Ativar ou pausar ${app.name}`}
+                      />
+                    </>
+                  )}
+                </div>
+              </FintechCard>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Integration Config & Live Test Modal */}
+      {activeApp && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          onClick={() => setActiveApp(null)}
+        >
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Configurar ${activeApp.name}`}
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveIntegration}
+            className="w-full max-w-[520px] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-5 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: activeApp.tileBg, color: activeApp.tileFg }}
+                >
+                  <activeApp.icon className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-[18px] font-semibold text-[var(--crm-text)] truncate">
+                    {activeApp.name}
+                  </h3>
+                  {activeApp.scopes && (
+                    <p className="text-[12px] text-[var(--crm-text-muted)]">
+                      Escopo mínimo: {activeApp.scopes}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveApp(null)}
+                aria-label="Fechar"
+                className="p-1 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {!canManage && (
+              <div className="rounded-lg border border-[rgba(255,189,76,0.3)] bg-[var(--crm-warning-soft)] px-3.5 py-2.5 text-[12px] text-[var(--crm-warning-text)]">
+                Somente Owner e Admin podem conectar ou desconectar integrações.
+              </div>
+            )}
+
+            <div className="space-y-3.5">
+              {activeFields.map((field) => (
+                <div key={field.name} className="space-y-1.5">
+                  <label className="block text-[13px] font-medium text-[var(--crm-text)]">
+                    {field.label}
+                  </label>
+                  <input
+                    type={field.type}
+                    required={field.required && !activeChannelDto?.secretsMasked?.[field.name]}
+                    value={draftConfig[field.name] || ''}
+                    placeholder={
+                      field.type === 'password' && activeChannelDto?.secretsMasked?.[field.name]
+                        ? `Salvo (${activeChannelDto.secretsMasked[field.name]}) — deixe em branco para manter`
+                        : field.placeholder
+                    }
+                    disabled={!canManage}
+                    onChange={(e) =>
+                      setDraftConfig((prev) => ({ ...prev, [field.name]: e.target.value }))
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-accent)] disabled:opacity-60"
+                  />
+                  {field.helper && (
+                    <p className="text-[12px] text-[var(--crm-text-muted)]">{field.helper}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {activeChannelDto?.webhookUrl && (
+              <div className="space-y-1.5 pt-1">
+                <p className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  URL de Webhook (copiar para o provedor)
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={activeChannelDto.webhookUrl}
+                    className="flex-1 h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-bg)] text-[12px] text-[var(--crm-text-muted)]"
+                  />
+                  <FintechButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(activeChannelDto.webhookUrl || '')
+                      toast.success('URL de Webhook copiada!')
+                    }}
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </FintechButton>
+                </div>
+              </div>
+            )}
+
+            {testResult && (
+              <div
+                className={`rounded-lg border px-3.5 py-2.5 text-[13px] ${
+                  testResult.ok
+                    ? 'border-[rgba(64,196,170,0.3)] bg-[var(--crm-success-soft)] text-[var(--crm-success)]'
+                    : 'border-[rgba(223,28,65,0.3)] bg-[var(--crm-danger-soft)] text-[var(--crm-danger-text)]'
+                }`}
+              >
+                {testResult.message}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--crm-border)]">
+              <div>
+                {activeChannelDto?.status === 'connected' && canManage && (
+                  <FintechButton
+                    type="button"
+                    variant="dangerOutline"
+                    size="sm"
+                    onClick={() =>
+                      setDisconnectTarget({ app: activeApp, channel: selectedChannel })
+                    }
+                  >
+                    Desconectar
+                  </FintechButton>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <FintechButton
+                  type="button"
+                  variant="secondary"
+                  loading={testing}
+                  disabled={!canManage}
+                  onClick={() => void handleTestConnection()}
+                >
+                  Testar conexão
+                </FintechButton>
+                <FintechButton type="submit" variant="contrast" loading={saving} disabled={!canManage}>
+                  Salvar e conectar
+                </FintechButton>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Managed WhatsApp QR Modal (6 states, Realtime, skeleton, accessible) */}
+      <WhatsAppQrModal
+        open={whatsappModalOpen}
+        onClose={() => setWhatsappModalOpen(false)}
+        canManage={canManage}
+        workspaceId={currentTenant?.organization_id ?? null}
+        tenantId={currentTenant?.id ?? null}
+        isStaff={Boolean(profile?.is_super_admin)}
+        onStatusChanged={(connected) => {
+          setWhatsappConnected(connected)
+          void loadIntegrations({ silent: true })
+        }}
+        onOpenStaffMetaApi={openStaffMetaModal}
+      />
+
+      {/* Disconnect Confirmation Modal */}
+      {disconnectTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          onClick={() => setDisconnectTarget(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirmar desconexão"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[400px] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-4"
+          >
+            <h3 className="text-[18px] font-semibold text-[var(--crm-text)]">
+              Desconectar {disconnectTarget.app.name}?
+            </h3>
+            <p className="text-[13px] text-[var(--crm-text-muted)]">
+              As credenciais criptografadas serão removidas e a sincronização será interrompida até uma nova conexão.
+            </p>
+            <div className="flex justify-end gap-2 pt-1">
+              <FintechButton
+                type="button"
+                variant="secondary"
+                onClick={() => setDisconnectTarget(null)}
+              >
+                Cancelar
+              </FintechButton>
+              <FintechButton
+                type="button"
+                variant="danger"
+                loading={disconnecting}
+                onClick={() => void handleConfirmDisconnect()}
+              >
+                Desconectar
+              </FintechButton>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

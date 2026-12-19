@@ -1,51 +1,323 @@
-import React, { useEffect, useState } from 'react'
-import { supabase } from '@/lib/supabase'
-import { useTenant } from '@/contexts/TenantContext'
-import type { Tables } from '@/types/database'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Users, Layers, Plus, Trash2, UserPlus, Info, Building2 } from 'lucide-react'
+import { supabase, LANDING_URL } from '@/lib/supabase'
+import { useTenant } from '@/contexts/TenantContext'
+import { useTheme } from '@/contexts/ThemeContext'
+import type { Tables } from '@/types/database'
+import {
+  FintechButton,
+  FintechCard,
+  PageHeader,
+  SegmentedControl,
+  SkeletonBlock,
+  StatusBadge,
+  ToggleSwitch,
+  UnderlineTabs,
+} from '@/components/ui/fintech'
+import {
+  ArrowRight,
+  Check,
+  CreditCard,
+  Download,
+  ExternalLink,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+} from 'lucide-react'
 
 type Stage = Tables<'pipeline_stages'>
-type Member = Tables<'tenant_members'> & { profiles?: { nome: string | null } | null }
+type Member = Tables<'tenant_members'>
 
-const MAX_INVITES = 2
+type SettingsTab =
+  | 'conta'
+  | 'equipe'
+  | 'notificacoes'
+  | 'seguranca'
+  | 'plano'
+  | 'localizacao'
+
+const PLAN_LIMITS_BY_SLUG: Record<
+  'start' | 'professional' | 'business',
+  { name: string; maxLeads: number; maxUsers: number; maxAiCredits: number }
+> = {
+  start: { name: 'Start', maxLeads: 500, maxUsers: 3, maxAiCredits: 500 },
+  professional: { name: 'Professional', maxLeads: 2000, maxUsers: 15, maxAiCredits: 3000 },
+  business: { name: 'Business', maxLeads: 6000, maxUsers: 50, maxAiCredits: 15000 },
+}
+
+function resolvePlanSlug(raw: string | null | undefined): 'start' | 'professional' | 'business' {
+  const cleaned = (raw || '').trim().toLowerCase()
+  if (cleaned === 'business') return 'business'
+  if (cleaned === 'professional') return 'professional'
+  return 'start'
+}
+
+interface NotificationPrefs {
+  general: boolean
+  conversationAlerts: boolean
+  planLimitAlerts: boolean
+  weeklySummary: boolean
+  methods: {
+    email: boolean
+    push: boolean
+  }
+}
+
+interface LocalizationPrefs {
+  language: 'pt-BR' | 'en' | 'es'
+  timezone: string
+  currency: 'BRL' | 'USD' | 'EUR'
+  dateFormat: 'dd/MM/yyyy' | 'MM/dd/yyyy'
+}
+
+const DEFAULT_NOTIFICATIONS: NotificationPrefs = {
+  general: true,
+  conversationAlerts: true,
+  planLimitAlerts: true,
+  weeklySummary: false,
+  methods: {
+    email: true,
+    push: true,
+  },
+}
+
+const DEFAULT_LOCALIZATION: LocalizationPrefs = {
+  language: 'pt-BR',
+  timezone: 'America/Sao_Paulo',
+  currency: 'BRL',
+  dateFormat: 'dd/MM/yyyy',
+}
+
+export function ConfiguracoesSkeleton() {
+  return (
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6" aria-busy="true" aria-label="Carregando configurações">
+      <div className="flex items-center justify-between gap-4">
+        <div className="space-y-2">
+          <SkeletonBlock className="h-[31px] w-48" />
+          <SkeletonBlock className="h-[20px] w-80" />
+        </div>
+        <SkeletonBlock className="h-10 w-36 rounded-lg" />
+      </div>
+      <div className="flex gap-6 border-b border-[var(--crm-border)] pb-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <SkeletonBlock key={i} className="h-5 w-24" />
+        ))}
+      </div>
+      <div className="space-y-4">
+        <SkeletonBlock className="h-[92px] w-full rounded-2xl" />
+        <SkeletonBlock className="h-[92px] w-full rounded-2xl" />
+        <SkeletonBlock className="h-[92px] w-full rounded-2xl" />
+        <SkeletonBlock className="h-[140px] w-full rounded-2xl" />
+      </div>
+    </div>
+  )
+}
+
+function CheckboxRow({
+  checked,
+  onChange,
+  title,
+  description,
+}: {
+  checked: boolean
+  onChange: (next: boolean) => void
+  title: string
+  description: string
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="flex items-start gap-3 text-left w-full py-2 cursor-pointer group"
+    >
+      <span
+        className={`mt-0.5 w-[18px] h-[18px] rounded-[5px] border flex items-center justify-center shrink-0 transition-colors ${
+          checked
+            ? 'bg-[var(--crm-accent)] border-[var(--crm-accent)] text-white'
+            : 'border-[var(--crm-border-strong)] bg-transparent group-hover:border-[var(--crm-text-muted)]'
+        }`}
+      >
+        {checked && <Check className="w-3 h-3 stroke-[3]" />}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[14px] font-medium text-[var(--crm-text)]">{title}</span>
+        <span className="block text-[12px] text-[var(--crm-text-muted)]">{description}</span>
+      </span>
+    </button>
+  )
+}
 
 export function ConfiguracoesPage() {
-  const { currentTenant, tenants, switchTenant } = useTenant()
+  const { currentTenant, tenants, subscription, switchTenant, refreshTenants } = useTenant()
+  const { theme, setTheme } = useTheme()
+  const [searchParams, setSearchParams] = useSearchParams()
 
+  const initialTab = useMemo<SettingsTab>(() => {
+    const t = searchParams.get('tab')
+    if (
+      t === 'conta' ||
+      t === 'equipe' ||
+      t === 'notificacoes' ||
+      t === 'seguranca' ||
+      t === 'plano' ||
+      t === 'localizacao'
+    ) {
+      return t
+    }
+    return 'conta'
+  }, [searchParams])
+
+  const [tab, setTab] = useState<SettingsTab>(initialTab)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  // Conta
+  const [workspaceName, setWorkspaceName] = useState('')
   const [stages, setStages] = useState<Stage[]>([])
   const [newStageName, setNewStageName] = useState('')
   const [newStageColor, setNewStageColor] = useState('#2563EB')
 
+  // Equipe
   const [members, setMembers] = useState<Member[]>([])
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteRole, setInviteRole] = useState<'admin' | 'agente'>('agente')
   const [inviting, setInviting] = useState(false)
 
-  const loadDetails = async () => {
-    if (!currentTenant) return
+  // Notificações & Localização
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(DEFAULT_NOTIFICATIONS)
+  const [locPrefs, setLocPrefs] = useState<LocalizationPrefs>(DEFAULT_LOCALIZATION)
 
-    const [sRes, mRes] = await Promise.all([
-      supabase
-        .from('pipeline_stages')
-        .select('*')
-        .eq('tenant_id', currentTenant.id)
-        .order('ordem', { ascending: true }),
-      supabase
-        .from('tenant_members')
-        .select('*')
-        .eq('tenant_id', currentTenant.id),
-    ])
-    if (sRes.data) setStages(sRes.data)
-    if (mRes.data) setMembers(mRes.data)
-  }
+  // Uso / Plano
+  const [contactsCount, setContactsCount] = useState(0)
+  const [aiCreditsUsed, setAiCreditsUsed] = useState(0)
+  const [openingPortal, setOpeningPortal] = useState(false)
+  const [exportingLgpd, setExportingLgpd] = useState(false)
 
   useEffect(() => {
-    loadDetails()
-  }, [currentTenant?.id])
+    setTab(initialTab)
+  }, [initialTab])
 
-  const invitedCount = members.filter((m) => m.role !== 'owner').length
-  const reachedInviteLimit = invitedCount >= MAX_INVITES
+  const handleChangeTab = (next: SettingsTab) => {
+    setTab(next)
+    setSearchParams({ tab: next }, { replace: true })
+  }
+
+  const loadDetails = useCallback(async () => {
+    if (!currentTenant) return
+    setLoading(true)
+    try {
+      setWorkspaceName(currentTenant.nome || '')
+      const prefs = (currentTenant.crm_preferences || {}) as Record<string, unknown>
+      if (prefs.notifications && typeof prefs.notifications === 'object') {
+        const n = prefs.notifications as Partial<NotificationPrefs>
+        setNotifPrefs({
+          general: n.general ?? DEFAULT_NOTIFICATIONS.general,
+          conversationAlerts: n.conversationAlerts ?? DEFAULT_NOTIFICATIONS.conversationAlerts,
+          planLimitAlerts: n.planLimitAlerts ?? DEFAULT_NOTIFICATIONS.planLimitAlerts,
+          weeklySummary: n.weeklySummary ?? DEFAULT_NOTIFICATIONS.weeklySummary,
+          methods: {
+            email: n.methods?.email ?? true,
+            push: n.methods?.push ?? true,
+          },
+        })
+      }
+      if (prefs.localization && typeof prefs.localization === 'object') {
+        const l = prefs.localization as Partial<LocalizationPrefs>
+        setLocPrefs({
+          language: l.language ?? DEFAULT_LOCALIZATION.language,
+          timezone: l.timezone ?? DEFAULT_LOCALIZATION.timezone,
+          currency: l.currency ?? DEFAULT_LOCALIZATION.currency,
+          dateFormat: l.dateFormat ?? DEFAULT_LOCALIZATION.dateFormat,
+        })
+      }
+
+      const [sRes, mRes, cRes] = await Promise.all([
+        supabase
+          .from('pipeline_stages')
+          .select('*')
+          .eq('tenant_id', currentTenant.id)
+          .order('ordem', { ascending: true }),
+        supabase
+          .from('tenant_members')
+          .select('*')
+          .eq('tenant_id', currentTenant.id),
+        supabase
+          .from('contacts')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', currentTenant.id),
+      ])
+
+      if (sRes.data) setStages(sRes.data)
+      if (mRes.data) setMembers(mRes.data)
+      setContactsCount(cRes.count || 0)
+
+      if (currentTenant.organization_id) {
+        const aiRes = await (
+          supabase as unknown as {
+            from: (t: string) => {
+              select: (s: string) => {
+                eq: (c: string, v: string) => Promise<{ data: Array<{ quantity: number }> | null }>
+              }
+            }
+          }
+        )
+          .from('ai_usage')
+          .select('quantity')
+          .eq('organization_id', currentTenant.organization_id)
+
+        const sum = (aiRes.data || []).reduce((acc, r) => acc + (r.quantity || 0), 0)
+        setAiCreditsUsed(sum)
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [currentTenant])
+
+  useEffect(() => {
+    void loadDetails()
+  }, [loadDetails])
+
+  const planSlug = resolvePlanSlug(subscription?.plan_slug || currentTenant?.plano)
+  const planLimits = PLAN_LIMITS_BY_SLUG[planSlug]
+  const seatLimitReached = members.length >= planLimits.maxUsers
+
+  const handleSaveChanges = async () => {
+    if (!currentTenant) return
+    setSaving(true)
+    try {
+      const currentPrefs = (currentTenant.crm_preferences || {}) as Record<string, unknown>
+      const { error } = await (
+        supabase as unknown as {
+          from: (t: string) => {
+            update: (v: Record<string, unknown>) => {
+              eq: (c: string, val: string) => Promise<{ error: { message: string } | null }>
+            }
+          }
+        }
+      )
+        .from('tenants')
+        .update({
+          nome: workspaceName.trim() || currentTenant.nome,
+          crm_preferences: {
+            ...currentPrefs,
+            notifications: notifPrefs,
+            localization: locPrefs,
+          },
+        })
+        .eq('id', currentTenant.id)
+      if (error) throw error
+      await refreshTenants()
+      toast.success('Configurações salvas com sucesso.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao salvar configurações.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const handleAddStage = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -57,11 +329,11 @@ export function ConfiguracoesPage() {
       ordem: stages.length + 1,
     })
     if (error) {
-      toast.error('Erro ao criar estágio.')
+      toast.error('Erro ao criar etapa.')
     } else {
       setNewStageName('')
-      loadDetails()
-      toast.success('Estágio adicionado!')
+      toast.success('Etapa adicionada.')
+      await loadDetails()
     }
   }
 
@@ -72,15 +344,18 @@ export function ConfiguracoesPage() {
       .delete()
       .eq('id', id)
       .eq('tenant_id', currentTenant.id)
-    if (error) toast.error('Erro ao remover estágio.')
-    else loadDetails()
+    if (error) toast.error('Erro ao remover etapa.')
+    else {
+      toast.success('Etapa removida.')
+      await loadDetails()
+    }
   }
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!currentTenant || !inviteEmail.trim()) return
-    if (reachedInviteLimit) {
-      toast.error(`Limite máximo de ${MAX_INVITES} pessoas convidadas atingido.`)
+    if (seatLimitReached) {
+      toast.error(`Limite de ${planLimits.maxUsers} usuários do plano ${planLimits.name} atingido.`)
       return
     }
     setInviting(true)
@@ -93,7 +368,7 @@ export function ConfiguracoesPage() {
     } else {
       toast.success('Convite enviado!')
       setInviteEmail('')
-      loadDetails()
+      await loadDetails()
     }
   }
 
@@ -104,194 +379,601 @@ export function ConfiguracoesPage() {
       .update({ role })
       .eq('tenant_id', currentTenant.id)
       .eq('user_id', userId)
-    if (error) toast.error('Erro ao alterar papel.')
+    if (error) toast.error('Erro ao alterar função.')
     else {
-      toast.success('Papel atualizado.')
-      loadDetails()
+      toast.success('Função atualizada.')
+      await loadDetails()
     }
   }
 
+  const handleOpenBillingPortal = async () => {
+    setOpeningPortal(true)
+    try {
+      const res = await fetch('/api/billing/portal', { method: 'POST' })
+      if (!res.ok) throw new Error('portal_fallback')
+      const data = (await res.json()) as { portalUrl?: string }
+      if (data.portalUrl) {
+        window.location.assign(data.portalUrl)
+        return
+      }
+      throw new Error('portal_fallback')
+    } catch {
+      window.location.assign(`${LANDING_URL}/billing`)
+    } finally {
+      setOpeningPortal(false)
+    }
+  }
+
+  const handleLgpdExport = async () => {
+    setExportingLgpd(true)
+    try {
+      const res = await fetch('/api/privacy/export', { method: 'POST' })
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string }
+        throw new Error(err.error || 'Exportação indisponível no momento.')
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'flowik-lgpd-export.json'
+      a.click()
+      URL.revokeObjectURL(url)
+      toast.success('Exportação concluída.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao exportar dados.')
+    } finally {
+      setExportingLgpd(false)
+    }
+  }
+
+  if (loading) {
+    return <ConfiguracoesSkeleton />
+  }
+
+  const usageRows = [
+    { label: 'Leads no ciclo', used: contactsCount, limit: planLimits.maxLeads },
+    { label: 'Usuários ativos', used: members.length, limit: planLimits.maxUsers },
+    { label: 'Créditos de IA', used: aiCreditsUsed, limit: planLimits.maxAiCredits },
+  ]
+
   return (
-    <div className="h-full overflow-y-auto p-5 space-y-5 max-w-4xl">
-      <div className="pb-3 border-b border-[#272835]">
-        <h1 className="text-lg font-bold text-[#F8F9FB] tracking-tight">
-          Configurações
-        </h1>
-        <p className="text-xs text-[#A4ABB8]">
-          Workspace ativo, estágios do funil de vendas e controle de membros da equipe
-        </p>
-      </div>
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
+      <PageHeader
+        title="Configurações"
+        subtitle="Gerencie workspace, equipe, notificações, segurança e assinatura"
+        actions={
+          <FintechButton variant="contrast" loading={saving} onClick={() => void handleSaveChanges()}>
+            Salvar alterações
+          </FintechButton>
+        }
+      />
 
-      {/* Seletor de Workspace */}
-      <div className="rounded-md bg-[#14161F] border border-[#272835] overflow-hidden">
-        <div className="px-4 py-2.5 bg-[#14161F] border-b border-[#272835] flex items-center gap-2">
-          <Building2 className="w-4 h-4 text-[#1D4ED8] dark:text-blue-400" />
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#F8F9FB]">
-            Workspace Ativo
-          </h2>
-        </div>
-        <div className="p-4 space-y-2.5">
-          <p className="text-xs text-[#A4ABB8]">
-            Selecione qual workspace deseja gerenciar no sistema.
-          </p>
-          <select
-            value={currentTenant?.id || ''}
-            onChange={(e) => {
-              switchTenant(e.target.value)
-              toast.success('Workspace alterado!')
-            }}
-            className="w-full px-3 py-2 rounded-md border border-[#272835] bg-[#1A1B25] text-sm font-semibold text-[#F8F9FB] focus:outline-none focus:border-[#1D4ED8] cursor-pointer"
-          >
-            {tenants.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.nome}
-              </option>
-            ))}
-            {tenants.length === 0 && (
-              <option value="" disabled>
-                Nenhum workspace disponível
-              </option>
-            )}
-          </select>
-        </div>
-      </div>
+      <UnderlineTabs<SettingsTab>
+        activeId={tab}
+        onChange={handleChangeTab}
+        tabs={[
+          { id: 'conta', label: 'Conta' },
+          { id: 'equipe', label: 'Equipe' },
+          { id: 'notificacoes', label: 'Notificações' },
+          { id: 'seguranca', label: 'Privacidade e Segurança' },
+          { id: 'plano', label: 'Plano e Cobrança' },
+          { id: 'localizacao', label: 'Localização' },
+        ]}
+      />
 
-      {/* Estágios do Funil */}
-      <div className="rounded-md bg-[#14161F] border border-[#272835] overflow-hidden">
-        <div className="px-4 py-2.5 bg-[#14161F] border-b border-[#272835] flex items-center gap-2">
-          <Layers className="w-4 h-4 text-[#1D4ED8] dark:text-blue-400" />
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#F8F9FB]">
-            Estágios do Funil
-          </h2>
-        </div>
-
-        <div className="p-4 space-y-3">
-          <div className="divide-y divide-slate-100 dark:divide-[#272835] border border-[#272835] rounded-md overflow-hidden">
-            {stages.map((s) => (
-              <div
-                key={s.id}
-                className="flex items-center justify-between px-3 py-2 bg-[#14161F]"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: s.cor }} />
-                  <span className="text-xs font-semibold text-[#1A1B25] dark:text-slate-100">
-                    {s.nome}
-                  </span>
-                  {s.is_inicial && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-[#1D4ED8] dark:text-blue-300 font-bold uppercase tracking-wider">
-                      Inicial
-                    </span>
-                  )}
-                </div>
-                {!s.is_inicial && (
-                  <button
-                    onClick={() => handleDeleteStage(s.id)}
-                    className="p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-
-          <form onSubmit={handleAddStage} className="flex items-center gap-2 pt-1">
-            <input
-              type="color"
-              value={newStageColor}
-              onChange={(e) => setNewStageColor(e.target.value)}
-              className="w-8 h-8 rounded-md border border-[#272835] cursor-pointer"
-            />
-            <input
-              type="text"
-              value={newStageName}
-              onChange={(e) => setNewStageName(e.target.value)}
-              placeholder="Nome do novo estágio..."
-              className="flex-1 px-3 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs text-[#1A1B25] dark:text-slate-100 focus:outline-none focus:border-[#1D4ED8]"
-            />
-            <button
-              type="submit"
-              className="px-3 py-1.5 rounded-md bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" /> Adicionar
-            </button>
-          </form>
-        </div>
-      </div>
-
-      {/* Equipe (máximo 2 pessoas convidadas) */}
-      <div className="rounded-md bg-[#14161F] border border-[#272835] overflow-hidden">
-        <div className="px-4 py-2.5 bg-[#14161F] border-b border-[#272835] flex items-center justify-between gap-2">
-          <h2 className="text-xs font-bold uppercase tracking-wider flex items-center gap-2 text-[#F8F9FB]">
-            <Users className="w-4 h-4 text-[#1D4ED8] dark:text-blue-400" /> Equipe ({members.length})
-          </h2>
-          <span
-            className={`text-[11px] font-semibold px-2 py-0.5 rounded border tabular-nums ${reachedInviteLimit
-                ? 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300'
-                : 'bg-blue-50 border-blue-200 text-[#1D4ED8] dark:bg-blue-950/40 dark:border-blue-800 dark:text-blue-300'
-              }`}
-          >
-            Convites: {invitedCount}/{MAX_INVITES}
-          </span>
-        </div>
-
-        <div className="p-4 space-y-4">
-          {reachedInviteLimit ? (
-            <div className="flex items-center gap-2.5 p-3 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 text-xs text-amber-800 dark:text-amber-300">
-              <Info className="w-4 h-4 shrink-0" />
-              <span>
-                Limite máximo de <strong>{MAX_INVITES} pessoas convidadas</strong> atingido neste
-                workspace.
-              </span>
-            </div>
-          ) : (
-            <form onSubmit={handleInvite} className="flex flex-wrap items-center gap-2">
-              <input
-                type="email"
-                required
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="E-mail do colaborador..."
-                className="flex-1 min-w-[200px] px-3 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs text-[#1A1B25] dark:text-slate-100 focus:outline-none focus:border-[#1D4ED8]"
-              />
-              <select
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value as 'admin' | 'agente')}
-                className="px-3 py-1.5 rounded-md border border-[#272835] bg-[#1A1B25] text-xs text-[#1A1B25] dark:text-slate-100"
-              >
-                <option value="agente">Agente</option>
-                <option value="admin">Admin</option>
-              </select>
-              <button
-                type="submit"
-                disabled={inviting}
-                className="px-3.5 py-1.5 rounded-md bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <UserPlus className="w-3.5 h-3.5" /> {inviting ? 'Convidando...' : 'Convidar'}
-              </button>
-            </form>
-          )}
-
-          <div className="divide-y divide-slate-100 dark:divide-[#272835] border border-[#272835] rounded-md overflow-hidden">
-            {members.map((m) => (
-              <div key={m.user_id} className="px-3 py-2 flex items-center justify-between text-xs bg-[#14161F]">
-                <span className="font-mono text-[#A4ABB8]">{m.user_id}</span>
+      {/* Tab 1: Conta (Workspace + Etapas do funil) */}
+      {tab === 'conta' && (
+        <div className="space-y-5 max-w-4xl">
+          <FintechCard className="space-y-4">
+            <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+              Dados do workspace
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label htmlFor="workspace-active-select" className="block text-[13px] font-medium text-[var(--crm-text)]">
+                  Workspace ativo
+                </label>
                 <select
-                  value={m.role}
-                  onChange={(e) =>
-                    handleChangeRole(m.user_id, e.target.value as 'owner' | 'admin' | 'agente')
-                  }
-                  className="px-2 py-1 rounded border border-[#272835] bg-[#1A1B25] text-xs text-[#1A1B25] dark:text-slate-100"
+                  id="workspace-active-select"
+                  value={currentTenant?.id || ''}
+                  onChange={(e) => {
+                    switchTenant(e.target.value)
+                    toast.success('Workspace alterado.')
+                  }}
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
                 >
-                  <option value="owner">Owner</option>
-                  <option value="admin">Admin</option>
-                  <option value="agente">Agente</option>
+                  {tenants.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.nome}
+                    </option>
+                  ))}
                 </select>
               </div>
-            ))}
-          </div>
+              <div className="space-y-1.5">
+                <label htmlFor="workspace-name-input" className="block text-[13px] font-medium text-[var(--crm-text)]">
+                  Nome do workspace
+                </label>
+                <input
+                  id="workspace-name-input"
+                  type="text"
+                  value={workspaceName}
+                  onChange={(e) => setWorkspaceName(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+                />
+              </div>
+            </div>
+          </FintechCard>
+
+          <FintechCard className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">Aparência</h2>
+              <p className="text-[13px] text-[var(--crm-text-muted)]">
+                Escolha entre o tema escuro e o tema claro para a interface do CRM.
+              </p>
+            </div>
+            <SegmentedControl
+              options={[
+                { value: 'dark' as const, label: 'Escuro' },
+                { value: 'light' as const, label: 'Claro' },
+              ]}
+              value={theme}
+              onChange={setTheme}
+            />
+          </FintechCard>
+
+          <FintechCard className="space-y-4">
+            <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+              Etapas do funil
+            </h2>
+
+            <div className="divide-y divide-[var(--crm-border)]">
+              {stages.map((s) => (
+                <div key={s.id} className="flex items-center justify-between py-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: s.cor }}
+                    />
+                    <span className="text-[14px] font-medium text-[var(--crm-text)]">{s.nome}</span>
+                    {s.is_inicial && <StatusBadge tone="neutral">Inicial</StatusBadge>}
+                  </div>
+                  {!s.is_inicial && (
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteStage(s.id)}
+                      aria-label={`Remover etapa ${s.nome}`}
+                      className="p-1.5 rounded-lg text-[var(--crm-danger-text)] hover:bg-[var(--crm-danger-soft)] cursor-pointer transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <form onSubmit={handleAddStage} className="flex flex-wrap items-center gap-2.5 pt-2">
+              <input
+                type="color"
+                value={newStageColor}
+                onChange={(e) => setNewStageColor(e.target.value)}
+                aria-label="Cor da etapa"
+                className="w-10 h-10 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] cursor-pointer"
+              />
+              <input
+                type="text"
+                value={newStageName}
+                onChange={(e) => setNewStageName(e.target.value)}
+                placeholder="Nome da nova etapa..."
+                className="flex-1 min-w-[200px] h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-accent)]"
+              />
+              <FintechButton type="submit" variant="contrast" className="h-10">
+                <Plus className="w-4 h-4" />
+                <span>Adicionar</span>
+              </FintechButton>
+            </form>
+          </FintechCard>
         </div>
-      </div>
+      )}
+
+      {/* Tab 2: Equipe */}
+      {tab === 'equipe' && (
+        <div className="space-y-5 max-w-4xl">
+          <FintechCard className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                  Membros da equipe
+                </h2>
+                <p className="text-[13px] text-[var(--crm-text-muted)] tabular-nums">
+                  {members.length} de {planLimits.maxUsers} assentos utilizados no plano {planLimits.name}.
+                </p>
+              </div>
+              {seatLimitReached && (
+                <StatusBadge tone="warning">Limite do plano atingido</StatusBadge>
+              )}
+            </div>
+
+            {seatLimitReached ? (
+              <div className="rounded-xl border border-[rgba(255,189,76,0.28)] bg-[var(--crm-warning-soft)] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[13px] text-[var(--crm-warning)]">
+                <span>
+                  Você atingiu o limite de {planLimits.maxUsers} usuários do plano {planLimits.name}.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleChangeTab('plano')}
+                  className="font-semibold underline underline-offset-2 cursor-pointer"
+                >
+                  Ver plano
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleInvite} className="flex flex-wrap items-center gap-2.5">
+                <input
+                  type="email"
+                  required
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="E-mail do colaborador..."
+                  className="flex-1 min-w-[220px] h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-accent)]"
+                />
+                <select
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value as 'admin' | 'agente')}
+                  className="h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
+                >
+                  <option value="agente">Agente</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <FintechButton type="submit" variant="contrast" loading={inviting} className="h-10">
+                  <UserPlus className="w-4 h-4" />
+                  <span>Convidar</span>
+                </FintechButton>
+              </form>
+            )}
+
+            <div className="divide-y divide-[var(--crm-border)] pt-2">
+              {members.map((m) => (
+                <div key={m.user_id} className="py-3 flex items-center justify-between gap-3">
+                  <span className="text-[13px] text-[var(--crm-text)] truncate">{m.user_id}</span>
+                  <select
+                    value={m.role}
+                    onChange={(e) =>
+                      void handleChangeRole(m.user_id, e.target.value as 'owner' | 'admin' | 'agente')
+                    }
+                    className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] cursor-pointer"
+                  >
+                    <option value="owner">Owner</option>
+                    <option value="admin">Admin</option>
+                    <option value="agente">Agente</option>
+                  </select>
+                </div>
+              ))}
+            </div>
+          </FintechCard>
+        </div>
+      )}
+
+      {/* Tab 3: Notificações (1:1 com Design CRM/config.jpg — apenas E-mail e Push) */}
+      {tab === 'notificacoes' && (
+        <div className="space-y-4 max-w-4xl">
+          <FintechCard className="flex items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                Notificações gerais
+              </h2>
+              <p className="text-[13px] text-[var(--crm-text-muted)]">
+                Receba atualizações sobre atividade da conta, alertas de segurança e avisos importantes.
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={notifPrefs.general}
+              onChange={(v) => setNotifPrefs((p) => ({ ...p, general: v }))}
+              label="Notificações gerais"
+            />
+          </FintechCard>
+
+          <FintechCard className="flex items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                Alertas de novas conversas
+              </h2>
+              <p className="text-[13px] text-[var(--crm-text-muted)]">
+                Seja notificado quando um novo lead enviar mensagem no WhatsApp.
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={notifPrefs.conversationAlerts}
+              onChange={(v) => setNotifPrefs((p) => ({ ...p, conversationAlerts: v }))}
+              label="Alertas de novas conversas"
+            />
+          </FintechCard>
+
+          <FintechCard className="flex items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                Alertas de limite do plano
+              </h2>
+              <p className="text-[13px] text-[var(--crm-text-muted)]">
+                Avise quando o uso de leads, usuários ou créditos de IA atingir 80% do limite.
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={notifPrefs.planLimitAlerts}
+              onChange={(v) => setNotifPrefs((p) => ({ ...p, planLimitAlerts: v }))}
+              label="Alertas de limite do plano"
+            />
+          </FintechCard>
+
+          <FintechCard className="flex items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                Resumo semanal de desempenho
+              </h2>
+              <p className="text-[13px] text-[var(--crm-text-muted)]">
+                Receba toda segunda-feira um consolidado de atendimento e conversão do funil.
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={notifPrefs.weeklySummary}
+              onChange={(v) => setNotifPrefs((p) => ({ ...p, weeklySummary: v }))}
+              label="Resumo semanal de desempenho"
+            />
+          </FintechCard>
+
+          <FintechCard className="space-y-3">
+            <div className="space-y-0.5">
+              <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                Método de notificação
+              </h2>
+              <p className="text-[13px] text-[var(--crm-text-muted)]">
+                Escolha como deseja receber as notificações da sua conta.
+              </p>
+            </div>
+
+            <div className="divide-y divide-[var(--crm-border)] pt-1">
+              <CheckboxRow
+                checked={notifPrefs.methods.email}
+                onChange={(v) =>
+                  setNotifPrefs((p) => ({ ...p, methods: { ...p.methods, email: v } }))
+                }
+                title="E-mail"
+                description="Receba notificações no seu endereço de e-mail cadastrado."
+              />
+              <CheckboxRow
+                checked={notifPrefs.methods.push}
+                onChange={(v) =>
+                  setNotifPrefs((p) => ({ ...p, methods: { ...p.methods, push: v } }))
+                }
+                title="Notificações push"
+                description="Receba alertas imediatos no navegador durante o atendimento."
+              />
+            </div>
+          </FintechCard>
+        </div>
+      )}
+
+      {/* Tab 4: Privacidade e Segurança */}
+      {tab === 'seguranca' && (
+        <div className="space-y-5 max-w-4xl">
+          <FintechCard className="space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                  Segurança da conta e credenciais
+                </h2>
+                <p className="text-[13px] text-[var(--crm-text-muted)]">
+                  Tokens de integrações são armazenados criptografados com AES-256-GCM no servidor.
+                </p>
+              </div>
+              <StatusBadge tone="success">Protegido</StatusBadge>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 pt-2">
+              <Link to="/usuario">
+                <FintechButton variant="contrast">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Gerenciar senha, 2FA e sessões</span>
+                  <ArrowRight className="w-4 h-4" />
+                </FintechButton>
+              </Link>
+            </div>
+          </FintechCard>
+
+          <FintechCard className="space-y-4">
+            <div className="space-y-1">
+              <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                Portabilidade de dados (LGPD)
+              </h2>
+              <p className="text-[13px] text-[var(--crm-text-muted)]">
+                Exporte os registros vinculados ao seu workspace em formato JSON.
+              </p>
+            </div>
+            <FintechButton
+              variant="secondary"
+              loading={exportingLgpd}
+              onClick={() => void handleLgpdExport()}
+            >
+              <Download className="w-4 h-4" />
+              <span>Exportar dados</span>
+            </FintechButton>
+          </FintechCard>
+        </div>
+      )}
+
+      {/* Tab 5: Plano e Cobrança (migrado do card removido da sidebar) */}
+      {tab === 'plano' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-8 space-y-5">
+            {/* Uso do ciclo */}
+            <FintechCard className="space-y-5">
+              <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">Uso do ciclo</h2>
+              <div className="space-y-4">
+                {usageRows.map((row) => {
+                  const pct = Math.min(100, Math.round((row.used / Math.max(row.limit, 1)) * 100))
+                  const isHigh = pct >= 80
+                  return (
+                    <div key={row.label} className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-[13px]">
+                        <span className="font-medium text-[var(--crm-text)]">{row.label}</span>
+                        <span className="tabular-nums text-[var(--crm-text-muted)]">
+                          <strong className="text-[var(--crm-text)]">
+                            {row.used.toLocaleString('pt-BR')}
+                          </strong>{' '}
+                          / {row.limit.toLocaleString('pt-BR')} ({pct}%)
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-[var(--crm-surface-2)] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            isHigh ? 'bg-[var(--crm-warning)]' : 'bg-[var(--crm-accent)]'
+                          }`}
+                          style={{ width: `${Math.max(pct, row.used > 0 ? 2 : 0)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </FintechCard>
+
+            {/* Faturas e pagamento */}
+            <FintechCard className="space-y-4">
+              <div className="space-y-1">
+                <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                  Faturas e forma de pagamento
+                </h2>
+                <p className="text-[13px] text-[var(--crm-text-muted)]">
+                  Consulte faturas anteriores, atualize o cartão de crédito ou altere seu ciclo de cobrança pelo portal Stripe.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <FintechButton
+                  variant="contrast"
+                  loading={openingPortal}
+                  onClick={() => void handleOpenBillingPortal()}
+                >
+                  <CreditCard className="w-4 h-4" />
+                  <span>Gerenciar plano / Faturas</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </FintechButton>
+                <a href={`${LANDING_URL}/billing`}>
+                  <FintechButton variant="secondary">Fazer upgrade</FintechButton>
+                </a>
+              </div>
+            </FintechCard>
+          </div>
+
+          {/* Account Status Card matching Settings Account */}
+          <FintechCard className="lg:col-span-4 space-y-4">
+            <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">Status da conta</h2>
+            <div className="space-y-3 text-[13px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[var(--crm-text-muted)]">Plano atual</span>
+                <span className="font-semibold text-[var(--crm-text)]">{planLimits.name}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[var(--crm-text-muted)]">Status</span>
+                <StatusBadge tone={subscription?.status === 'past_due' ? 'warning' : 'success'}>
+                  {subscription?.status === 'trialing'
+                    ? 'Teste'
+                    : subscription?.status === 'past_due'
+                    ? 'Pendente'
+                    : 'Ativo'}
+                </StatusBadge>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[var(--crm-text-muted)]">Renovação</span>
+                <span className="font-semibold text-[var(--crm-text)] tabular-nums">
+                  {subscription?.current_period_end
+                    ? new Date(subscription.current_period_end).toLocaleDateString('pt-BR')
+                    : '—'}
+                </span>
+              </div>
+            </div>
+          </FintechCard>
+        </div>
+      )}
+
+      {/* Tab 6: Localização */}
+      {tab === 'localizacao' && (
+        <FintechCard className="max-w-4xl space-y-5">
+          <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+            Preferências regionais
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="block text-[13px] font-medium text-[var(--crm-text)]">Idioma</label>
+              <select
+                value={locPrefs.language}
+                onChange={(e) =>
+                  setLocPrefs((l) => ({
+                    ...l,
+                    language: e.target.value as 'pt-BR' | 'en' | 'es',
+                  }))
+                }
+                className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
+              >
+                <option value="pt-BR">Português (Brasil)</option>
+                <option value="en">English</option>
+                <option value="es">Español</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[13px] font-medium text-[var(--crm-text)]">
+                Fuso horário
+              </label>
+              <select
+                value={locPrefs.timezone}
+                onChange={(e) => setLocPrefs((l) => ({ ...l, timezone: e.target.value }))}
+                className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
+              >
+                <option value="America/Sao_Paulo">America/Sao_Paulo (Brasília)</option>
+                <option value="America/Manaus">America/Manaus</option>
+                <option value="America/Fortaleza">America/Fortaleza</option>
+                <option value="America/New_York">America/New_York</option>
+                <option value="Europe/Lisbon">Europe/Lisbon</option>
+                <option value="UTC">UTC</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[13px] font-medium text-[var(--crm-text)]">Moeda</label>
+              <select
+                value={locPrefs.currency}
+                onChange={(e) =>
+                  setLocPrefs((l) => ({ ...l, currency: e.target.value as 'BRL' | 'USD' | 'EUR' }))
+                }
+                className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
+              >
+                <option value="BRL">Real (R$)</option>
+                <option value="USD">Dólar (US$)</option>
+                <option value="EUR">Euro (€)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[13px] font-medium text-[var(--crm-text)]">
+                Formato de data
+              </label>
+              <select
+                value={locPrefs.dateFormat}
+                onChange={(e) =>
+                  setLocPrefs((l) => ({
+                    ...l,
+                    dateFormat: e.target.value as 'dd/MM/yyyy' | 'MM/dd/yyyy',
+                  }))
+                }
+                className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
+              >
+                <option value="dd/MM/yyyy">DD/MM/AAAA</option>
+                <option value="MM/dd/yyyy">MM/DD/AAAA</option>
+              </select>
+            </div>
+          </div>
+        </FintechCard>
+      )}
     </div>
   )
 }

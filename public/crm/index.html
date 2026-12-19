@@ -1,9 +1,22 @@
 <!doctype html>
-<html lang="pt-BR" class="dark">
+<html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>FLOWIK CRM — Plataforma Comercial &amp; Automação</title>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('flowik:crm-theme') === 'light' ? 'light' : 'dark';
+          document.documentElement.dataset.crmTheme = t;
+          document.documentElement.classList.toggle('dark', t === 'dark');
+          document.documentElement.style.colorScheme = t;
+        } catch (e) {
+          document.documentElement.dataset.crmTheme = 'dark';
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -12,10 +25,10 @@
     />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" href="/icon.png" />
-    <script type="module" crossorigin src="/crm/assets/index-CTPH57ET.js"></script>
-    <link rel="stylesheet" crossorigin href="/crm/assets/index-BaTAM3VV.css">
+    <script type="module" crossorigin src="/crm/assets/index-BIFpx2fK.js"></script>
+    <link rel="stylesheet" crossorigin href="/crm/assets/index-CFpZ7V8r.css">
   </head>
-  <body class="bg-[#0D0D12] text-[#F8F9FB] antialiased">
+  <body class="bg-[var(--crm-bg)] text-[var(--crm-text)] antialiased">
     <div id="root"></div>
   </body>
 </html>

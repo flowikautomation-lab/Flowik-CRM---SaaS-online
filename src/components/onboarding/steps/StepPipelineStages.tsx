@@ -2,14 +2,30 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Reorder } from "framer-motion";
+import { AnimatePresence, Reorder, m } from "framer-motion";
 import { ArrowDown, ArrowUp, GripVertical, Lock, Plus, Trash2, Users } from "lucide-react";
 import type { OnboardingSegmentKey } from "@config/onboarding";
 import type { CanonicalPlanSlug } from "@config/plans";
 import type { OnboardingCopy } from "@/i18n/onboarding";
 import type { OnboardingSnapshot } from "@/lib/onboarding/server";
-import { StageSceneSlot } from "@/components/onboarding/StageSceneSlot";
 import type { QualityTier } from "@/lib/onboarding/quality-tier";
+import {
+  MOTION_DISTANCES,
+  MOTION_DURATIONS,
+  MOTION_EASINGS,
+  MOTION_SPRINGS,
+  MOTION_VARIANTS,
+  clampStaggerIndex,
+} from "@/lib/motion";
+import {
+  AnimatedCheck,
+  AnimatedField,
+  CountUp,
+  ProgressTrack,
+  StepBlockItem,
+  StepBlockStagger,
+  useMotionPreferences,
+} from "@/components/onboarding/motion";
 
 export function StepQualification({
   segment,
@@ -17,11 +33,6 @@ export function StepQualification({
   setSelectedQuestions,
   copy,
   canMutate,
-  quality = "low",
-  is3dReady = false,
-  dpr = [1, 1],
-  onContextLost,
-  reduceMotion = false,
 }: {
   segment: OnboardingSegmentKey;
   selectedQuestions: string[];
@@ -34,110 +45,190 @@ export function StepQualification({
   onContextLost?: () => void;
   reduceMotion?: boolean;
 }) {
+  const { shouldReduceMotion } = useMotionPreferences();
   const [customQ, setCustomQ] = useState("");
+  const [customError, setCustomError] = useState<string | null>(null);
+  const [customShakeKey, setCustomShakeKey] = useState(0);
   const templateList = copy.segmentQuestions[segment];
   const allOptions = Array.from(new Set([...templateList, ...selectedQuestions]));
 
   const toggleQuestion = (q: string) => {
     if (!canMutate) return;
+    setCustomError(null);
     if (selectedQuestions.includes(q)) {
       if (selectedQuestions.length <= 1) return;
       setSelectedQuestions(selectedQuestions.filter((item) => item !== q));
     } else if (selectedQuestions.length < 5) {
       setSelectedQuestions([...selectedQuestions, q]);
+    } else {
+      setCustomError(copy.steps.qualification.maxReachedHint);
+      setCustomShakeKey((k) => k + 1);
     }
   };
 
   const addCustom = () => {
     const clean = customQ.trim();
-    if (clean.length >= 4 && selectedQuestions.length < 5 && !selectedQuestions.includes(clean)) {
-      setSelectedQuestions([...selectedQuestions, clean]);
-      setCustomQ("");
+    if (selectedQuestions.length >= 5) {
+      setCustomError(copy.steps.qualification.maxReachedHint);
+      setCustomShakeKey((k) => k + 1);
+      return;
     }
+    if (clean.length < 4 || selectedQuestions.includes(clean)) {
+      setCustomError(copy.steps.qualification.customMinHint);
+      setCustomShakeKey((k) => k + 1);
+      return;
+    }
+    setCustomError(null);
+    setSelectedQuestions([...selectedQuestions, clean]);
+    setCustomQ("");
+  };
+
+  const hoverAnim = shouldReduceMotion ? undefined : { y: MOTION_DISTANCES.hoverLiftY };
+  const tapAnim = shouldReduceMotion ? undefined : { scale: MOTION_DISTANCES.tapScale };
+  const microTransition = {
+    duration: MOTION_DURATIONS.instant,
+    ease: MOTION_EASINGS.standard,
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-semibold text-white">{copy.steps.qualification.title}</h2>
-          <p className="text-sm text-white/60 mt-1">{copy.steps.qualification.subtitle}</p>
+    <StepBlockStagger className="space-y-5">
+      <StepBlockItem index={0} className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 tabIndex={-1} className="text-xl sm:text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+              {copy.steps.qualification.title}
+            </h2>
+            <p className="text-sm text-[#A4ABB8] mt-1">{copy.steps.qualification.subtitle}</p>
+          </div>
+          <span className="rounded-full border border-[#2563EB]/35 bg-[rgba(37,99,235,0.14)] px-3 py-1 text-xs font-mono tabular-nums text-[#EFF8FF]">
+            {copy.steps.qualification.questionsHint}: <CountUp value={selectedQuestions.length} />/5
+          </span>
         </div>
-        <span className="rounded-full border border-violet-500/35 bg-violet-500/15 px-3 py-1 text-xs font-mono text-violet-200">
-          {copy.steps.qualification.questionsHint}: {selectedQuestions.length}/5
-        </span>
-      </div>
+        <ProgressTrack
+          progress={selectedQuestions.length / 5}
+          tone={selectedQuestions.length >= 3 ? "success" : "accent"}
+          ariaLabel={copy.steps.qualification.questionsHint}
+        />
+      </StepBlockItem>
 
-      <div className="space-y-2">
+      <StepBlockItem index={1} className="space-y-2">
         {allOptions.map((q) => {
           const active = selectedQuestions.includes(q);
           return (
-            <button
+            <m.button
               key={q}
               type="button"
               disabled={!canMutate}
               onClick={() => toggleQuestion(q)}
-              className={`w-full text-left rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm transition-colors cursor-pointer ${
+              whileHover={canMutate ? hoverAnim : undefined}
+              whileTap={canMutate ? tapAnim : undefined}
+              transition={microTransition}
+              className={`w-full text-left flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm transition-colors cursor-pointer disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
                 active
-                  ? "border-violet-400 bg-violet-500/15 text-white font-medium"
-                  : "border-white/10 bg-[#141419] text-white/65 hover:border-white/25"
+                  ? "border-[#2563EB] bg-[rgba(37,99,235,0.14)] text-[#F8F9FB] font-medium"
+                  : "border-[#272835] bg-[#1A1B25] text-[#A4ABB8] hover:border-[#353849] hover:text-[#F8F9FB]"
               }`}
             >
-              {q}
-            </button>
+              <span>{q}</span>
+              <span className="w-4 h-4 flex items-center justify-center shrink-0">
+                <AnimatePresence initial={false}>
+                  {active && (
+                    <m.span
+                      key="q-check"
+                      variants={
+                        shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.popIn
+                      }
+                      initial="hidden"
+                      animate="visible"
+                      exit="exit"
+                    >
+                      <AnimatedCheck size={14} strokeWidth={2.5} className="text-[#40C4AA]" />
+                    </m.span>
+                  )}
+                </AnimatePresence>
+              </span>
+            </m.button>
           );
         })}
-      </div>
+      </StepBlockItem>
 
-      <div className="flex gap-2">
-        <input
-          type="text"
-          disabled={!canMutate || selectedQuestions.length >= 5}
-          value={customQ}
-          onChange={(e) => setCustomQ(e.target.value)}
-          placeholder={copy.steps.qualification.addCustomPlaceholder}
-          className="flex-1 rounded-xl border border-white/15 bg-[#141419] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-violet-400"
-        />
-        <button
-          type="button"
-          disabled={!canMutate || customQ.trim().length < 4 || selectedQuestions.length >= 5}
-          onClick={addCustom}
-          className="rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-45 cursor-pointer"
-        >
-          {copy.steps.qualification.addCustomButton}
-        </button>
-      </div>
+      <StepBlockItem index={2}>
+        <div className="flex flex-col sm:flex-row gap-2 items-start">
+          <AnimatedField
+            className="flex-1 w-full"
+            errorMessage={customError}
+            shakeKey={customShakeKey}
+          >
+            <input
+              type="text"
+              disabled={!canMutate}
+              value={customQ}
+              onChange={(e) => {
+                setCustomQ(e.target.value);
+                if (customError) setCustomError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addCustom();
+                }
+              }}
+              placeholder={copy.steps.qualification.addCustomPlaceholder}
+              className="w-full bg-transparent px-3.5 py-2.5 text-xs text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none"
+            />
+          </AnimatedField>
+          <m.button
+            type="button"
+            disabled={!canMutate}
+            onClick={addCustom}
+            whileHover={canMutate ? hoverAnim : undefined}
+            whileTap={canMutate ? tapAnim : undefined}
+            transition={microTransition}
+            className="rounded-lg border border-[#353849] bg-[#1A1B25] hover:bg-[#272835] px-4 py-2.5 text-xs font-medium text-[#F8F9FB] disabled:opacity-45 cursor-pointer shrink-0 transition-colors"
+          >
+            {copy.steps.qualification.addCustomButton}
+          </m.button>
+        </div>
+      </StepBlockItem>
 
-      {/* Live Lead Scoring Preview Card + Deferred 3D Lead Orbit */}
-      <div className="rounded-2xl border border-white/10 bg-[#141419] p-4 grid sm:grid-cols-[170px_1fr] items-center gap-4">
-        <StageSceneSlot
-          scene="leadOrbit"
-          quality={quality}
-          is3dReady={is3dReady && !reduceMotion}
-          dpr={dpr}
-          onContextLost={onContextLost}
-          questionCount={selectedQuestions.length}
-          a11yLabel={copy.sceneA11y.leadOrbit}
-        />
-        <div className="space-y-3">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-white/50">
+      {/* Sober Fintech Live Lead Scoring Preview Card (replaces 3D LeadOrbit) */}
+      <StepBlockItem index={3}>
+        <div className="rounded-xl border border-[#272835] bg-[#1A1B25] p-4 space-y-3">
+          <p className="text-xs font-medium text-[#808897]">
             {copy.steps.qualification.previewTitle}
           </p>
-          <div className="flex flex-wrap gap-2 text-xs font-mono">
-            <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-emerald-300">
+          <div className="flex flex-wrap gap-2 text-xs font-mono tabular-nums">
+            <m.span
+              variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.popIn}
+              initial="hidden"
+              animate="visible"
+              className="rounded-full border border-[#40C4AA]/40 bg-[rgba(64,196,170,0.14)] px-2.5 py-0.5 text-[#40C4AA]"
+            >
               {copy.steps.qualification.scores.hot}
-            </span>
-            <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-amber-300">
+            </m.span>
+            <m.span
+              variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.popIn}
+              initial="hidden"
+              animate="visible"
+              className="rounded-full border border-[#FFBD4C]/40 bg-[rgba(255,189,76,0.14)] px-2.5 py-0.5 text-[#FFBD4C]"
+            >
               {copy.steps.qualification.scores.warm}
-            </span>
-            <span className="rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-0.5 text-sky-300">
+            </m.span>
+            <m.span
+              variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.popIn}
+              initial="hidden"
+              animate="visible"
+              className="rounded-full border border-[#33CFFF]/40 bg-[rgba(51,207,255,0.12)] px-2.5 py-0.5 text-[#33CFFF]"
+            >
               {copy.steps.qualification.scores.cold}
-            </span>
+            </m.span>
           </div>
-          <p className="text-xs text-white/75">{copy.steps.qualification.previewSummary}</p>
+          <p className="text-xs text-[#A4ABB8] leading-relaxed">
+            {copy.steps.qualification.previewSummary}
+          </p>
         </div>
-      </div>
-    </div>
+      </StepBlockItem>
+    </StepBlockStagger>
   );
 }
 
@@ -145,6 +236,15 @@ export interface FunnelStageItem {
   id: string;
   name: string;
   color: string;
+}
+
+const FINTECH_STAGE_COLORS = ["#2563EB", "#33CFFF", "#40C4AA"] as const;
+
+function normalizeStageColor(color: string, index: number): string {
+  if (!color || /^#(?:8b5cf6|7c3aed|a78bfa)$/i.test(color)) {
+    return FINTECH_STAGE_COLORS[index % FINTECH_STAGE_COLORS.length];
+  }
+  return color;
 }
 
 export function StepFunnel({
@@ -155,11 +255,6 @@ export function StepFunnel({
   planSlug,
   copy,
   canMutate,
-  quality = "low",
-  is3dReady = false,
-  dpr = [1, 1],
-  onContextLost,
-  reduceMotion = false,
 }: {
   pipelineName: string;
   setPipelineName: (v: string) => void;
@@ -174,7 +269,10 @@ export function StepFunnel({
   onContextLost?: () => void;
   reduceMotion?: boolean;
 }) {
+  const { shouldReduceMotion } = useMotionPreferences();
   const [newStageName, setNewStageName] = useState("");
+  const [stageError, setStageError] = useState<string | null>(null);
+  const [stageShakeKey, setStageShakeKey] = useState(0);
   const allowCustomExpansion = planSlug !== "start";
 
   const moveStage = (index: number, delta: -1 | 1) => {
@@ -187,131 +285,217 @@ export function StepFunnel({
   };
 
   const addStage = () => {
-    if (!allowCustomExpansion || newStageName.trim().length < 2) return;
+    if (!allowCustomExpansion) return;
+    if (newStageName.trim().length < 2) {
+      setStageError(copy.steps.funnel.stageMinHint);
+      setStageShakeKey((k) => k + 1);
+      return;
+    }
+    setStageError(null);
     setStages([
       ...stages,
-      { id: `custom-${Date.now()}`, name: newStageName.trim(), color: "#8B5CF6" },
+      {
+        id: `custom-${Date.now()}`,
+        name: newStageName.trim(),
+        color: FINTECH_STAGE_COLORS[stages.length % FINTECH_STAGE_COLORS.length],
+      },
     ]);
     setNewStageName("");
   };
 
+  const hoverAnim = shouldReduceMotion ? undefined : { y: MOTION_DISTANCES.hoverLiftY };
+  const tapAnim = shouldReduceMotion ? undefined : { scale: MOTION_DISTANCES.tapScale };
+  const microTransition = {
+    duration: MOTION_DURATIONS.instant,
+    ease: MOTION_EASINGS.standard,
+  };
+
   return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="text-xl sm:text-2xl font-semibold text-white">{copy.steps.funnel.title}</h2>
-        <p className="text-sm text-white/60 mt-1">{copy.steps.funnel.subtitle}</p>
-      </div>
+    <StepBlockStagger className="space-y-5">
+      <StepBlockItem index={0}>
+        <h2 tabIndex={-1} className="text-xl sm:text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+          {copy.steps.funnel.title}
+        </h2>
+        <p className="text-sm text-[#A4ABB8] mt-1">{copy.steps.funnel.subtitle}</p>
+      </StepBlockItem>
 
-      <StageSceneSlot
-        scene="funnel"
-        quality={quality}
-        is3dReady={is3dReady && !reduceMotion}
-        dpr={dpr}
-        onContextLost={onContextLost}
-        stageColors={stages.map((s) => s.color)}
-        a11yLabel={copy.sceneA11y.funnel}
-      />
-
-      <div className="space-y-2">
-        <label htmlFor="onb-funnel-name" className="block text-xs font-mono uppercase tracking-wider text-white/55">
-          {copy.steps.funnel.funnelNameLabel}
-        </label>
-        <input
-          id="onb-funnel-name"
-          type="text"
-          disabled={!canMutate}
-          value={pipelineName}
-          onChange={(e) => setPipelineName(e.target.value)}
-          className="w-full rounded-xl border border-white/15 bg-[#141419] px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-violet-400"
-        />
-      </div>
-
-      <Reorder.Group axis="y" values={stages} onReorder={setStages} className="space-y-2">
-        {stages.map((st, idx) => (
-          <Reorder.Item
-            key={st.id}
-            value={st}
-            className="flex items-center justify-between gap-2 rounded-xl border border-white/12 bg-[#141419] px-3.5 py-2.5 text-sm text-white"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <GripVertical className="w-4 h-4 text-white/35 shrink-0 cursor-grab" />
-              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: st.color }} />
-              <span className="truncate font-medium">{st.name}</span>
-            </div>
-
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                aria-label={copy.steps.funnel.moveUp}
-                disabled={!canMutate || idx === 0}
-                onClick={() => moveStage(idx, -1)}
-                className="p-1.5 rounded-lg border border-white/10 text-white/60 hover:text-white disabled:opacity-30 cursor-pointer"
+      {/* Compact 2D flow preview (replaces 3D funnel scene) */}
+      <StepBlockItem index={1}>
+        <div className="rounded-xl border border-[#272835] bg-[#1A1B25] p-3.5 space-y-2">
+          <p className="text-xs font-medium text-[#808897]">
+            {copy.steps.funnel.flowPreviewLabel}
+          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {stages.map((st, idx) => (
+              <m.span
+                key={st.id}
+                layout={!shouldReduceMotion}
+                transition={MOTION_SPRINGS.light}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#353849] bg-[#14161F] px-2.5 py-1 text-[11px] font-medium text-[#F8F9FB]"
               >
-                <ArrowUp className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                aria-label={copy.steps.funnel.moveDown}
-                disabled={!canMutate || idx === stages.length - 1}
-                onClick={() => moveStage(idx, 1)}
-                className="p-1.5 rounded-lg border border-white/10 text-white/60 hover:text-white disabled:opacity-30 cursor-pointer"
-              >
-                <ArrowDown className="w-3.5 h-3.5" />
-              </button>
-              {allowCustomExpansion && stages.length > 3 && (
-                <button
-                  type="button"
-                  aria-label={copy.steps.funnel.removeStage}
-                  disabled={!canMutate}
-                  onClick={() => setStages(stages.filter((item) => item.id !== st.id))}
-                  className="p-1.5 rounded-lg border border-white/10 text-rose-300/70 hover:text-rose-200 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </Reorder.Item>
-        ))}
-      </Reorder.Group>
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: normalizeStageColor(st.color, idx) }}
+                />
+                <span className="truncate max-w-[140px]">{st.name}</span>
+              </m.span>
+            ))}
+          </div>
+        </div>
+      </StepBlockItem>
 
-      {allowCustomExpansion ? (
-        <div className="flex gap-2">
+      <StepBlockItem index={2}>
+        <AnimatedField label={copy.steps.funnel.funnelNameLabel} htmlFor="onb-funnel-name">
           <input
+            id="onb-funnel-name"
             type="text"
             disabled={!canMutate}
-            value={newStageName}
-            onChange={(e) => setNewStageName(e.target.value)}
-            placeholder={copy.steps.funnel.addStagePlaceholder}
-            className="flex-1 rounded-xl border border-white/15 bg-[#141419] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-violet-400"
+            value={pipelineName}
+            onChange={(e) => setPipelineName(e.target.value)}
+            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] focus:outline-none"
           />
-          <button
-            type="button"
-            disabled={!canMutate || newStageName.trim().length < 2}
-            onClick={addStage}
-            className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-45 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{copy.steps.funnel.addStageButton}</span>
-          </button>
-        </div>
-      ) : (
-        <div className="rounded-xl border border-violet-500/25 bg-violet-500/10 px-4 py-3 flex items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5 text-xs">
-            <Lock className="w-4 h-4 text-violet-300 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-medium text-white">{copy.steps.funnel.multiFunnelLockedTitle}</p>
-              <p className="text-white/65 mt-0.5">{copy.steps.funnel.multiFunnelLockedBody}</p>
-            </div>
+        </AnimatedField>
+      </StepBlockItem>
+
+      <StepBlockItem index={3}>
+        <Reorder.Group axis="y" values={stages} onReorder={setStages} className="space-y-2">
+          {stages.map((st, idx) => (
+            <Reorder.Item
+              key={st.id}
+              value={st}
+              dragListener={canMutate && !shouldReduceMotion}
+              layout={shouldReduceMotion ? undefined : "position"}
+              transition={
+                shouldReduceMotion
+                  ? { duration: MOTION_DURATIONS.reduced }
+                  : MOTION_SPRINGS.light
+              }
+              whileDrag={
+                shouldReduceMotion
+                  ? undefined
+                  : {
+                      scale: MOTION_DISTANCES.dragScale,
+                      backgroundColor: "#272835",
+                      borderColor: "#353849",
+                      zIndex: 20,
+                    }
+              }
+              className="relative flex items-center justify-between gap-2 rounded-xl border border-[#272835] bg-[#1A1B25] px-3.5 py-2.5 text-sm text-[#F8F9FB] select-none"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <GripVertical
+                  className={`w-4 h-4 text-[#808897] shrink-0 ${
+                    canMutate && !shouldReduceMotion ? "cursor-grab active:cursor-grabbing" : "opacity-50"
+                  }`}
+                  aria-hidden="true"
+                />
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: normalizeStageColor(st.color, idx) }}
+                />
+                <span className="truncate font-medium">{st.name}</span>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <m.button
+                  type="button"
+                  aria-label={copy.steps.funnel.moveUp}
+                  disabled={!canMutate || idx === 0}
+                  onClick={() => moveStage(idx, -1)}
+                  whileTap={!canMutate || idx === 0 ? undefined : tapAnim}
+                  transition={microTransition}
+                  className="p-1.5 rounded-lg border border-[#353849] bg-[#14161F] text-[#A4ABB8] hover:text-[#F8F9FB] hover:bg-[#272835] disabled:opacity-30 cursor-pointer transition-colors"
+                >
+                  <ArrowUp className="w-3.5 h-3.5" />
+                </m.button>
+                <m.button
+                  type="button"
+                  aria-label={copy.steps.funnel.moveDown}
+                  disabled={!canMutate || idx === stages.length - 1}
+                  onClick={() => moveStage(idx, 1)}
+                  whileTap={!canMutate || idx === stages.length - 1 ? undefined : tapAnim}
+                  transition={microTransition}
+                  className="p-1.5 rounded-lg border border-[#353849] bg-[#14161F] text-[#A4ABB8] hover:text-[#F8F9FB] hover:bg-[#272835] disabled:opacity-30 cursor-pointer transition-colors"
+                >
+                  <ArrowDown className="w-3.5 h-3.5" />
+                </m.button>
+                {allowCustomExpansion && stages.length > 3 && (
+                  <m.button
+                    type="button"
+                    aria-label={copy.steps.funnel.removeStage}
+                    disabled={!canMutate}
+                    onClick={() => setStages(stages.filter((item) => item.id !== st.id))}
+                    whileTap={canMutate ? tapAnim : undefined}
+                    transition={microTransition}
+                    className="p-1.5 rounded-lg border border-[#DF1C41]/35 bg-[#14161F] text-[#ED8296] hover:bg-[rgba(223,28,65,0.14)] cursor-pointer transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </m.button>
+                )}
+              </div>
+            </Reorder.Item>
+          ))}
+        </Reorder.Group>
+      </StepBlockItem>
+
+      <StepBlockItem index={4}>
+        {allowCustomExpansion ? (
+          <div className="flex flex-col sm:flex-row gap-2 items-start">
+            <AnimatedField
+              className="flex-1 w-full"
+              errorMessage={stageError}
+              shakeKey={stageShakeKey}
+            >
+              <input
+                type="text"
+                disabled={!canMutate}
+                value={newStageName}
+                onChange={(e) => {
+                  setNewStageName(e.target.value);
+                  if (stageError) setStageError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addStage();
+                  }
+                }}
+                placeholder={copy.steps.funnel.addStagePlaceholder}
+                className="w-full bg-transparent px-3.5 py-2.5 text-xs text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none"
+              />
+            </AnimatedField>
+            <m.button
+              type="button"
+              disabled={!canMutate}
+              onClick={addStage}
+              whileHover={canMutate ? hoverAnim : undefined}
+              whileTap={canMutate ? tapAnim : undefined}
+              transition={microTransition}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#353849] bg-[#1A1B25] hover:bg-[#272835] px-4 py-2.5 text-xs font-medium text-[#F8F9FB] disabled:opacity-45 cursor-pointer shrink-0 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{copy.steps.funnel.addStageButton}</span>
+            </m.button>
           </div>
-          <Link
-            href="/billing"
-            className="shrink-0 text-[11px] font-medium text-violet-300 hover:text-violet-200 underline"
-          >
-            {copy.steps.funnel.upgradeDiscreteLink}
-          </Link>
-        </div>
-      )}
-    </div>
+        ) : (
+          <div className="rounded-xl border border-[#272835] bg-[#1A1B25] px-4 py-3 flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-xs">
+              <Lock className="w-4 h-4 text-[#808897] shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="font-medium text-[#F8F9FB]">{copy.steps.funnel.multiFunnelLockedTitle}</p>
+                <p className="text-[#A4ABB8] mt-0.5">{copy.steps.funnel.multiFunnelLockedBody}</p>
+              </div>
+            </div>
+            <Link
+              href="/billing"
+              className="shrink-0 text-xs font-medium text-[#33CFFF] hover:underline"
+            >
+              {copy.steps.funnel.upgradeDiscreteLink}
+            </Link>
+          </div>
+        )}
+      </StepBlockItem>
+    </StepBlockStagger>
   );
 }
 
@@ -333,10 +517,13 @@ export function StepTeam({
   copy: OnboardingCopy;
   canMutate: boolean;
 }) {
+  const { shouldReduceMotion } = useMotionPreferences();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<PendingInviteDraft["role"]>(
     snapshot.planSlug === "start" ? "member" : "agent"
   );
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteShakeKey, setInviteShakeKey] = useState(0);
 
   const usedTotal = snapshot.seatsUsed + invites.length;
   const maxSeats = snapshot.limits.maxUsers;
@@ -344,98 +531,169 @@ export function StepTeam({
 
   const addInvite = () => {
     const clean = email.trim().toLowerCase();
-    if (!clean.includes("@") || !hasRoom) return;
-    if (invites.some((i) => i.email === clean)) return;
+    if (!hasRoom) {
+      setInviteError(copy.steps.team.seatsLimitHint);
+      setInviteShakeKey((k) => k + 1);
+      return;
+    }
+    if (!clean.includes("@") || !clean.includes(".") || invites.some((i) => i.email === clean)) {
+      setInviteError(copy.steps.team.invalidEmailHint);
+      setInviteShakeKey((k) => k + 1);
+      return;
+    }
+    setInviteError(null);
     setInvites([...invites, { email: clean, role }]);
     setEmail("");
   };
 
+  const hoverAnim = shouldReduceMotion ? undefined : { y: MOTION_DISTANCES.hoverLiftY };
+  const tapAnim = shouldReduceMotion ? undefined : { scale: MOTION_DISTANCES.tapScale };
+  const microTransition = {
+    duration: MOTION_DURATIONS.instant,
+    ease: MOTION_EASINGS.standard,
+  };
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-semibold text-white">{copy.steps.team.title}</h2>
-          <p className="text-sm text-white/60 mt-1">{copy.steps.team.subtitle}</p>
+    <StepBlockStagger className="space-y-5">
+      <StepBlockItem index={0} className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 tabIndex={-1} className="text-xl sm:text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+              {copy.steps.team.title}
+            </h2>
+            <p className="text-sm text-[#A4ABB8] mt-1">{copy.steps.team.subtitle}</p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#272835] bg-[#1A1B25] px-3 py-1 text-xs font-mono tabular-nums text-[#F8F9FB]">
+            <Users className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
+            <span>
+              {copy.steps.team.seatsLabel}: <CountUp value={usedTotal} /> / {maxSeats}
+            </span>
+          </span>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-mono text-white">
-          <Users className="w-3.5 h-3.5 text-violet-300" />
-          {copy.steps.team.seatsLabel}: {usedTotal} / {maxSeats}
-        </span>
-      </div>
+
+        <ProgressTrack
+          progress={maxSeats > 0 ? usedTotal / maxSeats : 0}
+          tone={hasRoom ? "accent" : "warning"}
+          ariaLabel={copy.steps.team.seatsLabel}
+        />
+      </StepBlockItem>
 
       {snapshot.planSlug === "start" && (
-        <p className="rounded-xl border border-white/10 bg-[#141419] px-3.5 py-2.5 text-xs text-white/65">
-          {copy.steps.team.rbacStartNotice}
-        </p>
+        <StepBlockItem index={1}>
+          <p className="rounded-xl border border-[#272835] bg-[#1A1B25] px-3.5 py-2.5 text-xs text-[#A4ABB8]">
+            {copy.steps.team.rbacStartNotice}
+          </p>
+        </StepBlockItem>
       )}
 
-      <div className="grid sm:grid-cols-[1fr_140px_auto] gap-2">
-        <input
-          type="email"
-          disabled={!canMutate || !hasRoom}
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder={copy.steps.team.emailPlaceholder}
-          className="rounded-xl border border-white/15 bg-[#141419] px-3.5 py-2 text-sm text-white focus:outline-none focus:border-violet-400"
-        />
-        <select
-          disabled={!canMutate || snapshot.planSlug === "start"}
-          value={snapshot.planSlug === "start" ? "member" : role}
-          onChange={(e) => setRole(e.target.value as PendingInviteDraft["role"])}
-          aria-label={copy.steps.team.roleLabel}
-          className="rounded-xl border border-white/15 bg-[#141419] px-3 py-2 text-xs text-white focus:outline-none focus:border-violet-400"
-        >
-          {snapshot.planSlug === "start" ? (
-            <option value="member">{copy.steps.team.roles.member}</option>
-          ) : (
-            <>
-              <option value="agent">{copy.steps.team.roles.agent}</option>
-              <option value="manager">{copy.steps.team.roles.manager}</option>
-              <option value="admin">{copy.steps.team.roles.admin}</option>
-            </>
-          )}
-        </select>
-        <button
-          type="button"
-          disabled={!canMutate || !hasRoom || !email.includes("@")}
-          onClick={addInvite}
-          className="rounded-xl bg-white/10 border border-white/15 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-45 cursor-pointer"
-        >
-          {copy.steps.team.inviteButton}
-        </button>
-      </div>
+      <StepBlockItem index={2}>
+        <div className="grid sm:grid-cols-[1fr_140px_auto] gap-2 items-start">
+          <AnimatedField
+            errorMessage={inviteError}
+            shakeKey={inviteShakeKey}
+          >
+            <input
+              type="email"
+              disabled={!canMutate || !hasRoom}
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (inviteError) setInviteError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addInvite();
+                }
+              }}
+              placeholder={copy.steps.team.emailPlaceholder}
+              className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none"
+            />
+          </AnimatedField>
+
+          <AnimatedField>
+            <select
+              disabled={!canMutate || snapshot.planSlug === "start"}
+              value={snapshot.planSlug === "start" ? "member" : role}
+              onChange={(e) => setRole(e.target.value as PendingInviteDraft["role"])}
+              aria-label={copy.steps.team.roleLabel}
+              className="w-full bg-transparent px-3 py-2.5 text-xs text-[#F8F9FB] focus:outline-none cursor-pointer"
+            >
+              {snapshot.planSlug === "start" ? (
+                <option value="member" className="bg-[#14161F]">{copy.steps.team.roles.member}</option>
+              ) : (
+                <>
+                  <option value="agent" className="bg-[#14161F]">{copy.steps.team.roles.agent}</option>
+                  <option value="manager" className="bg-[#14161F]">{copy.steps.team.roles.manager}</option>
+                  <option value="admin" className="bg-[#14161F]">{copy.steps.team.roles.admin}</option>
+                </>
+              )}
+            </select>
+          </AnimatedField>
+
+          <m.button
+            type="button"
+            disabled={!canMutate || !hasRoom}
+            onClick={addInvite}
+            whileHover={!canMutate || !hasRoom ? undefined : hoverAnim}
+            whileTap={!canMutate || !hasRoom ? undefined : tapAnim}
+            transition={microTransition}
+            className="rounded-lg border border-[#353849] bg-[#1A1B25] hover:bg-[#272835] px-4 py-2.5 text-xs font-medium text-[#F8F9FB] disabled:opacity-45 cursor-pointer transition-colors"
+          >
+            {copy.steps.team.inviteButton}
+          </m.button>
+        </div>
+      </StepBlockItem>
 
       {(invites.length > 0 || snapshot.pendingInvites.length > 0) && (
-        <div className="space-y-2">
-          {snapshot.pendingInvites.map((inv) => (
-            <div
-              key={inv.id}
-              className="flex items-center justify-between rounded-xl border border-white/10 bg-[#141419] px-3.5 py-2 text-xs"
-            >
-              <span className="text-white">{inv.email}</span>
-              <span className="font-mono text-white/50 capitalize">{inv.role} · {inv.status}</span>
-            </div>
-          ))}
-          {invites.map((inv) => (
-            <div
-              key={inv.email}
-              className="flex items-center justify-between rounded-xl border border-violet-500/30 bg-violet-500/10 px-3.5 py-2 text-xs"
-            >
-              <span className="text-white">{inv.email}</span>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-violet-200 capitalize">{inv.role}</span>
-                <button
-                  type="button"
-                  onClick={() => setInvites(invites.filter((x) => x.email !== inv.email))}
-                  className="text-white/60 hover:text-white cursor-pointer"
-                >
-                  ×
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+        <StepBlockItem index={3} className="space-y-2">
+          <AnimatePresence initial={false}>
+            {snapshot.pendingInvites.map((inv, idx) => (
+              <m.div
+                key={inv.id}
+                layout={!shouldReduceMotion}
+                custom={{ index: clampStaggerIndex(idx), reduced: shouldReduceMotion }}
+                variants={MOTION_VARIANTS.listItem}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className="overflow-hidden flex items-center justify-between rounded-xl border border-[#272835] bg-[#1A1B25] px-3.5 py-2.5 text-xs"
+              >
+                <span className="text-[#F8F9FB]">{inv.email}</span>
+                <span className="font-mono text-[#808897] capitalize">
+                  {inv.role} · {inv.status}
+                </span>
+              </m.div>
+            ))}
+
+            {invites.map((inv, idx) => (
+              <m.div
+                key={inv.email}
+                layout={!shouldReduceMotion}
+                custom={{ index: clampStaggerIndex(idx), reduced: shouldReduceMotion }}
+                variants={MOTION_VARIANTS.listItem}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className="overflow-hidden flex items-center justify-between rounded-xl border border-[#2563EB]/35 bg-[rgba(37,99,235,0.14)] px-3.5 py-2.5 text-xs"
+              >
+                <span className="text-[#F8F9FB] font-medium">{inv.email}</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[#EFF8FF] capitalize">{inv.role}</span>
+                  <button
+                    type="button"
+                    aria-label={copy.steps.team.removeInviteLabel}
+                    onClick={() => setInvites(invites.filter((x) => x.email !== inv.email))}
+                    className="rounded-md p-1 text-[#A4ABB8] hover:text-[#ED8296] hover:bg-[rgba(223,28,65,0.14)] cursor-pointer transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </m.div>
+            ))}
+          </AnimatePresence>
+        </StepBlockItem>
       )}
-    </div>
+    </StepBlockStagger>
   );
 }

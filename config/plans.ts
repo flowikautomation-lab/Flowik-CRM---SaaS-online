@@ -242,9 +242,7 @@ export type FeatureKey =
   | "advanced_governance_exports"
   | "dedicated_onboarding"
   | "priority_sla"
-  | "security_dpa_support"
-  | "sms_channel"
-  | "voice_calls_ai";
+  | "security_dpa_support";
 
 export interface PlanFeatureDefinition {
   key: FeatureKey;
@@ -402,20 +400,6 @@ export const PLAN_FEATURES: Record<FeatureKey, PlanFeatureDefinition> = {
     minimumPlan: "business",
     status: "enabled",
     description: "Apoio com questionários de segurança e DPA",
-  },
-
-  // Coming Soon (NOT implemented in backend yet — never unlock or advertise as live)
-  sms_channel: {
-    key: "sms_channel",
-    minimumPlan: "business",
-    status: "coming_soon",
-    description: "Canal SMS omnichannel (em desenvolvimento)",
-  },
-  voice_calls_ai: {
-    key: "voice_calls_ai",
-    minimumPlan: "business",
-    status: "coming_soon",
-    description: "Ligações com agente de voz IA (em desenvolvimento)",
   },
 } as const;
 

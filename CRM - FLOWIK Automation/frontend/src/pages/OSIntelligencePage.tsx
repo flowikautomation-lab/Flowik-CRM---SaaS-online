@@ -4,17 +4,17 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { toast } from 'sonner'
+import { FintechButton, FintechCard, SkeletonBlock } from '@/components/ui/fintech'
 import {
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  Gauge,
+  History,
   Plus,
   Send,
   Trash2,
-  Loader2,
-  ArrowUpRight,
-  CheckCircle2,
-  AlertTriangle,
-  History,
   X,
-  Gauge,
 } from 'lucide-react'
 
 interface ActionRecord {
@@ -68,45 +68,24 @@ const QUICK_PROMPTS = [
   },
 ]
 
-function OSIntelligenceLogo({ size = 44 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
-      fill="none"
-      aria-hidden="true"
-      className="drop-"
-    >
-      <g stroke="#1D4ED8" strokeWidth="2.4" strokeLinecap="round">
-        <ellipse cx="32" cy="32" rx="22" ry="11" transform="rotate(0 32 32)" />
-        <ellipse cx="32" cy="32" rx="22" ry="11" transform="rotate(45 32 32)" stroke="#A4ABB8" />
-        <ellipse cx="32" cy="32" rx="22" ry="11" transform="rotate(90 32 32)" />
-        <ellipse cx="32" cy="32" rx="22" ry="11" transform="rotate(135 32 32)" stroke="#A4ABB8" />
-      </g>
-      <circle cx="32" cy="32" r="3.5" fill="#A4ABB8" />
-    </svg>
-  )
-}
-
 function renderInlineFormatting(text: string): ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
-        <strong key={idx} className="font-semibold text-white">
+        <strong key={idx} className="font-semibold text-[var(--crm-text)]">
           {part.slice(2, -2)}
         </strong>
       )
     }
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return (
-        <code
+        <span
           key={idx}
-          className="px-1.5 py-0.5 rounded bg-white/[0.08] font-mono text-[12px] text-[#A4ABB8]"
+          className="px-1.5 py-0.5 rounded bg-[var(--crm-surface-2)] border border-[var(--crm-border)] text-[13px] text-[var(--crm-text)] font-medium"
         >
           {part.slice(1, -1)}
-        </code>
+        </span>
       )
     }
     return <span key={idx}>{part}</span>
@@ -116,14 +95,14 @@ function renderInlineFormatting(text: string): ReactNode[] {
 function FormattedMessage({ text }: { text: string }) {
   const lines = text.split('\n')
   return (
-    <div className="space-y-1.5 text-[14px] leading-relaxed text-white/85">
+    <div className="space-y-1.5 text-[14px] leading-[22px] text-[var(--crm-text)]">
       {lines.map((line, i) => {
         const trimmed = line.trim()
         if (!trimmed) return <div key={i} className="h-1.5" />
         if (trimmed.startsWith('### ') || trimmed.startsWith('## ') || trimmed.startsWith('# ')) {
           const cleanHeading = trimmed.replace(/^#{1,3}\s+/, '')
           return (
-            <p key={i} className="font-semibold text-white pt-1">
+            <p key={i} className="font-semibold text-[var(--crm-text)] pt-1">
               {renderInlineFormatting(cleanHeading)}
             </p>
           )
@@ -131,7 +110,7 @@ function FormattedMessage({ text }: { text: string }) {
         if (trimmed.startsWith('- ') || trimmed.startsWith('• ')) {
           return (
             <div key={i} className="flex items-start gap-2 pl-1">
-              <span className="text-[#A4ABB8] mt-0.5 select-none">•</span>
+              <span className="text-[var(--crm-text-muted)] mt-0.5 select-none">•</span>
               <span className="flex-1">{renderInlineFormatting(trimmed.slice(2))}</span>
             </div>
           )
@@ -237,8 +216,8 @@ export function OSIntelligencePage() {
     setActiveThreadId(null)
     setMessages([])
     setErrorBanner(null)
-    loadThreads()
-    loadUsage()
+    void loadThreads()
+    void loadUsage()
   }, [loadThreads, loadUsage])
 
   useEffect(() => {
@@ -306,7 +285,7 @@ export function OSIntelligencePage() {
     if (chars > usage.chars_remaining) {
       const msg =
         usage.chars_remaining <= 0
-          ? 'Você atingiu o limite semanal de 1.000 caracteres na Assistente.'
+          ? 'Você atingiu o limite semanal de caracteres na Assistente.'
           : `Sua mensagem tem ${chars} caracteres, mas restam apenas ${usage.chars_remaining} nesta semana.`
       setErrorBanner(msg)
       toast.error(msg)
@@ -352,14 +331,14 @@ export function OSIntelligencePage() {
         if (!textOverride) setDraft(textToSend)
         setErrorBanner(serverMessage)
         toast.error(serverMessage)
-        loadUsage()
+        void loadUsage()
         return
       }
 
       if (data?.usage) {
         setUsage(data.usage as WeeklyUsage)
       } else {
-        loadUsage()
+        void loadUsage()
       }
 
       const returnedThreadId = String(data.thread_id)
@@ -407,13 +386,20 @@ export function OSIntelligencePage() {
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      sendMessage()
+      void sendMessage()
     }
   }
 
-  const usagePct = Math.min(100, Math.round((usage.chars_used / Math.max(usage.chars_limit, 1)) * 100))
+  const usagePct = Math.min(
+    100,
+    Math.round((usage.chars_used / Math.max(usage.chars_limit, 1)) * 100)
+  )
   const progressBarColor =
-    usagePct >= 95 ? 'bg-rose-500' : usagePct >= 75 ? 'bg-amber-400' : 'bg-[#2563EB]'
+    usagePct >= 95
+      ? 'bg-[var(--crm-danger)]'
+      : usagePct >= 75
+      ? 'bg-[var(--crm-warning)]'
+      : 'bg-[var(--crm-accent)]'
 
   const resetLabel = usage.resets_at
     ? new Date(usage.resets_at).toLocaleDateString('pt-BR', {
@@ -424,40 +410,37 @@ export function OSIntelligencePage() {
     : 'próxima semana'
 
   const historySidebarContent = (
-    <div className="flex flex-col h-full bg-[#090A0F] border-r border-white/[0.06] text-white">
-      <div className="p-4 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={handleNewChat}
-          className="inline-flex items-center gap-2 rounded-full bg-[#1A1B25] hover:bg-[#1C1C24] border border-white/[0.08] px-4 py-2 text-xs font-medium text-white/90 transition-colors cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5 text-white/75" />
+    <div className="flex flex-col h-full bg-[var(--crm-surface)] border-r border-[var(--crm-border)] text-[var(--crm-text)]">
+      <div className="p-4 flex items-center justify-between gap-2 border-b border-[var(--crm-border)]">
+        <FintechButton variant="contrast" size="sm" onClick={handleNewChat} className="flex-1">
+          <Plus className="w-4 h-4" />
           <span>Nova conversa</span>
-        </button>
+        </FintechButton>
 
         <button
           type="button"
           onClick={() => setMobileHistoryOpen(false)}
-          className="md:hidden p-1.5 rounded-lg text-white/55 hover:text-white"
+          className="md:hidden w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--crm-text-muted)] hover:text-[var(--crm-text)]"
           aria-label="Fechar histórico"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 pb-3 min-h-0">
-        <p className="px-2.5 mb-2 text-[11px] font-medium text-white/45 select-none">
+      <div className="flex-1 overflow-y-auto p-3 min-h-0">
+        <p className="px-2.5 mb-2 text-[12px] font-medium text-[var(--crm-text-subtle)] select-none">
           Últimos 30 dias
         </p>
 
         {loadingThreads ? (
-          <div className="px-3 py-4 text-xs text-white/40 flex items-center gap-2">
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            Carregando histórico...
+          <div className="space-y-2 px-1" aria-busy="true">
+            {[1, 2, 3, 4].map((i) => (
+              <SkeletonBlock key={i} className="h-9 w-full rounded-lg" />
+            ))}
           </div>
         ) : threads.length === 0 ? (
-          <p className="px-2.5 py-2 text-xs text-white/35">
-            Suas conversas comerciais aparecerão aqui.
+          <p className="px-2.5 py-2 text-[13px] text-[var(--crm-text-muted)]">
+            Suas conversas aparecerão aqui.
           </p>
         ) : (
           <div className="space-y-1">
@@ -466,19 +449,20 @@ export function OSIntelligencePage() {
               return (
                 <div
                   key={t.id}
-                  onClick={() => handleSelectThread(t.id)}
-                  className={`group flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs cursor-pointer transition-colors ${
+                  onClick={() => void handleSelectThread(t.id)}
+                  className={`group flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] cursor-pointer transition-colors ${
                     isSelected
-                      ? 'bg-[#1B1E28] text-white font-medium'
-                      : 'text-white/65 hover:text-white hover:bg-white/[0.04]'
+                      ? 'bg-[var(--crm-surface-2)] text-[var(--crm-text)] font-medium'
+                      : 'text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)]/60'
                   }`}
                 >
                   <span className="truncate flex-1">{t.titulo}</span>
                   <button
                     type="button"
-                    onClick={(e) => handleDeleteThread(t.id, e)}
+                    onClick={(e) => void handleDeleteThread(t.id, e)}
                     title="Excluir conversa"
-                    className="opacity-0 group-hover:opacity-100 text-white/40 hover:text-rose-400 transition-opacity cursor-pointer"
+                    aria-label={`Excluir conversa ${t.titulo}`}
+                    className="opacity-0 group-hover:opacity-100 text-[var(--crm-text-subtle)] hover:text-[var(--crm-danger-text)] transition-opacity cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -489,104 +473,106 @@ export function OSIntelligencePage() {
         )}
       </div>
 
-      {/* Rodapé com Cota Semanal de 1.000 caracteres */}
-      <div className="p-4 border-t border-white/[0.06] space-y-2 shrink-0">
-        <div className="flex items-center justify-between text-[11px]">
-          <span className="inline-flex items-center gap-1.5 font-medium text-white/80">
-            <Gauge className="w-3.5 h-3.5 text-[#A4ABB8]" />
-            Cota semanal
+      <div className="p-4 border-t border-[var(--crm-border)] space-y-2 shrink-0">
+        <div className="flex items-center justify-between text-[12px]">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--crm-text)]">
+            <Gauge className="w-3.5 h-3.5 text-[var(--crm-text-muted)]" />
+            <span>Cota semanal</span>
           </span>
-          <span className="font-mono tabular-nums text-white/60">
+          <span className="tabular-nums text-[var(--crm-text-muted)]">
             {usage.chars_used}/{usage.chars_limit}
           </span>
         </div>
-        <div className="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
+        <div className="h-2 w-full rounded-full bg-[var(--crm-surface-3)] overflow-hidden">
           <div
             className={`h-full rounded-full transition-all ${progressBarColor}`}
             style={{ width: `${Math.max(usagePct, usage.chars_used > 0 ? 4 : 0)}%` }}
           />
         </div>
-        <p className="text-[10px] text-white/40">
-          Restam <span className="font-mono text-white/70">{usage.chars_remaining}</span> chars ·
-          renova {resetLabel}
+        <p className="text-[12px] text-[var(--crm-text-subtle)] tabular-nums">
+          Restam {usage.chars_remaining} caracteres · renova {resetLabel}
         </p>
       </div>
     </div>
   )
 
   return (
-    <div className="h-full w-full flex overflow-hidden bg-[#060609] text-white">
-      {/* Sidebar Desktop de Histórico */}
+    <div className="h-full w-full flex overflow-hidden bg-[var(--crm-bg)] text-[var(--crm-text)]">
       <aside className="hidden md:block w-[260px] shrink-0 h-full">{historySidebarContent}</aside>
 
-      {/* Drawer Mobile de Histórico */}
       {mobileHistoryOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/65"
             onClick={() => setMobileHistoryOpen(false)}
           />
           <div className="relative w-72 max-w-[85vw] h-full z-10">{historySidebarContent}</div>
         </div>
       )}
 
-      {/* Área Central do Chat */}
       <div className="flex-1 min-w-0 h-full flex flex-col relative">
-        {/* Barra móvel compacta */}
-        <div className="md:hidden flex items-center justify-between px-4 py-2.5 border-b border-white/[0.06] bg-[#090A0F]">
+        <div className="md:hidden flex items-center justify-between px-4 py-3 border-b border-[var(--crm-border)] bg-[var(--crm-surface)]">
           <button
             type="button"
             onClick={() => setMobileHistoryOpen(true)}
-            className="inline-flex items-center gap-1.5 text-xs text-white/75 hover:text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] cursor-pointer"
           >
             <History className="w-4 h-4" />
             <span>Histórico</span>
           </button>
-          <span className="text-[11px] font-mono text-white/60">
-            {usage.chars_remaining} / {usage.chars_limit} chars
+          <span className="text-[12px] text-[var(--crm-text-muted)] tabular-nums">
+            {usage.chars_remaining} / {usage.chars_limit}
           </span>
         </div>
 
-        {/* Corpo rolável: Boas-vindas ou Conversa */}
         <div ref={viewportRef} className="flex-1 overflow-y-auto min-h-0">
           {loadingMessages ? (
-            <div className="h-full flex items-center justify-center text-xs text-white/50 gap-2">
-              <Loader2 className="w-4 h-4 animate-spin text-[#2563EB]" />
-              Carregando conversa...
+            <div className="max-w-3xl w-full mx-auto px-4 sm:px-6 py-8 space-y-5" aria-busy="true">
+              <div className="flex justify-end">
+                <SkeletonBlock className="h-12 w-64 rounded-2xl" />
+              </div>
+              <div className="space-y-2.5">
+                <SkeletonBlock className="h-4 w-3/4" />
+                <SkeletonBlock className="h-4 w-2/3" />
+                <SkeletonBlock className="h-4 w-1/2" />
+              </div>
             </div>
           ) : messages.length === 0 ? (
             <div className="min-h-full flex flex-col justify-center max-w-2xl w-full mx-auto px-6 py-10">
-              <div className="space-y-4">
-                <OSIntelligenceLogo size={46} />
-                <div className="space-y-2">
-                  <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
-                    Bem-vindo de volta
+              <div className="space-y-6">
+                <div className="space-y-3">
+                  <img
+                    src="/crm/flowik-mark.svg"
+                    alt="Flowik"
+                    width={44}
+                    height={26}
+                    className="h-7 w-auto object-contain select-none crm-logo-mark-canvas"
+                  />
+                  <h1 className="text-[24px] leading-[31px] font-semibold tracking-[-0.015em] text-[var(--crm-text)]">
+                    Assistente Flowik
                   </h1>
-                  <p className="text-sm text-white/60 leading-relaxed max-w-xl">
-                    Sou a <span className="text-white/90 font-medium">Assistente</span> — sua
-                    assistente comercial conectada ao workspace{' '}
-                    <span className="text-[#A4ABB8] font-medium">
-                      {currentTenant?.nome || 'atual'}
-                    </span>
-                    . Posso consultar leads, produtos, criar agendamentos e atualizar seu funil.
+                  <p className="text-[14px] leading-[21px] text-[var(--crm-text-muted)] max-w-xl">
+                    Consulte leads, produtos, agendamentos e atualize seu funil diretamente pela
+                    conversa.
                   </p>
                 </div>
 
-                {/* 4 Atalhos Comerciais */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {QUICK_PROMPTS.map((item) => (
                     <button
                       key={item.title}
                       type="button"
                       disabled={sending || quotaDepleted}
                       onClick={() => setDraft(item.prompt)}
-                      className="text-left p-3.5 rounded-xl bg-[#111116] hover:bg-[#17171F] border border-white/[0.07] hover:border-[#2563EB]/50 transition-all cursor-pointer disabled:opacity-50 group"
+                      className="text-left p-4 rounded-2xl bg-[var(--crm-surface)] hover:bg-[var(--crm-surface-2)] border border-[var(--crm-border)] hover:border-[var(--crm-border-strong)] transition-colors cursor-pointer disabled:opacity-50 group"
                     >
-                      <p className="text-xs font-medium text-white/90 group-hover:text-white flex items-center justify-between gap-2">
+                      <p className="text-[14px] font-semibold text-[var(--crm-text)] flex items-center justify-between gap-2">
                         <span>{item.title}</span>
-                        <ArrowUpRight className="w-3.5 h-3.5 text-white/35 group-hover:text-[#A4ABB8] shrink-0" />
+                        <ArrowUpRight className="w-4 h-4 text-[var(--crm-text-subtle)] group-hover:text-[var(--crm-text)] shrink-0" />
                       </p>
-                      <p className="text-[11px] text-white/45 mt-1 line-clamp-1">{item.prompt}</p>
+                      <p className="text-[13px] text-[var(--crm-text-muted)] mt-1 line-clamp-2">
+                        {item.prompt}
+                      </p>
                     </button>
                   ))}
                 </div>
@@ -597,14 +583,20 @@ export function OSIntelligencePage() {
               {messages.map((msg) =>
                 msg.role === 'user' ? (
                   <div key={msg.id} className="flex justify-end">
-                    <div className="max-w-[82%] rounded-2xl bg-[#171722] border border-white/[0.08] px-4 py-3 text-[14px] text-white/95 whitespace-pre-wrap">
+                    <div className="max-w-[82%] rounded-2xl bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] px-4 py-3 text-[14px] leading-[21px] whitespace-pre-wrap">
                       {msg.conteudo}
                     </div>
                   </div>
                 ) : (
                   <div key={msg.id} className="flex items-start gap-3.5">
-                    <div className="shrink-0 w-7 h-7 rounded-full bg-[#1A1B25] border border-[#2563EB]/35 flex items-center justify-center mt-0.5">
-                      <OSIntelligenceLogo size={18} />
+                    <div className="shrink-0 w-8 h-8 rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border)] flex items-center justify-center mt-0.5">
+                      <img
+                        src="/crm/flowik-mark.svg"
+                        alt="Flowik"
+                        width={20}
+                        height={12}
+                        className="h-3 w-auto object-contain crm-logo-mark-canvas"
+                      />
                     </div>
                     <div className="flex-1 min-w-0 space-y-3">
                       <FormattedMessage text={msg.conteudo} />
@@ -616,14 +608,14 @@ export function OSIntelligencePage() {
                               key={`${act.tool}-${idx}`}
                               type="button"
                               onClick={() => act.route && navigate(act.route)}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#161424] border border-[#2563EB]/30 hover:border-[#A4ABB8] text-[11px] text-[#A4ABB8] cursor-pointer transition-colors"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--crm-surface)] border border-[var(--crm-border)] hover:border-[var(--crm-border-strong)] text-[12px] text-[var(--crm-text-muted)] cursor-pointer transition-colors"
                             >
-                              <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
-                              <span className="font-medium">{act.label}:</span>
-                              <span className="text-white/75 truncate max-w-[220px]">
-                                {act.detail}
+                              <CheckCircle2 className="w-3.5 h-3.5 text-[var(--crm-success)] shrink-0" />
+                              <span className="font-medium text-[var(--crm-text)]">
+                                {act.label}:
                               </span>
-                              {act.route && <ArrowUpRight className="w-3 h-3 shrink-0" />}
+                              <span className="truncate max-w-[220px]">{act.detail}</span>
+                              {act.route && <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />}
                             </button>
                           ))}
                         </div>
@@ -634,40 +626,51 @@ export function OSIntelligencePage() {
               )}
 
               {sending && (
-                <div className="flex items-center gap-3.5 text-xs text-white/55">
-                  <div className="shrink-0 w-7 h-7 rounded-full bg-[#1A1B25] border border-[#2563EB]/35 flex items-center justify-center">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#A4ABB8]" />
+                <div className="flex items-start gap-3.5">
+                  <div className="shrink-0 w-8 h-8 rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border)] flex items-center justify-center">
+                    <img
+                      src="/crm/flowik-mark.svg"
+                      alt="Flowik"
+                      width={20}
+                      height={12}
+                      className="h-3 w-auto object-contain"
+                    />
                   </div>
-                  <span>Assistente analisando dados do seu CRM...</span>
+                  <div className="flex-1 space-y-2 pt-1.5">
+                    <SkeletonBlock className="h-3.5 w-3/5" />
+                    <SkeletonBlock className="h-3.5 w-2/5" />
+                  </div>
                 </div>
               )}
             </div>
           )}
         </div>
 
-        {/* Barra de Envio em Pílula na Base (estilo referência) */}
-        <div className="max-w-3xl w-full mx-auto px-4 sm:px-6 pb-4 pt-2 shrink-0 space-y-2">
+        <div className="max-w-3xl w-full mx-auto px-4 sm:px-6 pb-5 pt-2 shrink-0 space-y-2">
           {(errorBanner || quotaDepleted || exceedsQuota) && (
-            <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <FintechCard
+              padding="px-4 py-2.5"
+              className="flex items-center gap-2 border-[rgba(255,189,76,0.3)] bg-[var(--crm-warning-soft)] text-[13px] text-[var(--crm-warning)]"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0" />
               <span className="flex-1">
                 {errorBanner ||
                   (quotaDepleted
-                    ? `Cota semanal de 1.000 caracteres esgotada. Renovação em ${resetLabel}.`
-                    : `Mensagem com ${draftChars} chars excede os ${usage.chars_remaining} chars restantes da semana.`)}
+                    ? `Cota semanal esgotada. Renovação em ${resetLabel}.`
+                    : `Mensagem com ${draftChars} caracteres excede os ${usage.chars_remaining} restantes.`)}
               </span>
-            </div>
+            </FintechCard>
           )}
 
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              sendMessage()
+              void sendMessage()
             }}
-            className={`rounded-[26px] border-[1.5px] bg-[#111116] px-4 py-2 flex items-end gap-3 transition-all ${
+            className={`rounded-2xl border bg-[var(--crm-surface)] px-4 py-2.5 flex items-end gap-3 transition-colors ${
               exceedsQuota || quotaDepleted
-                ? 'border-amber-500/60'
-                : 'border-[#2563EB]/75 focus-within:border-[#A4ABB8] '
+                ? 'border-[var(--crm-warning)]'
+                : 'border-[var(--crm-border-strong)]'
             }`}
           >
             <textarea
@@ -682,43 +685,40 @@ export function OSIntelligencePage() {
               onKeyDown={handleKeyDown}
               placeholder={
                 quotaDepleted
-                  ? 'Cota semanal de 1.000 caracteres atingida...'
-                  : 'Pergunte qualquer coisa à Assistente...'
+                  ? 'Cota semanal atingida...'
+                  : 'Pergunte algo sobre leads, funil ou produtos...'
               }
-              className="flex-1 bg-transparent resize-none border-0 outline-none text-sm text-white placeholder:text-white/40 py-1.5 max-h-32 leading-relaxed disabled:opacity-60"
+              className="flex-1 bg-transparent resize-none border-0 outline-none text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] py-1.5 max-h-32 leading-relaxed disabled:opacity-60"
             />
 
             <div className="flex items-center gap-2.5 pb-0.5 shrink-0">
               <span
-                className={`text-[11px] font-mono tabular-nums ${
+                className={`text-[12px] tabular-nums ${
                   exceedsQuota
-                    ? 'text-rose-400 font-semibold'
-                    : draftChars > 0
-                      ? 'text-white/60'
-                      : 'text-white/35'
+                    ? 'text-[var(--crm-danger-text)] font-semibold'
+                    : 'text-[var(--crm-text-subtle)]'
                 }`}
                 title="Caracteres desta mensagem / restantes na semana"
               >
                 {draftChars}/{usage.chars_remaining}
               </span>
 
-              <button
+              <FintechButton
                 type="submit"
+                variant="contrast"
+                size="sm"
+                loading={sending}
                 disabled={sending || quotaDepleted || draftChars === 0 || exceedsQuota}
                 aria-label="Enviar mensagem"
-                className="w-8 h-8 rounded-full border border-white/15 bg-white/[0.06] hover:bg-[#2563EB] hover:border-[#2563EB] text-white/80 hover:text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                className="h-9 w-9 p-0 rounded-full"
               >
-                {sending ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Send className="w-3.5 h-3.5" />
-                )}
-              </button>
+                {!sending && <Send className="w-4 h-4" />}
+              </FintechButton>
             </div>
           </form>
 
-          <p className="text-center text-[11px] text-white/40 select-none">
-            Gerado por Assistente. Verifique a precisão das informações comerciais.
+          <p className="text-center text-[12px] text-[var(--crm-text-subtle)] select-none">
+            Verifique as informações comerciais antes de enviar aos clientes.
           </p>
         </div>
       </div>

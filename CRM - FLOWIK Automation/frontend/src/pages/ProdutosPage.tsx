@@ -1,20 +1,32 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import Papa from 'papaparse'
 import { supabase } from '@/lib/supabase'
 import { useTenant } from '@/contexts/TenantContext'
 import type { Tables } from '@/types/database'
+import { formatBrl } from '@/lib/dashboard-helpers'
 import { toast } from 'sonner'
 import {
+  EmptyStateCard,
+  ErrorStateCard,
+  FintechButton,
+  FintechCard,
+  PageHeader,
+  PaginationBar,
+  SkeletonBlock,
+  StatusBadge,
+} from '@/components/ui/fintech'
+import {
+  Download,
+  Edit2,
+  FileSpreadsheet,
+  Image as ImageIcon,
   Package,
   Plus,
   Search,
-  Upload,
-  Download,
-  Edit2,
+  SlidersHorizontal,
   Trash2,
+  Upload,
   X,
-  Image as ImageIcon,
-  FileSpreadsheet,
 } from 'lucide-react'
 
 type Product = Tables<'products'>
@@ -28,20 +40,67 @@ const DB_FIELDS = [
   { key: 'descricao', label: 'Descrição' },
 ] as const
 
+function ProdutosSkeleton() {
+  return (
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5" aria-busy="true" aria-label="Carregando produtos">
+      <div className="flex items-center justify-between gap-4">
+        <div className="space-y-2">
+          <SkeletonBlock className="h-[31px] w-36" />
+          <SkeletonBlock className="h-[20px] w-72" />
+        </div>
+        <div className="flex items-center gap-2">
+          <SkeletonBlock className="h-9 w-9 rounded-full" />
+          <SkeletonBlock className="h-9 w-9 rounded-full" />
+          <SkeletonBlock className="h-9 w-32 rounded-lg" />
+          <SkeletonBlock className="h-9 w-36 rounded-lg" />
+        </div>
+      </div>
+
+      <FintechCard padding="p-4" className="flex items-center justify-between gap-4">
+        <SkeletonBlock className="h-9 w-64 rounded-lg" />
+        <SkeletonBlock className="h-9 w-72 rounded-lg" />
+      </FintechCard>
+
+      <FintechCard padding="p-0 overflow-hidden">
+        <div className="h-11 border-b border-[var(--crm-border)] bg-[var(--crm-surface-2)]" />
+        <div className="divide-y divide-[var(--crm-border)]">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="px-5 py-3.5 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <SkeletonBlock className="h-9 w-9 rounded-lg" />
+                <div className="space-y-1.5">
+                  <SkeletonBlock className="h-4 w-44" />
+                  <SkeletonBlock className="h-3 w-56" />
+                </div>
+              </div>
+              <SkeletonBlock className="h-4 w-20" />
+              <SkeletonBlock className="h-4 w-24" />
+              <SkeletonBlock className="h-6 w-16 rounded-full" />
+            </div>
+          ))}
+        </div>
+      </FintechCard>
+    </div>
+  )
+}
+
 export function ProdutosPage() {
   const { currentTenant } = useTenant()
   const [products, setProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [catFilter, setCatFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState<'all' | 'ativo' | 'inativo'>('all')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const filterRef = useRef<HTMLDivElement>(null)
+  const [page, setPage] = useState(1)
+  const pageSize = 10
 
-  // CRUD Modal
   const [editing, setEditing] = useState<Partial<Product> | null>(null)
   const [uploadingImg, setUploadingImg] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  // Import CSV Modal
   const [csvHeaders, setCsvHeaders] = useState<string[]>([])
   const [csvRows, setCsvRows] = useState<Record<string, string>[]>([])
   const [colMap, setColMap] = useState<Record<string, string>>({})
@@ -51,19 +110,36 @@ export function ProdutosPage() {
   const loadProducts = async () => {
     if (!currentTenant) return
     setLoading(true)
-    const { data, error } = await supabase
-      .from('products')
-      .select('*')
-      .eq('tenant_id', currentTenant.id)
-      .order('criado_em', { ascending: false })
-
-    if (!error && data) setProducts(data)
-    setLoading(false)
+    setLoadError(null)
+    try {
+      const { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .eq('tenant_id', currentTenant.id)
+        .order('criado_em', { ascending: false })
+      if (error) throw error
+      setProducts(data || [])
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Erro ao carregar produtos.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
-    loadProducts()
+    void loadProducts()
   }, [currentTenant?.id])
+
+  useEffect(() => {
+    if (!filterOpen) return
+    const onDocClick = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
+        setFilterOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onDocClick)
+    return () => document.removeEventListener('mousedown', onDocClick)
+  }, [filterOpen])
 
   const categories = useMemo(() => {
     const set = new Set<string>()
@@ -72,6 +148,15 @@ export function ProdutosPage() {
     })
     return Array.from(set)
   }, [products])
+
+  const statusCounts = useMemo(
+    () => ({
+      all: products.length,
+      ativo: products.filter((p) => p.ativo).length,
+      inativo: products.filter((p) => !p.ativo).length,
+    }),
+    [products]
+  )
 
   const filtered = useMemo(() => {
     return products.filter((p) => {
@@ -90,6 +175,13 @@ export function ProdutosPage() {
     })
   }, [products, catFilter, statusFilter, search])
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const safePage = Math.min(page, totalPages)
+  const paginated = useMemo(
+    () => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filtered, safePage]
+  )
+
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file || !currentTenant || !editing) return
@@ -104,7 +196,7 @@ export function ProdutosPage() {
       if (error) throw error
       const { data: pub } = supabase.storage.from('product-images').getPublicUrl(path)
       setEditing({ ...editing, imagem_url: pub.publicUrl })
-      toast.success('Imagem enviada!')
+      toast.success('Imagem enviada.')
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Erro ao enviar imagem.')
     } finally {
@@ -135,14 +227,14 @@ export function ProdutosPage() {
           .eq('id', editing.id)
           .eq('tenant_id', currentTenant.id)
         if (error) throw error
-        toast.success('Produto atualizado!')
+        toast.success('Produto atualizado.')
       } else {
         const { error } = await supabase.from('products').insert(payload)
         if (error) throw error
-        toast.success('Produto criado!')
+        toast.success('Produto criado.')
       }
       setEditing(null)
-      loadProducts()
+      await loadProducts()
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Erro ao salvar produto.')
     } finally {
@@ -161,7 +253,7 @@ export function ProdutosPage() {
       toast.error('Sem permissão ou erro ao excluir.')
     } else {
       toast.success('Produto removido.')
-      loadProducts()
+      await loadProducts()
     }
   }
 
@@ -223,8 +315,12 @@ export function ProdutosPage() {
           sku: colMap.sku ? row[colMap.sku]?.trim() || null : null,
           categoria: colMap.categoria ? row[colMap.categoria]?.trim() || null : null,
           descricao: colMap.descricao ? row[colMap.descricao]?.trim() || null : null,
-          preco: colMap.preco && row[colMap.preco] ? Number(row[colMap.preco].replace(',', '.')) : null,
-          estoque: colMap.estoque && row[colMap.estoque] ? parseInt(row[colMap.estoque], 10) : null,
+          preco:
+            colMap.preco && row[colMap.preco]
+              ? Number(row[colMap.preco].replace(',', '.'))
+              : null,
+          estoque:
+            colMap.estoque && row[colMap.estoque] ? parseInt(row[colMap.estoque], 10) : null,
           ativo: true,
         }))
         .filter((r) => Boolean(r.nome))
@@ -234,9 +330,9 @@ export function ProdutosPage() {
         .upsert(payload, { onConflict: 'tenant_id,sku', ignoreDuplicates: false })
 
       if (error) throw error
-      toast.success(`${payload.length} produto(s) importado(s)!`)
+      toast.success(`${payload.length} produto(s) importado(s).`)
       setShowCsvModal(false)
-      loadProducts()
+      await loadProducts()
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Erro ao importar CSV.')
     } finally {
@@ -244,221 +340,327 @@ export function ProdutosPage() {
     }
   }
 
+  if (loading) {
+    return <ProdutosSkeleton />
+  }
+
   return (
-    <div className="h-full flex flex-col overflow-hidden p-5 space-y-4">
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#272835]">
-        <div>
-          <h1 className="text-lg font-bold text-[#F8F9FB] tracking-tight">
-            Produtos & Serviços
-          </h1>
-          <p className="text-xs text-[#A4ABB8]">
-            Catálogo comercial consultado pela IA durante o atendimento
-          </p>
-        </div>
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5">
+      <PageHeader
+        title="Produtos"
+        subtitle="Catálogo comercial consultado durante o atendimento"
+        actions={
+          <>
+            <label className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] hover:bg-[var(--crm-surface-3)] text-[13px] font-semibold text-[var(--crm-text)] cursor-pointer transition-colors">
+              <Upload className="w-4 h-4" />
+              <span>Importar CSV</span>
+              <input type="file" accept=".csv" onChange={handleCsvFile} className="hidden" />
+            </label>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs font-semibold cursor-pointer hover:bg-slate-50 dark:hover:bg-[#2F3643]">
-            <Upload className="w-3.5 h-3.5" /> Importar planilha
-            <input type="file" accept=".csv" onChange={handleCsvFile} className="hidden" />
-          </label>
+            <FintechButton variant="secondary" onClick={handleExportCsv}>
+              <Download className="w-4 h-4" />
+              <span>Exportar CSV</span>
+            </FintechButton>
 
-          <button
-            onClick={handleExportCsv}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs font-semibold cursor-pointer hover:bg-slate-50 dark:hover:bg-[#2F3643]"
-          >
-            <Download className="w-3.5 h-3.5" /> Exportar CSV
-          </button>
+            <FintechButton variant="contrast" onClick={() => setEditing({ nome: '', ativo: true })}>
+              <Plus className="w-4 h-4" />
+              <span>Novo produto</span>
+            </FintechButton>
+          </>
+        }
+      />
 
-          <button
-            onClick={() => setEditing({ nome: '', ativo: true })}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" /> Novo Produto
-          </button>
-        </div>
-      </div>
-
-      {/* Filtros */}
-      <div className="shrink-0 flex flex-wrap items-center gap-2.5">
-        <div className="relative flex-1 min-w-[220px] max-w-sm">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar produto, SKU ou descrição..."
-            className="w-full pl-8 pr-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs focus:outline-none focus:border-[#1D4ED8]"
-          />
-        </div>
-
-        <select
-          value={catFilter}
-          onChange={(e) => setCatFilter(e.target.value)}
-          className="px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs"
-        >
-          <option value="all">Todas as categorias</option>
-          {categories.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as 'all' | 'ativo' | 'inativo')}
-          className="px-3 py-1.5 rounded-md border border-[#272835] bg-[#14161F] text-xs"
-        >
-          <option value="all">Status: Todos</option>
-          <option value="ativo">Ativos</option>
-          <option value="inativo">Inativos</option>
-        </select>
-      </div>
-
-      {/* Tabela */}
-      <div className="flex-1 min-h-0 bg-[#14161F] rounded-md border border-[#272835] overflow-auto">
-        {loading ? (
-          <div className="p-8 text-center text-xs text-slate-400">Carregando produtos...</div>
-        ) : filtered.length === 0 ? (
-          <div className="p-12 text-center space-y-2">
-            <Package className="w-10 h-10 text-slate-300 mx-auto" />
-            <p className="text-xs text-slate-500">Nenhum produto cadastrado.</p>
-          </div>
-        ) : (
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#14161F] border-b border-[#272835] text-[11px] uppercase tracking-wider text-slate-500 font-semibold sticky top-0">
-              <tr>
-                <th className="p-3">Produto</th>
-                <th className="p-3">SKU</th>
-                <th className="p-3">Categoria</th>
-                <th className="p-3">Preço</th>
-                <th className="p-3">Estoque</th>
-                <th className="p-3">Status</th>
-                <th className="p-3 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filtered.map((p) => (
-                <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                  <td className="p-3">
-                    <div className="flex items-center gap-3">
-                      {p.imagem_url ? (
-                        <img
-                          src={p.imagem_url}
-                          alt={p.nome}
-                          className="w-9 h-9 rounded-lg object-cover shrink-0"
-                        />
-                      ) : (
-                        <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 shrink-0">
-                          <ImageIcon className="w-4 h-4" />
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <p className="font-bold text-slate-900 dark:text-white truncate">
-                          {p.nome}
-                        </p>
-                        <p className="text-[11px] text-slate-500 truncate max-w-xs">
-                          {p.descricao || 'Sem descrição'}
-                        </p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="p-3 font-mono text-slate-500">{p.sku || '-'}</td>
-                  <td className="p-3">{p.categoria || '-'}</td>
-                  <td className="p-3 font-semibold">
-                    {p.preco != null
-                      ? `R$ ${Number(p.preco).toLocaleString('pt-BR', {
-                          minimumFractionDigits: 2,
-                        })}`
-                      : '-'}
-                  </td>
-                  <td className="p-3">{p.estoque ?? '-'}</td>
-                  <td className="p-3">
+      {loadError ? (
+        <ErrorStateCard description={loadError} onRetry={() => void loadProducts()} />
+      ) : (
+        <>
+          <FintechCard padding="p-4" className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-1" role="tablist" aria-label="Status dos produtos">
+              {(
+                [
+                  { id: 'all', label: 'Todos', count: statusCounts.all },
+                  { id: 'ativo', label: 'Ativos', count: statusCounts.ativo },
+                  { id: 'inativo', label: 'Inativos', count: statusCounts.inativo },
+                ] as const
+              ).map((item) => {
+                const active = statusFilter === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setStatusFilter(item.id)
+                      setPage(1)
+                    }}
+                    className={`h-9 px-3.5 rounded-lg text-[13px] inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] font-semibold'
+                        : 'text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] font-medium'
+                    }`}
+                  >
+                    <span>{item.label}</span>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        p.ativo
-                          ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300'
-                          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                      className={`text-[12px] tabular-nums ${
+                        active ? 'opacity-70' : 'text-[var(--crm-text-subtle)]'
                       }`}
                     >
-                      {p.ativo ? 'Ativo' : 'Inativo'}
+                      {item.count}
                     </span>
-                  </td>
-                  <td className="p-3 text-right space-x-1">
-                    <button
-                      onClick={() => setEditing(p)}
-                      className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(p.id)}
-                      className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-500 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+                  </button>
+                )
+              })}
+            </div>
 
-      {/* Modal Criar/Editar Produto */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[220px] sm:w-[260px]">
+                <Search className="w-4 h-4 text-[var(--crm-text-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value)
+                    setPage(1)
+                  }}
+                  placeholder="Buscar produto ou SKU..."
+                  className="w-full h-9 pl-9 pr-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-border-strong)]"
+                />
+              </div>
+
+              <div className="relative" ref={filterRef}>
+                <FintechButton
+                  variant="secondary"
+                  className="h-9"
+                  onClick={() => setFilterOpen((v) => !v)}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>Filtrar</span>
+                </FintechButton>
+
+                {filterOpen && (
+                  <div className="absolute right-0 mt-2 w-60 rounded-xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] p-4 space-y-3 shadow-xl z-30">
+                    <div className="space-y-1.5">
+                      <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                        Categoria
+                      </label>
+                      <select
+                        value={catFilter}
+                        onChange={(e) => {
+                          setCatFilter(e.target.value)
+                          setPage(1)
+                        }}
+                        className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                      >
+                        <option value="all">Todas as categorias</option>
+                        {categories.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <FintechButton
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setCatFilter('all')
+                          setFilterOpen(false)
+                        }}
+                      >
+                        Limpar
+                      </FintechButton>
+                      <FintechButton
+                        variant="contrast"
+                        size="sm"
+                        onClick={() => setFilterOpen(false)}
+                      >
+                        Aplicar
+                      </FintechButton>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </FintechCard>
+
+          {filtered.length === 0 ? (
+            <EmptyStateCard
+              icon={Package}
+              title="Nenhum produto cadastrado"
+              description="Adicione produtos ou importe uma planilha CSV para disponibilizar seu catálogo ao atendimento."
+              action={
+                <FintechButton
+                  variant="contrast"
+                  onClick={() => setEditing({ nome: '', ativo: true })}
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Novo produto</span>
+                </FintechButton>
+              }
+            />
+          ) : (
+            <FintechCard padding="p-0 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12px] font-medium text-[var(--crm-text-muted)]">
+                      <th className="py-3 pl-5 pr-4">Produto</th>
+                      <th className="py-3 px-4">SKU</th>
+                      <th className="py-3 px-4">Categoria</th>
+                      <th className="py-3 px-4">Preço</th>
+                      <th className="py-3 px-4">Estoque</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 pl-4 pr-5 text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--crm-border)]">
+                    {paginated.map((p) => (
+                      <tr
+                        key={p.id}
+                        className="h-[64px] hover:bg-[var(--crm-surface-2)]/60 transition-colors"
+                      >
+                        <td className="py-3 pl-5 pr-4">
+                          <div className="flex items-center gap-3">
+                            {p.imagem_url ? (
+                              <img
+                                src={p.imagem_url}
+                                alt={p.nome}
+                                className="w-9 h-9 rounded-lg object-cover shrink-0"
+                              />
+                            ) : (
+                              <div className="w-9 h-9 rounded-lg bg-[var(--crm-surface-2)] border border-[var(--crm-border)] flex items-center justify-center text-[var(--crm-text-subtle)] shrink-0">
+                                <ImageIcon className="w-4 h-4" />
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-[14px] font-semibold text-[var(--crm-text)] truncate">
+                                {p.nome}
+                              </p>
+                              <p className="text-[12px] text-[var(--crm-text-muted)] truncate max-w-xs">
+                                {p.descricao || 'Sem descrição'}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-[13px] text-[var(--crm-text-muted)] tabular-nums">
+                          {p.sku || '—'}
+                        </td>
+                        <td className="py-3 px-4 text-[13px] text-[var(--crm-text-muted)]">
+                          {p.categoria || '—'}
+                        </td>
+                        <td className="py-3 px-4 text-[14px] font-semibold text-[var(--crm-text)] tabular-nums whitespace-nowrap">
+                          {p.preco != null ? formatBrl(Number(p.preco)) : '—'}
+                        </td>
+                        <td className="py-3 px-4 text-[13px] text-[var(--crm-text-muted)] tabular-nums">
+                          {p.estoque ?? '—'}
+                        </td>
+                        <td className="py-3 px-4">
+                          <StatusBadge tone={p.ativo ? 'success' : 'neutral'}>
+                            {p.ativo ? 'Ativo' : 'Inativo'}
+                          </StatusBadge>
+                        </td>
+                        <td className="py-3 pl-4 pr-5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setEditing(p)}
+                              aria-label={`Editar ${p.nome}`}
+                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-pointer transition-colors"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDelete(p.id)}
+                              aria-label={`Excluir ${p.nome}`}
+                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--crm-text-muted)] hover:text-[var(--crm-danger-text)] hover:bg-[var(--crm-danger-soft)] cursor-pointer transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <PaginationBar
+                page={safePage}
+                totalPages={totalPages}
+                totalItems={filtered.length}
+                showingCount={paginated.length}
+                onPageChange={setPage}
+              />
+            </FintechCard>
+          )}
+        </>
+      )}
+
+      {/* Modal Criar / Editar Produto */}
       {editing && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-label={editing.id ? 'Editar produto' : 'Novo produto'}
             onSubmit={handleSave}
-            className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-lg bg-[var(--crm-surface)] rounded-2xl border border-[var(--crm-border)] p-6 space-y-4 max-h-[90vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-              <h3 className="text-base font-bold">
-                {editing.id ? 'Editar Produto' : 'Novo Produto'}
-              </h3>
+            <div className="flex items-center justify-between border-b border-[var(--crm-border)] pb-3">
+              <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                {editing.id ? 'Editar produto' : 'Novo produto'}
+              </h2>
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                aria-label="Fechar modal"
+                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="col-span-2 space-y-1">
-                <label className="text-xs font-semibold">Nome *</label>
+            <div className="grid grid-cols-2 gap-3.5">
+              <div className="col-span-2 space-y-1.5">
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">Nome</label>
                 <input
                   type="text"
                   required
                   value={editing.nome || ''}
                   onChange={(e) => setEditing({ ...editing, nome: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-semibold">SKU</label>
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">SKU</label>
                 <input
                   type="text"
                   value={editing.sku || ''}
                   onChange={(e) => setEditing({ ...editing, sku: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] tabular-nums"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-semibold">Categoria</label>
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Categoria
+                </label>
                 <input
                   type="text"
                   value={editing.categoria || ''}
                   onChange={(e) => setEditing({ ...editing, categoria: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-semibold">Preço (R$)</label>
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Preço (R$)
+                </label>
                 <input
                   type="number"
                   step="0.01"
@@ -469,12 +671,14 @@ export function ProdutosPage() {
                       preco: e.target.value ? Number(e.target.value) : null,
                     })
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] tabular-nums"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-semibold">Estoque</label>
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Estoque
+                </label>
                 <input
                   type="number"
                   value={editing.estoque ?? ''}
@@ -484,31 +688,35 @@ export function ProdutosPage() {
                       estoque: e.target.value ? parseInt(e.target.value, 10) : null,
                     })
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] tabular-nums"
                 />
               </div>
 
-              <div className="col-span-2 space-y-1">
-                <label className="text-xs font-semibold">Descrição (usada pela IA)</label>
+              <div className="col-span-2 space-y-1.5">
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Descrição
+                </label>
                 <textarea
                   rows={3}
                   value={editing.descricao || ''}
                   onChange={(e) => setEditing({ ...editing, descricao: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] resize-none"
                 />
               </div>
 
-              <div className="col-span-2 space-y-1">
-                <label className="text-xs font-semibold">Imagem do Produto</label>
+              <div className="col-span-2 space-y-1.5">
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Imagem do produto
+                </label>
                 <div className="flex items-center gap-3">
                   {editing.imagem_url && (
                     <img
                       src={editing.imagem_url}
-                      alt="Preview"
-                      className="w-12 h-12 rounded-lg object-cover border"
+                      alt="Pré-visualização"
+                      className="w-12 h-12 rounded-lg object-cover border border-[var(--crm-border)]"
                     />
                   )}
-                  <label className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer hover:bg-slate-50">
+                  <label className="h-9 px-3.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] hover:bg-[var(--crm-surface-3)] text-[13px] font-medium text-[var(--crm-text)] inline-flex items-center cursor-pointer transition-colors">
                     {uploadingImg ? 'Enviando...' : 'Escolher imagem'}
                     <input
                       type="file"
@@ -520,34 +728,24 @@ export function ProdutosPage() {
                 </div>
               </div>
 
-              <div className="col-span-2 flex items-center gap-2">
+              <label className="col-span-2 flex items-center gap-2.5 text-[13px] font-medium text-[var(--crm-text)] cursor-pointer">
                 <input
                   type="checkbox"
-                  id="prod-ativo"
                   checked={editing.ativo ?? true}
                   onChange={(e) => setEditing({ ...editing, ativo: e.target.checked })}
+                  className="w-4 h-4 rounded accent-[var(--crm-accent)] cursor-pointer"
                 />
-                <label htmlFor="prod-ativo" className="text-xs font-semibold">
-                  Produto ativo no catálogo
-                </label>
-              </div>
+                <span>Produto ativo no catálogo</span>
+              </label>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
-              >
+            <div className="flex justify-end gap-2 pt-3 border-t border-[var(--crm-border)]">
+              <FintechButton variant="secondary" type="button" onClick={() => setEditing(null)}>
                 Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold cursor-pointer"
-              >
-                {saving ? 'Salvando...' : 'Salvar'}
-              </button>
+              </FintechButton>
+              <FintechButton variant="contrast" type="submit" loading={saving}>
+                Salvar
+              </FintechButton>
             </div>
           </form>
         </div>
@@ -555,33 +753,42 @@ export function ProdutosPage() {
 
       {/* Modal Importar CSV */}
       {showCsvModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5 text-blue-700" />
-                <h3 className="text-base font-bold">
-                  Importar Planilha ({csvRows.length} linhas)
-                </h3>
+        <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Importar planilha CSV"
+            className="w-full max-w-2xl bg-[var(--crm-surface)] rounded-2xl border border-[var(--crm-border)] p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-[var(--crm-border)] pb-3">
+              <div className="flex items-center gap-2.5">
+                <FileSpreadsheet className="w-5 h-5 text-[var(--crm-text)]" />
+                <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                  Importar planilha ({csvRows.length} linhas)
+                </h2>
               </div>
               <button
+                type="button"
                 onClick={() => setShowCsvModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 cursor-pointer"
+                aria-label="Fechar modal"
+                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3.5">
               {DB_FIELDS.map((f) => (
-                <div key={f.key} className="space-y-1">
-                  <label className="text-xs font-semibold">{f.label}</label>
+                <div key={f.key} className="space-y-1.5">
+                  <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                    {f.label}
+                  </label>
                   <select
                     value={colMap[f.key] || ''}
                     onChange={(e) => setColMap({ ...colMap, [f.key]: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
                   >
-                    <option value="">-- Ignorar --</option>
+                    <option value="">Ignorar coluna</option>
                     {csvHeaders.map((h) => (
                       <option key={h} value={h}>
                         {h}
@@ -592,48 +799,55 @@ export function ProdutosPage() {
               ))}
             </div>
 
-            <div className="text-xs font-semibold text-slate-500">
-              Pré-visualização (primeiras 3 linhas)
-            </div>
-            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
-              <table className="w-full text-left text-[11px]">
-                <thead className="bg-slate-50 dark:bg-slate-800">
-                  <tr>
-                    {DB_FIELDS.map((f) => (
-                      <th key={f.key} className="p-2">
-                        {f.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {csvRows.slice(0, 3).map((r, i) => (
-                    <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
+            <div className="space-y-2">
+              <p className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                Pré-visualização (primeiras 3 linhas)
+              </p>
+              <div className="border border-[var(--crm-border)] rounded-xl overflow-x-auto">
+                <table className="w-full text-left text-[12px]">
+                  <thead className="bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)]">
+                    <tr>
                       {DB_FIELDS.map((f) => (
-                        <td key={f.key} className="p-2 truncate max-w-[140px]">
-                          {colMap[f.key] ? r[colMap[f.key]] : '-'}
-                        </td>
+                        <th key={f.key} className="p-2.5 font-medium">
+                          {f.label}
+                        </th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--crm-border)]">
+                    {csvRows.slice(0, 3).map((r, i) => (
+                      <tr key={i}>
+                        {DB_FIELDS.map((f) => (
+                          <td
+                            key={f.key}
+                            className="p-2.5 text-[var(--crm-text)] truncate max-w-[140px]"
+                          >
+                            {colMap[f.key] ? r[colMap[f.key]] : '—'}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
-            <div className="flex justify-end gap-2">
-              <button
+            <div className="flex justify-end gap-2 pt-2">
+              <FintechButton
+                variant="secondary"
+                type="button"
                 onClick={() => setShowCsvModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
               >
                 Cancelar
-              </button>
-              <button
-                onClick={handleConfirmCsvImport}
-                disabled={importingCsv}
-                className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold cursor-pointer"
+              </FintechButton>
+              <FintechButton
+                variant="contrast"
+                type="button"
+                loading={importingCsv}
+                onClick={() => void handleConfirmCsvImport()}
               >
-                {importingCsv ? 'Importando...' : 'Importar Produtos'}
-              </button>
+                Importar produtos
+              </FintechButton>
             </div>
           </div>
         </div>

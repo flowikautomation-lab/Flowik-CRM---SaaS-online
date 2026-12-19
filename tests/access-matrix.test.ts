@@ -10,7 +10,6 @@ import {
   PLAN_CATALOG,
   TRIAL_LIMITS,
   getEffectiveWorkspaceLimits,
-  isFeatureEnabledForPlan,
   normalizePlanSlug,
   toDbPlanSlug,
 } from "../config/plans";
@@ -54,43 +53,44 @@ describe("Authorization Matrix (Plan × Role × Resource)", () => {
     });
   });
 
-  it("denies unimplemented coming_soon features across ALL plans including Business", () => {
-    expect(isFeatureEnabledForPlan("business", "sms_channel")).toEqual({
-      allowed: false,
-      minimumPlan: "business",
-      status: "coming_soon",
-    });
-    expect(isFeatureEnabledForPlan("business", "voice_calls_ai")).toEqual({
-      allowed: false,
-      minimumPlan: "business",
-      status: "coming_soon",
-    });
-
+  it("removes deprecated SMS/Voice resources (default-deny) and exposes /usuario & /integracoes on all plans", () => {
     const smsDecision = evaluateWorkspaceAccess({
       isAuthenticated: true,
       planSlug: "business",
       role: "owner",
-      resource: "api:channels:sms",
+      resource: "api:channels:sms" as ResourceKey,
       subscriptionStatus: "active",
       mfaVerifiedAal2: true,
       recentReauthVerified: true,
     });
-
     expect(smsDecision.allowed).toBe(false);
     expect(smsDecision.httpStatus).toBe(403);
-    expect(smsDecision.code).toBe("feature_coming_soon");
 
     const voiceDecision = evaluateWorkspaceAccess({
       isAuthenticated: true,
       planSlug: "business",
       role: "owner",
-      resource: "api:channels:voice",
+      resource: "api:channels:voice" as ResourceKey,
       subscriptionStatus: "active",
       mfaVerifiedAal2: true,
       recentReauthVerified: true,
     });
     expect(voiceDecision.allowed).toBe(false);
-    expect(voiceDecision.code).toBe("feature_coming_soon");
+    expect(voiceDecision.httpStatus).toBe(403);
+
+    for (const resource of ["route:/usuario", "route:/integracoes"] as const) {
+      const decision = evaluateWorkspaceAccess({
+        isAuthenticated: true,
+        planSlug: "start",
+        role: "member",
+        resource,
+        subscriptionStatus: "active",
+        mfaVerifiedAal2: true,
+        recentReauthVerified: true,
+      });
+      expect(decision.allowed).toBe(true);
+      expect(decision.httpStatus).toBe(200);
+    }
   });
 
   it("enforces minimum plan across Start, Professional, and Business routes", () => {
