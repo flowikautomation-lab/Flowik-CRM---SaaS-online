@@ -30,20 +30,6 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  async rewrites() {
-    return {
-      beforeFiles: [
-        {
-          source: "/crm",
-          destination: "/crm/index.html",
-        },
-        {
-          source: "/crm/:path((?!assets/|.*\\..*).*)",
-          destination: "/crm/index.html",
-        },
-      ],
-    };
-  },
 };
 
 export default nextConfig;

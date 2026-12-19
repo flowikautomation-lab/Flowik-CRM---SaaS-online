@@ -193,7 +193,11 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
           : selectedPlan
           ? `/onboarding?plan=${selectedPlan}&billing=${selectedBilling}`
           : "/crm/dashboard";
-      router.replace(safeNext);
+      if (safeNext === "/crm" || safeNext.startsWith("/crm/")) {
+        window.location.replace(safeNext);
+      } else {
+        router.replace(safeNext);
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Erro ao autenticar.");
       setLoading(false);
