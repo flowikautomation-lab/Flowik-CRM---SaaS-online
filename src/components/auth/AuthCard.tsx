@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -45,12 +45,19 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
-  const [authView, setAuthView] = useState<"default" | "forgot">("default");
+  const [authView, setAuthView] = useState<"default" | "forgot" | "verify_otp">("default");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+
+  const [otpDigits, setOtpDigits] = useState<string[]>(["", "", "", "", "", ""]);
+  const [otpEmail, setOtpEmail] = useState("");
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpResending, setOtpResending] = useState(false);
+  const [showUnconfirmedAction, setShowUnconfirmedAction] = useState(false);
+  const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
 
   const oauthError = searchParams.get("error");
   const oauthErrorMessage = oauthError
@@ -104,9 +111,61 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
     }
   }, [searchParams, mode, hasExplicitUrlPlan]);
 
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = window.setTimeout(() => setOtpCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [otpCooldown]);
+
+  const computeSafeNext = () => {
+    const redirectParam = searchParams.get("redirect");
+    const isValidRedirect =
+      redirectParam &&
+      redirectParam.startsWith("/") &&
+      !redirectParam.startsWith("//") &&
+      redirectParam !== "/login" &&
+      !redirectParam.startsWith("/login?");
+
+    return isValidRedirect
+      ? redirectParam
+      : hasExplicitUrlPlan && selectedPlan
+      ? `/onboarding?plan=${selectedPlan}&billing=${selectedBilling}`
+      : "/crm/dashboard";
+  };
+
+  const finalizePostLogin = async (session: {
+    user?: { user_metadata?: Record<string, unknown> };
+  }) => {
+    const supabase = createSupabaseBrowserClient();
+    const currentAvatarMeta = session.user?.user_metadata?.avatar_url;
+    if (
+      supabase &&
+      typeof currentAvatarMeta === "string" &&
+      (/^data:/i.test(currentAvatarMeta.trim()) || currentAvatarMeta.length > 512)
+    ) {
+      try {
+        await supabase.auth.updateUser({ data: { avatar_url: null } });
+        await supabase.auth.refreshSession();
+      } catch {
+        // Non-fatal self-healing attempt to shrink oversized JWT cookies
+      }
+    }
+
+    try {
+      window.sessionStorage.removeItem("flowik_selected_plan");
+      window.sessionStorage.removeItem("flowik_billing_interval");
+    } catch {
+      // Ignore storage errors
+    }
+
+    const safeNext = computeSafeNext();
+    window.location.replace(safeNext);
+  };
+
   const handleGoogleAuth = async () => {
     setErrorMsg(null);
     setInfoMsg(null);
+    setShowUnconfirmedAction(false);
     setLoading(true);
     const supabase = createSupabaseBrowserClient();
 
@@ -120,6 +179,16 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
     const callbackUrl = new URL("/auth/callback", origin);
     if (selectedPlan) {
       callbackUrl.searchParams.set("plan", selectedPlan);
+    }
+    const redirectParam = searchParams.get("redirect");
+    if (
+      redirectParam &&
+      redirectParam.startsWith("/") &&
+      !redirectParam.startsWith("//") &&
+      redirectParam !== "/login" &&
+      !redirectParam.startsWith("/login?")
+    ) {
+      callbackUrl.searchParams.set("redirect", redirectParam);
     }
 
     const { error } = await supabase.auth.signInWithOAuth({
@@ -139,21 +208,156 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
     }
   };
 
+  const handleOtpDigitChange = (index: number, rawValue: string) => {
+    const cleaned = rawValue.replace(/\D/g, "");
+    if (!cleaned) {
+      setOtpDigits((prev) => {
+        const next = [...prev];
+        next[index] = "";
+        return next;
+      });
+      return;
+    }
+
+    if (cleaned.length > 1) {
+      const sliced = cleaned.slice(0, 6).split("");
+      setOtpDigits((prev) => {
+        const next = [...prev];
+        for (let i = 0; i < 6; i++) {
+          next[i] = sliced[i] ?? "";
+        }
+        return next;
+      });
+      const targetIndex = Math.min(5, sliced.length - 1);
+      otpRefs.current[targetIndex]?.focus();
+      return;
+    }
+
+    setOtpDigits((prev) => {
+      const next = [...prev];
+      next[index] = cleaned;
+      return next;
+    });
+    if (index < 5) {
+      otpRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Backspace" && !otpDigits[index] && index > 0) {
+      otpRefs.current[index - 1]?.focus();
+    }
+  };
+
+  const handleResendOtp = async (overrideEmail?: string) => {
+    const targetEmail = (overrideEmail ?? otpEmail ?? email).trim();
+    if (!targetEmail) return;
+
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setOtpResending(true);
+    try {
+      const res = await fetch("/api/auth/resend-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: targetEmail }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+        resendCooldownSeconds?: number;
+        retryAfterSeconds?: number;
+      };
+
+      if (!res.ok) {
+        if (typeof data.retryAfterSeconds === "number" && data.retryAfterSeconds > 0) {
+          setOtpCooldown(data.retryAfterSeconds);
+        }
+        setErrorMsg(data.error || "Não foi possível reenviar o código agora.");
+        return;
+      }
+
+      setOtpEmail(targetEmail);
+      setOtpDigits(["", "", "", "", "", ""]);
+      setOtpCooldown(data.resendCooldownSeconds ?? 60);
+      setShowUnconfirmedAction(false);
+      setAuthView("verify_otp");
+      setInfoMsg(data.message || "Novo código enviado para seu e-mail.");
+      window.setTimeout(() => otpRefs.current[0]?.focus(), 50);
+    } catch {
+      setErrorMsg("Erro de conexão ao reenviar o código.");
+    } finally {
+      setOtpResending(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setInfoMsg(null);
+
+    const code = otpDigits.join("");
+    if (code.length !== 6) {
+      setErrorMsg("Digite os 6 dígitos enviados para o seu e-mail.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: otpEmail, code }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        verified?: boolean;
+        error?: string;
+      };
+
+      if (!res.ok || !data.verified) {
+        setErrorMsg(data.error || "Código inválido ou expirado.");
+        setLoading(false);
+        return;
+      }
+
+      const supabase = createSupabaseBrowserClient();
+      if (supabase && password) {
+        const signInRes = await supabase.auth.signInWithPassword({
+          email: otpEmail,
+          password,
+        });
+        if (!signInRes.error && signInRes.data.session) {
+          await finalizePostLogin(signInRes.data.session);
+          return;
+        }
+      }
+
+      setOtpDigits(["", "", "", "", "", ""]);
+      setAuthView("default");
+      setInfoMsg("E-mail confirmado com sucesso! Agora faça login.");
+      setLoading(false);
+    } catch {
+      setErrorMsg("Erro de conexão ao validar o código.");
+      setLoading(false);
+    }
+  };
+
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setInfoMsg(null);
+    setShowUnconfirmedAction(false);
     setLoading(true);
-
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase) {
-      setErrorMsg("Supabase environment variables are not configured.");
-      setLoading(false);
-      return;
-    }
 
     try {
       if (authView === "forgot") {
+        const supabase = createSupabaseBrowserClient();
+        if (!supabase) {
+          setErrorMsg("Supabase environment variables are not configured.");
+          setLoading(false);
+          return;
+        }
         const redirectTo = `${window.location.origin}/auth/reset-password`;
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
           redirectTo,
@@ -168,25 +372,43 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
       }
 
       if (mode === "register") {
-        const callbackUrl = new URL("/auth/callback", window.location.origin);
-        if (selectedPlan) callbackUrl.searchParams.set("plan", selectedPlan);
-        const { error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: {
-            emailRedirectTo: callbackUrl.toString(),
-            data: {
-              full_name: fullName.trim() || undefined,
-              selected_plan: selectedPlan ?? undefined,
-              billing_interval: selectedBilling,
-            },
-          },
+        const cleanEmail = email.trim();
+        const res = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fullName: fullName.trim(),
+            email: cleanEmail,
+            password,
+            selectedPlan: selectedPlan ?? undefined,
+            billingInterval: selectedBilling,
+          }),
         });
-        if (error) {
-          setErrorMsg(error.message);
-        } else {
-          setInfoMsg("Conta criada! Verifique seu email para confirmar e acessar o workspace.");
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+          resendCooldownSeconds?: number;
+        };
+
+        if (!res.ok || !data.ok) {
+          setErrorMsg(data.error || "Não foi possível criar sua conta agora.");
+          setLoading(false);
+          return;
         }
+
+        setOtpEmail(cleanEmail);
+        setOtpDigits(["", "", "", "", "", ""]);
+        setOtpCooldown(data.resendCooldownSeconds ?? 60);
+        setAuthView("verify_otp");
+        setInfoMsg("Enviamos um código de 6 dígitos para o seu e-mail.");
+        setLoading(false);
+        window.setTimeout(() => otpRefs.current[0]?.focus(), 50);
+        return;
+      }
+
+      const supabase = createSupabaseBrowserClient();
+      if (!supabase) {
+        setErrorMsg("Supabase environment variables are not configured.");
         setLoading(false);
         return;
       }
@@ -197,7 +419,12 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
       });
 
       if (error) {
-        setErrorMsg(error.message);
+        if (/email not confirmed/i.test(error.message)) {
+          setErrorMsg("Seu e-mail ainda não foi confirmado.");
+          setShowUnconfirmedAction(true);
+        } else {
+          setErrorMsg(error.message);
+        }
         setLoading(false);
         return;
       }
@@ -208,41 +435,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
         return;
       }
 
-      const currentAvatarMeta = data.session.user?.user_metadata?.avatar_url;
-      if (
-        typeof currentAvatarMeta === "string" &&
-        (/^data:/i.test(currentAvatarMeta.trim()) || currentAvatarMeta.length > 512)
-      ) {
-        try {
-          await supabase.auth.updateUser({ data: { avatar_url: null } });
-          await supabase.auth.refreshSession();
-        } catch {
-          // Non-fatal self-healing attempt to shrink oversized JWT cookies
-        }
-      }
-
-      try {
-        window.sessionStorage.removeItem("flowik_selected_plan");
-        window.sessionStorage.removeItem("flowik_billing_interval");
-      } catch {
-        // Ignore storage errors
-      }
-
-      const redirectParam = searchParams.get("redirect");
-      const isValidRedirect =
-        redirectParam &&
-        redirectParam.startsWith("/") &&
-        !redirectParam.startsWith("//") &&
-        redirectParam !== "/login" &&
-        !redirectParam.startsWith("/login?");
-
-      const safeNext = isValidRedirect
-        ? redirectParam
-        : hasExplicitUrlPlan && selectedPlan
-        ? `/onboarding?plan=${selectedPlan}&billing=${selectedBilling}`
-        : "/crm/dashboard";
-
-      window.location.replace(safeNext);
+      await finalizePostLogin(data.session);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Erro ao autenticar.");
       setLoading(false);
@@ -275,7 +468,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
         <div className="w-full max-w-[440px] rounded-2xl border border-[#272835] bg-[#14161F] p-7 sm:p-8">
           <div className="text-center space-y-2 mb-6">
             <div className="mx-auto w-12 h-12 rounded-full border border-[#272835] bg-[#1A1B25] flex items-center justify-center text-[#F8F9FB]">
-              {authView === "forgot" ? (
+              {authView === "forgot" || authView === "verify_otp" ? (
                 <Mail className="w-5 h-5" />
               ) : mode === "register" ? (
                 <User className="w-5 h-5" />
@@ -284,14 +477,18 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
               )}
             </div>
             <h1 className="text-[24px] leading-[31px] font-semibold tracking-[-0.015em] text-[#F8F9FB]">
-              {authView === "forgot"
+              {authView === "verify_otp"
+                ? "Confirme seu e-mail"
+                : authView === "forgot"
                 ? "Recuperar acesso"
                 : mode === "register"
                 ? dict.auth.registerTitle
                 : dict.auth.loginTitle}
             </h1>
             <p className="text-[13px] text-[#A4ABB8]">
-              {authView === "forgot"
+              {authView === "verify_otp"
+                ? `Digite o código de 6 dígitos enviado para ${otpEmail || email.trim()}.`
+                : authView === "forgot"
                 ? "Informe seu email para receber o link de redefinição."
                 : mode === "register"
                 ? dict.auth.registerSubtitle
@@ -309,9 +506,22 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
           )}
 
           {(errorMsg || oauthErrorMessage) && (
-            <div className="mb-4 rounded-lg border border-[rgba(223,28,65,0.35)] bg-[rgba(223,28,65,0.12)] px-3.5 py-2.5 flex items-start gap-2.5 text-[12px] text-[#ED8296]">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{errorMsg || oauthErrorMessage}</span>
+            <div className="mb-4 rounded-lg border border-[rgba(223,28,65,0.35)] bg-[rgba(223,28,65,0.12)] px-3.5 py-2.5 space-y-2 text-[12px] text-[#ED8296]">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{errorMsg || oauthErrorMessage}</span>
+              </div>
+              {showUnconfirmedAction && authView === "default" && (
+                <button
+                  type="button"
+                  disabled={otpResending}
+                  onClick={() => handleResendOtp(email)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[rgba(237,130,150,0.4)] bg-[rgba(223,28,65,0.16)] px-3 py-1.5 text-[12px] font-medium text-[#F8F9FB] hover:bg-[rgba(223,28,65,0.28)] transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {otpResending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Enviar código de confirmação</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -322,6 +532,69 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
             </div>
           )}
 
+          {authView === "verify_otp" ? (
+            <form onSubmit={handleVerifyOtp} className="space-y-5">
+              <div
+                className="flex items-center justify-between gap-2"
+                role="group"
+                aria-label="Código de verificação de 6 dígitos"
+              >
+                {otpDigits.map((digit, index) => (
+                  <input
+                    key={index}
+                    ref={(el) => {
+                      otpRefs.current[index] = el;
+                    }}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete={index === 0 ? "one-time-code" : "off"}
+                    maxLength={6}
+                    value={digit}
+                    onChange={(e) => handleOtpDigitChange(index, e.target.value)}
+                    onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                    aria-label={`Dígito ${index + 1} de 6`}
+                    className="w-12 h-14 text-center text-[22px] font-semibold tabular-nums rounded-lg border border-[#272835] bg-[#1A1B25] text-[#F8F9FB] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+                  />
+                ))}
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || otpDigits.join("").length !== 6}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#F8F9FB] hover:bg-[#DFE1E6] disabled:opacity-60 py-2.5 px-4 text-[14px] font-semibold text-[#0D0D12] transition-colors cursor-pointer"
+              >
+                {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Confirmar e-mail</span>
+              </button>
+
+              <div className="flex items-center justify-between text-[12px] pt-1">
+                <button
+                  type="button"
+                  disabled={otpResending || otpCooldown > 0}
+                  onClick={() => handleResendOtp()}
+                  className="text-[#F8F9FB] hover:text-[#A4ABB8] disabled:text-[#808897] font-medium cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+                >
+                  {otpResending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>
+                    {otpCooldown > 0
+                      ? `Reenviar código em ${otpCooldown}s`
+                      : "Reenviar código"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthView("default");
+                    setErrorMsg(null);
+                    setInfoMsg(null);
+                  }}
+                  className="text-[#A4ABB8] hover:text-[#F8F9FB] cursor-pointer"
+                >
+                  Voltar
+                </button>
+              </div>
+            </form>
+          ) : (
           <form onSubmit={handleEmailAuth} className="space-y-4">
             {mode === "register" && authView === "default" && (
               <div className="space-y-1.5">
@@ -428,6 +701,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
               </button>
             )}
           </form>
+          )}
 
           {authView === "default" && (
             <>

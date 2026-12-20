@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
+import { readServerEnv } from "@/lib/env";
 
 export type RateLimitBucket =
   | "login_ip"
   | "login_account"
   | "signup"
+  | "otp_send"
+  | "otp_verify"
   | "password_reset"
   | "mfa"
   | "api"
@@ -23,6 +26,8 @@ export const RATE_LIMIT_POLICIES: Record<RateLimitBucket, RateLimitPolicy> = {
   login_ip: { limit: 5, windowSeconds: 60 },
   login_account: { limit: 5, windowSeconds: 60 },
   signup: { limit: 5, windowSeconds: 900 },
+  otp_send: { limit: 3, windowSeconds: 600 },
+  otp_verify: { limit: 10, windowSeconds: 900 },
   password_reset: { limit: 3, windowSeconds: 900 },
   mfa: { limit: 5, windowSeconds: 300 },
   api: { limit: 60, windowSeconds: 60 },
@@ -58,15 +63,15 @@ const activeConcurrency = new Map<string, number>();
 
 function hasUpstashConfig(): boolean {
   return Boolean(
-    process.env.UPSTASH_REDIS_REST_URL &&
-      process.env.UPSTASH_REDIS_REST_TOKEN &&
+    readServerEnv("UPSTASH_REDIS_REST_URL") &&
+      readServerEnv("UPSTASH_REDIS_REST_TOKEN") &&
       process.env.NODE_ENV !== "test"
   );
 }
 
 async function upstashPipeline(commands: Array<Array<string | number>>): Promise<unknown[]> {
-  const url = process.env.UPSTASH_REDIS_REST_URL!.replace(/\/$/, "");
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN!;
+  const url = readServerEnv("UPSTASH_REDIS_REST_URL")!.replace(/\/$/, "");
+  const token = readServerEnv("UPSTASH_REDIS_REST_TOKEN")!;
 
   const res = await fetch(`${url}/pipeline`, {
     method: "POST",
