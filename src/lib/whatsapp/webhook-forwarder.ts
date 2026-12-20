@@ -42,6 +42,9 @@ export async function forwardWahaMessageToN8n(
     const targetUrl = assertSafeExternalUrl(rawTarget);
     const sanitizedPayload = redactSecrets({
       event: payload.event,
+      ...(typeof payload.session === "string" && payload.session
+        ? { session: payload.session }
+        : {}),
       id: payload.id ?? null,
       payload: payload.payload ?? {},
       flowik: {
