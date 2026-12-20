@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { readServerEnv } from "@/lib/env";
 
 const PROTECTED_PREFIXES = [
   "/onboarding",
@@ -20,7 +21,7 @@ const PROTECTED_PREFIXES = [
 ];
 
 function getAllowedOrigins(request: NextRequest): string[] {
-  const configured = (process.env.ALLOWED_ORIGINS || "")
+  const configured = (readServerEnv("ALLOWED_ORIGINS") || "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
@@ -30,7 +31,8 @@ function getAllowedOrigins(request: NextRequest): string[] {
 
 function buildCspHeader(nonce: string): string {
   const isDev = process.env.NODE_ENV !== "production";
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+  const supabaseUrl =
+    readServerEnv("NEXT_PUBLIC_SUPABASE_URL") || readServerEnv("SUPABASE_URL") || "";
   let supabaseOrigin = "https://*.supabase.co";
   let supabaseWs = "wss://*.supabase.co";
   if (supabaseUrl) {
@@ -153,8 +155,10 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const supabaseUrl =
+    readServerEnv("NEXT_PUBLIC_SUPABASE_URL") || readServerEnv("SUPABASE_URL");
+  const supabaseAnonKey =
+    readServerEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY") || readServerEnv("SUPABASE_ANON_KEY");
 
   if (!supabaseUrl || !supabaseAnonKey) {
     if (isProtected) {

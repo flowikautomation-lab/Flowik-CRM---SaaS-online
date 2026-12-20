@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { readServerEnv } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -23,9 +24,9 @@ export async function GET() {
       latencyMs: Date.now() - startedAt,
       subsystems: {
         database: dbStatus,
-        billing: process.env.STRIPE_SECRET_KEY ? "configured" : "unconfigured",
-        rateLimit: process.env.UPSTASH_REDIS_REST_URL ? "upstash_redis" : "memory_fallback",
-        botProtection: process.env.TURNSTILE_SECRET_KEY ? "turnstile_active" : "dev_optional",
+        billing: readServerEnv("STRIPE_SECRET_KEY") ? "configured" : "unconfigured",
+        rateLimit: readServerEnv("UPSTASH_REDIS_REST_URL") ? "upstash_redis" : "memory_fallback",
+        botProtection: readServerEnv("TURNSTILE_SECRET_KEY") ? "turnstile_active" : "dev_optional",
       },
     },
     { status: dbStatus === "degraded" ? 503 : 200 }
