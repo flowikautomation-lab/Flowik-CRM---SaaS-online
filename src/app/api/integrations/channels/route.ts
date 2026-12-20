@@ -4,6 +4,7 @@ import { authorizeWorkspaceRequest } from "@/lib/security/authorize";
 import { emitSecurityEvent } from "@/lib/security/audit";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { readServerEnv } from "@/lib/env";
 import {
   INTEGRATION_PLAN_ACCESS,
   evaluateIntegrationAccess,
@@ -22,7 +23,7 @@ import {
 } from "@/lib/integrations/channels";
 
 function buildWebhookUrl(req: NextRequest, channel: ChannelKey, token: string): string {
-  const origin = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin || "").replace(/\/+$/, "");
+  const origin = (readServerEnv("NEXT_PUBLIC_APP_URL") || req.nextUrl.origin || "").replace(/\/+$/, "");
   return `${origin}/api/webhooks/channels/${channel}?token=${encodeURIComponent(token)}`;
 }
 

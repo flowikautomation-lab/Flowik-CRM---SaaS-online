@@ -12,6 +12,7 @@ import {
 } from "@config/plans";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { readServerEnv } from "@/lib/env";
 import { emitSecurityEvent } from "@/lib/security/audit";
 import {
   evaluateSessionFreshness,
@@ -240,7 +241,34 @@ export async function authorizeWorkspaceRequest(
 
   const { data: membership } = await memberQuery.limit(1).maybeSingle();
 
-  if (!membership) {
+  let organizationId: string | null = membership?.organization_id
+    ? (membership.organization_id as string)
+    : null;
+  let role: OrganizationRole | null = membership?.role
+    ? (membership.role as OrganizationRole)
+    : null;
+
+  if (!organizationId || !role) {
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("is_super_admin")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profile?.is_super_admin === true) {
+      let orgQuery = admin.from("organizations").select("id");
+      orgQuery = requestedOrgId
+        ? orgQuery.eq("id", requestedOrgId)
+        : orgQuery.order("created_at", { ascending: true });
+      const { data: org } = await orgQuery.limit(1).maybeSingle();
+      if (org?.id) {
+        organizationId = org.id as string;
+        role = "owner";
+      }
+    }
+  }
+
+  if (!organizationId || !role) {
     await emitSecurityEvent({
       organizationId: requestedOrgId,
       requestId,
@@ -260,8 +288,6 @@ export async function authorizeWorkspaceRequest(
     };
   }
 
-  const organizationId = membership.organization_id as string;
-  const role = membership.role as OrganizationRole;
   const entitlements = await getServerWorkspaceEntitlements(organizationId);
 
   const isTrialExpired = Boolean(
@@ -287,7 +313,7 @@ export async function authorizeWorkspaceRequest(
     }
   }
 
-  const mfaEnforcedInRuntime = process.env.FLOWIK_ENFORCE_STRICT_MFA === "true";
+  const mfaEnforcedInRuntime = readServerEnv("FLOWIK_ENFORCE_STRICT_MFA") === "true";
   const decision: WorkspaceAccessDecision = evaluateWorkspaceAccess({
     isAuthenticated: true,
     planSlug: entitlements.planSlug,

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
-import type { Tables } from '@/types/database'
 import { toast } from 'sonner'
 import {
   EmptyStateCard,
@@ -13,14 +13,19 @@ import {
   ToggleSwitch,
   type BadgeTone,
 } from '@/components/ui/fintech'
+import { WhatsAppQrModal } from '@/components/integrations/WhatsAppQrModal'
+import {
+  formatConnectedDatePtBr,
+  formatMaskedPhoneClient,
+  type SafeWhatsAppSession,
+  type WhatsAppServerStatus,
+} from '@/components/integrations/whatsapp-modal-state'
 import {
   AlertTriangle,
-  CheckCircle2,
   Copy,
   KeyRound,
   MessageCircle,
   Plug,
-  PowerOff,
   QrCode,
   Radio,
   RefreshCw,
@@ -28,10 +33,7 @@ import {
   Smartphone,
   Trash2,
   Webhook,
-  X,
 } from 'lucide-react'
-
-type Session = Tables<'whatsapp_sessions'>
 
 interface SafeApiConfig {
   id: string
@@ -47,6 +49,11 @@ interface SafeApiConfig {
   atualizado_em: string
 }
 
+interface ManagedPlanLimit {
+  maxNumbers: number
+  activeNumbers: number
+}
+
 type UnofficialProvider = 'w-api' | 'z-api' | 'evolution' | 'custom'
 
 const PROVIDER_LABELS: Record<UnofficialProvider, string> = {
@@ -56,12 +63,13 @@ const PROVIDER_LABELS: Record<UnofficialProvider, string> = {
   custom: 'API externa',
 }
 
-const STATUS_STYLE: Record<Session['status'], { label: string; tone: BadgeTone }> = {
-  STOPPED: { label: 'Desconectado', tone: 'neutral' },
-  STARTING: { label: 'Iniciando', tone: 'info' },
-  SCAN_QR_CODE: { label: 'Aguardando QR', tone: 'warning' },
-  WORKING: { label: 'Conectado', tone: 'success' },
-  FAILED: { label: 'Falha', tone: 'danger' },
+const MANAGED_STATUS_STYLE: Record<WhatsAppServerStatus, { label: string; tone: BadgeTone }> = {
+  pending: { label: 'Pendente', tone: 'neutral' },
+  scan_qr: { label: 'Aguardando QR', tone: 'warning' },
+  connecting: { label: 'Conectando', tone: 'info' },
+  connected: { label: 'Conectado', tone: 'success' },
+  failed: { label: 'Falha', tone: 'danger' },
+  disconnected: { label: 'Desconectado', tone: 'neutral' },
 }
 
 function ConexoesSkeleton() {
@@ -73,34 +81,27 @@ function ConexoesSkeleton() {
           <SkeletonBlock className="h-[20px] w-96" />
         </div>
         <div className="flex items-center gap-2">
-          <SkeletonBlock className="h-9 w-9 rounded-full" />
-          <SkeletonBlock className="h-9 w-9 rounded-full" />
           <SkeletonBlock className="h-9 w-40 rounded-lg" />
           <SkeletonBlock className="h-9 w-36 rounded-lg" />
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <SkeletonBlock className="lg:col-span-4 h-[340px] rounded-2xl" />
-        <div className="lg:col-span-8 space-y-4">
-          <SkeletonBlock className="h-[180px] rounded-2xl" />
-          <SkeletonBlock className="h-[88px] rounded-2xl" />
-        </div>
+        <SkeletonBlock className="lg:col-span-5 h-[220px] rounded-2xl" />
+        <SkeletonBlock className="lg:col-span-7 h-[220px] rounded-2xl" />
       </div>
     </div>
   )
 }
 
 export function ConexoesPage() {
+  const { profile } = useAuth()
   const { currentTenant } = useTenant()
-  const [sessions, setSessions] = useState<Session[]>([])
+  const [sessions, setSessions] = useState<SafeWhatsAppSession[]>([])
+  const [planLimit, setPlanLimit] = useState<ManagedPlanLimit | null>(null)
   const [loading, setLoading] = useState(true)
-  const [connecting, setConnecting] = useState(false)
-  const [customWahaUrl, setCustomWahaUrl] = useState('')
-  const [activeQrSession, setActiveQrSession] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [qrModalOpen, setQrModalOpen] = useState(false)
-  const [qrImage, setQrImage] = useState<string | null>(null)
-  const [qrError, setQrError] = useState<string | null>(null)
 
   const [unofficialApis, setUnofficialApis] = useState<SafeApiConfig[]>([])
   const [loadingApis, setLoadingApis] = useState(false)
@@ -139,129 +140,52 @@ export function ConexoesPage() {
     void loadUnofficialApis()
   }, [loadUnofficialApis])
 
-  const loadSessions = async () => {
-    if (!currentTenant) return
-    setLoading(true)
-    const { data, error } = await supabase
-      .from('whatsapp_sessions')
-      .select('*')
-      .eq('tenant_id', currentTenant.id)
-      .order('criado_em', { ascending: false })
-
-    if (!error && data) {
-      setSessions(data)
-      const pendingQr = data.find((s) => s.status === 'SCAN_QR_CODE')
-      if (pendingQr && !activeQrSession) {
-        setActiveQrSession(pendingQr.session_name)
-      }
-    }
-    setLoading(false)
-  }
-
-  useEffect(() => {
-    void loadSessions()
-  }, [currentTenant?.id])
-
-  useEffect(() => {
-    if (!currentTenant) return
-    const channel = supabase
-      .channel(`sessions-${currentTenant.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'whatsapp_sessions',
-          filter: `tenant_id=eq.${currentTenant.id}`,
-        },
-        (payload) => {
-          void loadSessions()
-          if (payload.eventType === 'UPDATE' && (payload.new as Session).status === 'WORKING') {
-            setActiveQrSession(null)
-            setQrModalOpen(false)
-            setQrImage(null)
-            toast.success('WhatsApp conectado com sucesso.')
-          }
-        }
-      )
-      .subscribe()
-
-    return () => {
-      void supabase.removeChannel(channel)
-    }
-  }, [currentTenant?.id])
-
-  useEffect(() => {
-    if (!activeQrSession || !currentTenant) return
-
-    let active = true
-    const fetchQr = async () => {
-      const { data, error } = await supabase.functions.invoke('waha-qr', {
-        body: { tenant_id: currentTenant.id, session_name: activeQrSession },
-      })
-      if (!active) return
-      if (error || data?.error) {
-        setQrError(data?.error || 'QR Code expirado ou WAHA indisponível no momento.')
-      } else if (data?.qr) {
-        setQrImage(data.qr)
-        setQrError(null)
-      }
-    }
-
-    void fetchQr()
-    const timer = setInterval(() => void fetchQr(), 5000)
-    return () => {
-      active = false
-      clearInterval(timer)
-    }
-  }, [activeQrSession, currentTenant?.id])
-
-  const handleConnect = async () => {
-    if (!currentTenant) return
-    setConnecting(true)
-    try {
-      const { data, error } = await supabase.functions.invoke('waha-connect', {
-        body: {
-          tenant_id: currentTenant.id,
-          ...(customWahaUrl.trim() ? { waha_url: customWahaUrl.trim() } : {}),
-        },
-      })
-      if (error) throw error
-      if (data?.error) {
-        toast.error(data.error)
+  const loadManagedWhatsApp = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!currentTenant?.organization_id) {
+        setLoading(false)
         return
       }
-      toast.success('Sessão iniciada. Escaneie o QR Code.')
-      if (data?.session?.session_name) {
-        setActiveQrSession(data.session.session_name)
-        setQrModalOpen(true)
+      if (!opts?.silent) {
+        setLoading(true)
       }
-      await loadSessions()
-    } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : 'WAHA indisponível ou função não configurada.'
-      )
-    } finally {
-      setConnecting(false)
-    }
-  }
+      setLoadError(null)
+      try {
+        const res = await fetch('/api/integrations/whatsapp/status', {
+          method: 'GET',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: {
+            'x-organization-id': currentTenant.organization_id,
+          },
+        })
+        if (!res.ok) {
+          throw new Error(`Não foi possível carregar o status do WhatsApp (HTTP ${res.status}).`)
+        }
+        const data = (await res.json()) as {
+          sessions?: SafeWhatsAppSession[]
+          planLimit?: ManagedPlanLimit
+        }
+        setSessions(Array.isArray(data.sessions) ? data.sessions : [])
+        setPlanLimit(data.planLimit ?? null)
+      } catch (err) {
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível carregar o status do WhatsApp agora.'
+        )
+      } finally {
+        if (!opts?.silent) {
+          setLoading(false)
+        }
+      }
+    },
+    [currentTenant?.organization_id]
+  )
 
-  const handleLogout = async (sessionName: string) => {
-    if (!currentTenant) return
-    const { error } = await supabase.functions.invoke('waha-logout', {
-      body: { tenant_id: currentTenant.id, session_name: sessionName },
-    })
-    if (error) {
-      toast.error('Erro ao desconectar sessão.')
-    } else {
-      toast.success('Sessão desconectada.')
-      if (activeQrSession === sessionName) {
-        setActiveQrSession(null)
-        setQrImage(null)
-      }
-      await loadSessions()
-    }
-  }
+  useEffect(() => {
+    void loadManagedWhatsApp()
+  }, [loadManagedWhatsApp])
 
   const handleSaveUnofficialApi = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -344,6 +268,13 @@ export function ConexoesPage() {
     toast.success(`${label} copiada.`)
   }
 
+  const primarySession = sessions[0] ?? null
+  const primaryStatus: WhatsAppServerStatus = primarySession?.status ?? 'disconnected'
+  const primaryBadge = MANAGED_STATUS_STYLE[primaryStatus]
+  const isConnected = primaryStatus === 'connected'
+  const primaryPhone =
+    primarySession?.phoneMasked || formatMaskedPhoneClient(primarySession?.phoneLast4)
+
   if (loading) {
     return <ConexoesSkeleton />
   }
@@ -352,184 +283,153 @@ export function ConexoesPage() {
     <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
       <PageHeader
         title="Conexões"
-        subtitle="Conecte o canal WhatsApp via QR Code (WAHA) ou credenciais de APIs externas"
+        subtitle="Conecte o canal WhatsApp via QR Code ou gerencie credenciais de APIs externas"
         actions={
           <>
             <FintechButton variant="secondary" onClick={() => setShowApiForm((v) => !v)}>
               <Plug className="w-4 h-4" />
               <span>{showApiForm ? 'Fechar formulário' : 'Conectar API própria'}</span>
             </FintechButton>
-            <FintechButton
-              variant="contrast"
-              loading={connecting}
-              onClick={() => void handleConnect()}
-            >
+            <FintechButton variant="contrast" onClick={() => setQrModalOpen(true)}>
               <QrCode className="w-4 h-4" />
-              <span>Gerar QR Code</span>
+              <span>{isConnected ? 'Gerenciar conexão' : 'Gerar QR Code'}</span>
             </FintechButton>
           </>
         }
       />
 
-      {/* Seção 1: Canal WhatsApp (WAHA) */}
+      {/* Seção 1: Canal WhatsApp gerenciado */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
-            Canal WhatsApp (WAHA)
+            Canal WhatsApp
           </h2>
-          <input
-            type="url"
-            value={customWahaUrl}
-            onChange={(e) => setCustomWahaUrl(e.target.value)}
-            placeholder="URL WAHA opcional (https://waha.seudominio.com)"
-            className="w-full sm:w-80 h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-border-strong)]"
-          />
+          {planLimit && (
+            <span className="text-[13px] text-[var(--crm-text-muted)] tabular-nums">
+              {planLimit.activeNumbers} de {planLimit.maxNumbers} números ativos
+            </span>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Card de Pareamento QR */}
-          <FintechCard className="lg:col-span-4 flex flex-col items-center text-center space-y-4">
-            <div className="w-full flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#25D366] text-[#0D0D12] flex items-center justify-center shrink-0">
-                  <MessageCircle className="w-5 h-5" />
-                </div>
-                <span className="text-[14px] font-semibold text-[var(--crm-text)]">
-                  WhatsApp QR
-                </span>
-              </div>
-              {activeQrSession ? (
-                <StatusBadge tone="warning">Aguardando</StatusBadge>
-              ) : (
-                <StatusBadge tone="neutral">Inativo</StatusBadge>
-              )}
+        {loadError ? (
+          <FintechCard className="flex flex-col items-center justify-center text-center py-10 space-y-4">
+            <div className="w-11 h-11 rounded-full bg-[var(--crm-danger-soft)] text-[var(--crm-danger-text)] flex items-center justify-center">
+              <AlertTriangle className="w-5 h-5" />
             </div>
+            <div className="space-y-1 max-w-md">
+              <h3 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                Erro ao carregar conexões do WhatsApp
+              </h3>
+              <p className="text-[13px] text-[var(--crm-text-muted)]">{loadError}</p>
+            </div>
+            <FintechButton variant="contrast" onClick={() => void loadManagedWhatsApp()}>
+              <RefreshCw className="w-4 h-4" />
+              <span>Tentar novamente</span>
+            </FintechButton>
+          </FintechCard>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Cartão principal do canal WhatsApp */}
+            <FintechCard className="lg:col-span-5 flex flex-col justify-between space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#25D366] text-[#0D0D12] flex items-center justify-center shrink-0">
+                    <MessageCircle className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-[15px] font-semibold text-[var(--crm-text)] truncate">
+                      WhatsApp
+                    </h3>
+                    <p className="text-[13px] text-[var(--crm-text-muted)] truncate tabular-nums">
+                      {primaryPhone || 'Nenhum número vinculado'}
+                    </p>
+                  </div>
+                </div>
+                <StatusBadge tone={primaryBadge.tone} dot>
+                  {primaryBadge.label}
+                </StatusBadge>
+              </div>
 
-            <div className="w-48 h-48 rounded-2xl bg-[var(--crm-surface-2)] border border-[var(--crm-border)] flex items-center justify-center p-3">
-              {!activeQrSession ? (
-                <div className="space-y-2 text-[var(--crm-text-subtle)] px-2">
-                  <QrCode className="w-10 h-10 mx-auto opacity-50" />
-                  <p className="text-[12px] leading-relaxed">
-                    Clique em Gerar QR Code para iniciar o pareamento.
-                  </p>
-                </div>
-              ) : qrError ? (
-                <div className="space-y-2 px-2">
-                  <AlertTriangle className="w-7 h-7 text-[var(--crm-warning)] mx-auto" />
-                  <p className="text-[12px] text-[var(--crm-text-muted)]">{qrError}</p>
-                </div>
-              ) : qrImage ? (
-                <img
-                  src={qrImage}
-                  alt="QR Code WAHA"
-                  className="w-full h-full object-contain rounded-lg"
+              {primarySession?.connectedAt && isConnected && (
+                <p className="text-[13px] text-[var(--crm-text-muted)]">
+                  Conectado em {formatConnectedDatePtBr(primarySession.connectedAt)}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[var(--crm-border)]">
+                <FintechButton variant="contrast" onClick={() => setQrModalOpen(true)}>
+                  <QrCode className="w-4 h-4" />
+                  <span>{isConnected ? 'Gerenciar conexão' : 'Conectar WhatsApp'}</span>
+                </FintechButton>
+                <FintechButton
+                  variant="secondary"
+                  onClick={() => void loadManagedWhatsApp({ silent: false })}
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Atualizar status</span>
+                </FintechButton>
+              </div>
+            </FintechCard>
+
+            {/* Lista de sessões ou estado vazio */}
+            <div className="lg:col-span-7">
+              {sessions.length === 0 || primaryStatus === 'disconnected' ? (
+                <EmptyStateCard
+                  icon={Radio}
+                  title="Nenhuma conexão WhatsApp ativa"
+                  description="Clique em Conectar WhatsApp para aceitar os termos e escanear o QR Code com seu celular."
+                  action={
+                    <FintechButton variant="contrast" onClick={() => setQrModalOpen(true)}>
+                      <QrCode className="w-4 h-4" />
+                      <span>Gerar QR Code</span>
+                    </FintechButton>
+                  }
                 />
               ) : (
-                <div className="space-y-2 text-[12px] text-[var(--crm-text-muted)]">
-                  <SkeletonBlock className="w-32 h-32 rounded-lg mx-auto" />
-                  <p>Carregando QR Code...</p>
-                </div>
-              )}
-            </div>
-
-            <p className="text-[12px] text-[var(--crm-text-muted)] leading-relaxed">
-              No celular, abra WhatsApp, acesse Dispositivos conectados e aponte a câmera.
-            </p>
-          </FintechCard>
-
-          {/* Sessões WAHA */}
-          <div className="lg:col-span-8 space-y-4">
-            {sessions.length === 0 ? (
-              <EmptyStateCard
-                icon={Radio}
-                title="Nenhuma sessão WhatsApp ativa"
-                description="Gere um QR Code para vincular um número de WhatsApp via WAHA a este workspace."
-                action={
-                  <FintechButton
-                    variant="contrast"
-                    loading={connecting}
-                    onClick={() => void handleConnect()}
-                  >
-                    <QrCode className="w-4 h-4" />
-                    <span>Gerar QR Code</span>
-                  </FintechButton>
-                }
-              />
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {sessions.map((sess) => {
-                  const st = STATUS_STYLE[sess.status]
-                  return (
-                    <FintechCard key={sess.id} className="flex flex-col justify-between space-y-4">
-                      <div className="flex items-start justify-between gap-3">
+                <div className="grid grid-cols-1 gap-4">
+                  {sessions.map((sess) => {
+                    const st = MANAGED_STATUS_STYLE[sess.status]
+                    const phone = sess.phoneMasked || formatMaskedPhoneClient(sess.phoneLast4)
+                    return (
+                      <FintechCard
+                        key={sess.id}
+                        className="flex flex-wrap items-center justify-between gap-4"
+                      >
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="w-10 h-10 rounded-xl bg-[#25D366] text-[#0D0D12] flex items-center justify-center shrink-0">
                             <Smartphone className="w-5 h-5" />
                           </div>
                           <div className="min-w-0">
-                            <p className="text-[15px] font-semibold text-[var(--crm-text)] truncate">
-                              {sess.nome_perfil || sess.session_name}
+                            <p className="text-[15px] font-semibold text-[var(--crm-text)] truncate tabular-nums">
+                              {phone || 'Número em pareamento'}
                             </p>
-                            <p className="text-[13px] text-[var(--crm-text-muted)] truncate tabular-nums">
-                              {sess.numero || 'Número não pareado'}
+                            <p className="text-[13px] text-[var(--crm-text-muted)] truncate">
+                              {sess.connectedAt && sess.status === 'connected'
+                                ? `Conectado em ${formatConnectedDatePtBr(sess.connectedAt)}`
+                                : 'Abra o modal para concluir ou gerenciar a conexão'}
                             </p>
                           </div>
                         </div>
-                        <StatusBadge tone={st.tone} dot>
-                          {st.label}
-                        </StatusBadge>
-                      </div>
-
-                      <p className="text-[12px] text-[var(--crm-text-subtle)] truncate">
-                        Sessão: {sess.session_name}
-                      </p>
-
-                      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[var(--crm-border)]">
-                        {sess.status !== 'WORKING' && (
+                        <div className="flex items-center gap-2.5">
+                          <StatusBadge tone={st.tone} dot>
+                            {st.label}
+                          </StatusBadge>
                           <FintechButton
-                            variant="contrast"
+                            variant="secondary"
                             size="sm"
-                            onClick={() => {
-                              setActiveQrSession(sess.session_name)
-                              setQrModalOpen(true)
-                            }}
+                            onClick={() => setQrModalOpen(true)}
                           >
-                            <QrCode className="w-3.5 h-3.5" />
-                            <span>Exibir QR</span>
+                            {sess.status === 'connected' ? 'Gerenciar' : 'Exibir QR'}
                           </FintechButton>
-                        )}
-                        <FintechButton
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => void handleConnect()}
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                          <span>Reiniciar</span>
-                        </FintechButton>
-                        <FintechButton
-                          variant="dangerOutline"
-                          size="sm"
-                          onClick={() => void handleLogout(sess.session_name)}
-                        >
-                          <PowerOff className="w-3.5 h-3.5" />
-                          <span>Desconectar</span>
-                        </FintechButton>
-                      </div>
-                    </FintechCard>
-                  )
-                })}
-              </div>
-            )}
-
-            <FintechCard padding="p-4" className="flex items-start gap-3">
-              <AlertTriangle className="w-4 h-4 text-[var(--crm-warning)] shrink-0 mt-0.5" />
-              <p className="text-[13px] text-[var(--crm-text-muted)] leading-relaxed">
-                O WAHA Core suporta 1 sessão simultânea. Para múltiplos números no mesmo servidor,
-                use WAHA Plus ou informe uma URL dedicada acima.
-              </p>
-            </FintechCard>
+                        </div>
+                      </FintechCard>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </section>
 
       {/* Seção 2: APIs WhatsApp externas */}
@@ -752,55 +652,17 @@ export function ConexoesPage() {
         )}
       </section>
 
-      {/* Modal QR Code */}
-      {qrModalOpen && activeQrSession && (
-        <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Parear WhatsApp ${activeQrSession}`}
-            className="w-full max-w-md bg-[var(--crm-surface)] rounded-2xl border border-[var(--crm-border)] p-6 space-y-5"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
-                Parear WhatsApp ({activeQrSession})
-              </h2>
-              <button
-                type="button"
-                onClick={() => setQrModalOpen(false)}
-                aria-label="Fechar modal"
-                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex flex-col items-center justify-center p-6 rounded-2xl bg-[var(--crm-surface-2)] border border-[var(--crm-border)] min-h-[240px]">
-              {qrError ? (
-                <div className="text-center space-y-2">
-                  <AlertTriangle className="w-8 h-8 text-[var(--crm-warning)] mx-auto" />
-                  <p className="text-[13px] text-[var(--crm-text-muted)]">{qrError}</p>
-                </div>
-              ) : qrImage ? (
-                <img src={qrImage} alt="QR Code WhatsApp" className="w-52 h-52 rounded-lg" />
-              ) : (
-                <SkeletonBlock className="w-52 h-52 rounded-lg" />
-              )}
-            </div>
-
-            <ol className="text-[13px] text-[var(--crm-text-muted)] space-y-1.5 list-decimal list-inside">
-              <li>Abra o WhatsApp no seu celular.</li>
-              <li>Toque em Dispositivos conectados e Conectar dispositivo.</li>
-              <li>Aponte a câmera para o QR Code acima.</li>
-            </ol>
-
-            <div className="flex items-center justify-center gap-1.5 text-[12px] text-[var(--crm-success)] font-medium">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Aguardando leitura do QR Code</span>
-            </div>
-          </div>
-        </div>
-      )}
+      <WhatsAppQrModal
+        open={qrModalOpen}
+        onClose={() => setQrModalOpen(false)}
+        canManage={true}
+        workspaceId={currentTenant?.organization_id ?? null}
+        tenantId={currentTenant?.id ?? null}
+        isStaff={Boolean(profile?.is_super_admin)}
+        onStatusChanged={() => {
+          void loadManagedWhatsApp({ silent: true })
+        }}
+      />
     </div>
   )
 }

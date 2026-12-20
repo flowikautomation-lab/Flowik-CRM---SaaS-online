@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { readServerEnv } from "@/lib/env";
 import { redactSecrets } from "@/lib/security/crypto";
 import { assertSafeExternalUrl } from "@/lib/security/validation";
 
@@ -11,10 +12,10 @@ export interface ForwardMeta {
 const FORWARD_TIMEOUT_MS = 4_000;
 
 function resolveTargetUrl(): string | null {
-  const explicit = process.env.N8N_WAHA_INBOUND_WEBHOOK_URL?.trim();
+  const explicit = readServerEnv("N8N_WAHA_INBOUND_WEBHOOK_URL")?.trim();
   if (explicit) return explicit;
 
-  const base = process.env.N8N_WEBHOOK_BASE_URL?.trim().replace(/\/+$/, "");
+  const base = readServerEnv("N8N_WEBHOOK_BASE_URL")?.trim().replace(/\/+$/, "");
   if (base) return `${base}/waha-inbound`;
 
   return null;
@@ -55,7 +56,7 @@ export async function forwardWahaMessageToN8n(
     });
 
     const body = JSON.stringify(sanitizedPayload);
-    const secret = process.env.N8N_WEBHOOK_HMAC_SECRET?.trim() || "";
+    const secret = readServerEnv("N8N_WEBHOOK_HMAC_SECRET")?.trim() || "";
     const signature = secret
       ? crypto.createHmac("sha256", secret).update(body, "utf8").digest("hex")
       : "";

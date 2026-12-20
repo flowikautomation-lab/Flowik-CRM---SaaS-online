@@ -1,4 +1,5 @@
 import { assertSafeExternalUrl } from "@/lib/security/validation";
+import { readServerEnv } from "@/lib/env";
 
 export type WahaMode = "mock" | "live";
 
@@ -43,31 +44,33 @@ export function buildCfAccessHeaders(config: Pick<WahaRuntimeConfig, "cfAccessCl
 }
 
 export function getWahaRuntimeConfig(): WahaRuntimeConfig {
-  const mode: WahaMode = process.env.WAHA_MODE === "live" ? "live" : "mock";
-  const rawBaseUrl = (process.env.WAHA_BASE_URL || DEFAULT_WAHA_BASE_URL).trim().replace(/\/+$/, "");
+  const mode: WahaMode = readServerEnv("WAHA_MODE") === "live" ? "live" : "mock";
+  const rawBaseUrl = (readServerEnv("WAHA_BASE_URL") || DEFAULT_WAHA_BASE_URL)
+    .trim()
+    .replace(/\/+$/, "");
 
   // Validate configured URL strictly via SSRF guard (HTTPS, no private/metadata hosts)
   const validatedBase = assertSafeExternalUrl(rawBaseUrl);
   const baseUrl = `${validatedBase.origin}${validatedBase.pathname}`.replace(/\/+$/, "");
 
-  const rawMax = Number(process.env.MAX_WAHA_SESSIONS ?? DEFAULT_MAX_WAHA_SESSIONS);
+  const rawMax = Number(readServerEnv("MAX_WAHA_SESSIONS") ?? DEFAULT_MAX_WAHA_SESSIONS);
   const maxSessions =
     Number.isFinite(rawMax) && Number.isInteger(rawMax) && rawMax > 0
       ? rawMax
       : DEFAULT_MAX_WAHA_SESSIONS;
 
-  const appOrigin = (process.env.NEXT_PUBLIC_APP_URL || "https://app.flowik.online")
+  const appOrigin = (readServerEnv("NEXT_PUBLIC_APP_URL") || "https://app.flowik.online")
     .trim()
     .replace(/\/+$/, "");
 
   return {
     mode,
     baseUrl,
-    apiKey: process.env.WAHA_API_KEY?.trim() || null,
-    webhookHmacSecret: process.env.WAHA_WEBHOOK_HMAC_SECRET?.trim() || null,
+    apiKey: readServerEnv("WAHA_API_KEY")?.trim() || null,
+    webhookHmacSecret: readServerEnv("WAHA_WEBHOOK_HMAC_SECRET")?.trim() || null,
     webhookPublicUrl: `${appOrigin}/api/webhooks/waha`,
     maxSessions,
-    cfAccessClientId: process.env.CF_ACCESS_CLIENT_ID?.trim() || null,
-    cfAccessClientSecret: process.env.CF_ACCESS_CLIENT_SECRET?.trim() || null,
+    cfAccessClientId: readServerEnv("CF_ACCESS_CLIENT_ID")?.trim() || null,
+    cfAccessClientSecret: readServerEnv("CF_ACCESS_CLIENT_SECRET")?.trim() || null,
   };
 }
