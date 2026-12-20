@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getStripeServerClient } from "@/lib/stripe/server";
+import { readServerEnv, resolvePublicAppOrigin } from "@/lib/env";
 import {
   PLAN_PRICING_MATRIX,
   isValidPlanSlug,
@@ -97,14 +98,14 @@ export async function POST(req: NextRequest) {
       ?.stripe_prices;
     const envKey = `STRIPE_PRICE_${planSlug.toUpperCase()}_${billingInterval.toUpperCase()}`;
     const legacyMonthlyEnvMap: Record<string, string | undefined> = {
-      starter: process.env.STRIPE_PRICE_STARTER_MONTHLY,
-      professional: process.env.STRIPE_PRICE_PROFESSIONAL_MONTHLY,
-      business: process.env.STRIPE_PRICE_BUSINESS_MONTHLY,
+      starter: readServerEnv("STRIPE_PRICE_STARTER_MONTHLY"),
+      professional: readServerEnv("STRIPE_PRICE_PROFESSIONAL_MONTHLY"),
+      business: readServerEnv("STRIPE_PRICE_BUSINESS_MONTHLY"),
     };
 
     let stripePriceId =
       limitsPrices?.[billingInterval] ||
-      process.env[envKey] ||
+      readServerEnv(envKey) ||
       (billingInterval === "monthly" ? legacyMonthlyEnvMap[planSlug] : undefined);
 
     if (!stripePriceId || stripePriceId.includes("placeholder")) {
@@ -226,11 +227,7 @@ export async function POST(req: NextRequest) {
       { onConflict: "organization_id" }
     );
 
-    const origin = (
-      process.env.NEXT_PUBLIC_APP_URL ||
-      req.nextUrl.origin ||
-      "http://localhost:3000"
-    ).replace(/\/$/, "");
+    const origin = resolvePublicAppOrigin(req.nextUrl.origin);
 
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",

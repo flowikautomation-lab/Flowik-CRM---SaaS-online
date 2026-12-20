@@ -389,7 +389,15 @@ export function ConfiguracoesPage() {
   const handleOpenBillingPortal = async () => {
     setOpeningPortal(true)
     try {
-      const res = await fetch('/api/billing/portal', { method: 'POST' })
+      const headers: Record<string, string> = {}
+      if (currentTenant?.organization_id) {
+        headers['x-organization-id'] = currentTenant.organization_id
+      }
+      const res = await fetch('/api/billing/portal', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+      })
       if (!res.ok) throw new Error('portal_fallback')
       const data = (await res.json()) as { portalUrl?: string }
       if (data.portalUrl) {

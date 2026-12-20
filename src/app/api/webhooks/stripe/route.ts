@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getStripeServerClient } from "@/lib/stripe/server";
+import { readServerEnv } from "@/lib/env";
 import { mapStripeStatusToLocal } from "@/lib/billing/subscription-state";
 import { emitSecurityEvent } from "@/lib/security/audit";
 import { invalidateEntitlementsCache } from "@/lib/security/authorize";
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") || crypto.randomUUID();
   const ipAddress = extractClientIp(req);
   const signature = req.headers.get("stripe-signature");
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  const webhookSecret = readServerEnv("STRIPE_WEBHOOK_SECRET");
   const stripe = getStripeServerClient();
   const admin = createSupabaseAdminClient();
 
@@ -75,7 +76,12 @@ export async function POST(req: NextRequest) {
 
   let event: Stripe.Event;
   try {
-    event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret, MAX_REPLAY_AGE_SECONDS);
+    event = await stripe.webhooks.constructEventAsync(
+      rawBody,
+      signature,
+      webhookSecret,
+      MAX_REPLAY_AGE_SECONDS
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : "Invalid signature";
     await emitSecurityEvent({

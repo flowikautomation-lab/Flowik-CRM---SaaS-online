@@ -22,3 +22,31 @@ export function readServerEnv(key: string): string | undefined {
   const nodeVal = envMap[key];
   return typeof nodeVal === "string" && nodeVal.length > 0 ? nodeVal : undefined;
 }
+
+function isLocalhostHostname(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
+}
+
+/**
+ * Resolves the public application origin for server-generated redirects (e.g. Stripe Checkout/Portal).
+ * Prevents a stray `NEXT_PUBLIC_APP_URL=http://localhost:3000` from hijacking production redirects.
+ */
+export function resolvePublicAppOrigin(requestOrigin: string): string {
+  const cleanRequestOrigin = requestOrigin.trim().replace(/\/+$/, "");
+  const configured = (readServerEnv("NEXT_PUBLIC_APP_URL") || "").trim().replace(/\/+$/, "");
+
+  if (!configured) {
+    return cleanRequestOrigin;
+  }
+
+  try {
+    const reqUrl = new URL(cleanRequestOrigin);
+    const cfgUrl = new URL(configured);
+    if (isLocalhostHostname(cfgUrl.hostname) && !isLocalhostHostname(reqUrl.hostname)) {
+      return cleanRequestOrigin;
+    }
+    return configured;
+  } catch {
+    return cleanRequestOrigin;
+  }
+}

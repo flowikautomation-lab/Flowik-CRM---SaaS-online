@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getStripeServerClient } from "@/lib/stripe/server";
+import { readServerEnv, resolvePublicAppOrigin } from "@/lib/env";
 import { authorizeWorkspaceRequest } from "@/lib/security/authorize";
 import { checkRateLimit, buildRateLimitResponse } from "@/lib/security/rate-limit";
 import { emitSecurityEvent } from "@/lib/security/audit";
@@ -8,7 +9,7 @@ import { emitSecurityEvent } from "@/lib/security/audit";
 export async function POST(req: NextRequest) {
   try {
     const authz = await authorizeWorkspaceRequest(req, "api:billing:manage", {
-      requireReauth: process.env.FLOWIK_ENFORCE_STRICT_REAUTH === "true",
+      requireReauth: readServerEnv("FLOWIK_ENFORCE_STRICT_REAUTH") === "true",
     });
     if (!authz.ok) {
       return authz.response;
@@ -42,11 +43,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const origin = (
-      process.env.NEXT_PUBLIC_APP_URL ||
-      req.nextUrl.origin ||
-      "http://localhost:3000"
-    ).replace(/\/$/, "");
+    const origin = resolvePublicAppOrigin(req.nextUrl.origin);
 
     const session = await stripe.billingPortal.sessions.create({
       customer: stripeCustomer.stripe_customer_id,
