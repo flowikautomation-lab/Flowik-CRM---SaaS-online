@@ -208,6 +208,19 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
         return;
       }
 
+      const currentAvatarMeta = data.session.user?.user_metadata?.avatar_url;
+      if (
+        typeof currentAvatarMeta === "string" &&
+        (/^data:/i.test(currentAvatarMeta.trim()) || currentAvatarMeta.length > 512)
+      ) {
+        try {
+          await supabase.auth.updateUser({ data: { avatar_url: null } });
+          await supabase.auth.refreshSession();
+        } catch {
+          // Non-fatal self-healing attempt to shrink oversized JWT cookies
+        }
+      }
+
       try {
         window.sessionStorage.removeItem("flowik_selected_plan");
         window.sessionStorage.removeItem("flowik_billing_interval");

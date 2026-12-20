@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { supabase } from '@/lib/supabase'
+import { compressAvatarFile, sanitizeAvatarForAuthMetadata } from '@/lib/avatar'
 import {
   FintechButton,
   FintechCard,
@@ -262,7 +263,7 @@ export function UsuarioPage() {
     if (modal === 'sessions') void loadSessions()
   }
 
-  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
@@ -273,13 +274,12 @@ export function UsuarioPage() {
       toast.error('A imagem deve ter no máximo 2 MB.')
       return
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setForm((prev) => ({ ...prev, avatarUrl: reader.result as string }))
-      }
+    try {
+      const compressedDataUrl = await compressAvatarFile(file)
+      setForm((prev) => ({ ...prev, avatarUrl: compressedDataUrl }))
+    } catch {
+      toast.error('Não foi possível processar a imagem selecionada.')
     }
-    reader.readAsDataURL(file)
   }
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -323,7 +323,7 @@ export function UsuarioPage() {
             phone: parsed.data.phone,
             language: parsed.data.language,
             timezone: parsed.data.timezone,
-            avatar_url: form.avatarUrl,
+            avatar_url: sanitizeAvatarForAuthMetadata(form.avatarUrl),
           },
         }),
       ])
