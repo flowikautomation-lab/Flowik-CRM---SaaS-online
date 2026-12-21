@@ -430,6 +430,37 @@ export type Database = {
         }
         Relationships: []
       }
+      app_pages: {
+        Row: {
+          beneficios: NonNullable<Json>
+          descricao: string | null
+          nome: string
+          ordem: number
+          slug: string
+          titulo_bloqueio: string | null
+          trial_liberado: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          beneficios?: NonNullable<Json>
+          descricao?: string | null
+          nome: string
+          ordem?: number
+          slug: string
+          titulo_bloqueio?: string | null
+          trial_liberado?: boolean
+        }
+        Update: {
+          beneficios?: NonNullable<Json>
+          descricao?: string | null
+          nome?: string
+          ordem?: number
+          slug?: string
+          titulo_bloqueio?: string | null
+          trial_liberado?: boolean
+        }
+        Relationships: []
+      }
       appointments: {
         Row: {
           atualizado_em: string
@@ -532,6 +563,64 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "automation_idempotency_keys_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_events: {
+        Row: {
+          erro: string | null
+          event_id: string
+          id: string
+          organization_id: string | null
+          payload: NonNullable<Json>
+          processado_em: string | null
+          provider: string
+          recebido_em: string
+          status: string
+          tenant_id: string | null
+          tipo: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          erro?: string | null
+          event_id: string
+          id?: string
+          organization_id?: string | null
+          payload?: NonNullable<Json>
+          processado_em?: string | null
+          provider: string
+          recebido_em?: string
+          status?: string
+          tenant_id?: string | null
+          tipo?: string | null
+        }
+        Update: {
+          erro?: string | null
+          event_id?: string
+          id?: string
+          organization_id?: string | null
+          payload?: NonNullable<Json>
+          processado_em?: string | null
+          provider?: string
+          recebido_em?: string
+          status?: string
+          tenant_id?: string | null
+          tipo?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_events_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
@@ -1723,6 +1812,8 @@ export type Database = {
           limits: NonNullable<Json>
           monthly_price: number | null
           name: string
+          ordem: number
+          provider_ids: NonNullable<Json>
           slug: string
           stripe_price_id: string | null
           stripe_product_id: string | null
@@ -1740,6 +1831,8 @@ export type Database = {
           limits?: NonNullable<Json>
           monthly_price?: number | null
           name: string
+          ordem?: number
+          provider_ids?: NonNullable<Json>
           slug: string
           stripe_price_id?: string | null
           stripe_product_id?: string | null
@@ -1756,6 +1849,8 @@ export type Database = {
           limits?: NonNullable<Json>
           monthly_price?: number | null
           name?: string
+          ordem?: number
+          provider_ids?: NonNullable<Json>
           slug?: string
           stripe_price_id?: string | null
           stripe_product_id?: string | null
@@ -2224,12 +2319,17 @@ export type Database = {
           metadata: NonNullable<Json>
           organization_id: string
           plan_id: string
+          provider: string | null
+          provider_customer_id: string | null
+          provider_subscription_id: string | null
           read_only_mode: boolean
           status: string
           stripe_customer_id: string | null
           stripe_price_id: string | null
           stripe_subscription_id: string | null
+          tenant_id: string | null
           trial_ends_at: string | null
+          trial_inicio: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -2244,12 +2344,17 @@ export type Database = {
           metadata?: NonNullable<Json>
           organization_id: string
           plan_id: string
+          provider?: string | null
+          provider_customer_id?: string | null
+          provider_subscription_id?: string | null
           read_only_mode?: boolean
           status?: string
           stripe_customer_id?: string | null
           stripe_price_id?: string | null
           stripe_subscription_id?: string | null
+          tenant_id?: string | null
           trial_ends_at?: string | null
+          trial_inicio?: string | null
           updated_at?: string
         }
         Update: {
@@ -2263,12 +2368,17 @@ export type Database = {
           metadata?: NonNullable<Json>
           organization_id?: string
           plan_id?: string
+          provider?: string | null
+          provider_customer_id?: string | null
+          provider_subscription_id?: string | null
           read_only_mode?: boolean
           status?: string
           stripe_customer_id?: string | null
           stripe_price_id?: string | null
           stripe_subscription_id?: string | null
+          tenant_id?: string | null
           trial_ends_at?: string | null
+          trial_inicio?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -2284,6 +2394,13 @@ export type Database = {
             columns: ["plan_id"]
             isOneToOne: false
             referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscriptions_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
             referencedColumns: ["id"]
           },
         ]
@@ -3241,6 +3358,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      get_access_state: { Args: { p_tenant: string }; Returns: Json }
       get_ai_weekly_usage: { Args: Record<PropertyKey, never>; Returns: Json }
       has_active_subscription: { Args: { org_id: string }; Returns: boolean }
       has_org_role: {
@@ -3270,6 +3388,11 @@ export type Database = {
       is_member: { Args: { t: string }; Returns: boolean }
       is_org_member: { Args: { org_id: string }; Returns: boolean }
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      org_page_liberada: {
+        Args: { p_org_id: string; p_slug: string }
+        Returns: boolean
+      }
+      page_liberada: { Args: { p_slug: string; t: string }; Returns: boolean }
       refresh_workspace_entitlements: {
         Args: { p_organization_id: string }
         Returns: {
@@ -3315,6 +3438,7 @@ export type Database = {
         }
         Returns: Json
       }
+      tenant_access: { Args: { t: string }; Returns: string }
       tenant_has_active_subscription: { Args: { t: string }; Returns: boolean }
       update_whatsapp_session_status: {
         Args: {

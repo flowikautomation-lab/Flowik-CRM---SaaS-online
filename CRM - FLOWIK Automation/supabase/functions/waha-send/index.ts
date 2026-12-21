@@ -31,6 +31,17 @@ Deno.serve(async (req) => {
     if (!isMember) return jsonResponse({ error: 'Sem permissão' }, 403)
 
     const admin = createClient(supabaseUrl, serviceKey)
+    const { data: accessLevel } = await admin.rpc('tenant_access', { t: tenant_id })
+    if (accessLevel === 'bloqueado') {
+      return jsonResponse(
+        {
+          error: 'Período de teste expirado ou assinatura inativa. Regularize seu plano em Billing para enviar mensagens.',
+          code: 'subscription_blocked',
+        },
+        403
+      )
+    }
+
     const { data: contact } = await admin
       .from('contacts')
       .select('id, chat_id, session_id')
