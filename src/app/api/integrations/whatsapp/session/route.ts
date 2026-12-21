@@ -333,6 +333,20 @@ export async function POST(req: NextRequest) {
     }
 
     if (!snapshot) {
+      const safeConfigMeta = {
+        adapterVersion: "v2_manual_redirect",
+        usingDefaultBaseUrl: config.usingDefaultBaseUrl,
+        baseUrlIsSslip: config.baseUrl === "https://waha.189-11-190-147.sslip.io",
+        baseUrlHasPath: (() => {
+          try {
+            return new URL(config.baseUrl).pathname !== "/";
+          } catch {
+            return false;
+          }
+        })(),
+        hasCfAccessHeaders: Boolean(config.cfAccessClientId && config.cfAccessClientSecret),
+      };
+
       if (err instanceof WahaCapacityError) {
         await emitSecurityEvent({
           organizationId: auth.ctx.organizationId,
@@ -344,7 +358,7 @@ export async function POST(req: NextRequest) {
           ipAddress: auth.ctx.ipAddress,
           metadata: {
             reason: "waha_upstream_capacity",
-            usingDefaultBaseUrl: config.usingDefaultBaseUrl,
+            ...safeConfigMeta,
             ...(fallbackDiagnosticCode ? { diagnosticCode: fallbackDiagnosticCode } : {}),
           },
         });
@@ -371,7 +385,7 @@ export async function POST(req: NextRequest) {
         ipAddress: auth.ctx.ipAddress,
         metadata: {
           reason: isUnavailable ? "waha_unavailable" : "adapter_error",
-          usingDefaultBaseUrl: config.usingDefaultBaseUrl,
+          ...safeConfigMeta,
           ...(diagnosticCode ? { diagnosticCode } : {}),
         },
       });

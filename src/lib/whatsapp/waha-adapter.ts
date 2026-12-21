@@ -393,20 +393,35 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
         signal: init.signal ?? controller!.signal,
       });
       if (res.status >= 300 && res.status < 400) {
-        throw new WahaUnavailableError("WAHA unexpected redirect", "network_redirect");
+        const location = res.headers.get("location") || "";
+        let targetKind = "unknown";
+        if (location.toLowerCase().includes("cloudflareaccess.com")) {
+          targetKind = "cf_access";
+        } else if (location) {
+          try {
+            const resolved = new URL(location, pinnedUrl);
+            targetKind = resolved.origin === pinnedUrl.origin ? "same_origin" : "cross_origin";
+          } catch {
+            targetKind = "invalid_location";
+          }
+        }
+        throw new WahaUnavailableError(
+          "WAHA unexpected redirect",
+          `http_redirect_${res.status}_${targetKind}`
+        );
       }
       return res;
     } catch (err) {
       if (err instanceof WahaUnavailableError) throw err;
       const errName = err instanceof Error ? err.name : "";
       const errMsg = err instanceof Error ? err.message.toLowerCase() : "";
-      let code = "network_error";
+      let code = "fetch_throw_error";
       if (controller?.signal.aborted || errName === "AbortError" || errName === "TimeoutError") {
-        code = "network_timeout";
+        code = "fetch_throw_timeout";
       } else if (errMsg.includes("redirect")) {
-        code = "network_redirect";
+        code = "fetch_throw_redirect";
       } else if (errName === "TypeError") {
-        code = "network_typeerror";
+        code = "fetch_throw_typeerror";
       }
       throw new WahaUnavailableError("WAHA request failed", code);
     } finally {

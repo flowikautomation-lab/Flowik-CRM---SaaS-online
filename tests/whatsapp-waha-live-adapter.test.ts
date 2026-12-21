@@ -462,7 +462,7 @@ describe("Phase 2 — HttpWahaAdapter Live Contract Tests", () => {
     expect(cfg.usingDefaultBaseUrl).toBe(true);
   });
 
-  it("rejects 3xx redirects without following them and preserves diagnosticCode network_redirect", async () => {
+  it("rejects 3xx redirects without following them and preserves granular diagnosticCode", async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(null, {
         status: 302,
@@ -478,11 +478,33 @@ describe("Phase 2 — HttpWahaAdapter Live Contract Tests", () => {
       })
     ).rejects.toMatchObject({
       name: "WahaUnavailableError",
-      diagnosticCode: "network_redirect",
+      diagnosticCode: "http_redirect_302_cross_origin",
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(init.redirect).toBe("manual");
+  });
+
+  it("classifies Cloudflare Access login redirects as http_redirect_302_cf_access", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { Location: "https://team.cloudflareaccess.com/cdn-cgi/access/login/waha" },
+      })
+    );
+
+    await expect(
+      adapter.createAndStartSession({
+        sessionName: "ws_cf_access_redirect_test",
+        webhookUrl: WEBHOOK_URL,
+        webhookHmacSecret: TEST_HMAC,
+      })
+    ).rejects.toMatchObject({
+      name: "WahaUnavailableError",
+      diagnosticCode: "http_redirect_302_cf_access",
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
