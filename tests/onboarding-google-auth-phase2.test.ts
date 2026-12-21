@@ -271,9 +271,9 @@ describe("Fase 2 — Matrix A4: Google/Email Onboarding, /auth/callback & Requir
     expect(spaApp).toContain("function RequireOnboarding");
     expect(spaApp).toContain("window.location.replace('/onboarding')");
     expect(spaApp).toContain("profile?.onboarding_concluido_em || currentTenant?.onboarding_completed");
-    expect(spaApp.indexOf("if (!onboardingCompleted)")).toBeLessThan(
-      spaApp.indexOf("if (!hasActiveSubscription)")
-    );
+    expect(spaApp).toContain("if (tenants.length === 0 || !onboardingCompleted)");
+    expect(spaApp).toContain("<RequirePage slug=");
+    expect(spaApp).not.toContain("return <SubscriptionGateScreen />");
     expect(spaApp).not.toContain("return <OnboardingPage />");
 
     const nextShell = readFileSync(path.resolve("src/components/crm/AppShell.tsx"), "utf-8");

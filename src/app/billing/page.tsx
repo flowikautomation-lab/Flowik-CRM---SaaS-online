@@ -206,7 +206,22 @@ function BillingContent({ ctx }: { ctx: AppContextData }) {
               </span>
             )}
           </div>
-          {sub?.current_period_end && (
+          {sub?.status === "trialing" && sub?.trial_ends_at && (
+            <p className="text-xs font-mono text-[#FFBD4C]">
+              {(() => {
+                const diffMs = new Date(sub.trial_ends_at).getTime() - Date.now();
+                if (diffMs <= 0) return "Período de teste expirado";
+                const daysLeft = Math.max(1, Math.ceil(diffMs / (24 * 60 * 60 * 1000)));
+                return `Trial gratuito termina em ${daysLeft} ${daysLeft === 1 ? "dia" : "dias"} (${new Date(sub.trial_ends_at).toLocaleDateString()})`;
+              })()}
+            </p>
+          )}
+          {sub?.cancel_at_period_end && sub?.current_period_end && (
+            <p className="text-xs font-mono text-[#ED8296]">
+              Cancelamento agendado para {new Date(sub.current_period_end).toLocaleDateString()}.
+            </p>
+          )}
+          {sub?.current_period_end && sub?.status !== "trialing" && (
             <p className="text-xs font-mono text-white/50">
               {dict.app.billing.periodEnd}:{" "}
               {new Date(sub.current_period_end).toLocaleDateString()}

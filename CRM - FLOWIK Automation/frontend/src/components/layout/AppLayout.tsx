@@ -2,8 +2,11 @@ import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
+import { useAccess } from '@/contexts/AccessContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { BrandLogo } from '@/components/BrandLogo'
+import { TrialBanner } from '@/components/access/TrialBanner'
+import { LANDING_URL } from '@/lib/supabase'
 import { ShellHeaderContext, SkeletonBlock } from '@/components/ui/fintech'
 import {
   LayoutDashboard,
@@ -30,6 +33,7 @@ import {
   Bell,
   Sun,
   Moon,
+  Lock,
 } from 'lucide-react'
 
 interface NavItem {
@@ -67,9 +71,26 @@ const SUPPORT_WHATSAPP_LABEL = '+55 41 9885-0821'
 const SUPPORT_WHATSAPP_URL =
   'https://wa.me/554198850821?text=Ol%C3%A1%2C%20preciso%20de%20suporte%20no%20Flowik%20CRM'
 
+const ROUTE_PAGE_SLUGS: Record<string, string> = {
+  '/dashboard': 'dashboard',
+  '/inbox': 'inbox',
+  '/contatos': 'contatos',
+  '/agenda': 'agenda',
+  '/assistente': 'assistente',
+  '/roteadores': 'agentes',
+  '/conexoes': 'conexoes',
+  '/integracoes': 'integracoes',
+  '/produtos': 'produtos',
+  '/relatorios': 'relatorios',
+  '/consumo': 'consumo',
+  '/configuracoes': 'configuracoes',
+  '/usuario': 'usuario',
+}
+
 export function AppLayout() {
   const { profile, user, loading: authLoading, signOut } = useAuth()
   const { currentTenant } = useTenant()
+  const { access, isPageUnlocked } = useAccess()
   const { theme, toggleTheme } = useTheme()
   const location = useLocation()
   const navigate = useNavigate()
@@ -315,11 +336,23 @@ export function AppLayout() {
               <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const Icon = item.icon
+                  const pageSlug = ROUTE_PAGE_SLUGS[item.path]
+                  const locked = Boolean(
+                    pageSlug && item.path !== '/admin' && !isPageUnlocked(pageSlug)
+                  )
                   return (
                     <NavLink
                       key={item.path}
                       to={item.path}
-                      title={isCompact ? item.label : undefined}
+                      title={
+                        isCompact
+                          ? locked
+                            ? `${item.label} — Disponível nos planos`
+                            : item.label
+                          : locked
+                          ? 'Disponível nos planos'
+                          : undefined
+                      }
                       aria-label={isCompact ? item.label : undefined}
                       className={({ isActive }) =>
                         isCompact
@@ -328,15 +361,20 @@ export function AppLayout() {
                                 ? 'bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)]'
                                 : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)]'
                             }`
-                          : `flex items-center gap-3 h-9 px-3 rounded-[10px] text-[14px] leading-[20px] transition-colors ${
+                          : `flex items-center justify-between gap-2 h-9 px-3 rounded-[10px] text-[14px] leading-[20px] transition-colors ${
                               isActive
                                 ? 'bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)] font-semibold'
                                 : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] font-medium'
                             }`
                       }
                     >
-                      <Icon className="w-[17px] h-[17px] stroke-[1.75] shrink-0" />
-                      {!isCompact && <span className="truncate">{item.label}</span>}
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Icon className="w-[17px] h-[17px] stroke-[1.75] shrink-0" />
+                        {!isCompact && <span className="truncate">{item.label}</span>}
+                      </span>
+                      {!isCompact && locked && (
+                        <Lock className="w-3.5 h-3.5 shrink-0 opacity-65" aria-label="Disponível nos planos" />
+                      )}
                     </NavLink>
                   )
                 })}
@@ -345,8 +383,40 @@ export function AppLayout() {
           ))}
         </nav>
 
-        {/* Bottom Support Card (Inverse Light — matches Figma "Need Support?") + User Row */}
+        {/* Bottom Trial Progress Card + Support Card + User Row */}
         <div className={`shrink-0 ${isCompact ? 'p-2.5 space-y-2' : 'p-3 space-y-2.5'}`}>
+          {!isCompact && access?.acesso === 'trial' && !access.is_super_admin && (
+            <div className="rounded-[12px] border border-[var(--crm-sidebar-border)] bg-[var(--crm-sidebar-hover)] p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[12px]">
+                <span className="font-semibold text-[var(--crm-sidebar-text)]">
+                  Trial gratuito
+                </span>
+                <span className="text-[var(--crm-sidebar-text-muted)] tabular-nums">
+                  {(access.dias_restantes ?? 0) <= 1
+                    ? 'Último dia'
+                    : `${access.dias_restantes} dias restantes`}
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-[var(--crm-sidebar-border)] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#40C4AA] transition-all"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(10, Math.round(((3 - Math.min(3, access.dias_restantes ?? 0)) / 3) * 100))
+                    )}%`,
+                  }}
+                />
+              </div>
+              <a
+                href={`${LANDING_URL}/billing`}
+                className="w-full inline-flex items-center justify-center rounded-[8px] bg-[var(--crm-accent)] hover:bg-[var(--crm-accent-hover)] py-1.5 text-[12px] font-semibold text-white transition-colors"
+              >
+                Fazer upgrade
+              </a>
+            </div>
+          )}
+
           {!supportDismissed &&
             (!isCompact ? (
               <div className="rounded-[12px] bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)] p-3 space-y-2 border border-[var(--crm-inverse-border)]">
@@ -774,6 +844,7 @@ export function AppLayout() {
             </div>
           )}
 
+          <TrialBanner />
           <main className="flex-1 min-h-0 overflow-y-auto bg-[var(--crm-bg)]">
             <Outlet />
           </main>
