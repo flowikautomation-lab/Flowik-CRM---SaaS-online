@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Clock, X } from 'lucide-react'
 import { useAccess } from '@/contexts/AccessContext'
 import { useTenant } from '@/contexts/TenantContext'
-import { LANDING_URL } from '@/lib/supabase'
 
 function getTodayKey(): string {
   return new Date().toISOString().slice(0, 10)
@@ -11,6 +11,7 @@ function getTodayKey(): string {
 export function TrialBanner() {
   const { access } = useAccess()
   const { currentTenant } = useTenant()
+  const navigate = useNavigate()
   const storageKey = `flowik:trial-banner-dismissed:${currentTenant?.id || 'default'}:${getTodayKey()}`
 
   const [dismissed, setDismissed] = useState(false)
@@ -56,16 +57,17 @@ export function TrialBanner() {
         <span className="truncate font-medium">{label}</span>
       </div>
       <div className="flex items-center gap-2 shrink-0">
-        <a
-          href={`${LANDING_URL}/billing`}
-          className={`inline-flex items-center justify-center rounded-lg px-3 py-1 text-[12px] font-semibold transition-colors ${
+        <button
+          type="button"
+          onClick={() => navigate('/billing')}
+          className={`inline-flex items-center justify-center rounded-lg px-3 py-1 text-[12px] font-semibold transition-colors cursor-pointer ${
             isLastDay
               ? 'bg-[#FFBD4C] text-[#0D0D12] hover:opacity-90'
               : 'bg-[var(--crm-accent)] text-white hover:bg-[var(--crm-accent-hover)]'
           }`}
         >
           Ver planos
-        </a>
+        </button>
         <button
           type="button"
           onClick={handleDismiss}

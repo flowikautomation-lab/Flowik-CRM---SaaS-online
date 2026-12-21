@@ -19,6 +19,10 @@ export function PlanGateCard({
   description: string;
   children: React.ReactNode;
 }) {
+  if (ctx.isSuperAdmin) {
+    return <>{children}</>;
+  }
+
   const decision = evaluateWorkspaceAccess({
     isAuthenticated: true,
     planSlug: ctx.entitlements?.planSlug ?? "start",

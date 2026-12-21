@@ -6,62 +6,71 @@ import { useAccess } from '@/contexts/AccessContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { BrandLogo } from '@/components/BrandLogo'
 import { TrialBanner } from '@/components/access/TrialBanner'
-import { LANDING_URL } from '@/lib/supabase'
+import {
+  getRouteSlug,
+  getRouteTitle,
+  getVisibleNavigationGroups,
+  type NavigationIconName,
+} from '@/config/navigation'
 import { ShellHeaderContext, SkeletonBlock } from '@/components/ui/fintech'
 import {
+  Activity,
+  BarChart3,
+  Bell,
+  Bot,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  CreditCard,
+  FileSearch,
+  Gauge,
+  GitMerge,
+  Headphones,
+  Kanban,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Moon,
+  Package,
+  Plug,
+  Radio,
+  Search,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  Sun,
+  User,
+  UserCheck,
+  Users,
+  Workflow,
+  X,
+} from 'lucide-react'
+
+const ICON_MAP: Record<NavigationIconName, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard,
   MessageSquare,
   Users,
+  Kanban,
   Calendar,
   Bot,
   GitMerge,
+  Workflow,
+  Clock,
+  Activity,
   Radio,
   Plug,
   Package,
+  UserCheck,
   BarChart3,
   Gauge,
+  FileSearch,
+  CreditCard,
+  ShieldCheck,
   Settings,
   ShieldAlert,
-  ChevronLeft,
-  ChevronRight,
-  Menu,
-  X,
-  Headphones,
-  User,
-  LogOut,
-  Search,
-  Bell,
-  Sun,
-  Moon,
-  Lock,
-} from 'lucide-react'
-
-interface NavItem {
-  label: string
-  path: string
-  icon: React.ComponentType<{ className?: string }>
-}
-
-interface NavGroup {
-  title: string
-  items: NavItem[]
-}
-
-const ROUTE_TITLES: Record<string, string> = {
-  '/dashboard': 'Dashboard',
-  '/inbox': 'Inbox',
-  '/contatos': 'Contatos',
-  '/agenda': 'Agenda',
-  '/assistente': 'Assistente',
-  '/roteadores': 'Agentes',
-  '/conexoes': 'Conexões',
-  '/integracoes': 'Integrações',
-  '/produtos': 'Produtos',
-  '/relatorios': 'Relatórios',
-  '/consumo': 'Consumo',
-  '/configuracoes': 'Configurações',
-  '/usuario': 'Meu perfil',
-  '/admin': 'Administração',
 }
 
 const SUPPORT_EMAIL = 'support@flowik.online'
@@ -70,22 +79,6 @@ const SUPPORT_EMAIL_URL =
 const SUPPORT_WHATSAPP_LABEL = '+55 41 9885-0821'
 const SUPPORT_WHATSAPP_URL =
   'https://wa.me/554198850821?text=Ol%C3%A1%2C%20preciso%20de%20suporte%20no%20Flowik%20CRM'
-
-const ROUTE_PAGE_SLUGS: Record<string, string> = {
-  '/dashboard': 'dashboard',
-  '/inbox': 'inbox',
-  '/contatos': 'contatos',
-  '/agenda': 'agenda',
-  '/assistente': 'assistente',
-  '/roteadores': 'agentes',
-  '/conexoes': 'conexoes',
-  '/integracoes': 'integracoes',
-  '/produtos': 'produtos',
-  '/relatorios': 'relatorios',
-  '/consumo': 'consumo',
-  '/configuracoes': 'configuracoes',
-  '/usuario': 'usuario',
-}
 
 export function AppLayout() {
   const { profile, user, loading: authLoading, signOut } = useAuth()
@@ -179,51 +172,24 @@ export function AppLayout() {
     }
   }, [searchOpen])
 
-  const navGroups: NavGroup[] = useMemo(
-    () => [
-      {
-        title: 'PRINCIPAL',
-        items: [
-          { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-          { label: 'Inbox', path: '/inbox', icon: MessageSquare },
-          { label: 'Contatos', path: '/contatos', icon: Users },
-          { label: 'Agenda', path: '/agenda', icon: Calendar },
-        ],
-      },
-      {
-        title: 'OPERAÇÃO',
-        items: [
-          { label: 'Assistente', path: '/assistente', icon: Bot },
-          { label: 'Agentes', path: '/roteadores', icon: GitMerge },
-        ],
-      },
-      {
-        title: 'OUTROS',
-        items: [
-          { label: 'Conexões', path: '/conexoes', icon: Radio },
-          { label: 'Integrações', path: '/integracoes', icon: Plug },
-          { label: 'Produtos', path: '/produtos', icon: Package },
-          { label: 'Relatórios', path: '/relatorios', icon: BarChart3 },
-          { label: 'Consumo', path: '/consumo', icon: Gauge },
-          { label: 'Configurações', path: '/configuracoes', icon: Settings },
-        ],
-      },
-      ...(profile?.is_super_admin
-        ? [
-            {
-              title: 'ADMINISTRAÇÃO',
-              items: [{ label: 'Administração', path: '/admin', icon: ShieldAlert }],
-            },
-          ]
-        : []),
-    ],
+  const navGroups = useMemo(
+    () =>
+      getVisibleNavigationGroups(Boolean(profile?.is_super_admin)).map((group) => ({
+        title: group.title,
+        items: group.items.map((item) => ({
+          slug: item.slug,
+          label: item.label,
+          path: item.crmPath,
+          icon: ICON_MAP[item.icon],
+        })),
+      })),
     [profile?.is_super_admin]
   )
 
   const allNavItems = useMemo(
     () => [
       ...navGroups.flatMap((g) => g.items.map((item) => ({ ...item, group: g.title }))),
-      { label: 'Meu perfil', path: '/usuario', icon: User, group: 'CONTA' },
+      { slug: 'usuario', label: 'Meu perfil', path: '/usuario', icon: User, group: 'CONTA' },
     ],
     [navGroups]
   )
@@ -236,7 +202,7 @@ export function AppLayout() {
     )
   }, [allNavItems, searchQuery])
 
-  const currentModuleTitle = ROUTE_TITLES[location.pathname] || 'Flowik CRM'
+  const currentModuleTitle = getRouteTitle(location.pathname)
   const displayName =
     profile?.nome || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Usuário'
   const displayEmail = user?.email || currentTenant?.nome || ''
@@ -336,7 +302,7 @@ export function AppLayout() {
               <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const Icon = item.icon
-                  const pageSlug = ROUTE_PAGE_SLUGS[item.path]
+                  const pageSlug = getRouteSlug(item.path)
                   const locked = Boolean(
                     pageSlug && item.path !== '/admin' && !isPageUnlocked(pageSlug)
                   )
@@ -408,12 +374,12 @@ export function AppLayout() {
                   }}
                 />
               </div>
-              <a
-                href={`${LANDING_URL}/billing`}
+              <NavLink
+                to="/billing"
                 className="w-full inline-flex items-center justify-center rounded-[8px] bg-[var(--crm-accent)] hover:bg-[var(--crm-accent-hover)] py-1.5 text-[12px] font-semibold text-white transition-colors"
               >
                 Fazer upgrade
-              </a>
+              </NavLink>
             </div>
           )}
 

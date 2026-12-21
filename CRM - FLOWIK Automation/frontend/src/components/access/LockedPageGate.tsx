@@ -2,7 +2,6 @@ import { useNavigate } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, Check, Lock } from 'lucide-react'
 import { useAccess } from '@/contexts/AccessContext'
-import { LANDING_URL } from '@/lib/supabase'
 
 export function LockedPageGate({ slug }: { slug: string }) {
   const { getPageMeta } = useAccess()
@@ -77,13 +76,14 @@ export function LockedPageGate({ slug }: { slug: string }) {
         </ul>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
-          <a
-            href={`${LANDING_URL}/billing`}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--crm-accent)] hover:bg-[var(--crm-accent-hover)] px-5 py-2.5 text-[14px] font-semibold text-white transition-colors"
+          <button
+            type="button"
+            onClick={() => navigate('/billing')}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--crm-accent)] hover:bg-[var(--crm-accent-hover)] px-5 py-2.5 text-[14px] font-semibold text-white transition-colors cursor-pointer"
           >
             <span>Ver planos</span>
             <ArrowRight className="w-4 h-4" />
-          </a>
+          </button>
           <button
             type="button"
             onClick={() => navigate('/dashboard')}

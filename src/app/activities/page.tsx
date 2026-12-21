@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
 export default function ActivitiesRedirectPage() {
-  redirect("/crm/inbox");
+  redirect("/crm/activities");
 }

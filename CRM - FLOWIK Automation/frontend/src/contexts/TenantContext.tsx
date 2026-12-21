@@ -23,9 +23,13 @@ export interface TenantSubscription {
   plan_slug: string | null
 }
 
+export type MemberRole = 'owner' | 'admin' | 'agente'
+
 interface TenantContextType {
   currentTenant: Tenant | null
   tenants: Tenant[]
+  currentRole: MemberRole | null
+  canManageWorkspace: boolean
   subscription: TenantSubscription | null
   hasActiveSubscription: boolean
   loading: boolean
@@ -39,6 +43,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
   const { user, profile } = useAuth()
   const [currentTenant, setCurrentTenant] = useState<Tenant | null>(null)
   const [tenants, setTenants] = useState<Tenant[]>([])
+  const [rolesByTenant, setRolesByTenant] = useState<Map<string, MemberRole>>(() => new Map())
   const [subscription, setSubscription] = useState<TenantSubscription | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -107,22 +112,29 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
           .order('criado_em', { ascending: true }),
         supabase
           .from('tenant_members')
-          .select('tenant_id')
+          .select('tenant_id, role')
           .eq('user_id', user.id),
       ])
 
       if (tenantsRes.error) {
         console.warn('Aviso ao buscar tenants:', tenantsRes.error.message)
         setTenants([])
+        setRolesByTenant(new Map())
         setCurrentTenant(null)
         setSubscription(null)
         return
       }
 
       const tenantList = (tenantsRes.data || []) as Tenant[]
-      const ownTenantIds = new Set(
-        ((memberRes.data || []) as Array<{ tenant_id: string }>).map((m) => m.tenant_id)
-      )
+      const memberRows = (memberRes.data || []) as Array<{ tenant_id: string; role?: MemberRole | null }>
+      const roleMap = new Map<string, MemberRole>()
+      for (const m of memberRows) {
+        const normalized: MemberRole =
+          m.role === 'owner' || m.role === 'admin' || m.role === 'agente' ? m.role : 'agente'
+        roleMap.set(m.tenant_id, normalized)
+      }
+      setRolesByTenant(roleMap)
+      const ownTenantIds = new Set(memberRows.map((m) => m.tenant_id))
       setTenants(tenantList)
 
       const savedTenantId = localStorage.getItem('tenant-id')
@@ -177,11 +189,21 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
     profile?.is_super_admin || subscription?.status === 'active' || isTrialValid
   )
 
+  const currentRole: MemberRole | null = currentTenant
+    ? rolesByTenant.get(currentTenant.id) ?? (profile?.is_super_admin ? 'owner' : null)
+    : null
+
+  const canManageWorkspace = Boolean(
+    profile?.is_super_admin || currentRole === 'owner' || currentRole === 'admin'
+  )
+
   return (
     <TenantContext.Provider
       value={{
         currentTenant,
         tenants,
+        currentRole,
+        canManageWorkspace,
         subscription,
         hasActiveSubscription,
         loading,

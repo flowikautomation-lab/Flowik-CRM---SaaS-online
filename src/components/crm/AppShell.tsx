@@ -9,11 +9,14 @@ import {
   ArrowRight,
   BarChart3,
   Bot,
+  Calendar,
   ChevronLeft,
   ChevronRight,
   Clock,
   CreditCard,
   FileSearch,
+  Gauge,
+  GitMerge,
   Headphones,
   Kanban,
   LayoutDashboard,
@@ -22,8 +25,11 @@ import {
   Menu,
   MessageSquare,
   Moon,
+  Package,
   Plug,
+  Radio,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   Sun,
   User,
@@ -33,6 +39,7 @@ import {
   X,
 } from "lucide-react";
 import { evaluateWorkspaceAccess, type ResourceKey } from "@config/access";
+import { getVisibleNavigationGroups, type NavigationIconName } from "@/config/navigation";
 import type { CanonicalPlanSlug } from "@config/plans";
 import { CrmBrandLogo } from "@/components/crm/CrmBrandLogo";
 import { LanguageSelector } from "@/components/i18n/LanguageSelector";
@@ -68,11 +75,53 @@ export interface AppContextData extends AccessVerificationResult {
   } | null;
 }
 
+const NAV_ICON_MAP: Record<NavigationIconName, React.ComponentType<{ className?: string }>> = {
+  LayoutDashboard,
+  MessageSquare,
+  Users,
+  Kanban,
+  Calendar,
+  Bot,
+  GitMerge,
+  Workflow,
+  Clock,
+  Activity,
+  Radio,
+  Plug,
+  Package,
+  UserCheck,
+  BarChart3,
+  Gauge,
+  FileSearch,
+  CreditCard,
+  ShieldCheck,
+  Settings,
+  ShieldAlert,
+};
+
+const SLUG_TO_RESOURCE: Partial<Record<string, ResourceKey>> = {
+  dashboard: "route:/dashboard",
+  inbox: "route:/inbox",
+  leads: "route:/leads",
+  pipeline: "route:/pipeline",
+  assistente: "route:/assistant",
+  fluxos: "route:/flows",
+  horarios: "route:/hours",
+  activities: "route:/activities",
+  integracoes: "route:/settings/integrations",
+  equipe: "route:/team",
+  relatorios: "route:/reports",
+  auditoria: "route:/audit",
+  billing: "route:/billing",
+  seguranca: "route:/settings/security",
+  configuracoes: "route:/settings/security",
+};
+
 interface NavGroup {
   title: string;
   items: Array<{
     href: string;
-    resource: ResourceKey;
+    resource?: ResourceKey;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }>;
@@ -266,41 +315,27 @@ export function AppShell({
     router.replace("/login");
   };
 
-  const navGroups: NavGroup[] = [
-    {
-      title: "PRINCIPAL",
-      items: [
-        { href: "/dashboard", resource: "route:/dashboard", label: dict.app.sidebar.dashboard, icon: LayoutDashboard },
-        { href: "/inbox", resource: "route:/inbox", label: "Inbox", icon: MessageSquare },
-        { href: "/leads", resource: "route:/leads", label: dict.app.sidebar.leads, icon: Users },
-        { href: "/pipeline", resource: "route:/pipeline", label: dict.app.sidebar.pipeline, icon: Kanban },
-      ],
-    },
-    {
-      title: "OPERAÇÃO",
-      items: [
-        { href: "/assistant", resource: "route:/assistant", label: "Assistente", icon: Bot },
-        { href: "/flows", resource: "route:/flows", label: "Fluxos", icon: Workflow },
-        { href: "/hours", resource: "route:/hours", label: "Horários", icon: Clock },
-        { href: "/activities", resource: "route:/activities", label: dict.app.sidebar.activities, icon: Activity },
-      ],
-    },
-    {
-      title: "OUTROS",
-      items: [
-        { href: "/settings/integrations", resource: "route:/settings/integrations", label: "Integrações", icon: Plug },
-        { href: "/team", resource: "route:/team", label: "Equipe", icon: UserCheck },
-        { href: "/reports", resource: "route:/reports", label: "Relatórios", icon: BarChart3 },
-        { href: "/audit", resource: "route:/audit", label: "Auditoria", icon: FileSearch },
-        { href: "/billing", resource: "route:/billing", label: dict.app.sidebar.billing, icon: CreditCard },
-        { href: "/settings/security", resource: "route:/settings/security", label: "Segurança", icon: ShieldCheck },
-        { href: "/settings", resource: "route:/settings/security", label: dict.app.sidebar.settings, icon: Settings },
-      ],
-    },
-  ];
+  const navGroups: NavGroup[] = getVisibleNavigationGroups(Boolean(ctx?.isSuperAdmin)).map(
+    (group) => ({
+      title: group.title,
+      items: group.items.map((item) => ({
+        href:
+          item.slug === "billing"
+            ? "/billing"
+            : item.slug === "seguranca"
+            ? "/settings/security"
+            : item.slug === "configuracoes"
+            ? "/settings"
+            : item.nextPath,
+        resource: SLUG_TO_RESOURCE[item.slug],
+        label: item.label,
+        icon: NAV_ICON_MAP[item.icon],
+      })),
+    })
+  );
 
-  const isNavLocked = (resource: ResourceKey) => {
-    if (!ctx?.entitlements || !ctx?.role) {
+  const isNavLocked = (resource?: ResourceKey) => {
+    if (ctx?.isSuperAdmin || !resource || !ctx?.entitlements || !ctx?.role) {
       return { locked: false, minPlan: undefined as CanonicalPlanSlug | undefined };
     }
     const decision = evaluateWorkspaceAccess({
@@ -314,7 +349,7 @@ export function AppShell({
       recentReauthVerified: true,
     });
     return {
-      locked: !decision.allowed,
+      locked: decision.code === "plan_required",
       minPlan: decision.minimumPlan,
     };
   };

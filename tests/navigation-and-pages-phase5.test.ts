@@ -1,0 +1,145 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  NAVIGATION_ITEMS,
+  getVisibleNavigationGroups,
+} from "../src/config/navigation";
+
+describe("Phase 5 (Part C) — Single navigation source, equal menu for all roles, and missing pages", () => {
+  it("keeps src/config/navigation.ts and CRM SPA navigation.ts in exact parity", () => {
+    const nextNav = fs.readFileSync(path.resolve("src/config/navigation.ts"), "utf8");
+    const spaNav = fs.readFileSync(
+      path.resolve("CRM - FLOWIK Automation/frontend/src/config/navigation.ts"),
+      "utf8"
+    );
+    expect(spaNav).toBe(nextNav);
+  });
+
+  it("includes all 16 required Part C pages plus /admin marked superAdminOnly", () => {
+    const slugs = new Set(NAVIGATION_ITEMS.map((i) => i.slug));
+    const required = [
+      "dashboard",
+      "inbox",
+      "leads",
+      "pipeline",
+      "agenda",
+      "fluxos",
+      "horarios",
+      "activities",
+      "assistente",
+      "produtos",
+      "integracoes",
+      "equipe",
+      "auditoria",
+      "billing",
+      "seguranca",
+      "configuracoes",
+      "admin",
+    ];
+    for (const slug of required) {
+      expect(slugs.has(slug), `Missing navigation slug "${slug}"`).toBe(true);
+    }
+
+    const adminItem = NAVIGATION_ITEMS.find((i) => i.slug === "admin");
+    expect(adminItem?.superAdminOnly).toBe(true);
+    expect(adminItem?.crmPath).toBe("/admin");
+  });
+
+  it("exposes the identical full menu for owner, admin, and agente (only /admin differs for super admin)", () => {
+    const standardGroups = getVisibleNavigationGroups(false);
+    const superGroups = getVisibleNavigationGroups(true);
+
+    const standardSlugs = standardGroups.flatMap((g) => g.items.map((i) => i.slug));
+    const superSlugs = superGroups.flatMap((g) => g.items.map((i) => i.slug));
+
+    expect(standardSlugs).not.toContain("admin");
+    expect(superSlugs).toContain("admin");
+    expect(superSlugs.filter((s) => s !== "admin")).toEqual(standardSlugs);
+  });
+
+  it("maps every non-admin navigation slug to a seeded app_pages row in Migration #3", () => {
+    const mig3 = fs.readFileSync(
+      path.resolve("supabase/migrations/202612210003_trial_plans_app_pages_and_rls.sql"),
+      "utf8"
+    );
+    for (const item of NAVIGATION_ITEMS) {
+      if (item.superAdminOnly) continue;
+      expect(
+        mig3.includes(`('${item.slug}',`),
+        `Slug "${item.slug}" not found in app_pages seed`
+      ).toBe(true);
+    }
+  });
+
+  it("wires all 8 new CRM SPA routes behind RequirePage in App.tsx", () => {
+    const appTsx = fs.readFileSync(
+      path.resolve("CRM - FLOWIK Automation/frontend/src/App.tsx"),
+      "utf8"
+    );
+    const expected: Array<[string, string]> = [
+      ["/leads", 'slug="leads"'],
+      ["/pipeline", 'slug="pipeline"'],
+      ["/fluxos", 'slug="fluxos"'],
+      ["/horarios", 'slug="horarios"'],
+      ["/activities", 'slug="activities"'],
+      ["/equipe", 'slug="equipe"'],
+      ["/auditoria", 'slug="auditoria"'],
+      ["/billing", 'slug="billing"'],
+      ["/seguranca", 'slug="seguranca"'],
+    ];
+    for (const [route, guard] of expected) {
+      expect(appTsx).toContain(`path="${route}"`);
+      expect(appTsx).toContain(guard);
+    }
+  });
+
+  it("enforces read-only role UX inside Equipe, Auditoria, Billing, Horarios, and Fluxos", () => {
+    const pages = [
+      "EquipePage.tsx",
+      "AuditoriaPage.tsx",
+      "BillingPage.tsx",
+      "HorariosPage.tsx",
+      "FluxosPage.tsx",
+      "SegurancaPage.tsx",
+    ];
+    for (const file of pages) {
+      const content = fs.readFileSync(
+        path.resolve(`CRM - FLOWIK Automation/frontend/src/pages/${file}`),
+        "utf8"
+      );
+      expect(content, `${file} should check canManageWorkspace`).toContain("canManageWorkspace");
+    }
+  });
+
+  it("defines business_hours, automation_flows, audit_logs, triggers, list_tenant_members, and restrictive RLS in Migration #4", () => {
+    const mig4 = fs.readFileSync(
+      path.resolve("supabase/migrations/202612210004_part_c_business_hours_activities_audit_flows.sql"),
+      "utf8"
+    );
+    for (const token of [
+      "CREATE TABLE IF NOT EXISTS public.business_hours",
+      "CREATE TABLE IF NOT EXISTS public.automation_flows",
+      "CREATE TABLE IF NOT EXISTS public.audit_logs",
+      "CREATE OR REPLACE FUNCTION public.fn_audit_log_trigger()",
+      "CREATE OR REPLACE FUNCTION public.list_tenant_members(p_tenant uuid)",
+      "CREATE OR REPLACE FUNCTION public.sync_activity_tenant_org()",
+      "REVOKE ALL ON FUNCTION public.fn_audit_log_trigger() FROM public, anon, authenticated;",
+      "REVOKE ALL ON FUNCTION public.sync_activity_tenant_org() FROM public, anon, authenticated;",
+      "business_hours_plano_ins",
+      "automation_flows_plano_ins",
+      "tenant_members_plano_ins",
+      "FORCE ROW LEVEL SECURITY",
+    ]) {
+      expect(mig4, `Migration #4 should contain "${token}"`).toContain(token);
+    }
+  });
+
+  it("bypasses locks for super admin in AppShell and PlanGateCard", () => {
+    const appShell = fs.readFileSync(path.resolve("src/components/crm/AppShell.tsx"), "utf8");
+    const gate = fs.readFileSync(path.resolve("src/components/crm/PlanGateCard.tsx"), "utf8");
+    expect(appShell).toContain("getVisibleNavigationGroups");
+    expect(appShell).toContain("if (ctx?.isSuperAdmin || !resource");
+    expect(gate).toContain("if (ctx.isSuperAdmin)");
+  });
+});

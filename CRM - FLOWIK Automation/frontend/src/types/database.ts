@@ -63,33 +63,58 @@ export type Database = {
       activities: {
         Row: {
           activity_type: string
+          completed: boolean
+          completed_at: string | null
+          contact_id: string | null
           created_at: string
           description: string
+          due_at: string | null
           id: string
           lead_id: string | null
           organization_id: string
+          tenant_id: string | null
+          title: string | null
           user_id: string | null
         }
         ComputedFields: never
         Insert: {
           activity_type: string
+          completed?: boolean
+          completed_at?: string | null
+          contact_id?: string | null
           created_at?: string
           description: string
+          due_at?: string | null
           id?: string
           lead_id?: string | null
           organization_id: string
+          tenant_id?: string | null
+          title?: string | null
           user_id?: string | null
         }
         Update: {
           activity_type?: string
+          completed?: boolean
+          completed_at?: string | null
+          contact_id?: string | null
           created_at?: string
           description?: string
+          due_at?: string | null
           id?: string
           lead_id?: string | null
           organization_id?: string
+          tenant_id?: string | null
+          title?: string | null
           user_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "activities_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "activities_lead_id_fkey"
             columns: ["lead_id"]
@@ -102,6 +127,13 @@ export type Database = {
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activities_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
             referencedColumns: ["id"]
           },
           {
@@ -522,6 +554,102 @@ export type Database = {
           },
         ]
       }
+      audit_logs: {
+        Row: {
+          acao: string
+          criado_em: string
+          detalhes: NonNullable<Json>
+          id: string
+          registro_id: string | null
+          tabela: string
+          tenant_id: string
+          user_email: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          acao: string
+          criado_em?: string
+          detalhes?: NonNullable<Json>
+          id?: string
+          registro_id?: string | null
+          tabela: string
+          tenant_id: string
+          user_email?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          acao?: string
+          criado_em?: string
+          detalhes?: NonNullable<Json>
+          id?: string
+          registro_id?: string | null
+          tabela?: string
+          tenant_id?: string
+          user_email?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_logs_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      automation_flows: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          criado_em: string
+          definicao: NonNullable<Json>
+          descricao: string | null
+          execucoes_total: number
+          gatilho: string
+          id: string
+          nome: string
+          tenant_id: string
+          ultima_execucao_em: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          definicao?: NonNullable<Json>
+          descricao?: string | null
+          execucoes_total?: number
+          gatilho?: string
+          id?: string
+          nome: string
+          tenant_id: string
+          ultima_execucao_em?: string | null
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          definicao?: NonNullable<Json>
+          descricao?: string | null
+          execucoes_total?: number
+          gatilho?: string
+          id?: string
+          nome?: string
+          tenant_id?: string
+          ultima_execucao_em?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automation_flows_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       automation_idempotency_keys: {
         Row: {
           created_at: string
@@ -623,6 +751,51 @@ export type Database = {
             foreignKeyName: "billing_events_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      business_hours: {
+        Row: {
+          ai_handles_out_of_hours: boolean
+          atualizado_em: string
+          criado_em: string
+          holidays: NonNullable<Json>
+          id: string
+          out_of_hours_message: string
+          schedule: NonNullable<Json>
+          tenant_id: string
+          timezone: string
+        }
+        ComputedFields: never
+        Insert: {
+          ai_handles_out_of_hours?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          holidays?: NonNullable<Json>
+          id?: string
+          out_of_hours_message?: string
+          schedule?: NonNullable<Json>
+          tenant_id: string
+          timezone?: string
+        }
+        Update: {
+          ai_handles_out_of_hours?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          holidays?: NonNullable<Json>
+          id?: string
+          out_of_hours_message?: string
+          schedule?: NonNullable<Json>
+          tenant_id?: string
+          timezone?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_hours_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
             referencedRelation: "tenants"
             referencedColumns: ["id"]
           },
@@ -3388,6 +3561,17 @@ export type Database = {
       is_member: { Args: { t: string }; Returns: boolean }
       is_org_member: { Args: { org_id: string }; Returns: boolean }
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      list_tenant_members: {
+        Args: { p_tenant: string }
+        Returns: {
+          avatar_url: string
+          criado_em: string
+          email: string
+          nome: string
+          role: Database["public"]["Enums"]["member_role"]
+          user_id: string
+        }[]
+      }
       org_page_liberada: {
         Args: { p_org_id: string; p_slug: string }
         Returns: boolean

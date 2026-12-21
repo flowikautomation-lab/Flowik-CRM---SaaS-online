@@ -52,6 +52,30 @@ const UsuarioPage = lazy(() =>
 const IntegracoesPage = lazy(() =>
   import('@/pages/IntegracoesPage').then((m) => ({ default: m.IntegracoesPage }))
 )
+const PipelinePage = lazy(() =>
+  import('@/pages/PipelinePage').then((m) => ({ default: m.PipelinePage }))
+)
+const FluxosPage = lazy(() =>
+  import('@/pages/FluxosPage').then((m) => ({ default: m.FluxosPage }))
+)
+const HorariosPage = lazy(() =>
+  import('@/pages/HorariosPage').then((m) => ({ default: m.HorariosPage }))
+)
+const ActivitiesPage = lazy(() =>
+  import('@/pages/ActivitiesPage').then((m) => ({ default: m.ActivitiesPage }))
+)
+const EquipePage = lazy(() =>
+  import('@/pages/EquipePage').then((m) => ({ default: m.EquipePage }))
+)
+const AuditoriaPage = lazy(() =>
+  import('@/pages/AuditoriaPage').then((m) => ({ default: m.AuditoriaPage }))
+)
+const BillingPage = lazy(() =>
+  import('@/pages/BillingPage').then((m) => ({ default: m.BillingPage }))
+)
+const SegurancaPage = lazy(() =>
+  import('@/pages/SegurancaPage').then((m) => ({ default: m.SegurancaPage }))
+)
 
 const queryClient = new QueryClient()
 
@@ -182,12 +206,21 @@ export function App() {
                   >
                     <Route path="/dashboard" element={<RequirePage slug="dashboard"><DashboardPage /></RequirePage>} />
                     <Route path="/inbox" element={<RequirePage slug="inbox"><InboxPage /></RequirePage>} />
-                    <Route path="/contatos" element={<RequirePage slug="contatos"><ContatosPage /></RequirePage>} />
+                    <Route path="/leads" element={<RequirePage slug="leads"><ContatosPage /></RequirePage>} />
+                    <Route path="/contatos" element={<RequirePage slug="leads"><ContatosPage /></RequirePage>} />
+                    <Route path="/pipeline" element={<RequirePage slug="pipeline"><PipelinePage /></RequirePage>} />
                     <Route path="/agenda" element={<RequirePage slug="agenda"><AgendaPage /></RequirePage>} />
+                    <Route path="/fluxos" element={<RequirePage slug="fluxos"><FluxosPage /></RequirePage>} />
+                    <Route path="/horarios" element={<RequirePage slug="horarios"><HorariosPage /></RequirePage>} />
+                    <Route path="/activities" element={<RequirePage slug="activities"><ActivitiesPage /></RequirePage>} />
                     <Route path="/conexoes" element={<RequirePage slug="conexoes"><ConexoesPage /></RequirePage>} />
                     <Route path="/produtos" element={<RequirePage slug="produtos"><ProdutosPage /></RequirePage>} />
                     <Route path="/roteadores" element={<RequirePage slug="agentes"><RoteadoresPage /></RequirePage>} />
+                    <Route path="/equipe" element={<RequirePage slug="equipe"><EquipePage /></RequirePage>} />
                     <Route path="/relatorios" element={<RequirePage slug="relatorios"><RelatoriosPage /></RequirePage>} />
+                    <Route path="/auditoria" element={<RequirePage slug="auditoria"><AuditoriaPage /></RequirePage>} />
+                    <Route path="/billing" element={<RequirePage slug="billing"><BillingPage /></RequirePage>} />
+                    <Route path="/seguranca" element={<RequirePage slug="seguranca"><SegurancaPage /></RequirePage>} />
                     <Route path="/integracoes" element={<RequirePage slug="integracoes"><IntegracoesPage /></RequirePage>} />
                     <Route path="/usuario" element={<RequirePage slug="usuario"><UsuarioPage /></RequirePage>} />
                     <Route path="/chamadas" element={<Navigate to="/dashboard" replace />} />

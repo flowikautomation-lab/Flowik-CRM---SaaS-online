@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
 export default function PipelineRedirectPage() {
-  redirect("/crm/contatos");
+  redirect("/crm/pipeline");
 }

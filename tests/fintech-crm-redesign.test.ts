@@ -141,11 +141,16 @@ describe("Fintech Dashboard UI Dark Theme Redesign", () => {
     expect(brandLogo).not.toContain("mix-blend-screen");
     expect(brandLogo).not.toContain("border-[#272835]");
 
-    // AppLayout matches exact Section 3 nav, support card, user menu, and zero AI clichés
+    // AppLayout + single-source navigation.ts match Section 3 nav, support card, user menu, and zero AI clichés
     const appLayout = fs.readFileSync(
       path.resolve("CRM - FLOWIK Automation/frontend/src/components/layout/AppLayout.tsx"),
       "utf8"
     );
+    const navConfig = fs.readFileSync(
+      path.resolve("CRM - FLOWIK Automation/frontend/src/config/navigation.ts"),
+      "utf8"
+    );
+    const combinedNav = `${appLayout}\n${navConfig}`;
     for (const required of [
       "PRINCIPAL",
       "OPERAÇÃO",
@@ -158,7 +163,7 @@ describe("Fintech Dashboard UI Dark Theme Redesign", () => {
       "/integracoes",
       "flowik:support-card-dismissed:",
     ]) {
-      expect(appLayout, `AppLayout should contain "${required}"`).toContain(required);
+      expect(combinedNav, `AppLayout/navigation should contain "${required}"`).toContain(required);
     }
     for (const forbidden of [
       "Campanhas",
