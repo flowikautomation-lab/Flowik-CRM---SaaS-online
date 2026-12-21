@@ -61,20 +61,27 @@ export async function forwardWahaMessageToN8n(
       ? crypto.createHmac("sha256", secret).update(body, "utf8").digest("hex")
       : "";
 
-    const res = await fetch(targetUrl.toString(), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-flowik-request-id": meta.requestId,
-        ...(signature ? { "x-flowik-signature": `sha256=${signature}` } : {}),
-      },
-      body,
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(FORWARD_TIMEOUT_MS),
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FORWARD_TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetch(targetUrl.toString(), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-flowik-request-id": meta.requestId,
+          ...(signature ? { "x-flowik-signature": `sha256=${signature}` } : {}),
+        },
+        body,
+        cache: "no-store",
+        redirect: "manual",
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
 
-    if (!res.ok) {
+    if ((res.status >= 300 && res.status < 400) || !res.ok) {
       console.warn(
         JSON.stringify({
           ts: new Date().toISOString(),

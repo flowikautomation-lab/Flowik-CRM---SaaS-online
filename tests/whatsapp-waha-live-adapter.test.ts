@@ -76,7 +76,7 @@ describe("Phase 2 — HttpWahaAdapter Live Contract Tests", () => {
     delete process.env.CF_ACCESS_CLIENT_SECRET;
   });
 
-  it("createAndStartSession sends NOWEB store, HMAC webhook, exponential retries, X-Api-Key, CF headers, and redirect:error", async () => {
+  it("createAndStartSession sends NOWEB store, HMAC webhook, exponential retries, X-Api-Key, CF headers, and redirect:manual", async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ status: "SCAN_QR_CODE", me: null }), {
         status: 201,
@@ -96,7 +96,7 @@ describe("Phase 2 — HttpWahaAdapter Live Contract Tests", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(`${TEST_BASE_URL}/api/sessions`);
     expect(init.method).toBe("POST");
-    expect(init.redirect).toBe("error");
+    expect(init.redirect).toBe("manual");
     expect(init.cache).toBe("no-store");
 
     const headers = init.headers as Headers;
@@ -460,5 +460,29 @@ describe("Phase 2 — HttpWahaAdapter Live Contract Tests", () => {
     const cfg = getWahaRuntimeConfig("https://flowik.online");
     expect(cfg.baseUrl).toBe("https://waha.189-11-190-147.sslip.io");
     expect(cfg.usingDefaultBaseUrl).toBe(true);
+  });
+
+  it("rejects 3xx redirects without following them and preserves diagnosticCode network_redirect", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { Location: "https://evil.example/steal" },
+      })
+    );
+
+    await expect(
+      adapter.createAndStartSession({
+        sessionName: "ws_redirect_test",
+        webhookUrl: WEBHOOK_URL,
+        webhookHmacSecret: TEST_HMAC,
+      })
+    ).rejects.toMatchObject({
+      name: "WahaUnavailableError",
+      diagnosticCode: "network_redirect",
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.redirect).toBe("manual");
   });
 });

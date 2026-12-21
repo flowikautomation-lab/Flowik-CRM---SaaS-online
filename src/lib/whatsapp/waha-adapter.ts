@@ -385,14 +385,19 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
       : null;
 
     try {
-      return await fetch(pinnedUrl.toString(), {
+      const res = await fetch(pinnedUrl.toString(), {
         ...init,
         headers,
         cache: "no-store",
-        redirect: "error",
+        redirect: "manual",
         signal: init.signal ?? controller!.signal,
       });
+      if (res.status >= 300 && res.status < 400) {
+        throw new WahaUnavailableError("WAHA unexpected redirect", "network_redirect");
+      }
+      return res;
     } catch (err) {
+      if (err instanceof WahaUnavailableError) throw err;
       const errName = err instanceof Error ? err.name : "";
       const errMsg = err instanceof Error ? err.message.toLowerCase() : "";
       let code = "network_error";
