@@ -276,6 +276,7 @@ export async function POST(req: NextRequest) {
       webhookHmacSecret: config.webhookHmacSecret || "",
     });
   } catch (err) {
+    let fallbackDiagnosticCode: string | undefined;
     if (err instanceof WahaCapacityError && managedSessionName !== "default") {
       // WAHA Core supports only a single session named "default".
       // Claim it strictly if NO other workspace holds an active "default" session.
@@ -322,7 +323,10 @@ export async function POST(req: NextRequest) {
             webhookHmacSecret: config.webhookHmacSecret || "",
           });
           effectiveSessionName = "default";
-        } catch {
+        } catch (defaultCreateErr) {
+          if (defaultCreateErr instanceof WahaUnavailableError) {
+            fallbackDiagnosticCode = defaultCreateErr.diagnosticCode;
+          }
           snapshot = undefined;
         }
       }
@@ -338,7 +342,10 @@ export async function POST(req: NextRequest) {
           resource: "api:whatsapp:manage",
           severity: "warning",
           ipAddress: auth.ctx.ipAddress,
-          metadata: { reason: "waha_upstream_capacity" },
+          metadata: {
+            reason: "waha_upstream_capacity",
+            ...(fallbackDiagnosticCode ? { diagnosticCode: fallbackDiagnosticCode } : {}),
+          },
         });
         return jsonNoStore(
           {
@@ -351,6 +358,8 @@ export async function POST(req: NextRequest) {
       }
 
       const isUnavailable = err instanceof WahaUnavailableError;
+      const diagnosticCode =
+        err instanceof WahaUnavailableError ? err.diagnosticCode : undefined;
       await emitSecurityEvent({
         organizationId: auth.ctx.organizationId,
         requestId: auth.ctx.requestId,
@@ -359,7 +368,10 @@ export async function POST(req: NextRequest) {
         resource: "api:whatsapp:manage",
         severity: "warning",
         ipAddress: auth.ctx.ipAddress,
-        metadata: { reason: isUnavailable ? "waha_unavailable" : "adapter_error" },
+        metadata: {
+          reason: isUnavailable ? "waha_unavailable" : "adapter_error",
+          ...(diagnosticCode ? { diagnosticCode } : {}),
+        },
       });
       return jsonNoStore(
         {

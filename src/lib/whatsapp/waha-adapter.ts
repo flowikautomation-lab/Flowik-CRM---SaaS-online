@@ -14,9 +14,12 @@ import {
 } from "@/lib/whatsapp/waha-config";
 
 export class WahaUnavailableError extends Error {
-  constructor(message = "WAHA service unavailable") {
+  readonly diagnosticCode?: string;
+
+  constructor(message = "WAHA service unavailable", diagnosticCode?: string) {
     super(message);
     this.name = "WahaUnavailableError";
+    this.diagnosticCode = diagnosticCode;
   }
 }
 
@@ -290,11 +293,15 @@ function parseWahaSnapshot(raw: unknown, defaultStatus: WhatsAppSessionStatus): 
 }
 
 function isCoreLimitMessage(status: number, text: string): boolean {
-  if (status !== 422 && status !== 400) return false;
+  if (status !== 422 && status !== 400 && status !== 403) return false;
   const lower = text.toLowerCase();
   return (
     lower.includes("core") ||
+    lower.includes("waha core") ||
+    lower.includes("plus version") ||
+    lower.includes("waha plus") ||
     lower.includes("only 'default'") ||
+    lower.includes('only "default"') ||
     lower.includes("only one session") ||
     (lower.includes("default") && lower.includes("session"))
   );
@@ -307,14 +314,21 @@ function isAlreadyExistsMessage(status: number, text: string): boolean {
   return lower.includes("already exists") || lower.includes("already started");
 }
 
-function buildWahaSessionConfig(opts: { webhookUrl: string; webhookHmacSecret: string }) {
+function buildWahaSessionConfig(
+  opts: { webhookUrl: string; webhookHmacSecret: string },
+  includeNoweb = true
+) {
   return {
-    noweb: {
-      store: {
-        enabled: true,
-        fullSync: false,
-      },
-    },
+    ...(includeNoweb
+      ? {
+          noweb: {
+            store: {
+              enabled: true,
+              fullSync: false,
+            },
+          },
+        }
+      : {}),
     webhooks: [
       {
         url: opts.webhookUrl,
@@ -340,10 +354,13 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
     try {
       config = getWahaRuntimeConfig();
     } catch {
-      throw new WahaUnavailableError("Invalid WAHA configuration");
+      throw new WahaUnavailableError("Invalid WAHA configuration", "invalid_config");
     }
     if (!config.apiKey) {
-      throw new WahaUnavailableError("WAHA_API_KEY is not configured for live mode");
+      throw new WahaUnavailableError(
+        "WAHA_API_KEY is not configured for live mode",
+        "missing_api_key"
+      );
     }
     return { ...config, apiKey: config.apiKey };
   }
@@ -370,7 +387,7 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
         signal: init.signal ?? AbortSignal.timeout(WAHA_FETCH_TIMEOUT_MS),
       });
     } catch {
-      throw new WahaUnavailableError("WAHA request failed");
+      throw new WahaUnavailableError("WAHA request failed", "network_error");
     }
   }
 
@@ -388,7 +405,10 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
     }
 
     if (!res.ok) {
-      throw new WahaUnavailableError(`WAHA version check returned HTTP ${res.status}`);
+      throw new WahaUnavailableError(
+        `WAHA version check returned HTTP ${res.status}`,
+        `http_${res.status}`
+      );
     }
 
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
@@ -406,45 +426,77 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
     webhookHmacSecret: string;
   }): Promise<WahaSessionSnapshot> {
     if (!opts.webhookHmacSecret || opts.webhookHmacSecret.trim().length === 0) {
-      throw new WahaUnavailableError("WAHA_WEBHOOK_HMAC_SECRET is required in live mode");
+      throw new WahaUnavailableError(
+        "WAHA_WEBHOOK_HMAC_SECRET is required in live mode",
+        "missing_hmac_secret"
+      );
     }
 
     // Validate webhook target strictly (HTTPS, non-private/metadata)
     assertSafeExternalUrl(opts.webhookUrl);
 
     const encoded = encodeURIComponent(opts.sessionName);
-    const sessionConfig = buildWahaSessionConfig({
-      webhookUrl: opts.webhookUrl,
-      webhookHmacSecret: opts.webhookHmacSecret,
-    });
-
-    const createRes = await this.wahaFetch("/api/sessions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
+    const sessionConfig = buildWahaSessionConfig(
+      {
+        webhookUrl: opts.webhookUrl,
+        webhookHmacSecret: opts.webhookHmacSecret,
       },
-      body: JSON.stringify({
-        name: opts.sessionName,
-        start: true,
-        config: sessionConfig,
-      }),
-    });
+      true
+    );
+    const genericSessionConfig = buildWahaSessionConfig(
+      {
+        webhookUrl: opts.webhookUrl,
+        webhookHmacSecret: opts.webhookHmacSecret,
+      },
+      false
+    );
+
+    const postCreateSession = (configBody: Record<string, unknown>) =>
+      this.wahaFetch("/api/sessions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          name: opts.sessionName,
+          start: true,
+          config: configBody,
+        }),
+      });
+
+    let createRes = await postCreateSession(sessionConfig);
 
     if (createRes.ok) {
       const json = await createRes.json().catch(() => ({}));
       return parseWahaSnapshot(json, "scan_qr");
     }
 
-    const errText = await createRes.text().catch(() => "");
+    let errText = await createRes.text().catch(() => "");
 
     if (isCoreLimitMessage(createRes.status, errText)) {
       throw new WahaCapacityError("WAHA Core single-session limit reached");
     }
 
+    // GOWS / WEBJS engine fallback: retry once without `noweb` block on 400/422
+    if (
+      (createRes.status === 400 || createRes.status === 422) &&
+      !isAlreadyExistsMessage(createRes.status, errText)
+    ) {
+      createRes = await postCreateSession(genericSessionConfig);
+      if (createRes.ok) {
+        const json = await createRes.json().catch(() => ({}));
+        return parseWahaSnapshot(json, "scan_qr");
+      }
+      errText = await createRes.text().catch(() => "");
+      if (isCoreLimitMessage(createRes.status, errText)) {
+        throw new WahaCapacityError("WAHA Core single-session limit reached");
+      }
+    }
+
     if (isAlreadyExistsMessage(createRes.status, errText)) {
-      // Update config (best-effort on older builds) then ensure started
-      const putRes = await this.wahaFetch(`/api/sessions/${encoded}`, {
+      // Update config (best-effort on older builds / stop-and-retry on 422)
+      let putRes = await this.wahaFetch(`/api/sessions/${encoded}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -452,8 +504,34 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
         },
         body: JSON.stringify({ config: sessionConfig }),
       });
-      if (!putRes.ok && putRes.status !== 400 && putRes.status !== 404 && putRes.status !== 405) {
-        throw new WahaUnavailableError(`WAHA session update returned HTTP ${putRes.status}`);
+
+      if (putRes.status === 422) {
+        await this.wahaFetch(`/api/sessions/${encoded}/stop`, {
+          method: "POST",
+          headers: { Accept: "application/json" },
+        }).catch(() => undefined);
+
+        putRes = await this.wahaFetch(`/api/sessions/${encoded}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({ config: genericSessionConfig }),
+        });
+      }
+
+      if (
+        !putRes.ok &&
+        putRes.status !== 400 &&
+        putRes.status !== 404 &&
+        putRes.status !== 405 &&
+        putRes.status !== 422
+      ) {
+        throw new WahaUnavailableError(
+          `WAHA session update returned HTTP ${putRes.status}`,
+          `http_${putRes.status}`
+        );
       }
 
       const startRes = await this.wahaFetch(`/api/sessions/${encoded}/start`, {
@@ -461,10 +539,40 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
         headers: { Accept: "application/json" },
       });
       if (!startRes.ok && startRes.status !== 409 && startRes.status !== 422) {
-        throw new WahaUnavailableError(`WAHA session start returned HTTP ${startRes.status}`);
+        throw new WahaUnavailableError(
+          `WAHA session start returned HTTP ${startRes.status}`,
+          `http_${startRes.status}`
+        );
       }
 
-      return this.getSessionStatus(opts.sessionName);
+      let snap = await this.getSessionStatus(opts.sessionName);
+
+      // Self-heal stuck FAILED / STOPPED sessions on WAHA 2026.x
+      if (snap.status === "failed" || snap.status === "disconnected") {
+        const restartRes = await this.wahaFetch(`/api/sessions/${encoded}/restart`, {
+          method: "POST",
+          headers: { Accept: "application/json" },
+        }).catch(() => null);
+
+        if (restartRes && restartRes.ok) {
+          snap = await this.getSessionStatus(opts.sessionName).catch(() => snap);
+        }
+
+        if (snap.status === "failed") {
+          await this.logoutAndDeleteSession(opts.sessionName).catch(() => undefined);
+          const recreateRes = await postCreateSession(genericSessionConfig);
+          if (recreateRes.ok) {
+            const recreated = await recreateRes.json().catch(() => ({}));
+            return parseWahaSnapshot(recreated, "scan_qr");
+          }
+          throw new WahaUnavailableError(
+            `WAHA session recreate returned HTTP ${recreateRes.status}`,
+            "session_failed"
+          );
+        }
+      }
+
+      return snap;
     }
 
     // Legacy WAHA 2024.x fallback without POST /api/sessions
@@ -490,10 +598,16 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
       if (isCoreLimitMessage(legacyRes.status, legacyErr)) {
         throw new WahaCapacityError("WAHA Core single-session limit reached");
       }
-      throw new WahaUnavailableError(`WAHA legacy start returned HTTP ${legacyRes.status}`);
+      throw new WahaUnavailableError(
+        `WAHA legacy start returned HTTP ${legacyRes.status}`,
+        `http_${legacyRes.status}`
+      );
     }
 
-    throw new WahaUnavailableError(`WAHA session create returned HTTP ${createRes.status}`);
+    throw new WahaUnavailableError(
+      `WAHA session create returned HTTP ${createRes.status}`,
+      `http_${createRes.status}`
+    );
   }
 
   async getQrImage(sessionName: string): Promise<WahaQrResult> {

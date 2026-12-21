@@ -325,6 +325,100 @@ describe("Phase 2 — HttpWahaAdapter Live Contract Tests", () => {
     );
   });
 
+  it("retries POST /api/sessions without noweb when GOWS/WEBJS rejects noweb config with 422", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: "unknown property noweb" }), { status: 422 })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: "SCAN_QR_CODE" }), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+
+    const snapshot = await adapter.createAndStartSession({
+      sessionName: "default",
+      webhookUrl: WEBHOOK_URL,
+      webhookHmacSecret: TEST_HMAC,
+    });
+
+    expect(snapshot).toEqual({ status: "scan_qr", phoneLast4: null });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const secondPayload = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    expect(secondPayload.config.noweb).toBeUndefined();
+    expect(secondPayload.config.webhooks[0].url).toBe(WEBHOOK_URL);
+  });
+
+  it("self-heals PUT 422 by stopping session first and retrying PUT without noweb", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response("already exists", { status: 409 }))
+      .mockResolvedValueOnce(new Response("session running", { status: 422 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: "SCAN_QR_CODE" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+
+    const snapshot = await adapter.createAndStartSession({
+      sessionName: "default",
+      webhookUrl: WEBHOOK_URL,
+      webhookHmacSecret: TEST_HMAC,
+    });
+
+    expect(snapshot).toEqual({ status: "scan_qr", phoneLast4: null });
+    expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
+      `POST ${TEST_BASE_URL}/api/sessions`,
+      `PUT ${TEST_BASE_URL}/api/sessions/default`,
+      `POST ${TEST_BASE_URL}/api/sessions/default/stop`,
+      `PUT ${TEST_BASE_URL}/api/sessions/default`,
+      `POST ${TEST_BASE_URL}/api/sessions/default/start`,
+      `GET ${TEST_BASE_URL}/api/sessions/default`,
+    ]);
+  });
+
+  it("self-heals a stuck FAILED session by restarting, then deleting and recreating cleanly", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response("already exists", { status: 409 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: "FAILED" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: "FAILED" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: "SCAN_QR_CODE" }), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+
+    const snapshot = await adapter.createAndStartSession({
+      sessionName: "default",
+      webhookUrl: WEBHOOK_URL,
+      webhookHmacSecret: TEST_HMAC,
+    });
+
+    expect(snapshot).toEqual({ status: "scan_qr", phoneLast4: null });
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe(`${TEST_BASE_URL}/api/sessions`);
+  });
+
   it("getServerVersion uses /api/server/version and falls back to /api/version on 404", async () => {
     fetchMock
       .mockResolvedValueOnce(new Response("not found", { status: 404 }))
