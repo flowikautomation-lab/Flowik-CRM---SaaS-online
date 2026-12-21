@@ -197,7 +197,10 @@ export function OSIntelligencePage() {
         setMessages(
           data.map((m) => ({
             id: m.id,
-            role: m.role,
+            role:
+              m.role === 'user' || m.role === 'assistant' || m.role === 'tool'
+                ? m.role
+                : 'assistant',
             conteudo: m.conteudo,
             char_count: m.char_count,
             actions_taken: Array.isArray(m.actions_taken)

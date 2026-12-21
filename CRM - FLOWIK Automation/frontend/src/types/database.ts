@@ -7,11 +7,429 @@ export type Json =
   | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
     PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
+      achievements: {
+        Row: {
+          badge_key: string
+          id: string
+          metadata: NonNullable<Json>
+          unlocked_at: string
+          user_id: string
+          workspace_id: string
+          xp_bonus: number
+        }
+        ComputedFields: never
+        Insert: {
+          badge_key: string
+          id?: string
+          metadata?: NonNullable<Json>
+          unlocked_at?: string
+          user_id: string
+          workspace_id: string
+          xp_bonus?: number
+        }
+        Update: {
+          badge_key?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          unlocked_at?: string
+          user_id?: string
+          workspace_id?: string
+          xp_bonus?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "achievements_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "achievements_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      activities: {
+        Row: {
+          activity_type: string
+          created_at: string
+          description: string
+          id: string
+          lead_id: string | null
+          organization_id: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          activity_type: string
+          created_at?: string
+          description: string
+          id?: string
+          lead_id?: string | null
+          organization_id: string
+          user_id?: string | null
+        }
+        Update: {
+          activity_type?: string
+          created_at?: string
+          description?: string
+          id?: string
+          lead_id?: string | null
+          organization_id?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activities_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activities_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activities_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_knowledge: {
+        Row: {
+          agent_id: string
+          conteudo: string
+          criado_em: string
+          id: string
+          tenant_id: string
+          titulo: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id: string
+          conteudo: string
+          criado_em?: string
+          id?: string
+          tenant_id: string
+          titulo: string
+        }
+        Update: {
+          agent_id?: string
+          conteudo?: string
+          criado_em?: string
+          id?: string
+          tenant_id?: string
+          titulo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_knowledge_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_knowledge_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_skills: {
+        Row: {
+          agent_id: string
+          criado_em: string
+          descricao: string
+          id: string
+          nome: string
+          tenant_id: string
+          webhook_url: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id: string
+          criado_em?: string
+          descricao?: string
+          id?: string
+          nome: string
+          tenant_id: string
+          webhook_url?: string | null
+        }
+        Update: {
+          agent_id?: string
+          criado_em?: string
+          descricao?: string
+          id?: string
+          nome?: string
+          tenant_id?: string
+          webhook_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_skills_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_skills_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_agents: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          criado_em: string
+          horarios: NonNullable<Json>
+          id: string
+          nome: string
+          personalidade: string
+          prompt: string
+          tenant_id: string
+          tipo: string
+          transferir_apos_minutos: number
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          horarios?: NonNullable<Json>
+          id?: string
+          nome?: string
+          personalidade?: string
+          prompt?: string
+          tenant_id: string
+          tipo: string
+          transferir_apos_minutos?: number
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          horarios?: NonNullable<Json>
+          id?: string
+          nome?: string
+          personalidade?: string
+          prompt?: string
+          tenant_id?: string
+          tipo?: string
+          transferir_apos_minutos?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_agents_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_chat_messages: {
+        Row: {
+          actions_taken: NonNullable<Json>
+          char_count: number
+          conteudo: string
+          criado_em: string
+          id: string
+          role: string
+          tenant_id: string
+          thread_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actions_taken?: NonNullable<Json>
+          char_count?: number
+          conteudo: string
+          criado_em?: string
+          id?: string
+          role: string
+          tenant_id: string
+          thread_id: string
+          user_id: string
+        }
+        Update: {
+          actions_taken?: NonNullable<Json>
+          char_count?: number
+          conteudo?: string
+          criado_em?: string
+          id?: string
+          role?: string
+          tenant_id?: string
+          thread_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_chat_messages_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_chat_messages_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "ai_chat_threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_chat_threads: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          id: string
+          tenant_id: string
+          titulo: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          id?: string
+          tenant_id: string
+          titulo?: string
+          user_id: string
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          id?: string
+          tenant_id?: string
+          titulo?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_chat_threads_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_rate_limits: {
+        Row: {
+          atualizado_em: string
+          hour_count: number
+          hour_window: string
+          in_flight_until: string | null
+          minute_count: number
+          minute_window: string
+          scope_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          hour_count?: number
+          hour_window?: string
+          in_flight_until?: string | null
+          minute_count?: number
+          minute_window?: string
+          scope_key: string
+        }
+        Update: {
+          atualizado_em?: string
+          hour_count?: number
+          hour_window?: string
+          in_flight_until?: string | null
+          minute_count?: number
+          minute_window?: string
+          scope_key?: string
+        }
+        Relationships: []
+      }
+      ai_usage: {
+        Row: {
+          created_at: string
+          id: string
+          organization_id: string
+          quantity: number
+          usage_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          organization_id: string
+          quantity?: number
+          usage_type: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          organization_id?: string
+          quantity?: number
+          usage_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_usage_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_usage_weekly: {
+        Row: {
+          atualizado_em: string
+          chars_used: number
+          requests_count: number
+          user_id: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          chars_used?: number
+          requests_count?: number
+          user_id: string
+          week_start: string
+        }
+        Update: {
+          atualizado_em?: string
+          chars_used?: number
+          requests_count?: number
+          user_id?: string
+          week_start?: string
+        }
+        Relationships: []
+      }
       appointments: {
         Row: {
           atualizado_em: string
@@ -27,6 +445,7 @@ export type Database = {
           tenant_id: string
           titulo: string
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string
           contact_id?: string | null
@@ -72,290 +491,190 @@ export type Database = {
           },
         ]
       }
-      ai_chat_messages: {
+      automation_idempotency_keys: {
         Row: {
-          actions_taken: Json
-          char_count: number
-          conteudo: string
-          criado_em: string
+          created_at: string
+          error_message: string | null
+          external_ref: string | null
           id: string
-          role: 'user' | 'assistant' | 'tool'
+          idempotency_key: string
+          locked_until: string
+          status: string
           tenant_id: string
-          thread_id: string
-          user_id: string
+          updated_at: string
+          workflow_code: string
         }
+        ComputedFields: never
         Insert: {
-          actions_taken?: Json
-          char_count?: number
-          conteudo: string
-          criado_em?: string
+          created_at?: string
+          error_message?: string | null
+          external_ref?: string | null
           id?: string
-          role: 'user' | 'assistant' | 'tool'
+          idempotency_key: string
+          locked_until?: string
+          status?: string
           tenant_id: string
-          thread_id: string
-          user_id: string
+          updated_at?: string
+          workflow_code: string
         }
         Update: {
-          actions_taken?: Json
-          char_count?: number
-          conteudo?: string
-          criado_em?: string
+          created_at?: string
+          error_message?: string | null
+          external_ref?: string | null
           id?: string
-          role?: 'user' | 'assistant' | 'tool'
+          idempotency_key?: string
+          locked_until?: string
+          status?: string
           tenant_id?: string
-          thread_id?: string
-          user_id?: string
+          updated_at?: string
+          workflow_code?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "automation_idempotency_keys_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
       }
-      ai_chat_threads: {
+      channel_integrations: {
         Row: {
-          atualizado_em: string
-          criado_em: string
+          channel: string
+          created_at: string
+          created_by: string | null
+          display_name: string
           id: string
-          tenant_id: string
-          titulo: string
-          user_id: string
+          last_error: string | null
+          last_synced_at: string | null
+          last_tested_at: string | null
+          organization_id: string
+          public_config: NonNullable<Json>
+          secrets_encrypted: string | null
+          secrets_masked: NonNullable<Json>
+          status: string
+          sync_enabled: boolean
+          tenant_id: string | null
+          updated_at: string
+          updated_by: string | null
+          webhook_token: string
         }
+        ComputedFields: never
         Insert: {
-          atualizado_em?: string
-          criado_em?: string
+          channel: string
+          created_at?: string
+          created_by?: string | null
+          display_name: string
           id?: string
-          tenant_id: string
-          titulo?: string
-          user_id: string
+          last_error?: string | null
+          last_synced_at?: string | null
+          last_tested_at?: string | null
+          organization_id: string
+          public_config?: NonNullable<Json>
+          secrets_encrypted?: string | null
+          secrets_masked?: NonNullable<Json>
+          status?: string
+          sync_enabled?: boolean
+          tenant_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          webhook_token?: string
         }
         Update: {
-          atualizado_em?: string
-          criado_em?: string
+          channel?: string
+          created_at?: string
+          created_by?: string | null
+          display_name?: string
           id?: string
-          tenant_id?: string
-          titulo?: string
-          user_id?: string
+          last_error?: string | null
+          last_synced_at?: string | null
+          last_tested_at?: string | null
+          organization_id?: string
+          public_config?: NonNullable<Json>
+          secrets_encrypted?: string | null
+          secrets_masked?: NonNullable<Json>
+          status?: string
+          sync_enabled?: boolean
+          tenant_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          webhook_token?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "channel_integrations_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "channel_integrations_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
       }
-      ai_usage_weekly: {
+      channel_webhook_events: {
         Row: {
-          atualizado_em: string
-          chars_used: number
-          requests_count: number
-          user_id: string
-          week_start: string
-        }
-        Insert: {
-          atualizado_em?: string
-          chars_used?: number
-          requests_count?: number
-          user_id: string
-          week_start: string
-        }
-        Update: {
-          atualizado_em?: string
-          chars_used?: number
-          requests_count?: number
-          user_id?: string
-          week_start?: string
-        }
-        Relationships: []
-      }
-      ai_agents: {
-        Row: {
+          channel: string
+          created_at: string
+          error_message: string | null
+          event_type: string
+          external_event_id: string | null
           id: string
-          tenant_id: string
-          tipo: 'suporte' | 'atendimento'
-          nome: string
-          ativo: boolean
-          personalidade: string | null
-          prompt: string | null
-          transferir_apos_minutos: number
-          horarios: Json
-          criado_em: string
-          atualizado_em: string
+          integration_id: string | null
+          lead_id: string | null
+          organization_id: string
+          payload_summary: NonNullable<Json>
+          status: string
         }
+        ComputedFields: never
         Insert: {
+          channel: string
+          created_at?: string
+          error_message?: string | null
+          event_type: string
+          external_event_id?: string | null
           id?: string
-          tenant_id: string
-          tipo: 'suporte' | 'atendimento'
-          nome?: string
-          ativo?: boolean
-          personalidade?: string | null
-          prompt?: string | null
-          transferir_apos_minutos?: number
-          horarios?: Json
-          criado_em?: string
-          atualizado_em?: string
+          integration_id?: string | null
+          lead_id?: string | null
+          organization_id: string
+          payload_summary?: NonNullable<Json>
+          status: string
         }
         Update: {
+          channel?: string
+          created_at?: string
+          error_message?: string | null
+          event_type?: string
+          external_event_id?: string | null
           id?: string
-          tenant_id?: string
-          tipo?: 'suporte' | 'atendimento'
-          nome?: string
-          ativo?: boolean
-          personalidade?: string | null
-          prompt?: string | null
-          transferir_apos_minutos?: number
-          horarios?: Json
-          criado_em?: string
-          atualizado_em?: string
+          integration_id?: string | null
+          lead_id?: string | null
+          organization_id?: string
+          payload_summary?: NonNullable<Json>
+          status?: string
         }
-        Relationships: []
-      }
-      agent_knowledge: {
-        Row: {
-          id: string
-          agent_id: string
-          tenant_id: string
-          titulo: string
-          conteudo: string | null
-          criado_em: string
-        }
-        Insert: {
-          id?: string
-          agent_id: string
-          tenant_id: string
-          titulo: string
-          conteudo?: string | null
-          criado_em?: string
-        }
-        Update: {
-          id?: string
-          agent_id?: string
-          tenant_id?: string
-          titulo?: string
-          conteudo?: string | null
-          criado_em?: string
-        }
-        Relationships: []
-      }
-      agent_skills: {
-        Row: {
-          id: string
-          agent_id: string
-          tenant_id: string
-          nome: string
-          descricao: string | null
-          webhook_url: string | null
-          criado_em: string
-        }
-        Insert: {
-          id?: string
-          agent_id: string
-          tenant_id: string
-          nome: string
-          descricao?: string | null
-          webhook_url?: string | null
-          criado_em?: string
-        }
-        Update: {
-          id?: string
-          agent_id?: string
-          tenant_id?: string
-          nome?: string
-          descricao?: string | null
-          webhook_url?: string | null
-          criado_em?: string
-        }
-        Relationships: []
-      }
-      routing_rules: {
-        Row: {
-          id: string
-          tenant_id: string
-          condicao: 'palavra_chave' | 'primeiro_contato' | 'horario' | 'sempre'
-          valor: string | null
-          destino: 'agente' | 'humano'
-          agente_id: string | null
-          ordem: number
-          criado_em: string
-        }
-        Insert: {
-          id?: string
-          tenant_id: string
-          condicao: 'palavra_chave' | 'primeiro_contato' | 'horario' | 'sempre'
-          valor?: string | null
-          destino: 'agente' | 'humano'
-          agente_id?: string | null
-          ordem?: number
-          criado_em?: string
-        }
-        Update: {
-          id?: string
-          tenant_id?: string
-          condicao?: 'palavra_chave' | 'primeiro_contato' | 'horario' | 'sempre'
-          valor?: string | null
-          destino?: 'agente' | 'humano'
-          agente_id?: string | null
-          ordem?: number
-          criado_em?: string
-        }
-        Relationships: []
-      }
-      human_takeover_config: {
-        Row: {
-          tenant_id: string
-          mensagem: string | null
-          atualizado_em: string
-        }
-        Insert: {
-          tenant_id: string
-          mensagem?: string | null
-          atualizado_em?: string
-        }
-        Update: {
-          tenant_id?: string
-          mensagem?: string | null
-          atualizado_em?: string
-        }
-        Relationships: []
-      }
-      whatsapp_api_configs: {
-        Row: {
-          id: string
-          tenant_id: string
-          provider: 'w-api' | 'z-api' | 'evolution' | 'custom'
-          nome: string
-          base_url: string
-          instance_id: string | null
-          token: string
-          token_masked: string
-          client_token: string | null
-          client_token_masked: string
-          ativo: boolean
-          criado_em: string
-          atualizado_em: string
-        }
-        Insert: {
-          id?: string
-          tenant_id: string
-          provider: 'w-api' | 'z-api' | 'evolution' | 'custom'
-          nome: string
-          base_url: string
-          instance_id?: string | null
-          token: string
-          token_masked?: string
-          client_token?: string | null
-          client_token_masked?: string
-          ativo?: boolean
-          criado_em?: string
-          atualizado_em?: string
-        }
-        Update: {
-          id?: string
-          tenant_id?: string
-          provider?: 'w-api' | 'z-api' | 'evolution' | 'custom'
-          nome?: string
-          base_url?: string
-          instance_id?: string | null
-          token?: string
-          token_masked?: string
-          client_token?: string | null
-          client_token_masked?: string
-          ativo?: boolean
-          criado_em?: string
-          atualizado_em?: string
-        }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "channel_webhook_events_integration_id_fkey"
+            columns: ["integration_id"]
+            isOneToOne: false
+            referencedRelation: "channel_integrations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "channel_webhook_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       contacts: {
         Row: {
@@ -368,6 +687,8 @@ export type Database = {
           empresa: string | null
           ia_pausada: boolean
           id: string
+          intent_summary: string | null
+          lead_temperature: string | null
           nao_lidas: number
           nome: string | null
           notas: string | null
@@ -380,6 +701,7 @@ export type Database = {
           ultima_msg_preview: string | null
           valor_estimado: number | null
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string
           avatar_url?: string | null
@@ -390,6 +712,8 @@ export type Database = {
           empresa?: string | null
           ia_pausada?: boolean
           id?: string
+          intent_summary?: string | null
+          lead_temperature?: string | null
           nao_lidas?: number
           nome?: string | null
           notas?: string | null
@@ -412,6 +736,8 @@ export type Database = {
           empresa?: string | null
           ia_pausada?: boolean
           id?: string
+          intent_summary?: string | null
+          lead_temperature?: string | null
           nao_lidas?: number
           nome?: string | null
           notas?: string | null
@@ -433,6 +759,13 @@ export type Database = {
             referencedColumns: ["id", "tenant_id"]
           },
           {
+            foreignKeyName: "contacts_session_id_tenant_id_fkey"
+            columns: ["session_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_sessions_safe"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
             foreignKeyName: "contacts_stage_id_tenant_id_fkey"
             columns: ["stage_id", "tenant_id"]
             isOneToOne: false
@@ -444,6 +777,248 @@ export type Database = {
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      deals: {
+        Row: {
+          created_at: string
+          id: string
+          lead_id: string | null
+          organization_id: string
+          pipeline_id: string
+          stage: string
+          title: string
+          updated_at: string
+          value: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          lead_id?: string | null
+          organization_id: string
+          pipeline_id: string
+          stage?: string
+          title?: string
+          updated_at?: string
+          value?: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lead_id?: string | null
+          organization_id?: string
+          pipeline_id?: string
+          stage?: string
+          title?: string
+          updated_at?: string
+          value?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "deals_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "deals_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "deals_pipeline_id_fkey"
+            columns: ["pipeline_id"]
+            isOneToOne: false
+            referencedRelation: "pipelines"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      email_verification_codes: {
+        Row: {
+          attempts: number
+          code_hash: string
+          code_salt: string
+          consumed_at: string | null
+          created_at: string
+          created_ip: string | null
+          email: string
+          expires_at: string
+          id: string
+          max_attempts: number
+          purpose: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          code_hash: string
+          code_salt: string
+          consumed_at?: string | null
+          created_at?: string
+          created_ip?: string | null
+          email: string
+          expires_at: string
+          id?: string
+          max_attempts?: number
+          purpose?: string
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string
+          code_salt?: string
+          consumed_at?: string | null
+          created_at?: string
+          created_ip?: string | null
+          email?: string
+          expires_at?: string
+          id?: string
+          max_attempts?: number
+          purpose?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      human_takeover_config: {
+        Row: {
+          atualizado_em: string
+          mensagem: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          mensagem?: string
+          tenant_id: string
+        }
+        Update: {
+          atualizado_em?: string
+          mensagem?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "human_takeover_config_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      leads: {
+        Row: {
+          ai_summary: string | null
+          company: string | null
+          created_at: string
+          email: string | null
+          id: string
+          name: string
+          organization_id: string
+          phone: string | null
+          qualification_score: number
+          source: string
+          status: string
+          suggested_action: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ai_summary?: string | null
+          company?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          name: string
+          organization_id: string
+          phone?: string | null
+          qualification_score?: number
+          source?: string
+          status?: string
+          suggested_action?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ai_summary?: string | null
+          company?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          name?: string
+          organization_id?: string
+          phone?: string | null
+          qualification_score?: number
+          source?: string
+          status?: string
+          suggested_action?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leads_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      memberships: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          organization_id: string
+          role_key: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          organization_id: string
+          role_key: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          organization_id?: string
+          role_key?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "memberships_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memberships_role_key_fkey"
+            columns: ["role_key"]
+            isOneToOne: false
+            referencedRelation: "roles"
+            referencedColumns: ["role_key"]
+          },
+          {
+            foreignKeyName: "memberships_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -463,6 +1038,7 @@ export type Database = {
           tenant_id: string
           tipo: Database["public"]["Enums"]["msg_tipo"]
         }
+        ComputedFields: never
         Insert: {
           contact_id: string
           conteudo?: string | null
@@ -508,6 +1084,536 @@ export type Database = {
           },
         ]
       }
+      messages_monthly: {
+        Row: {
+          channel: string
+          content_blind_index: string | null
+          content_encrypted: string | null
+          created_at: string
+          credits_cost: number
+          direction: string
+          id: string
+          lead_id: string | null
+          organization_id: string
+          sender_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel?: string
+          content_blind_index?: string | null
+          content_encrypted?: string | null
+          created_at?: string
+          credits_cost?: number
+          direction: string
+          id?: string
+          lead_id?: string | null
+          organization_id: string
+          sender_type?: string
+        }
+        Update: {
+          channel?: string
+          content_blind_index?: string | null
+          content_encrypted?: string | null
+          created_at?: string
+          credits_cost?: number
+          direction?: string
+          id?: string
+          lead_id?: string | null
+          organization_id?: string
+          sender_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messages_monthly_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_monthly_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      messages_monthly_2026_12: {
+        Row: {
+          channel: string
+          content_blind_index: string | null
+          content_encrypted: string | null
+          created_at: string
+          credits_cost: number
+          direction: string
+          id: string
+          lead_id: string | null
+          organization_id: string
+          sender_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel?: string
+          content_blind_index?: string | null
+          content_encrypted?: string | null
+          created_at?: string
+          credits_cost?: number
+          direction: string
+          id?: string
+          lead_id?: string | null
+          organization_id: string
+          sender_type?: string
+        }
+        Update: {
+          channel?: string
+          content_blind_index?: string | null
+          content_encrypted?: string | null
+          created_at?: string
+          credits_cost?: number
+          direction?: string
+          id?: string
+          lead_id?: string | null
+          organization_id?: string
+          sender_type?: string
+        }
+        Relationships: []
+      }
+      messages_monthly_2027_01: {
+        Row: {
+          channel: string
+          content_blind_index: string | null
+          content_encrypted: string | null
+          created_at: string
+          credits_cost: number
+          direction: string
+          id: string
+          lead_id: string | null
+          organization_id: string
+          sender_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel?: string
+          content_blind_index?: string | null
+          content_encrypted?: string | null
+          created_at?: string
+          credits_cost?: number
+          direction: string
+          id?: string
+          lead_id?: string | null
+          organization_id: string
+          sender_type?: string
+        }
+        Update: {
+          channel?: string
+          content_blind_index?: string | null
+          content_encrypted?: string | null
+          created_at?: string
+          credits_cost?: number
+          direction?: string
+          id?: string
+          lead_id?: string | null
+          organization_id?: string
+          sender_type?: string
+        }
+        Relationships: []
+      }
+      messages_monthly_2027_02: {
+        Row: {
+          channel: string
+          content_blind_index: string | null
+          content_encrypted: string | null
+          created_at: string
+          credits_cost: number
+          direction: string
+          id: string
+          lead_id: string | null
+          organization_id: string
+          sender_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel?: string
+          content_blind_index?: string | null
+          content_encrypted?: string | null
+          created_at?: string
+          credits_cost?: number
+          direction: string
+          id?: string
+          lead_id?: string | null
+          organization_id: string
+          sender_type?: string
+        }
+        Update: {
+          channel?: string
+          content_blind_index?: string | null
+          content_encrypted?: string | null
+          created_at?: string
+          credits_cost?: number
+          direction?: string
+          id?: string
+          lead_id?: string | null
+          organization_id?: string
+          sender_type?: string
+        }
+        Relationships: []
+      }
+      messages_monthly_default: {
+        Row: {
+          channel: string
+          content_blind_index: string | null
+          content_encrypted: string | null
+          created_at: string
+          credits_cost: number
+          direction: string
+          id: string
+          lead_id: string | null
+          organization_id: string
+          sender_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel?: string
+          content_blind_index?: string | null
+          content_encrypted?: string | null
+          created_at?: string
+          credits_cost?: number
+          direction: string
+          id?: string
+          lead_id?: string | null
+          organization_id: string
+          sender_type?: string
+        }
+        Update: {
+          channel?: string
+          content_blind_index?: string | null
+          content_encrypted?: string | null
+          created_at?: string
+          credits_cost?: number
+          direction?: string
+          id?: string
+          lead_id?: string | null
+          organization_id?: string
+          sender_type?: string
+        }
+        Relationships: []
+      }
+      n8n_workflow_errors: {
+        Row: {
+          created_at: string
+          error_message: string
+          execution_id: string | null
+          id: string
+          last_node: string | null
+          payload: NonNullable<Json>
+          tenant_id: string | null
+          workflow_id: string
+          workflow_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          error_message: string
+          execution_id?: string | null
+          id?: string
+          last_node?: string | null
+          payload?: NonNullable<Json>
+          tenant_id?: string | null
+          workflow_id: string
+          workflow_name?: string | null
+        }
+        Update: {
+          created_at?: string
+          error_message?: string
+          execution_id?: string | null
+          id?: string
+          last_node?: string | null
+          payload?: NonNullable<Json>
+          tenant_id?: string | null
+          workflow_id?: string
+          workflow_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "n8n_workflow_errors_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      onboarding_analytics_events: {
+        Row: {
+          ab_copy_variant: string
+          ab_order_variant: string
+          created_at: string
+          duration_ms: number | null
+          event_name: string
+          id: string
+          metadata: NonNullable<Json>
+          quality_tier: string | null
+          step_key: string | null
+          user_id: string | null
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          ab_copy_variant?: string
+          ab_order_variant?: string
+          created_at?: string
+          duration_ms?: number | null
+          event_name: string
+          id?: string
+          metadata?: NonNullable<Json>
+          quality_tier?: string | null
+          step_key?: string | null
+          user_id?: string | null
+          workspace_id: string
+        }
+        Update: {
+          ab_copy_variant?: string
+          ab_order_variant?: string
+          created_at?: string
+          duration_ms?: number | null
+          event_name?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          quality_tier?: string | null
+          step_key?: string | null
+          user_id?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onboarding_analytics_events_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "onboarding_analytics_events_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      onboarding_progress: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          id: string
+          metadata: NonNullable<Json>
+          status: string
+          step_key: string
+          updated_at: string
+          user_id: string
+          workspace_id: string
+          xp: number
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          status?: string
+          step_key: string
+          updated_at?: string
+          user_id: string
+          workspace_id: string
+          xp?: number
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          status?: string
+          step_key?: string
+          updated_at?: string
+          user_id?: string
+          workspace_id?: string
+          xp?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onboarding_progress_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "onboarding_progress_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      onboarding_workspace_state: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          current_step_key: string
+          extra_credits_rewarded: number
+          founder_badge_unlocked: boolean
+          last_active_date: string
+          level_index: number
+          personalization: NonNullable<Json>
+          sandbox_credits_used: number
+          sandbox_messages_used: number
+          streak_days: number
+          total_xp: number
+          updated_at: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          current_step_key?: string
+          extra_credits_rewarded?: number
+          founder_badge_unlocked?: boolean
+          last_active_date?: string
+          level_index?: number
+          personalization?: NonNullable<Json>
+          sandbox_credits_used?: number
+          sandbox_messages_used?: number
+          streak_days?: number
+          total_xp?: number
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          current_step_key?: string
+          extra_credits_rewarded?: number
+          founder_badge_unlocked?: boolean
+          last_active_date?: string
+          level_index?: number
+          personalization?: NonNullable<Json>
+          sandbox_credits_used?: number
+          sandbox_messages_used?: number
+          streak_days?: number
+          total_xp?: number
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onboarding_workspace_state_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_members: {
+        Row: {
+          created_at: string
+          id: string
+          organization_id: string
+          role: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          organization_id: string
+          role?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          organization_id?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_members_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "organization_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organizations: {
+        Row: {
+          business_segment: string | null
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          onboarding_completed: boolean
+          onboarding_step: number
+          owner_id: string
+          plan_status: string
+          slug: string
+          stripe_customer_id: string | null
+          team_size: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          business_segment?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          onboarding_completed?: boolean
+          onboarding_step?: number
+          owner_id: string
+          plan_status?: string
+          slug: string
+          stripe_customer_id?: string | null
+          team_size?: string | null
+          updated_at?: string
+        }
+        Update: {
+          business_segment?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          onboarding_completed?: boolean
+          onboarding_step?: number
+          owner_id?: string
+          plan_status?: string
+          slug?: string
+          stripe_customer_id?: string | null
+          team_size?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organizations_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pipeline_stages: {
         Row: {
           cor: string
@@ -518,6 +1624,7 @@ export type Database = {
           tenant_id: string
           tipo: string
         }
+        ComputedFields: never
         Insert: {
           cor?: string
           id?: string
@@ -546,6 +1653,205 @@ export type Database = {
           },
         ]
       }
+      pipelines: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          organization_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          organization_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pipelines_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plan_features: {
+        Row: {
+          created_at: string
+          description: string
+          feature_key: string
+          minimum_plan: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description: string
+          feature_key: string
+          minimum_plan: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          feature_key?: string
+          minimum_plan?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      plans: {
+        Row: {
+          created_at: string
+          currency: string
+          description: string
+          features: NonNullable<Json>
+          id: string
+          is_active: boolean
+          is_recommended: boolean
+          limits: NonNullable<Json>
+          monthly_price: number | null
+          name: string
+          slug: string
+          stripe_price_id: string | null
+          stripe_product_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          currency?: string
+          description: string
+          features?: NonNullable<Json>
+          id?: string
+          is_active?: boolean
+          is_recommended?: boolean
+          limits?: NonNullable<Json>
+          monthly_price?: number | null
+          name: string
+          slug: string
+          stripe_price_id?: string | null
+          stripe_product_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          currency?: string
+          description?: string
+          features?: NonNullable<Json>
+          id?: string
+          is_active?: boolean
+          is_recommended?: boolean
+          limits?: NonNullable<Json>
+          monthly_price?: number | null
+          name?: string
+          slug?: string
+          stripe_price_id?: string | null
+          stripe_product_id?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      platform_ai_settings: {
+        Row: {
+          api_key_encrypted: string
+          api_key_masked: string
+          ativo: boolean
+          atualizado_em: string
+          atualizado_por: string | null
+          base_url: string | null
+          id: boolean
+          max_output_tokens: number
+          model: string
+          provider: string
+        }
+        ComputedFields: never
+        Insert: {
+          api_key_encrypted: string
+          api_key_masked: string
+          ativo?: boolean
+          atualizado_em?: string
+          atualizado_por?: string | null
+          base_url?: string | null
+          id?: boolean
+          max_output_tokens?: number
+          model?: string
+          provider?: string
+        }
+        Update: {
+          api_key_encrypted?: string
+          api_key_masked?: string
+          ativo?: boolean
+          atualizado_em?: string
+          atualizado_por?: string | null
+          base_url?: string | null
+          id?: boolean
+          max_output_tokens?: number
+          model?: string
+          provider?: string
+        }
+        Relationships: []
+      }
+      privacy_requests: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          export_storage_path: string | null
+          id: string
+          organization_id: string
+          request_type: string
+          requested_by: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          export_storage_path?: string | null
+          id?: string
+          organization_id: string
+          request_type: string
+          requested_by: string
+          status?: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          export_storage_path?: string | null
+          id?: string
+          organization_id?: string
+          request_type?: string
+          requested_by?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "privacy_requests_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "privacy_requests_requested_by_fkey"
+            columns: ["requested_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       products: {
         Row: {
           ativo: boolean
@@ -555,7 +1861,7 @@ export type Database = {
           criado_em: string
           descricao: string | null
           estoque: number | null
-          extra: Json
+          extra: NonNullable<Json>
           id: string
           imagem_url: string | null
           nome: string
@@ -563,15 +1869,16 @@ export type Database = {
           sku: string | null
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           atualizado_em?: string
-          busca?: unknown
+          busca?: never
           categoria?: string | null
           criado_em?: string
           descricao?: string | null
           estoque?: number | null
-          extra?: Json
+          extra?: NonNullable<Json>
           id?: string
           imagem_url?: string | null
           nome: string
@@ -582,12 +1889,12 @@ export type Database = {
         Update: {
           ativo?: boolean
           atualizado_em?: string
-          busca?: unknown
+          busca?: never
           categoria?: string | null
           criado_em?: string
           descricao?: string | null
           estoque?: number | null
-          extra?: Json
+          extra?: NonNullable<Json>
           id?: string
           imagem_url?: string | null
           nome?: string
@@ -608,26 +1915,471 @@ export type Database = {
       profiles: {
         Row: {
           avatar_url: string | null
+          created_at: string
           criado_em: string
+          email: string
+          full_name: string | null
           id: string
+          is_active: boolean
           is_super_admin: boolean
           nome: string | null
+          onboarding_concluido_em: string | null
+          onboarding_passo: number
+          plan_status: string
+          preferred_language: string
+          stripe_customer_id: string | null
+          updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
+          created_at?: string
           criado_em?: string
+          email: string
+          full_name?: string | null
           id: string
+          is_active?: boolean
           is_super_admin?: boolean
           nome?: string | null
+          onboarding_concluido_em?: string | null
+          onboarding_passo?: number
+          plan_status?: string
+          preferred_language?: string
+          stripe_customer_id?: string | null
+          updated_at?: string
         }
         Update: {
           avatar_url?: string | null
+          created_at?: string
           criado_em?: string
+          email?: string
+          full_name?: string | null
           id?: string
+          is_active?: boolean
           is_super_admin?: boolean
           nome?: string | null
+          onboarding_concluido_em?: string | null
+          onboarding_passo?: number
+          plan_status?: string
+          preferred_language?: string
+          stripe_customer_id?: string | null
+          updated_at?: string
         }
         Relationships: []
+      }
+      roles: {
+        Row: {
+          created_at: string
+          label: string
+          min_rbac_tier: string
+          requires_mfa: boolean
+          role_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          label: string
+          min_rbac_tier?: string
+          requires_mfa?: boolean
+          role_key: string
+        }
+        Update: {
+          created_at?: string
+          label?: string
+          min_rbac_tier?: string
+          requires_mfa?: boolean
+          role_key?: string
+        }
+        Relationships: []
+      }
+      routing_rules: {
+        Row: {
+          agente_id: string | null
+          condicao: string
+          criado_em: string
+          destino: string
+          id: string
+          ordem: number
+          tenant_id: string
+          valor: string
+        }
+        ComputedFields: never
+        Insert: {
+          agente_id?: string | null
+          condicao: string
+          criado_em?: string
+          destino: string
+          id?: string
+          ordem?: number
+          tenant_id: string
+          valor?: string
+        }
+        Update: {
+          agente_id?: string | null
+          condicao?: string
+          criado_em?: string
+          destino?: string
+          id?: string
+          ordem?: number
+          tenant_id?: string
+          valor?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "routing_rules_agente_id_fkey"
+            columns: ["agente_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routing_rules_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      security_events: {
+        Row: {
+          actor_type: string
+          actor_user_id: string | null
+          created_at: string
+          event_type: string
+          id: string
+          ip_hash: string | null
+          metadata: NonNullable<Json>
+          organization_id: string | null
+          request_id: string
+          resource: string | null
+          retain_until: string
+          severity: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_type?: string
+          actor_user_id?: string | null
+          created_at?: string
+          event_type: string
+          id?: string
+          ip_hash?: string | null
+          metadata?: NonNullable<Json>
+          organization_id?: string | null
+          request_id: string
+          resource?: string | null
+          retain_until?: string
+          severity?: string
+        }
+        Update: {
+          actor_type?: string
+          actor_user_id?: string | null
+          created_at?: string
+          event_type?: string
+          id?: string
+          ip_hash?: string | null
+          metadata?: NonNullable<Json>
+          organization_id?: string | null
+          request_id?: string
+          resource?: string | null
+          retain_until?: string
+          severity?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "security_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      staff_impersonation_sessions: {
+        Row: {
+          created_at: string
+          ended_at: string | null
+          expires_at: string
+          id: string
+          reason: string
+          staff_user_id: string
+          target_organization_id: string
+          target_user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          ended_at?: string | null
+          expires_at: string
+          id?: string
+          reason: string
+          staff_user_id: string
+          target_organization_id: string
+          target_user_id: string
+        }
+        Update: {
+          created_at?: string
+          ended_at?: string | null
+          expires_at?: string
+          id?: string
+          reason?: string
+          staff_user_id?: string
+          target_organization_id?: string
+          target_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_impersonation_sessions_staff_user_id_fkey"
+            columns: ["staff_user_id"]
+            isOneToOne: false
+            referencedRelation: "staff_users"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "staff_impersonation_sessions_target_organization_id_fkey"
+            columns: ["target_organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      staff_users: {
+        Row: {
+          created_at: string
+          email: string
+          is_active: boolean
+          mfa_required: boolean
+          staff_role: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+          is_active?: boolean
+          mfa_required?: boolean
+          staff_role: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          is_active?: boolean
+          mfa_required?: boolean
+          staff_role?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      stripe_customers: {
+        Row: {
+          created_at: string
+          id: string
+          organization_id: string
+          stripe_customer_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          organization_id: string
+          stripe_customer_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          organization_id?: string
+          stripe_customer_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_customers_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stripe_customers_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      subscriptions: {
+        Row: {
+          ai_paused: boolean
+          ai_paused_reason: string | null
+          cancel_at_period_end: boolean
+          created_at: string
+          current_period_end: string | null
+          current_period_start: string | null
+          id: string
+          metadata: NonNullable<Json>
+          organization_id: string
+          plan_id: string
+          read_only_mode: boolean
+          status: string
+          stripe_customer_id: string | null
+          stripe_price_id: string | null
+          stripe_subscription_id: string | null
+          trial_ends_at: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ai_paused?: boolean
+          ai_paused_reason?: string | null
+          cancel_at_period_end?: boolean
+          created_at?: string
+          current_period_end?: string | null
+          current_period_start?: string | null
+          id?: string
+          metadata?: NonNullable<Json>
+          organization_id: string
+          plan_id: string
+          read_only_mode?: boolean
+          status?: string
+          stripe_customer_id?: string | null
+          stripe_price_id?: string | null
+          stripe_subscription_id?: string | null
+          trial_ends_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ai_paused?: boolean
+          ai_paused_reason?: string | null
+          cancel_at_period_end?: boolean
+          created_at?: string
+          current_period_end?: string | null
+          current_period_start?: string | null
+          id?: string
+          metadata?: NonNullable<Json>
+          organization_id?: string
+          plan_id?: string
+          read_only_mode?: boolean
+          status?: string
+          stripe_customer_id?: string | null
+          stripe_price_id?: string | null
+          stripe_subscription_id?: string | null
+          trial_ends_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscriptions_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_automation_quotas: {
+        Row: {
+          alert_100_sent: boolean
+          alert_80_sent: boolean
+          executions_count: number
+          leads_processed: number
+          month_key: string
+          tenant_id: string
+          updated_at: string
+          window_requests: number
+          window_started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          alert_100_sent?: boolean
+          alert_80_sent?: boolean
+          executions_count?: number
+          leads_processed?: number
+          month_key: string
+          tenant_id: string
+          updated_at?: string
+          window_requests?: number
+          window_started_at?: string
+        }
+        Update: {
+          alert_100_sent?: boolean
+          alert_80_sent?: boolean
+          executions_count?: number
+          leads_processed?: number
+          month_key?: string
+          tenant_id?: string
+          updated_at?: string
+          window_requests?: number
+          window_started_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_automation_quotas_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_integration_secrets: {
+        Row: {
+          config_public: NonNullable<Json>
+          created_at: string
+          id: string
+          is_active: boolean
+          label: string
+          provider: string
+          secret_encrypted: string
+          secret_masked: string
+          tenant_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          config_public?: NonNullable<Json>
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          label?: string
+          provider: string
+          secret_encrypted: string
+          secret_masked: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          config_public?: NonNullable<Json>
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          label?: string
+          provider?: string
+          secret_encrypted?: string
+          secret_masked?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_integration_secrets_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       tenant_members: {
         Row: {
@@ -636,6 +2388,7 @@ export type Database = {
           tenant_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           criado_em?: string
           role?: Database["public"]["Enums"]["member_role"]
@@ -661,47 +2414,398 @@ export type Database = {
       tenants: {
         Row: {
           atualizado_em: string
+          business_segment: string | null
+          commercial_info: NonNullable<Json>
           criado_em: string
+          crm_preferences: NonNullable<Json>
           horario_funcionamento: Json | null
           ia_ativa: boolean
           ia_prompt: string | null
           id: string
           nome: string
+          onboarding_completed: boolean
+          onboarding_step: number
+          organization_id: string | null
           plano: string
           slug: string | null
+          team_size: string | null
           timezone: string
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string
+          business_segment?: string | null
+          commercial_info?: NonNullable<Json>
           criado_em?: string
+          crm_preferences?: NonNullable<Json>
           horario_funcionamento?: Json | null
           ia_ativa?: boolean
           ia_prompt?: string | null
           id?: string
           nome: string
+          onboarding_completed?: boolean
+          onboarding_step?: number
+          organization_id?: string | null
           plano?: string
           slug?: string | null
+          team_size?: string | null
           timezone?: string
         }
         Update: {
           atualizado_em?: string
+          business_segment?: string | null
+          commercial_info?: NonNullable<Json>
           criado_em?: string
+          crm_preferences?: NonNullable<Json>
           horario_funcionamento?: Json | null
           ia_ativa?: boolean
           ia_prompt?: string | null
           id?: string
           nome?: string
+          onboarding_completed?: boolean
+          onboarding_step?: number
+          organization_id?: string | null
           plano?: string
           slug?: string | null
+          team_size?: string | null
           timezone?: string
         }
+        Relationships: [
+          {
+            foreignKeyName: "tenants_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      usage_counters: {
+        Row: {
+          active_users: number
+          ai_credits_reserved: number
+          ai_credits_used: number
+          leads_used: number
+          organization_id: string
+          period_end: string
+          period_start: string
+          updated_at: string
+          whatsapp_numbers: number
+        }
+        ComputedFields: never
+        Insert: {
+          active_users?: number
+          ai_credits_reserved?: number
+          ai_credits_used?: number
+          leads_used?: number
+          organization_id: string
+          period_end: string
+          period_start: string
+          updated_at?: string
+          whatsapp_numbers?: number
+        }
+        Update: {
+          active_users?: number
+          ai_credits_reserved?: number
+          ai_credits_used?: number
+          leads_used?: number
+          organization_id?: string
+          period_end?: string
+          period_start?: string
+          updated_at?: string
+          whatsapp_numbers?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usage_counters_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      usage_events: {
+        Row: {
+          action_cost: number
+          actor_user_id: string | null
+          created_at: string
+          event_type: string
+          id: string
+          idempotency_key: string | null
+          metadata: NonNullable<Json>
+          organization_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action_cost?: number
+          actor_user_id?: string | null
+          created_at?: string
+          event_type: string
+          id?: string
+          idempotency_key?: string | null
+          metadata?: NonNullable<Json>
+          organization_id: string
+        }
+        Update: {
+          action_cost?: number
+          actor_user_id?: string | null
+          created_at?: string
+          event_type?: string
+          id?: string
+          idempotency_key?: string | null
+          metadata?: NonNullable<Json>
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usage_events_actor_user_id_fkey"
+            columns: ["actor_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "usage_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_sessions: {
+        Row: {
+          created_at: string
+          device_label: string
+          expires_at: string
+          id: string
+          ip_hash: string | null
+          last_activity_at: string
+          organization_id: string | null
+          revoked_at: string | null
+          session_token_hash: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          device_label?: string
+          expires_at?: string
+          id?: string
+          ip_hash?: string | null
+          last_activity_at?: string
+          organization_id?: string | null
+          revoked_at?: string | null
+          session_token_hash: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          device_label?: string
+          expires_at?: string
+          id?: string
+          ip_hash?: string | null
+          last_activity_at?: string
+          organization_id?: string | null
+          revoked_at?: string | null
+          session_token_hash?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_sessions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      webhook_dead_letter_queue: {
+        Row: {
+          created_at: string
+          error_reason: string
+          id: string
+          idempotency_key: string
+          payload: NonNullable<Json>
+          queue_id: string | null
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          error_reason: string
+          id?: string
+          idempotency_key: string
+          payload: NonNullable<Json>
+          queue_id?: string | null
+          source: string
+        }
+        Update: {
+          created_at?: string
+          error_reason?: string
+          id?: string
+          idempotency_key?: string
+          payload?: NonNullable<Json>
+          queue_id?: string | null
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "webhook_dead_letter_queue_queue_id_fkey"
+            columns: ["queue_id"]
+            isOneToOne: false
+            referencedRelation: "webhook_ingestion_queue"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      webhook_events: {
+        Row: {
+          created_at: string
+          error_message: string | null
+          event_type: string
+          id: string
+          processed_at: string | null
+          processing_status: string
+          stripe_event_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          error_message?: string | null
+          event_type: string
+          id?: string
+          processed_at?: string | null
+          processing_status?: string
+          stripe_event_id: string
+        }
+        Update: {
+          created_at?: string
+          error_message?: string | null
+          event_type?: string
+          id?: string
+          processed_at?: string | null
+          processing_status?: string
+          stripe_event_id?: string
+        }
         Relationships: []
+      }
+      webhook_ingestion_queue: {
+        Row: {
+          attempts: number
+          created_at: string
+          id: string
+          idempotency_key: string
+          last_error: string | null
+          next_retry_at: string
+          organization_id: string | null
+          payload: NonNullable<Json>
+          source: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          created_at?: string
+          id?: string
+          idempotency_key: string
+          last_error?: string | null
+          next_retry_at?: string
+          organization_id?: string | null
+          payload: NonNullable<Json>
+          source: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          id?: string
+          idempotency_key?: string
+          last_error?: string | null
+          next_retry_at?: string
+          organization_id?: string | null
+          payload?: NonNullable<Json>
+          source?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "webhook_ingestion_queue_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      whatsapp_api_configs: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          base_url: string
+          client_token: string
+          client_token_masked: string
+          criado_em: string
+          id: string
+          instance_id: string
+          nome: string
+          provider: string
+          tenant_id: string
+          token: string
+          token_masked: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          base_url: string
+          client_token?: string
+          client_token_masked?: string
+          criado_em?: string
+          id?: string
+          instance_id?: string
+          nome: string
+          provider: string
+          tenant_id: string
+          token: string
+          token_masked?: string
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          base_url?: string
+          client_token?: string
+          client_token_masked?: string
+          criado_em?: string
+          id?: string
+          instance_id?: string
+          nome?: string
+          provider?: string
+          tenant_id?: string
+          token?: string
+          token_masked?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_api_configs_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       whatsapp_session_secrets: {
         Row: {
           session_id: string
           webhook_secret: string
         }
+        ComputedFields: never
         Insert: {
           session_id: string
           webhook_secret?: string
@@ -718,38 +2822,79 @@ export type Database = {
             referencedRelation: "whatsapp_sessions"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "whatsapp_session_secrets_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: true
+            referencedRelation: "whatsapp_sessions_safe"
+            referencedColumns: ["id"]
+          },
         ]
       }
       whatsapp_sessions: {
         Row: {
           atualizado_em: string
+          connected_at: string | null
+          connection_status: string
+          created_at: string
           criado_em: string
           id: string
+          last_seen_at: string | null
           nome_perfil: string | null
           numero: string | null
+          phone_last4: string | null
+          risk_ack_at: string | null
+          risk_ack_by: string | null
+          risk_ack_version: string | null
           session_name: string
           status: Database["public"]["Enums"]["sessao_status"]
           tenant_id: string
+          user_id: string | null
+          waha_session_name: string | null
+          workspace_id: string | null
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string
+          connected_at?: string | null
+          connection_status?: string
+          created_at?: string
           criado_em?: string
           id?: string
+          last_seen_at?: string | null
           nome_perfil?: string | null
           numero?: string | null
+          phone_last4?: string | null
+          risk_ack_at?: string | null
+          risk_ack_by?: string | null
+          risk_ack_version?: string | null
           session_name: string
           status?: Database["public"]["Enums"]["sessao_status"]
           tenant_id: string
+          user_id?: string | null
+          waha_session_name?: string | null
+          workspace_id?: string | null
         }
         Update: {
           atualizado_em?: string
+          connected_at?: string | null
+          connection_status?: string
+          created_at?: string
           criado_em?: string
           id?: string
+          last_seen_at?: string | null
           nome_perfil?: string | null
           numero?: string | null
+          phone_last4?: string | null
+          risk_ack_at?: string | null
+          risk_ack_by?: string | null
+          risk_ack_version?: string | null
           session_name?: string
           status?: Database["public"]["Enums"]["sessao_status"]
           tenant_id?: string
+          user_id?: string | null
+          waha_session_name?: string | null
+          workspace_id?: string | null
         }
         Relationships: [
           {
@@ -759,17 +2904,348 @@ export type Database = {
             referencedRelation: "tenants"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "whatsapp_sessions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workspace_api_keys: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          expires_at: string | null
+          id: string
+          key_hash: string
+          key_prefix: string
+          label: string
+          last_used_at: string | null
+          organization_id: string
+          revoked_at: string | null
+          scopes: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string | null
+          id?: string
+          key_hash: string
+          key_prefix: string
+          label: string
+          last_used_at?: string | null
+          organization_id: string
+          revoked_at?: string | null
+          scopes?: string[]
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string | null
+          id?: string
+          key_hash?: string
+          key_prefix?: string
+          label?: string
+          last_used_at?: string | null
+          organization_id?: string
+          revoked_at?: string | null
+          scopes?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_api_keys_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_api_keys_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workspace_entitlements: {
+        Row: {
+          ai_paused: boolean
+          effective_limits: NonNullable<Json>
+          enabled_features: string[]
+          expires_at: string
+          is_trial: boolean
+          organization_id: string
+          plan_slug: string
+          read_only: boolean
+          subscription_status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ai_paused?: boolean
+          effective_limits?: NonNullable<Json>
+          enabled_features?: string[]
+          expires_at?: string
+          is_trial?: boolean
+          organization_id: string
+          plan_slug: string
+          read_only?: boolean
+          subscription_status: string
+          updated_at?: string
+        }
+        Update: {
+          ai_paused?: boolean
+          effective_limits?: NonNullable<Json>
+          enabled_features?: string[]
+          expires_at?: string
+          is_trial?: boolean
+          organization_id?: string
+          plan_slug?: string
+          read_only?: boolean
+          subscription_status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_entitlements_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workspace_invites: {
+        Row: {
+          created_at: string
+          email: string
+          id: string
+          invited_by: string
+          role: string
+          status: string
+          updated_at: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+          id?: string
+          invited_by: string
+          role: string
+          status?: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: string
+          invited_by?: string
+          role?: string
+          status?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_invites_invited_by_fkey"
+            columns: ["invited_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_invites_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workspace_privacy_settings: {
+        Row: {
+          ai_disclosure_enabled: boolean
+          ai_disclosure_text: string
+          opt_out_model_training: boolean
+          organization_id: string
+          retention_days: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ai_disclosure_enabled?: boolean
+          ai_disclosure_text?: string
+          opt_out_model_training?: boolean
+          organization_id: string
+          retention_days?: number
+          updated_at?: string
+        }
+        Update: {
+          ai_disclosure_enabled?: boolean
+          ai_disclosure_text?: string
+          opt_out_model_training?: boolean
+          organization_id?: string
+          retention_days?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_privacy_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
         ]
       }
     }
     Views: {
-      [_ in never]: never
+      whatsapp_sessions_safe: {
+        Row: {
+          connected_at: string | null
+          connection_status: string | null
+          created_at: string | null
+          id: string | null
+          last_seen_at: string | null
+          phone_last4: string | null
+          risk_ack_at: string | null
+          risk_ack_version: string | null
+          status: Database["public"]["Enums"]["sessao_status"] | null
+          tenant_id: string | null
+          user_id: string | null
+          workspace_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          connected_at?: string | null
+          connection_status?: string | null
+          created_at?: string | null
+          id?: string | null
+          last_seen_at?: string | null
+          phone_last4?: string | null
+          risk_ack_at?: string | null
+          risk_ack_version?: string | null
+          status?: Database["public"]["Enums"]["sessao_status"] | null
+          tenant_id?: string | null
+          user_id?: string | null
+          workspace_id?: string | null
+        }
+        Update: {
+          connected_at?: string | null
+          connection_status?: string | null
+          created_at?: string | null
+          id?: string | null
+          last_seen_at?: string | null
+          phone_last4?: string | null
+          risk_ack_at?: string | null
+          risk_ack_version?: string | null
+          status?: Database["public"]["Enums"]["sessao_status"] | null
+          tenant_id?: string | null
+          user_id?: string | null
+          workspace_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_sessions_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_sessions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
+      acquire_ai_rate_limit: {
+        Args: { p_tenant_id: string; p_user_id: string }
+        Returns: Json
+      }
+      admin_assign_user_tenant: {
+        Args: {
+          p_role?: Database["public"]["Enums"]["member_role"]
+          p_tenant_id: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      admin_list_users: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          created_at: string
+          email: string
+          id: string
+          is_super_admin: boolean
+          last_sign_in_at: string
+          nome: string
+          workspaces: Json
+        }[]
+      }
+      admin_platform_stats: { Args: Record<PropertyKey, never>; Returns: Json }
+      admin_remove_user_tenant: {
+        Args: { p_tenant_id: string; p_user_id: string }
+        Returns: undefined
+      }
+      admin_toggle_super_admin: {
+        Args: { p_is_super: boolean; p_user_id: string }
+        Returns: undefined
+      }
+      admin_update_tenant: {
+        Args: { p_ia_ativa: boolean; p_plano: string; p_tenant_id: string }
+        Returns: undefined
+      }
+      check_workspace_feature: {
+        Args: { p_feature_key: string; p_organization_id: string }
+        Returns: boolean
+      }
+      complete_automation_idempotency: {
+        Args: {
+          p_error_message?: string
+          p_external_ref?: string
+          p_record_id: string
+          p_status: string
+        }
+        Returns: undefined
+      }
+      consume_ai_weekly_quota: {
+        Args: { p_chars: number; p_user_id: string }
+        Returns: Json
+      }
+      consume_tenant_automation_quota: {
+        Args: { p_count_lead?: boolean; p_tenant_id: string }
+        Returns: Json
+      }
       create_tenant: { Args: { p_nome: string }; Returns: string }
       dashboard_metrics: {
         Args: { p_dias?: number; p_tenant: string }
         Returns: Json
+      }
+      ensure_workspace: { Args: { p_nome?: string }; Returns: string }
+      find_unconfirmed_auth_user_by_email: {
+        Args: { p_email: string }
+        Returns: {
+          email: string
+          email_confirmed_at: string
+          user_id: string
+        }[]
+      }
+      get_ai_weekly_usage: { Args: Record<PropertyKey, never>; Returns: Json }
+      has_active_subscription: { Args: { org_id: string }; Returns: boolean }
+      has_org_role: {
+        Args: { allowed_roles: string[]; org_id: string }
+        Returns: boolean
       }
       has_role: {
         Args: { roles: Database["public"]["Enums"]["member_role"][]; t: string }
@@ -791,41 +3267,71 @@ export type Database = {
         }
         Returns: Json
       }
-      get_ai_weekly_usage: { Args: never; Returns: Json }
       is_member: { Args: { t: string }; Returns: boolean }
-      is_super_admin: { Args: never; Returns: boolean }
-      admin_platform_stats: { Args: never; Returns: Json }
-      admin_list_users: {
-        Args: never
-        Returns: Array<{
-          id: string
-          email: string
-          nome: string
-          is_super_admin: boolean
-          created_at: string
-          last_sign_in_at: string | null
-          workspaces: Json
-        }>
-      }
-      admin_toggle_super_admin: {
-        Args: { p_user_id: string; p_is_super: boolean }
-        Returns: undefined
-      }
-      admin_assign_user_tenant: {
-        Args: {
-          p_user_id: string
-          p_tenant_id: string
-          p_role?: Database["public"]["Enums"]["member_role"]
+      is_org_member: { Args: { org_id: string }; Returns: boolean }
+      is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      refresh_workspace_entitlements: {
+        Args: { p_organization_id: string }
+        Returns: {
+          ai_paused: boolean
+          effective_limits: NonNullable<Json>
+          enabled_features: string[]
+          expires_at: string
+          is_trial: boolean
+          organization_id: string
+          plan_slug: string
+          read_only: boolean
+          subscription_status: string
+          updated_at: string
         }
+        SetofOptions: {
+          from: "*"
+          to: "workspace_entitlements"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      refund_ai_weekly_quota: {
+        Args: { p_chars: number; p_user_id: string }
         Returns: undefined
       }
-      admin_remove_user_tenant: {
-        Args: { p_user_id: string; p_tenant_id: string }
-        Returns: undefined
+      release_ai_in_flight: { Args: { p_user_id: string }; Returns: undefined }
+      reserve_and_debit_ai_credits: {
+        Args: {
+          p_action_type: string
+          p_actor_user_id?: string
+          p_idempotency_key: string
+          p_metadata?: Json
+          p_organization_id: string
+        }
+        Returns: Json
       }
-      admin_update_tenant: {
-        Args: { p_tenant_id: string; p_plano: string; p_ia_ativa: boolean }
-        Returns: undefined
+      reserve_automation_idempotency: {
+        Args: {
+          p_idempotency_key: string
+          p_lock_seconds?: number
+          p_tenant_id: string
+          p_workflow_code: string
+        }
+        Returns: Json
+      }
+      tenant_has_active_subscription: { Args: { t: string }; Returns: boolean }
+      update_whatsapp_session_status: {
+        Args: {
+          p_event_at?: string
+          p_phone_last4?: string
+          p_status: string
+          p_waha_session_name: string
+        }
+        Returns: {
+          connected_at: string
+          connection_status: string
+          id: string
+          last_seen_at: string
+          phone_last4: string
+          tenant_id: string
+          workspace_id: string
+        }[]
       }
     }
     Enums: {
@@ -852,14 +3358,144 @@ export type Database = {
   }
 }
 
-export type Tables<T extends keyof Database['public']['Tables']> =
-  Database['public']['Tables'][T]['Row']
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
 
-export type TablesInsert<T extends keyof Database['public']['Tables']> =
-  Database['public']['Tables'][T]['Insert']
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
 
-export type TablesUpdate<T extends keyof Database['public']['Tables']> =
-  Database['public']['Tables'][T]['Update']
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
 
-export type Enums<T extends keyof Database['public']['Enums']> =
-  Database['public']['Enums'][T]
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {
+      agenda_status: [
+        "agendado",
+        "confirmado",
+        "cancelado",
+        "concluido",
+        "faltou",
+      ],
+      member_role: ["owner", "admin", "agente"],
+      msg_direcao: ["in", "out"],
+      msg_remetente: ["lead", "ia", "humano"],
+      msg_tipo: ["texto", "audio", "imagem", "pdf", "outro"],
+      sessao_status: [
+        "STOPPED",
+        "STARTING",
+        "SCAN_QR_CODE",
+        "WORKING",
+        "FAILED",
+      ],
+    },
+  },
+} as const

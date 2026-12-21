@@ -15,6 +15,32 @@ import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limi
 import { extractClientIp, verifyCsrfOrigin } from "@/lib/security/session";
 import { emitSecurityEvent } from "@/lib/security/audit";
 
+function getStripeErrorMeta(err: unknown): { code?: string; param?: string; message: string } {
+  if (err && typeof err === "object") {
+    const obj = err as { code?: unknown; param?: unknown; message?: unknown };
+    return {
+      code: typeof obj.code === "string" ? obj.code : undefined,
+      param: typeof obj.param === "string" ? obj.param : undefined,
+      message: typeof obj.message === "string" ? obj.message : String(err),
+    };
+  }
+  return { message: err instanceof Error ? err.message : String(err ?? "") };
+}
+
+function isStripeMissingPriceError(err: unknown): boolean {
+  const { code, param, message } = getStripeErrorMeta(err);
+  if (/no such price/i.test(message)) return true;
+  if (code === "resource_missing" && param && /price/i.test(param)) return true;
+  return false;
+}
+
+function isStripeMissingCustomerError(err: unknown): boolean {
+  const { code, param, message } = getStripeErrorMeta(err);
+  if (/no such customer/i.test(message)) return true;
+  if (code === "resource_missing" && param && /customer/i.test(param)) return true;
+  return false;
+}
+
 export async function POST(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") || crypto.randomUUID();
   const ipAddress = extractClientIp(req);
@@ -215,39 +241,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Record pending subscription intent
-    await admin.from("subscriptions").upsert(
-      {
-        organization_id: organizationId,
-        plan_id: plan.id,
-        stripe_customer_id: stripeCustomerId,
-        stripe_price_id: stripePriceId,
-        status: "pending",
-      },
-      { onConflict: "organization_id" }
-    );
-
     const origin = resolvePublicAppOrigin(req.nextUrl.origin);
+    const lookupKey = `flowik_${planSlug}_${billingInterval}`;
 
-    const session = await stripe.checkout.sessions.create({
-      mode: "subscription",
-      customer: stripeCustomerId,
-      currency,
-      line_items: [{ price: stripePriceId, quantity: 1 }],
-      payment_method_collection: "always",
-      allow_promotion_codes: false,
-      billing_address_collection: "required",
-      client_reference_id: organizationId ?? undefined,
-      metadata: {
-        user_id: user.id,
-        organization_id: organizationId,
-        plan_id: plan.id,
-        plan_slug: plan.slug,
-        billing_interval: billingInterval,
+    const createCheckoutSession = (customerId: string, priceId: string) =>
+      stripe.checkout.sessions.create({
+        mode: "subscription",
+        customer: customerId,
         currency,
-      },
-      subscription_data: {
-        trial_period_days: PLAN_PRICING_MATRIX[planSlug].trialDays,
+        line_items: [{ price: priceId, quantity: 1 }],
+        payment_method_collection: "always",
+        allow_promotion_codes: false,
+        billing_address_collection: "required",
+        client_reference_id: organizationId ?? undefined,
         metadata: {
           user_id: user.id,
           organization_id: organizationId,
@@ -256,10 +262,136 @@ export async function POST(req: NextRequest) {
           billing_interval: billingInterval,
           currency,
         },
-      },
-      success_url: `${origin}/onboarding?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/billing?checkout=canceled`,
-    });
+        subscription_data: {
+          trial_period_days: PLAN_PRICING_MATRIX[planSlug].trialDays,
+          metadata: {
+            user_id: user.id,
+            organization_id: organizationId,
+            plan_id: plan.id,
+            plan_slug: plan.slug,
+            billing_interval: billingInterval,
+            currency,
+          },
+        },
+        success_url: `${origin}/onboarding?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${origin}/billing?checkout=canceled`,
+      });
+
+    const recreateStripeCustomer = async () => {
+      const freshCustomer = await stripe.customers.create({
+        email: user.email,
+        name: user.user_metadata?.full_name ?? undefined,
+        metadata: {
+          user_id: user.id,
+          organization_id: organizationId,
+        },
+      });
+      await admin.from("stripe_customers").upsert(
+        {
+          user_id: user.id,
+          organization_id: organizationId,
+          stripe_customer_id: freshCustomer.id,
+        },
+        { onConflict: "organization_id" }
+      );
+      return freshCustomer.id;
+    };
+
+    let activeCustomerId = stripeCustomerId;
+    let activePriceId = stripePriceId;
+    let triedCustomerRecovery = false;
+    let triedPriceLookupRecovery = false;
+    let session: Awaited<ReturnType<typeof createCheckoutSession>> | null = null;
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        session = await createCheckoutSession(activeCustomerId, activePriceId);
+        break;
+      } catch (err) {
+        if (isStripeMissingCustomerError(err) && !triedCustomerRecovery) {
+          triedCustomerRecovery = true;
+          activeCustomerId = await recreateStripeCustomer();
+          continue;
+        }
+        if (isStripeMissingPriceError(err) && !triedPriceLookupRecovery) {
+          triedPriceLookupRecovery = true;
+          const lookedUp = await stripe.prices.list({
+            lookup_keys: [lookupKey],
+            active: true,
+            limit: 1,
+          });
+          const fallbackPriceId = lookedUp.data[0]?.id;
+          if (fallbackPriceId && fallbackPriceId !== activePriceId) {
+            activePriceId = fallbackPriceId;
+            continue;
+          }
+          await emitSecurityEvent({
+            organizationId,
+            requestId,
+            actorUserId: user.id,
+            eventType: "billing_checkout_price_mode_mismatch",
+            resource: "api:billing:write",
+            severity: "warning",
+            ipAddress,
+            metadata: { planSlug, billingInterval, lookupKey },
+          });
+          return NextResponse.json(
+            {
+              error:
+                "Os preços deste plano não correspondem à conta ou ao modo Stripe configurado no servidor (ex.: chave de teste com preços de produção). Verifique STRIPE_SECRET_KEY no Cloudflare.",
+              code: "stripe_price_mode_mismatch",
+            },
+            { status: 422 }
+          );
+        }
+        if (isStripeMissingPriceError(err)) {
+          await emitSecurityEvent({
+            organizationId,
+            requestId,
+            actorUserId: user.id,
+            eventType: "billing_checkout_price_mode_mismatch",
+            resource: "api:billing:write",
+            severity: "warning",
+            ipAddress,
+            metadata: { planSlug, billingInterval, lookupKey },
+          });
+          return NextResponse.json(
+            {
+              error:
+                "Os preços deste plano não correspondem à conta ou ao modo Stripe configurado no servidor (ex.: chave de teste com preços de produção). Verifique STRIPE_SECRET_KEY no Cloudflare.",
+              code: "stripe_price_mode_mismatch",
+            },
+            { status: 422 }
+          );
+        }
+        throw err;
+      }
+    }
+
+    if (!session) {
+      return NextResponse.json({ error: "Checkout creation failed" }, { status: 500 });
+    }
+
+    // Only record pending subscription intent AFTER Stripe Checkout session succeeded,
+    // and never downgrade an already active/trialing subscription to pending.
+    const { data: existingSub } = await admin
+      .from("subscriptions")
+      .select("status")
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+
+    if (existingSub?.status !== "active" && existingSub?.status !== "trialing") {
+      await admin.from("subscriptions").upsert(
+        {
+          organization_id: organizationId,
+          plan_id: plan.id,
+          stripe_customer_id: activeCustomerId,
+          stripe_price_id: activePriceId,
+          status: "pending",
+        },
+        { onConflict: "organization_id" }
+      );
+    }
 
     return NextResponse.json({
       checkoutUrl: session.url,

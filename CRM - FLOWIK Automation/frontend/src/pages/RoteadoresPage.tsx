@@ -70,7 +70,7 @@ function buildDefaultAgent(tipo: AgentType, tenantId: string): TablesInsert<'ai_
       tipo === 'suporte'
         ? 'Você é um especialista em suporte técnico. Sempre peça detalhes do ambiente antes de sugerir soluções.'
         : 'Você é um atendente virtual. Sempre cumprimente o cliente pelo nome e confirme o interesse antes de agir.',
-    horarios: defaultHorarios() as unknown as import('@/types/database').Json,
+    horarios: defaultHorarios() as unknown as NonNullable<import('@/types/database').Json>,
     transferir_apos_minutos: 10,
   }
 }
@@ -151,7 +151,7 @@ function AgentConfigModal({
       agent_id: agent.id,
       tenant_id: agent.tenant_id,
       titulo: newKnow.titulo.trim(),
-      conteudo: newKnow.conteudo.trim() || null,
+      conteudo: newKnow.conteudo.trim(),
       criado_em: new Date().toISOString(),
     }
     update({ conhecimentos: [...agent.conhecimentos, entry] })
@@ -168,7 +168,7 @@ function AgentConfigModal({
       agent_id: agent.id,
       tenant_id: agent.tenant_id,
       nome: newSkill.nome.trim(),
-      descricao: newSkill.descricao.trim() || null,
+      descricao: newSkill.descricao.trim(),
       webhook_url: null,
       criado_em: new Date().toISOString(),
     }
@@ -182,13 +182,13 @@ function AgentConfigModal({
   const toggleHorario = (idx: number) => {
     const h = [...horarios]
     h[idx] = { ...h[idx], ativo: !h[idx].ativo }
-    update({ horarios: h as unknown as import('@/types/database').Json })
+    update({ horarios: h as unknown as NonNullable<import('@/types/database').Json> })
   }
 
   const setHorarioTime = (idx: number, field: 'inicio' | 'fim', val: string) => {
     const h = [...horarios]
     h[idx] = { ...h[idx], [field]: val }
-    update({ horarios: h as unknown as import('@/types/database').Json })
+    update({ horarios: h as unknown as NonNullable<import('@/types/database').Json> })
   }
 
   const isSuporte = agent.tipo === 'suporte'

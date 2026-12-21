@@ -62,7 +62,28 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ portalUrl: session.url });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to create portal session";
+    const obj = err && typeof err === "object" ? (err as { code?: unknown; param?: unknown; message?: unknown }) : null;
+    const message =
+      obj && typeof obj.message === "string"
+        ? obj.message
+        : err instanceof Error
+        ? err.message
+        : "Failed to create portal session";
+    const isMissingCustomer =
+      /no such customer/i.test(message) ||
+      (obj?.code === "resource_missing" && typeof obj?.param === "string" && /customer/i.test(obj.param));
+
+    if (isMissingCustomer) {
+      return NextResponse.json(
+        {
+          error:
+            "O cliente Stripe vinculado a este workspace pertence a outro modo ou conta (Teste vs Produção). Inicie um novo checkout após alinhar STRIPE_SECRET_KEY.",
+          code: "stripe_customer_mode_mismatch",
+        },
+        { status: 422 }
+      );
+    }
+
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
