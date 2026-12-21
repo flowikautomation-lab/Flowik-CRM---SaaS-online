@@ -97,26 +97,42 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       setLoading(true)
-      const { data, error } = await supabase
-        .from('tenants')
-        .select('*')
-        .order('criado_em', { ascending: true })
+      const [tenantsRes, memberRes] = await Promise.all([
+        supabase
+          .from('tenants')
+          .select('*')
+          .order('criado_em', { ascending: true }),
+        supabase
+          .from('tenant_members')
+          .select('tenant_id')
+          .eq('user_id', user.id),
+      ])
 
-      if (error) {
-        console.warn('Aviso ao buscar tenants:', error.message)
+      if (tenantsRes.error) {
+        console.warn('Aviso ao buscar tenants:', tenantsRes.error.message)
         setTenants([])
         setCurrentTenant(null)
         setSubscription(null)
         return
       }
 
-      const tenantList = (data || []) as Tenant[]
+      const tenantList = (tenantsRes.data || []) as Tenant[]
+      const ownTenantIds = new Set(
+        ((memberRes.data || []) as Array<{ tenant_id: string }>).map((m) => m.tenant_id)
+      )
       setTenants(tenantList)
 
       const savedTenantId = localStorage.getItem('tenant-id')
       let active: Tenant | null = null
-      if (savedTenantId && tenantList.some((t) => t.id === savedTenantId)) {
+      if (
+        savedTenantId &&
+        tenantList.some((t) => t.id === savedTenantId) &&
+        (ownTenantIds.size === 0 || ownTenantIds.has(savedTenantId))
+      ) {
         active = tenantList.find((t) => t.id === savedTenantId) || null
+      } else if (ownTenantIds.size > 0) {
+        active = tenantList.find((t) => ownTenantIds.has(t.id)) || tenantList[0] || null
+        if (active) localStorage.setItem('tenant-id', active.id)
       } else if (tenantList.length > 0) {
         active = tenantList[0]
         localStorage.setItem('tenant-id', tenantList[0].id)

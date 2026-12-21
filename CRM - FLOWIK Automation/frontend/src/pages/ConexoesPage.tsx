@@ -102,6 +102,7 @@ export function ConexoesPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [qrModalOpen, setQrModalOpen] = useState(false)
+  const [disconnectingId, setDisconnectingId] = useState<string | null>(null)
 
   const [unofficialApis, setUnofficialApis] = useState<SafeApiConfig[]>([])
   const [loadingApis, setLoadingApis] = useState(false)
@@ -151,7 +152,7 @@ export function ConexoesPage() {
       }
       setLoadError(null)
       try {
-        const res = await fetch('/api/integrations/whatsapp/status', {
+        const res = await fetch('/api/integrations/whatsapp/status?sync=1', {
           method: 'GET',
           credentials: 'include',
           cache: 'no-store',
@@ -186,6 +187,60 @@ export function ConexoesPage() {
   useEffect(() => {
     void loadManagedWhatsApp()
   }, [loadManagedWhatsApp])
+
+  // Realtime updates scoped strictly to the active workspace/tenant
+  useEffect(() => {
+    const filterCol = currentTenant?.organization_id ? 'workspace_id' : currentTenant?.id ? 'tenant_id' : null
+    const filterVal = currentTenant?.organization_id || currentTenant?.id || null
+    if (!filterCol || !filterVal) return
+
+    const channel = supabase
+      .channel(`conexoes-wa-${filterVal}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'whatsapp_sessions',
+          filter: `${filterCol}=eq.${filterVal}`,
+        },
+        () => {
+          void loadManagedWhatsApp({ silent: true })
+        }
+      )
+      .subscribe()
+
+    return () => {
+      void supabase.removeChannel(channel)
+    }
+  }, [currentTenant?.organization_id, currentTenant?.id, loadManagedWhatsApp])
+
+  const handleDisconnectSession = async (sessionId: string) => {
+    if (!currentTenant?.organization_id || disconnectingId) return
+    setDisconnectingId(sessionId)
+    try {
+      const res = await fetch('/api/integrations/whatsapp/disconnect', {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-organization-id': currentTenant.organization_id,
+        },
+        body: JSON.stringify({ sessionId }),
+      })
+      if (!res.ok) {
+        toast.error('Não foi possível desconectar este número agora.')
+        return
+      }
+      toast.success('Número desconectado e sessão removida do WAHA.')
+      await loadManagedWhatsApp({ silent: true })
+    } catch {
+      toast.error('Erro de conexão ao desconectar.')
+    } finally {
+      setDisconnectingId(null)
+    }
+  }
 
   const handleSaveUnofficialApi = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -261,14 +316,17 @@ export function ConexoesPage() {
     }
   }
 
-  const webhookUrl = `${import.meta.env.VITE_SUPABASE_URL || 'https://seu-projeto.supabase.co'}/functions/v1/waha-webhook`
+  const webhookUrl = import.meta.env.VITE_SUPABASE_URL
+    ? `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/waha-webhook`
+    : `${window.location.origin}/api/webhooks/waha`
 
   const copyText = (text: string, label: string) => {
     void navigator.clipboard.writeText(text)
     toast.success(`${label} copiada.`)
   }
 
-  const primarySession = sessions[0] ?? null
+  const activeSessions = sessions.filter((s) => s.status !== 'disconnected')
+  const primarySession = activeSessions[0] ?? null
   const primaryStatus: WhatsAppServerStatus = primarySession?.status ?? 'disconnected'
   const primaryBadge = MANAGED_STATUS_STYLE[primaryStatus]
   const isConnected = primaryStatus === 'connected'
@@ -373,7 +431,7 @@ export function ConexoesPage() {
 
             {/* Lista de sessões ou estado vazio */}
             <div className="lg:col-span-7">
-              {sessions.length === 0 || primaryStatus === 'disconnected' ? (
+              {activeSessions.length === 0 ? (
                 <EmptyStateCard
                   icon={Radio}
                   title="Nenhuma conexão WhatsApp ativa"
@@ -387,7 +445,7 @@ export function ConexoesPage() {
                 />
               ) : (
                 <div className="grid grid-cols-1 gap-4">
-                  {sessions.map((sess) => {
+                  {activeSessions.map((sess) => {
                     const st = MANAGED_STATUS_STYLE[sess.status]
                     const phone = sess.phoneMasked || formatMaskedPhoneClient(sess.phoneLast4)
                     return (
@@ -420,6 +478,15 @@ export function ConexoesPage() {
                             onClick={() => setQrModalOpen(true)}
                           >
                             {sess.status === 'connected' ? 'Gerenciar' : 'Exibir QR'}
+                          </FintechButton>
+                          <FintechButton
+                            variant="ghost"
+                            size="sm"
+                            loading={disconnectingId === sess.id}
+                            onClick={() => void handleDisconnectSession(sess.id)}
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-[var(--crm-danger-text)]" />
+                            <span className="text-[var(--crm-danger-text)]">Desconectar</span>
                           </FintechButton>
                         </div>
                       </FintechCard>

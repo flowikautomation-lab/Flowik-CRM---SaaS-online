@@ -110,6 +110,43 @@ export async function GET(req: NextRequest) {
   try {
     qr = await adapter.getQrImage(session.waha_session_name);
   } catch (err) {
+    if (err instanceof WahaSessionNotFoundError) {
+      await repo.updateStatusViaRpc({
+        wahaSessionName: session.waha_session_name,
+        status: "disconnected",
+        phoneLast4: null,
+      });
+      await repo.syncChannelIntegrationStatus({
+        workspaceId: auth.ctx.organizationId,
+        tenantId: session.tenant_id,
+        status: "disconnected",
+        actorUserId: auth.ctx.userId,
+      });
+    } else if (err instanceof WahaQrNotReadyError && adapter.mode === "live") {
+      try {
+        const liveStatus = await adapter.getSessionStatus(session.waha_session_name);
+        if (liveStatus.status === "connected") {
+          await repo.updateStatusViaRpc({
+            wahaSessionName: session.waha_session_name,
+            status: "connected",
+            phoneLast4: liveStatus.phoneLast4,
+          });
+          await repo.syncChannelIntegrationStatus({
+            workspaceId: auth.ctx.organizationId,
+            tenantId: session.tenant_id,
+            status: "connected",
+            actorUserId: auth.ctx.userId,
+          });
+          return jsonNoStore(
+            { error: "WhatsApp já está conectado.", status: "connected", code: "already_connected" },
+            { status: 409 }
+          );
+        }
+      } catch {
+        // Proceed with qr_not_ready error below
+      }
+    }
+
     const code =
       err instanceof WahaSessionNotFoundError
         ? "session_not_found"

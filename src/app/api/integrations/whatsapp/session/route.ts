@@ -13,6 +13,7 @@ import {
 import { getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
 import {
   WahaCapacityError,
+  WahaSessionNotFoundError,
   WahaUnavailableError,
   getWahaAdapter,
 } from "@/lib/whatsapp/waha-adapter";
@@ -120,7 +121,7 @@ export async function POST(req: NextRequest) {
 
   let config;
   try {
-    config = getWahaRuntimeConfig();
+    config = getWahaRuntimeConfig(req.nextUrl.origin);
   } catch {
     await emitSecurityEvent({
       organizationId: auth.ctx.organizationId,
@@ -142,13 +143,60 @@ export async function POST(req: NextRequest) {
   const existingSessions = await repo.listWorkspaceSessions(auth.ctx.organizationId);
   const activeSessions = existingSessions.filter((s) => isActiveWhatsAppStatus(s.connection_status));
   const reusable = !forceNew ? existingSessions[0] ?? null : null;
+  const adapter = getWahaAdapter();
 
-  // Return immediately when reusing an already connected session
+  // Reconcile reusable connected session directly against live WAHA before returning early
   if (reusable && reusable.connection_status === "connected" && !forceNew) {
-    return jsonNoStore(
-      { session: toSafeWhatsAppSessionDTO(reusable), reused: true },
-      { status: 200 }
-    );
+    if (adapter.mode === "live") {
+      try {
+        const liveSnap = await adapter.getSessionStatus(reusable.waha_session_name);
+        if (liveSnap.status === "connected") {
+          return jsonNoStore(
+            { session: toSafeWhatsAppSessionDTO(reusable), reused: true },
+            { status: 200 }
+          );
+        }
+        await repo.updateStatusViaRpc({
+          wahaSessionName: reusable.waha_session_name,
+          status: liveSnap.status,
+          phoneLast4: liveSnap.phoneLast4,
+        });
+        await repo.syncChannelIntegrationStatus({
+          workspaceId: auth.ctx.organizationId,
+          tenantId: reusable.tenant_id,
+          status: liveSnap.status === "failed" ? "error" : "disconnected",
+          actorUserId: auth.ctx.userId,
+        });
+        reusable.connection_status = liveSnap.status;
+      } catch (err) {
+        if (err instanceof WahaSessionNotFoundError) {
+          await repo.updateStatusViaRpc({
+            wahaSessionName: reusable.waha_session_name,
+            status: "disconnected",
+            phoneLast4: null,
+          });
+          await repo.syncChannelIntegrationStatus({
+            workspaceId: auth.ctx.organizationId,
+            tenantId: reusable.tenant_id,
+            status: "disconnected",
+            actorUserId: auth.ctx.userId,
+          });
+          reusable.connection_status = "disconnected";
+          reusable.phone_last4 = null;
+          reusable.connected_at = null;
+        } else {
+          return jsonNoStore(
+            { session: toSafeWhatsAppSessionDTO(reusable), reused: true },
+            { status: 200 }
+          );
+        }
+      }
+    } else {
+      return jsonNoStore(
+        { session: toSafeWhatsAppSessionDTO(reusable), reused: true },
+        { status: 200 }
+      );
+    }
   }
 
   const limits = getEffectiveWorkspaceLimits({
@@ -219,7 +267,7 @@ export async function POST(req: NextRequest) {
   }
 
   const managedSessionName = reusable?.waha_session_name || generateManagedSessionName();
-  const adapter = getWahaAdapter();
+  let effectiveSessionName = managedSessionName;
   let snapshot;
   try {
     snapshot = await adapter.createAndStartSession({
@@ -228,46 +276,100 @@ export async function POST(req: NextRequest) {
       webhookHmacSecret: config.webhookHmacSecret || "",
     });
   } catch (err) {
-    if (err instanceof WahaCapacityError) {
+    if (err instanceof WahaCapacityError && managedSessionName !== "default") {
+      // WAHA Core supports only a single session named "default".
+      // Claim it strictly if NO other workspace holds an active "default" session.
+      let canTryDefault = true;
+      try {
+        const existingDefault = await repo.findSessionByWahaName("default");
+        if (
+          existingDefault &&
+          existingDefault.workspace_id !== auth.ctx.organizationId &&
+          isActiveWhatsAppStatus(existingDefault.connection_status)
+        ) {
+          try {
+            const liveDefault = await adapter.getSessionStatus("default");
+            if (isActiveWhatsAppStatus(liveDefault.status)) {
+              canTryDefault = false;
+            } else {
+              await repo.updateStatusViaRpc({
+                wahaSessionName: "default",
+                status: liveDefault.status,
+                phoneLast4: liveDefault.phoneLast4,
+              });
+            }
+          } catch (defaultErr) {
+            if (defaultErr instanceof WahaSessionNotFoundError) {
+              await repo.updateStatusViaRpc({
+                wahaSessionName: "default",
+                status: "disconnected",
+                phoneLast4: null,
+              });
+            } else {
+              canTryDefault = false;
+            }
+          }
+        }
+      } catch {
+        canTryDefault = false;
+      }
+
+      if (canTryDefault) {
+        try {
+          snapshot = await adapter.createAndStartSession({
+            sessionName: "default",
+            webhookUrl: config.webhookPublicUrl,
+            webhookHmacSecret: config.webhookHmacSecret || "",
+          });
+          effectiveSessionName = "default";
+        } catch {
+          snapshot = undefined;
+        }
+      }
+    }
+
+    if (!snapshot) {
+      if (err instanceof WahaCapacityError) {
+        await emitSecurityEvent({
+          organizationId: auth.ctx.organizationId,
+          requestId: auth.ctx.requestId,
+          actorUserId: auth.ctx.userId,
+          eventType: "whatsapp_capacity_exceeded",
+          resource: "api:whatsapp:manage",
+          severity: "warning",
+          ipAddress: auth.ctx.ipAddress,
+          metadata: { reason: "waha_upstream_capacity" },
+        });
+        return jsonNoStore(
+          {
+            error: "Não foi possível gerar o QR agora. Tente novamente em instantes.",
+            status: "no_capacity",
+            code: "no_capacity",
+          },
+          { status: 503 }
+        );
+      }
+
+      const isUnavailable = err instanceof WahaUnavailableError;
       await emitSecurityEvent({
         organizationId: auth.ctx.organizationId,
         requestId: auth.ctx.requestId,
         actorUserId: auth.ctx.userId,
-        eventType: "whatsapp_capacity_exceeded",
+        eventType: "whatsapp_session_failed",
         resource: "api:whatsapp:manage",
         severity: "warning",
         ipAddress: auth.ctx.ipAddress,
-        metadata: { reason: "waha_upstream_capacity" },
+        metadata: { reason: isUnavailable ? "waha_unavailable" : "adapter_error" },
       });
       return jsonNoStore(
         {
           error: "Não foi possível gerar o QR agora. Tente novamente em instantes.",
-          status: "no_capacity",
-          code: "no_capacity",
+          status: "error",
+          code: "waha_unavailable",
         },
         { status: 503 }
       );
     }
-
-    const isUnavailable = err instanceof WahaUnavailableError;
-    await emitSecurityEvent({
-      organizationId: auth.ctx.organizationId,
-      requestId: auth.ctx.requestId,
-      actorUserId: auth.ctx.userId,
-      eventType: "whatsapp_session_failed",
-      resource: "api:whatsapp:manage",
-      severity: "warning",
-      ipAddress: auth.ctx.ipAddress,
-      metadata: { reason: isUnavailable ? "waha_unavailable" : "adapter_error" },
-    });
-    return jsonNoStore(
-      {
-        error: "Não foi possível gerar o QR agora. Tente novamente em instantes.",
-        status: "error",
-        code: "waha_unavailable",
-      },
-      { status: 503 }
-    );
   }
 
   const nowIso = new Date().toISOString();
@@ -275,7 +377,8 @@ export async function POST(req: NextRequest) {
     id: reusable?.id,
     workspaceId: auth.ctx.organizationId,
     tenantId,
-    wahaSessionName: managedSessionName,
+    userId: auth.ctx.userId,
+    wahaSessionName: effectiveSessionName,
     status: snapshot.status,
     phoneLast4: snapshot.phoneLast4,
     riskAckVersion: parsed.data.riskAckVersion || CURRENT_RISK_ACK_VERSION,

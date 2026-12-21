@@ -7,6 +7,29 @@ const VALID_PROVIDERS = ['w-api', 'z-api', 'evolution', 'custom'] as const
 const SAFE_COLUMNS =
   'id, tenant_id, provider, nome, base_url, instance_id, token_masked, client_token_masked, ativo, criado_em, atualizado_em'
 
+function isSafeExternalHttpsUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw)
+    if (parsed.protocol !== 'https:') return false
+    const h = parsed.hostname.toLowerCase()
+    if (
+      h === 'localhost' ||
+      h === '127.0.0.1' ||
+      h === '::1' ||
+      h.endsWith('.local') ||
+      h.endsWith('.internal') ||
+      h.startsWith('10.') ||
+      h.startsWith('192.168.') ||
+      h.startsWith('169.254.')
+    ) {
+      return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
@@ -40,6 +63,16 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Sem permissão neste workspace' }, 403)
     }
 
+    if (action !== 'list') {
+      const { data: hasRole } = await userClient.rpc('has_role', {
+        t: tenantId,
+        roles: ['owner', 'admin'],
+      })
+      if (!hasRole) {
+        return jsonResponse({ error: 'Apenas administradores podem gerenciar integrações.' }, 403)
+      }
+    }
+
     const admin = createClient(supabaseUrl, serviceKey)
 
     if (action === 'list') {
@@ -66,6 +99,9 @@ Deno.serve(async (req) => {
       }
       if (!nome || !baseUrl || !tokenRaw) {
         return jsonResponse({ error: 'Nome, URL Base e Token são obrigatórios' }, 400)
+      }
+      if (!isSafeExternalHttpsUrl(baseUrl)) {
+        return jsonResponse({ error: 'URL da API deve usar HTTPS público válido.' }, 400)
       }
 
       const encryptedToken = await encryptSecret(tokenRaw)

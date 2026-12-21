@@ -181,6 +181,40 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Idempotently provision an isolated workspace for newly verified accounts
+  try {
+    const { data: existingMembership } = await admin
+      .from("organization_members")
+      .select("organization_id")
+      .eq("user_id", row.user_id)
+      .limit(1)
+      .maybeSingle();
+
+    if (!existingMembership?.organization_id) {
+      const { data: newOrg } = await admin
+        .from("organizations")
+        .insert({
+          name: `${normalizedEmail.split("@")[0]}'s Workspace`,
+          slug: `org-${row.user_id.slice(0, 8)}-${Date.now().toString(36)}`,
+          owner_id: row.user_id,
+          onboarding_completed: false,
+          onboarding_step: 1,
+        })
+        .select("id")
+        .single();
+
+      if (newOrg?.id) {
+        await admin.from("organization_members").insert({
+          organization_id: newOrg.id,
+          user_id: row.user_id,
+          role: "owner",
+        });
+      }
+    }
+  } catch {
+    // Non-fatal; callback / onboarding also ensures workspace provisioning
+  }
+
   return NextResponse.json(
     { ok: true, verified: true },
     { status: 200, headers: NO_STORE_HEADERS }

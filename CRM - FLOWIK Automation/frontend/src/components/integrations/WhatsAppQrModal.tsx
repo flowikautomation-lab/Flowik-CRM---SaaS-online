@@ -317,7 +317,7 @@ export function WhatsAppQrModal({
   const checkStatus = useCallback(
     async (opts?: { silent?: boolean; forceQrIfPending?: boolean }) => {
       try {
-        const res = await fetch('/api/integrations/whatsapp/status', {
+        const res = await fetch('/api/integrations/whatsapp/status?sync=1', {
           method: 'GET',
           headers: buildHeaders({ Accept: 'application/json' }),
           credentials: 'same-origin',
@@ -474,7 +474,7 @@ export function WhatsAppQrModal({
     setTestingStatus(true)
     setTestFeedback(null)
     try {
-      const res = await fetch('/api/integrations/whatsapp/status', {
+      const res = await fetch('/api/integrations/whatsapp/status?sync=1', {
         method: 'GET',
         headers: buildHeaders({ Accept: 'application/json' }),
         credentials: 'same-origin',

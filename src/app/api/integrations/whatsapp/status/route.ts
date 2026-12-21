@@ -7,7 +7,12 @@ import {
   CURRENT_RISK_ACK_VERSION,
   isActiveWhatsAppStatus,
   toSafeWhatsAppSessionDTO,
+  type WhatsAppSessionRecord,
 } from "@/lib/whatsapp/types";
+import {
+  WahaSessionNotFoundError,
+  getWahaAdapter,
+} from "@/lib/whatsapp/waha-adapter";
 import {
   createSupabaseWhatsAppRepository,
   getWhatsAppSessionRepository,
@@ -31,8 +36,9 @@ function attachNoStore(res: Response) {
 
 /**
  * GET /api/integrations/whatsapp/status
- * Reads session status STRICTLY from the database (never calls WAHA directly).
- * Returns masked phone, safe timestamps, and workspace plan limits.
+ * Reads workspace sessions from DB and reconciles active sessions (or latest when
+ * `?sync=1`) in real time against the live WAHA server so deleted/stopped sessions
+ * immediately transition to `disconnected` in Postgres and the UI.
  */
 export async function GET(req: NextRequest) {
   const auth = await authorizeWorkspaceRequest(req, "api:whatsapp:read", { skipCsrf: true });
@@ -60,17 +66,115 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const sessions = await repo.listWorkspaceSessions(auth.ctx.organizationId);
+  const rawSessions = await repo.listWorkspaceSessions(auth.ctx.organizationId);
+  const adapter = getWahaAdapter();
+  const forceSync = req.nextUrl.searchParams.get("sync") === "1";
+
+  let sessions: WhatsAppSessionRecord[] = rawSessions;
+  let syncStatus: "live_ok" | "waha_unreachable" | "db_only" = "db_only";
+
+  if (adapter.mode === "live" && rawSessions.length > 0) {
+    const toCheck = rawSessions.filter(
+      (s, idx) => s.connection_status !== "disconnected" || (forceSync && idx === 0)
+    );
+
+    if (toCheck.length > 0) {
+      let hadUnreachable = false;
+      const checkIds = new Set(toCheck.map((s) => s.id));
+      const updatedMap = new Map<string, WhatsAppSessionRecord>();
+
+      await Promise.all(
+        toCheck.map(async (sess) => {
+          try {
+            const live = await adapter.getSessionStatus(sess.waha_session_name);
+            const statusChanged = live.status !== sess.connection_status;
+            const phoneChanged = Boolean(live.phoneLast4 && live.phoneLast4 !== sess.phone_last4);
+
+            if (statusChanged || phoneChanged) {
+              const nowIso = new Date().toISOString();
+              await repo.updateStatusViaRpc({
+                wahaSessionName: sess.waha_session_name,
+                status: live.status,
+                phoneLast4: live.phoneLast4,
+                eventAt: nowIso,
+              });
+              if (statusChanged) {
+                await repo.syncChannelIntegrationStatus({
+                  workspaceId: auth.ctx.organizationId,
+                  tenantId: sess.tenant_id,
+                  status:
+                    live.status === "connected"
+                      ? "connected"
+                      : live.status === "failed"
+                        ? "error"
+                        : "disconnected",
+                  actorUserId: auth.ctx.userId,
+                });
+              }
+              updatedMap.set(sess.id, {
+                ...sess,
+                connection_status: live.status,
+                phone_last4:
+                  live.status === "disconnected"
+                    ? null
+                    : (live.phoneLast4 ?? sess.phone_last4),
+                connected_at:
+                  live.status === "connected"
+                    ? (sess.connected_at ?? nowIso)
+                    : live.status === "disconnected"
+                      ? null
+                      : sess.connected_at,
+                last_seen_at: nowIso,
+              });
+            }
+          } catch (err) {
+            if (err instanceof WahaSessionNotFoundError) {
+              if (sess.connection_status !== "disconnected") {
+                const nowIso = new Date().toISOString();
+                await repo.updateStatusViaRpc({
+                  wahaSessionName: sess.waha_session_name,
+                  status: "disconnected",
+                  phoneLast4: null,
+                  eventAt: nowIso,
+                });
+                await repo.syncChannelIntegrationStatus({
+                  workspaceId: auth.ctx.organizationId,
+                  tenantId: sess.tenant_id,
+                  status: "disconnected",
+                  actorUserId: auth.ctx.userId,
+                });
+                updatedMap.set(sess.id, {
+                  ...sess,
+                  connection_status: "disconnected",
+                  phone_last4: null,
+                  connected_at: null,
+                  last_seen_at: nowIso,
+                });
+              }
+            } else {
+              hadUnreachable = true;
+            }
+          }
+        })
+      );
+
+      sessions = rawSessions.map((s) => (checkIds.has(s.id) && updatedMap.has(s.id) ? updatedMap.get(s.id)! : s));
+      syncStatus = hadUnreachable ? "waha_unreachable" : "live_ok";
+    }
+  }
+
   const safeSessions = sessions.map(toSafeWhatsAppSessionDTO);
-  const activeNumbers = sessions.filter((s) => isActiveWhatsAppStatus(s.connection_status)).length;
+  const activeSafeSessions = safeSessions.filter((s) => isActiveWhatsAppStatus(s.status));
+  const activeNumbers = activeSafeSessions.length;
   const limits = getEffectiveWorkspaceLimits({
     planSlug: auth.ctx.entitlements.planSlug,
     isTrialing: auth.ctx.entitlements.isTrial,
   });
 
   return jsonNoStore({
-    session: safeSessions[0] ?? null,
+    session: activeSafeSessions[0] ?? safeSessions[0] ?? null,
     sessions: safeSessions,
+    syncStatus,
     planLimit: {
       maxNumbers: limits.maxWhatsappNumbers,
       activeNumbers,

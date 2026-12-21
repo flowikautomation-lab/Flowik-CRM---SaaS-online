@@ -290,12 +290,13 @@ function parseWahaSnapshot(raw: unknown, defaultStatus: WhatsAppSessionStatus): 
 }
 
 function isCoreLimitMessage(status: number, text: string): boolean {
-  if (status !== 422) return false;
+  if (status !== 422 && status !== 400) return false;
   const lower = text.toLowerCase();
   return (
     lower.includes("core") ||
+    lower.includes("only 'default'") ||
     lower.includes("only one session") ||
-    lower.includes("default") && lower.includes("session")
+    (lower.includes("default") && lower.includes("session"))
   );
 }
 
@@ -451,7 +452,7 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
         },
         body: JSON.stringify({ config: sessionConfig }),
       });
-      if (!putRes.ok && putRes.status !== 404 && putRes.status !== 405) {
+      if (!putRes.ok && putRes.status !== 400 && putRes.status !== 404 && putRes.status !== 405) {
         throw new WahaUnavailableError(`WAHA session update returned HTTP ${putRes.status}`);
       }
 
@@ -589,6 +590,7 @@ let overrideAdapter: WahaProviderAdapter | null = null;
 
 export function getWahaAdapter(): WahaProviderAdapter {
   if (overrideAdapter) return overrideAdapter;
+  if (process.env.NODE_ENV !== "test") return defaultHttpAdapter;
   const config = getWahaRuntimeConfig();
   return config.mode === "live" ? defaultHttpAdapter : defaultMockAdapter;
 }

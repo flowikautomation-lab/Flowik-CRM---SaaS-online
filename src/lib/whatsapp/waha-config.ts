@@ -1,5 +1,5 @@
 import { assertSafeExternalUrl } from "@/lib/security/validation";
-import { readServerEnv } from "@/lib/env";
+import { readServerEnv, resolvePublicAppOrigin } from "@/lib/env";
 
 export type WahaMode = "mock" | "live";
 
@@ -43,8 +43,14 @@ export function buildCfAccessHeaders(config: Pick<WahaRuntimeConfig, "cfAccessCl
   };
 }
 
-export function getWahaRuntimeConfig(): WahaRuntimeConfig {
-  const mode: WahaMode = readServerEnv("WAHA_MODE") === "live" ? "live" : "mock";
+export function getWahaRuntimeConfig(requestOrigin?: string): WahaRuntimeConfig {
+  const configuredMode = readServerEnv("WAHA_MODE");
+  const mode: WahaMode =
+    process.env.NODE_ENV === "test"
+      ? configuredMode === "live"
+        ? "live"
+        : "mock"
+      : "live";
   const rawBaseUrl = (readServerEnv("WAHA_BASE_URL") || DEFAULT_WAHA_BASE_URL)
     .trim()
     .replace(/\/+$/, "");
@@ -59,9 +65,9 @@ export function getWahaRuntimeConfig(): WahaRuntimeConfig {
       ? rawMax
       : DEFAULT_MAX_WAHA_SESSIONS;
 
-  const appOrigin = (readServerEnv("NEXT_PUBLIC_APP_URL") || "https://app.flowik.online")
-    .trim()
-    .replace(/\/+$/, "");
+  const fallbackOrigin =
+    requestOrigin?.trim() || readServerEnv("NEXT_PUBLIC_APP_URL") || "https://flowik.online";
+  const appOrigin = resolvePublicAppOrigin(fallbackOrigin).replace(/\/+$/, "");
 
   return {
     mode,

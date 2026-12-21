@@ -1,50 +1,164 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
+import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 
-Deno.serve(async (req) => {
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-webhook-secret, x-webhook-hmac, x-webhook-hmac-algorithm',
+}
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  })
+}
+
+function timingSafeEqualStr(a: string, b: string): boolean {
+  const enc = new TextEncoder()
+  const ab = enc.encode(a)
+  const bb = enc.encode(b)
+  if (ab.length !== bb.length) return false
+  let diff = 0
+  for (let i = 0; i < ab.length; i++) diff |= ab[i] ^ bb[i]
+  return diff === 0
+}
+
+async function verifyHmacHex(rawBody: string, secret: string, signatureHex: string, algHeader: string | null): Promise<boolean> {
+  const alg = (algHeader || 'sha512').toLowerCase() === 'sha256' ? 'SHA-256' : 'SHA-512'
+  const cleanHex = signatureHex.trim().toLowerCase().replace(/^sha(256|512)=/, '')
+  const enc = new TextEncoder()
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: alg }, false, ['sign'])
+  const sigBuf = await crypto.subtle.sign('HMAC', key, enc.encode(rawBody))
+  const computed = Array.from(new Uint8Array(sigBuf)).map((b) => b.toString(16).padStart(2, '0')).join('')
+  return timingSafeEqualStr(computed, cleanHex)
+}
+
+function mapStatus(raw: unknown): string {
+  const s = String(raw || '').trim().toUpperCase()
+  switch (s) {
+    case 'WORKING':
+    case 'CONNECTED':
+      return 'connected'
+    case 'SCAN_QR_CODE':
+    case 'SCAN_QR':
+    case 'QR':
+      return 'scan_qr'
+    case 'STARTING':
+    case 'CONNECTING':
+    case 'AUTHENTICATED':
+    case 'OPENING':
+      return 'connecting'
+    case 'FAILED':
+    case 'ERROR':
+    case 'CRASHED':
+      return 'failed'
+    default:
+      return 'disconnected'
+  }
+}
+
+function extractPhoneLast4(raw: unknown): string | null {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return null
+  const digits = String(raw).replace(/@.*$/, '').replace(/\D/g, '')
+  return digits.length >= 4 ? digits.slice(-4) : null
+}
+
+Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
-
   try {
-    const secret = req.headers.get('X-Webhook-Secret')
-    if (!secret) return jsonResponse({ error: 'Secret ausente' }, 401)
-
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    const admin = createClient(supabaseUrl, serviceKey)
+    const hmacSecret = (Deno.env.get('WAHA_WEBHOOK_HMAC_SECRET') || '').trim()
 
-    const payload = await req.json()
-    const sessionName = payload.session
+    const rawBody = await req.text()
+    let payload: Record<string, unknown>
+    try {
+      payload = JSON.parse(rawBody)
+    } catch {
+      return jsonResponse({ error: 'JSON inválido' }, 400)
+    }
+
+    const sessionName = String(payload.session || '').trim()
     if (!sessionName) return jsonResponse({ error: 'session ausente' }, 400)
+
+    const admin = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
 
     const { data: sess } = await admin
       .from('whatsapp_sessions')
-      .select('id')
-      .eq('session_name', sessionName)
-      .single()
+      .select('id, workspace_id, tenant_id, waha_session_name, session_name')
+      .or(`waha_session_name.eq.${sessionName},session_name.eq.${sessionName}`)
+      .limit(1)
+      .maybeSingle()
 
     if (!sess) return jsonResponse({ error: 'Sessão não encontrada' }, 404)
 
-    const { data: sec } = await admin
-      .from('whatsapp_session_secrets')
-      .select('webhook_secret')
-      .eq('session_id', sess.id)
-      .single()
+    const headerSecret = req.headers.get('X-Webhook-Secret')
+    const nativeHmac = req.headers.get('x-webhook-hmac')
+    const nativeAlg = req.headers.get('x-webhook-hmac-algorithm')
 
-    if (!sec || sec.webhook_secret !== secret) {
-      return jsonResponse({ error: 'Secret inválido' }, 403)
+    let authenticated = false
+    if (nativeHmac && hmacSecret) {
+      authenticated = await verifyHmacHex(rawBody, hmacSecret, nativeHmac, nativeAlg)
+    } else if (headerSecret) {
+      const { data: sec } = await admin
+        .from('whatsapp_session_secrets')
+        .select('webhook_secret')
+        .eq('session_id', sess.id)
+        .maybeSingle()
+      if (sec?.webhook_secret && timingSafeEqualStr(sec.webhook_secret, headerSecret)) {
+        authenticated = true
+      }
     }
 
-    if (payload.event === 'session.status' && payload.payload) {
-      const status = payload.payload.status
-      const me = payload.me || payload.payload.me
-      await admin
-        .from('whatsapp_sessions')
-        .update({
-          status,
-          numero: me?.id ? String(me.id).split('@')[0] : undefined,
-          nome_perfil: me?.pushName || undefined,
+    if (!authenticated) {
+      return jsonResponse({ error: 'Assinatura inválida' }, 401)
+    }
+
+    if (payload.event === 'session.status' && payload.payload && typeof payload.payload === 'object') {
+      const p = payload.payload as Record<string, unknown>
+      const mappedStatus = mapStatus(p.status)
+      const me = (payload.me || p.me) as Record<string, unknown> | undefined
+      const phoneLast4 = extractPhoneLast4(me?.id ?? me?.user)
+
+      await admin.rpc('update_whatsapp_session_status', {
+        p_waha_session_name: sess.waha_session_name || sess.session_name,
+        p_status: mappedStatus,
+        p_phone_last4: phoneLast4,
+        p_event_at: new Date().toISOString(),
+      })
+
+      if (sess.workspace_id) {
+        await admin
+          .from('channel_integrations')
+          .update({
+            status:
+              mappedStatus === 'connected'
+                ? 'connected'
+                : mappedStatus === 'failed'
+                  ? 'error'
+                  : 'disconnected',
+            sync_enabled: mappedStatus === 'connected',
+            updated_at: new Date().toISOString(),
+          })
+          .eq('organization_id', sess.workspace_id)
+          .eq('channel', 'whatsapp_waha')
+      }
+    }
+
+    if (payload.event === 'message') {
+      const n8nWebhookUrl = (Deno.env.get('N8N_WEBHOOK_URL') || '').trim()
+      const bridgeSecret = (Deno.env.get('N8N_BRIDGE_SECRET') || '').trim()
+      if (n8nWebhookUrl && bridgeSecret) {
+        const fwd = await fetch(n8nWebhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', senha: bridgeSecret },
+          body: rawBody,
         })
-        .eq('id', sess.id)
+        if (!fwd.ok) return jsonResponse({ ok: false, forwarded: false, status: fwd.status }, 502)
+        return jsonResponse({ ok: true, forwarded: true })
+      }
     }
 
     return jsonResponse({ ok: true })

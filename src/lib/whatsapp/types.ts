@@ -38,6 +38,7 @@ export interface WhatsAppSessionRecord {
   id: string;
   workspace_id: string | null;
   tenant_id: string;
+  user_id?: string | null;
   waha_session_name: string;
   connection_status: WhatsAppSessionStatus;
   phone_last4: string | null;

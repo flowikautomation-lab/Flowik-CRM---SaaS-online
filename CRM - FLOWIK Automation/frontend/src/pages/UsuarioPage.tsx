@@ -229,27 +229,19 @@ export function UsuarioPage() {
   const loadSessions = useCallback(async () => {
     setSessionsLoading(true)
     try {
-      const res = await fetch('/api/security/sessions', { cache: 'no-store' })
-      if (!res.ok) throw new Error('fallback')
+      const res = await fetch('/api/security/sessions', { cache: 'no-store', credentials: 'include' })
+      if (!res.ok) {
+        throw new Error('Não foi possível carregar as sessões ativas.')
+      }
       const data = (await res.json()) as { sessions?: ActiveSessionRow[] }
-      setSessions(data.sessions || [])
+      setSessions(Array.isArray(data.sessions) ? data.sessions : [])
     } catch {
-      setSessions([
-        {
-          id: 'current-device',
-          device_label: navigator.userAgent.includes('Windows')
-            ? 'Navegador atual · Windows'
-            : navigator.userAgent.includes('Mac')
-            ? 'Navegador atual · macOS'
-            : 'Sessão atual neste dispositivo',
-          last_activity_at: new Date().toISOString(),
-          created_at: user?.created_at || new Date().toISOString(),
-        },
-      ])
+      setSessions([])
+      toast.error('Não foi possível carregar as sessões ativas agora.')
     } finally {
       setSessionsLoading(false)
     }
-  }, [user?.created_at])
+  }, [])
 
   const openModal = (modal: NonNullable<typeof activeModal>) => {
     setPwdError(null)

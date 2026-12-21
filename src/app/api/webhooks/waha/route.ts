@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { after, NextRequest } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { readServerEnv } from "@/lib/env";
 import { wahaWebhookSchema } from "@/lib/security/validation";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import { emitSecurityEvent } from "@/lib/security/audit";
@@ -77,7 +78,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const webhookSecret = process.env.WAHA_WEBHOOK_HMAC_SECRET?.trim();
+  const webhookSecret = readServerEnv("WAHA_WEBHOOK_HMAC_SECRET")?.trim();
   if (!webhookSecret) {
     return jsonNoStore(
       { error: "Webhook verification secret is not configured." },

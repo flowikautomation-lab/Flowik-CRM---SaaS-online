@@ -166,6 +166,7 @@ export interface UpsertWhatsAppSessionInput {
   id?: string;
   workspaceId: string;
   tenantId: string;
+  userId?: string | null;
   wahaSessionName: string;
   status: WhatsAppSessionStatus;
   phoneLast4: string | null;
@@ -207,7 +208,7 @@ export interface WhatsAppSessionRepository {
 }
 
 const SESSION_SELECT_COLUMNS =
-  "id, workspace_id, tenant_id, waha_session_name, session_name, connection_status, status, phone_last4, connected_at, last_seen_at, risk_ack_version, risk_ack_by, risk_ack_at, created_at, criado_em";
+  "id, workspace_id, tenant_id, user_id, waha_session_name, session_name, connection_status, status, phone_last4, connected_at, last_seen_at, risk_ack_version, risk_ack_by, risk_ack_at, created_at, criado_em";
 
 function normalizeSessionRow(row: Record<string, unknown>): WhatsAppSessionRecord {
   const statusRaw = String(row.connection_status ?? "disconnected");
@@ -215,6 +216,7 @@ function normalizeSessionRow(row: Record<string, unknown>): WhatsAppSessionRecor
     id: String(row.id),
     workspace_id: row.workspace_id ? String(row.workspace_id) : null,
     tenant_id: String(row.tenant_id),
+    user_id: row.user_id ? String(row.user_id) : null,
     waha_session_name: String(row.waha_session_name ?? row.session_name ?? ""),
     connection_status: statusRaw as WhatsAppSessionStatus,
     phone_last4: row.phone_last4 ? String(row.phone_last4) : null,
@@ -304,6 +306,7 @@ export function createSupabaseWhatsAppRepository(admin: SupabaseClient): WhatsAp
         ...(input.id ? { id: input.id } : {}),
         workspace_id: input.workspaceId,
         tenant_id: input.tenantId,
+        ...(input.userId !== undefined ? { user_id: input.userId } : {}),
         waha_session_name: input.wahaSessionName,
         session_name: input.wahaSessionName,
         connection_status: input.status,
