@@ -510,7 +510,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
         setReduceMotion(next);
       }}
     >
-      <div className="crm-theme relative min-h-screen bg-[#0D0D12] text-[#F8F9FB] flex flex-col">
+      <div className="crm-theme relative min-h-dvh bg-[#0D0D12] text-[#F8F9FB] flex flex-col">
         <OnboardingWebVitals qualityTier={qualityState.tier} />
         <a
           href="#onboarding-stage"

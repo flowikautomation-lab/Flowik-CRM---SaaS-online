@@ -214,62 +214,108 @@ export async function resolveServerOnboardingContext(requireWrite: boolean): Pro
 
   // Safe first-login bootstrap if user signed up via OAuth before checkout
   if (!existingMembership) {
-    const slug = `org-${user.id.slice(0, 8)}-${Date.now().toString(36)}`;
     const orgName = user.user_metadata?.full_name
       ? `${String(user.user_metadata.full_name)}'s Workspace`
       : "FLOWIK Workspace";
 
-    const { data: newOrg } = await admin
-      .from("organizations")
-      .insert({
-        name: orgName,
-        slug,
-        owner_id: user.id,
-        onboarding_completed: false,
-        onboarding_step: 1,
-      })
-      .select("id, name, slug, business_segment, onboarding_completed")
-      .single();
-
-    if (!newOrg) {
-      throw new Error("Unable to create workspace for user");
+    let bootstrappedOrg: { id: string; name: string; slug: string } | null = null;
+    try {
+      const rpcRes = await supabase.rpc("ensure_workspace", { p_nome: orgName });
+      if (!rpcRes.error && typeof rpcRes.data === "string" && rpcRes.data) {
+        const { data: tRow } = await admin
+          .from("tenants")
+          .select("organization_id")
+          .eq("id", rpcRes.data)
+          .maybeSingle();
+        if (tRow?.organization_id) {
+          const { data: oRow } = await admin
+            .from("organizations")
+            .select("id, name, slug")
+            .eq("id", tRow.organization_id)
+            .maybeSingle();
+          if (oRow?.id) {
+            bootstrappedOrg = {
+              id: oRow.id as string,
+              name: oRow.name as string,
+              slug: oRow.slug as string,
+            };
+          }
+        }
+      }
+    } catch {
+      // Fallback below when rpc is unavailable in mocked environments
     }
 
-    await admin.from("organization_members").insert({
-      organization_id: newOrg.id,
-      user_id: user.id,
-      role: "owner",
-    });
+    if (!bootstrappedOrg) {
+      const slug = `org-${user.id.slice(0, 8)}-${Date.now().toString(36)}`;
+      const { data: newOrg } = await admin
+        .from("organizations")
+        .insert({
+          name: orgName,
+          slug,
+          owner_id: user.id,
+          onboarding_completed: false,
+          onboarding_step: 1,
+        })
+        .select("id, name, slug, business_segment, onboarding_completed")
+        .single();
 
-    // Attach 3-day Start trial row if no subscription exists yet
-    const { data: startPlan } = await admin
-      .from("plans")
-      .select("id")
-      .eq("slug", "starter")
-      .maybeSingle();
+      if (!newOrg) {
+        throw new Error("Unable to create workspace for user");
+      }
 
-    if (startPlan?.id) {
-      const now = new Date();
-      const trialEnd = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
-      await admin.from("subscriptions").upsert(
+      await admin.from("organization_members").upsert(
         {
           organization_id: newOrg.id,
-          plan_id: startPlan.id,
-          status: "trialing",
-          trial_ends_at: trialEnd.toISOString(),
-          current_period_start: now.toISOString(),
-          current_period_end: trialEnd.toISOString(),
-          read_only_mode: false,
-          ai_paused: false,
+          user_id: user.id,
+          role: "owner",
         },
-        { onConflict: "organization_id" }
+        { onConflict: "organization_id,user_id" }
       );
+      bootstrappedOrg = {
+        id: newOrg.id as string,
+        name: newOrg.name as string,
+        slug: newOrg.slug as string,
+      };
     }
 
-    resolvedWorkspaceId = newOrg.id as string;
+    // Attach 3-day Start trial row if no subscription exists yet
+    const { data: existingSub } = await admin
+      .from("subscriptions")
+      .select("id")
+      .eq("organization_id", bootstrappedOrg.id)
+      .maybeSingle();
+
+    if (!existingSub) {
+      const { data: startPlan } = await admin
+        .from("plans")
+        .select("id")
+        .eq("slug", "starter")
+        .maybeSingle();
+
+      if (startPlan?.id) {
+        const now = new Date();
+        const trialEnd = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+        await admin.from("subscriptions").upsert(
+          {
+            organization_id: bootstrappedOrg.id,
+            plan_id: startPlan.id,
+            status: "trialing",
+            trial_ends_at: trialEnd.toISOString(),
+            current_period_start: now.toISOString(),
+            current_period_end: trialEnd.toISOString(),
+            read_only_mode: false,
+            ai_paused: false,
+          },
+          { onConflict: "organization_id", ignoreDuplicates: true }
+        );
+      }
+    }
+
+    resolvedWorkspaceId = bootstrappedOrg.id;
     resolvedRole = "owner";
-    resolvedOrgName = newOrg.name as string;
-    resolvedOrgSlug = newOrg.slug as string;
+    resolvedOrgName = bootstrappedOrg.name;
+    resolvedOrgSlug = bootstrappedOrg.slug;
   } else {
     const orgRaw = Array.isArray(existingMembership.organizations)
       ? existingMembership.organizations[0]
@@ -407,6 +453,16 @@ export async function syncWorkspaceGamification(
     { onConflict: "workspace_id" }
   );
 
+  // Persist current onboarding step index on profiles (source of truth for cross-provider resume)
+  try {
+    await ctx.admin
+      .from("profiles")
+      .update({ onboarding_passo: getStepDefinition(nextStepKey).index })
+      .eq("id", ctx.userId);
+  } catch {
+    // Non-fatal in case profiles update is skipped in tests
+  }
+
   // Ensure current_step_key has a row if untouched
   if (!rowMap.has(nextStepKey)) {
     await ctx.admin.from("onboarding_progress").upsert(
@@ -494,6 +550,7 @@ export async function buildOnboardingSnapshot(ctx: ServerOnboardingContext): Pro
 
   const [
     orgRes,
+    profileRes,
     stateRes,
     progressRes,
     achievementsRes,
@@ -511,6 +568,11 @@ export async function buildOnboardingSnapshot(ctx: ServerOnboardingContext): Pro
       .select("name, business_segment, onboarding_completed")
       .eq("id", ctx.workspaceId)
       .single(),
+    ctx.admin
+      .from("profiles")
+      .select("onboarding_passo, onboarding_concluido_em")
+      .eq("id", ctx.userId)
+      .maybeSingle(),
     ctx.admin
       .from("onboarding_workspace_state")
       .select("*")
@@ -587,7 +649,13 @@ export async function buildOnboardingSnapshot(ctx: ServerOnboardingContext): Pro
     getVisibleStepsForPlan(ctx.planSlug),
     experiments.orderVariant
   );
-  const currentStepKey = ((stateRow?.current_step_key as OnboardingStepKey) || "welcome");
+  const profileStepIdx = Number(profileRes.data?.onboarding_passo ?? 0);
+  const profileStepDef =
+    orderedDefs.find((d) => d.index === profileStepIdx) || orderedDefs[0];
+  const currentStepKey =
+    (stateRow?.current_step_key as OnboardingStepKey | undefined) ||
+    profileStepDef?.key ||
+    "welcome";
 
   if (!stateRow || (progressRes.data || []).length === 0) {
     await recordServerOnboardingAnalytics({
@@ -640,7 +708,9 @@ export async function buildOnboardingSnapshot(ctx: ServerOnboardingContext): Pro
     planSlug: ctx.planSlug,
     isTrial: ctx.isTrial,
     subscriptionStatus: ctx.subscriptionStatus,
-    onboardingCompleted: Boolean(orgRes.data?.onboarding_completed),
+    onboardingCompleted: Boolean(
+      profileRes.data?.onboarding_concluido_em || orgRes.data?.onboarding_completed
+    ),
     currentStepKey,
     totalXp,
     level: computeLevelFromXp(totalXp),

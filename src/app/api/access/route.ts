@@ -60,12 +60,25 @@ export async function GET(req: NextRequest) {
     mfaLevel = "aal1";
   }
 
-  const { data: membership } = await admin
-    .from("organization_members")
-    .select("organization_id, role, organizations(*)")
-    .eq("user_id", user.id)
-    .limit(1)
-    .maybeSingle();
+  const [membershipRes, profileRes] = await Promise.all([
+    admin
+      .from("organization_members")
+      .select("organization_id, role, organizations(*)")
+      .eq("user_id", user.id)
+      .limit(1)
+      .maybeSingle(),
+    admin
+      .from("profiles")
+      .select("is_super_admin, onboarding_passo, onboarding_concluido_em")
+      .eq("id", user.id)
+      .maybeSingle(),
+  ]);
+
+  const membership = membershipRes.data;
+  const userProfile = profileRes.data;
+  const isSuperAdmin = Boolean(userProfile?.is_super_admin);
+  const onboardingStep = Number(userProfile?.onboarding_passo ?? 0);
+  const onboardingCompletedAt = (userProfile?.onboarding_concluido_em as string | null) ?? null;
 
   const org = membership?.organizations
     ? Array.isArray(membership.organizations)
@@ -78,11 +91,14 @@ export async function GET(req: NextRequest) {
       ...evaluateOrganizationAccess({
         isAuthenticated: true,
         hasOrganization: false,
-        onboardingCompleted: false,
+        onboardingCompleted: isSuperAdmin,
         subscription: null,
       }),
       requestId,
       mfaLevel,
+      isSuperAdmin,
+      onboardingStep,
+      onboardingCompletedAt,
       user: { id: user.id, email: user.email },
       organization: null,
       subscription: null,
@@ -113,10 +129,14 @@ export async function GET(req: NextRequest) {
     .eq("period_start", periodStart)
     .maybeSingle();
 
+  const onboardingCompleted = Boolean(
+    isSuperAdmin || onboardingCompletedAt || org.onboarding_completed
+  );
+
   const access = evaluateOrganizationAccess({
     isAuthenticated: true,
     hasOrganization: true,
-    onboardingCompleted: Boolean(org.onboarding_completed),
+    onboardingCompleted,
     subscription,
   });
 
@@ -124,6 +144,9 @@ export async function GET(req: NextRequest) {
     ...access,
     requestId,
     mfaLevel,
+    isSuperAdmin,
+    onboardingStep,
+    onboardingCompletedAt,
     user: { id: user.id, email: user.email, full_name: user.user_metadata?.full_name ?? null },
     organization: org,
     subscription: subscription ?? null,

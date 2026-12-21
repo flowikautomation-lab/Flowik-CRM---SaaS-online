@@ -1,0 +1,47 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { resolvePostAuthRoute } from "@/lib/auth/post-auth";
+
+const postLoginBodySchema = z.object({
+  redirect: z.string().max(512).nullable().optional(),
+  plan: z.string().max(64).nullable().optional(),
+});
+
+export async function POST(req: NextRequest) {
+  const headers = { "Cache-Control": "no-store" };
+  const supabase = await createSupabaseServerClient();
+  const admin = createSupabaseAdminClient();
+
+  if (!supabase || !admin) {
+    return NextResponse.json(
+      { error: "Supabase configuration missing" },
+      { status: 503, headers }
+    );
+  }
+
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+
+  if (error || !user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
+  }
+
+  const rawBody = await req.json().catch(() => ({}));
+  const parsed = postLoginBodySchema.safeParse(rawBody);
+  const redirectParam = parsed.success ? parsed.data.redirect : null;
+  const planParam = parsed.success ? parsed.data.plan : null;
+
+  const resolution = await resolvePostAuthRoute({
+    supabase,
+    admin,
+    user,
+    redirectParam,
+    planParam,
+  });
+
+  return NextResponse.json({ ok: true, ...resolution }, { headers });
+}

@@ -18,6 +18,7 @@ export interface TenantSubscription {
   status: string
   stripe_customer_id: string | null
   current_period_end: string | null
+  trial_ends_at: string | null
   plan_name: string | null
   plan_slug: string | null
 }
@@ -57,6 +58,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
                   status: string
                   stripe_customer_id: string | null
                   current_period_end: string | null
+                  trial_ends_at: string | null
                   plan?: { name?: string; slug?: string } | Array<{ name?: string; slug?: string }> | null
                 } | null
               }>
@@ -65,7 +67,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
         }
       })
         .from('subscriptions')
-        .select('id, status, stripe_customer_id, current_period_end, plan:plans(name, slug)')
+        .select('id, status, stripe_customer_id, current_period_end, trial_ends_at, plan:plans(name, slug)')
         .eq('organization_id', tenant.organization_id)
         .maybeSingle()
 
@@ -76,6 +78,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
           status: data.status,
           stripe_customer_id: data.stripe_customer_id,
           current_period_end: data.current_period_end,
+          trial_ends_at: data.trial_ends_at ?? null,
           plan_name: planObj?.name ?? null,
           plan_slug: planObj?.slug ?? null,
         })
@@ -163,8 +166,15 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  const isTrialValid = Boolean(
+    subscription &&
+      (subscription.status === 'trialing' || subscription.status === 'trial') &&
+      (!subscription.trial_ends_at ||
+        new Date(subscription.trial_ends_at).getTime() > Date.now())
+  )
+
   const hasActiveSubscription = Boolean(
-    profile?.is_super_admin || subscription?.status === 'active'
+    profile?.is_super_admin || subscription?.status === 'active' || isTrialValid
   )
 
   return (

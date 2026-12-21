@@ -35,25 +35,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session)
-      if (session?.user) {
-        loadProfile(session.user.id).finally(() => setLoading(false))
+    let mounted = true
+    let resolvedInitial = false
+
+    const hydrate = async (nextSession: Session | null) => {
+      if (!mounted) return
+      setSession(nextSession)
+      if (nextSession?.user) {
+        await loadProfile(nextSession.user.id)
       } else {
+        setProfile(null)
+      }
+      if (mounted) {
+        resolvedInitial = true
         setLoading(false)
       }
-    })
+    }
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session)
-      if (session?.user) {
-        loadProfile(session.user.id)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+        void hydrate(nextSession)
+        return
+      }
+      if (!mounted) return
+      setSession(nextSession)
+      if (nextSession?.user) {
+        void loadProfile(nextSession.user.id)
       } else {
         setProfile(null)
       }
     })
 
-    return () => subscription.unsubscribe()
+    supabase.auth.getSession().then(({ data: { session: initialSession } }) => {
+      if (!resolvedInitial) {
+        void hydrate(initialSession)
+      }
+    })
+
+    return () => {
+      mounted = false
+      subscription.unsubscribe()
+    }
   }, [])
 
   const signOut = async () => {

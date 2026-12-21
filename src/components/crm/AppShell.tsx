@@ -42,6 +42,9 @@ import type { AccessVerificationResult, Organization, OrganizationRole, Subscrip
 
 export interface AppContextData extends AccessVerificationResult {
   user?: { id: string; email?: string; full_name?: string | null };
+  isSuperAdmin?: boolean;
+  onboardingStep?: number;
+  onboardingCompletedAt?: string | null;
   organization: Organization | null;
   subscription: Subscription | null;
   role: OrganizationRole | null;
@@ -316,7 +319,23 @@ export function AppShell({
     };
   };
 
-  if (loading) {
+  const needsOnboardingRedirect = Boolean(
+    !loading &&
+      ctx &&
+      !ctx.isSuperAdmin &&
+      ctx.requiresOnboarding &&
+      !["/onboarding", "/login", "/auth/callback", "/billing"].some((p) =>
+        pathname.startsWith(p)
+      )
+  );
+
+  useEffect(() => {
+    if (needsOnboardingRedirect) {
+      window.location.replace("/onboarding");
+    }
+  }, [needsOnboardingRedirect]);
+
+  if (loading || needsOnboardingRedirect) {
     return <ShellSkeleton />;
   }
 

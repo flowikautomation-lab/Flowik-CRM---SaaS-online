@@ -181,10 +181,16 @@ export async function selectOnboardingStepAction(rawStep: OnboardingStepKey): Pr
     }
 
     if (ctx.canMutate) {
-      await ctx.admin
-        .from("onboarding_workspace_state")
-        .update({ current_step_key: parsed.data })
-        .eq("workspace_id", ctx.workspaceId);
+      await Promise.all([
+        ctx.admin
+          .from("onboarding_workspace_state")
+          .update({ current_step_key: parsed.data })
+          .eq("workspace_id", ctx.workspaceId),
+        ctx.admin
+          .from("profiles")
+          .update({ onboarding_passo: targetDef.index })
+          .eq("id", ctx.userId),
+      ]);
     }
 
     const snapshot = await buildOnboardingSnapshot(ctx);
@@ -1027,6 +1033,13 @@ export async function activateOnboardingAction(
           onboarding_step: 4,
         })
         .eq("id", ctx.tenantId),
+      ctx.admin
+        .from("profiles")
+        .update({
+          onboarding_concluido_em: nowIso,
+          onboarding_passo: getStepDefinition("launch").index,
+        })
+        .eq("id", ctx.userId),
     ]);
 
     const unlockedBadge = await markStepCompletedServer(ctx, "launch", {

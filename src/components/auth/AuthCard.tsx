@@ -158,7 +158,29 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
       // Ignore storage errors
     }
 
-    const safeNext = computeSafeNext();
+    let safeNext = computeSafeNext();
+    try {
+      const res = await fetch("/api/auth/post-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          redirect: searchParams.get("redirect"),
+          plan: selectedPlan,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json().catch(() => null)) as { nextPath?: unknown } | null;
+        if (
+          typeof data?.nextPath === "string" &&
+          data.nextPath.startsWith("/") &&
+          !data.nextPath.startsWith("//")
+        ) {
+          safeNext = data.nextPath;
+        }
+      }
+    } catch {
+      // Fallback to computeSafeNext() when offline or transient failure
+    }
     window.location.replace(safeNext);
   };
 

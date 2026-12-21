@@ -6,7 +6,6 @@ import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { TenantProvider, useTenant } from '@/contexts/TenantContext'
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext'
 import { AppLayout } from '@/components/layout/AppLayout'
-import { OnboardingPage } from '@/pages/OnboardingPage'
 import { BrandLogo } from '@/components/BrandLogo'
 import { PageSkeleton, ShellSkeleton } from '@/components/ui/fintech'
 import { LANDING_URL } from '@/lib/supabase'
@@ -137,8 +136,15 @@ function RedirectToLandingLogin() {
   return <ShellSkeleton />
 }
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user, loading: authLoading } = useAuth()
+function RedirectToNextOnboarding() {
+  useEffect(() => {
+    window.location.replace('/onboarding')
+  }, [])
+  return <ShellSkeleton />
+}
+
+function RequireOnboarding({ children }: { children: React.ReactNode }) {
+  const { user, profile, loading: authLoading } = useAuth()
   const { tenants, currentTenant, hasActiveSubscription, loading: tenantLoading } = useTenant()
 
   if (authLoading || tenantLoading) {
@@ -149,19 +155,24 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <RedirectToLandingLogin />
   }
 
-  if (tenants.length === 0) {
-    return <Navigate to="/onboarding" replace />
+  if (!profile?.is_super_admin) {
+    const onboardingCompleted = Boolean(
+      profile?.onboarding_concluido_em || currentTenant?.onboarding_completed
+    )
+    if (tenants.length === 0 || !onboardingCompleted) {
+      return <RedirectToNextOnboarding />
+    }
   }
 
   if (!hasActiveSubscription) {
     return <SubscriptionGateScreen />
   }
 
-  if (currentTenant && currentTenant.onboarding_completed === false) {
-    return <Navigate to="/onboarding" replace />
-  }
-
   return <>{children}</>
+}
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  return <RequireOnboarding>{children}</RequireOnboarding>
 }
 
 function SuperAdminRoute({ children }: { children: React.ReactNode }) {
@@ -179,7 +190,7 @@ function OnboardingRoute() {
     return <ShellSkeleton />
   }
   if (!user) return <RedirectToLandingLogin />
-  return <OnboardingPage />
+  return <RedirectToNextOnboarding />
 }
 
 function ThemedToaster() {
