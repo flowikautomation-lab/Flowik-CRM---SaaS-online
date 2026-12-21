@@ -6,6 +6,7 @@ export type WahaMode = "mock" | "live";
 export interface WahaRuntimeConfig {
   mode: WahaMode;
   baseUrl: string;
+  usingDefaultBaseUrl: boolean;
   apiKey: string | null;
   webhookHmacSecret: string | null;
   webhookPublicUrl: string;
@@ -15,7 +16,7 @@ export interface WahaRuntimeConfig {
 }
 
 const DEFAULT_MAX_WAHA_SESSIONS = 10;
-const DEFAULT_WAHA_BASE_URL = "https://waha.flowik.online";
+const DEFAULT_WAHA_BASE_URL = "https://waha.189-11-190-147.sslip.io";
 
 /**
  * Ensures any outbound WAHA request URL strictly shares the exact origin
@@ -51,7 +52,9 @@ export function getWahaRuntimeConfig(requestOrigin?: string): WahaRuntimeConfig 
         ? "live"
         : "mock"
       : "live";
-  const rawBaseUrl = (readServerEnv("WAHA_BASE_URL") || DEFAULT_WAHA_BASE_URL)
+  const envBaseUrl = readServerEnv("WAHA_BASE_URL")?.trim();
+  const usingDefaultBaseUrl = !envBaseUrl;
+  const rawBaseUrl = (envBaseUrl || DEFAULT_WAHA_BASE_URL)
     .trim()
     .replace(/\/+$/, "");
 
@@ -72,6 +75,7 @@ export function getWahaRuntimeConfig(requestOrigin?: string): WahaRuntimeConfig 
   return {
     mode,
     baseUrl,
+    usingDefaultBaseUrl,
     apiKey: readServerEnv("WAHA_API_KEY")?.trim() || null,
     webhookHmacSecret: readServerEnv("WAHA_WEBHOOK_HMAC_SECRET")?.trim() || null,
     webhookPublicUrl: `${appOrigin}/api/webhooks/waha`,

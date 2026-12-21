@@ -95,6 +95,7 @@ export function WhatsAppQrModal({
   const activeBlobUrlRef = useRef<string | null>(null)
   const broadcastRef = useRef<BroadcastChannel | null>(null)
   const cooldownTimerRef = useRef<number | null>(null)
+  const qrRetryTimerRef = useRef<number | null>(null)
   const onStatusChangedRef = useRef(onStatusChanged)
   onStatusChangedRef.current = onStatusChanged
   const sessionRef = useRef(session)
@@ -187,10 +188,16 @@ export function WhatsAppQrModal({
       background?: boolean
       sessionId?: string | null
       reason?: 'initial' | 'refresh' | 'expired' | 'manual'
+      retryAttempt?: number
     }) => {
       if (qrInFlightRef.current) return
       qrInFlightRef.current = true
       const isBackground = Boolean(opts?.background)
+      const retryAttempt = opts?.retryAttempt ?? 0
+      if (qrRetryTimerRef.current) {
+        window.clearTimeout(qrRetryTimerRef.current)
+        qrRetryTimerRef.current = null
+      }
 
       if (isBackground) {
         setRefreshingQr(true)
@@ -229,6 +236,20 @@ export function WhatsAppQrModal({
           if (res.status === 429 && isBackground) {
             // Keep existing QR visible and retry smoothly on next interval
             setSecondsLeft(4)
+            return
+          }
+          if (!isBackground && errJson.code === 'qr_not_ready' && retryAttempt < 4) {
+            setViewState('loading_qr')
+            announce('Preparando sessão do WhatsApp, gerando código QR...')
+            qrRetryTimerRef.current = window.setTimeout(() => {
+              qrRetryTimerRef.current = null
+              void fetchQr({
+                background: false,
+                sessionId: opts?.sessionId,
+                reason: opts?.reason ?? 'initial',
+                retryAttempt: retryAttempt + 1,
+              })
+            }, 3_200)
             return
           }
           const friendly = mapApiFailureToFriendlyMessage({
@@ -580,6 +601,10 @@ export function WhatsAppQrModal({
         window.clearTimeout(cooldownTimerRef.current)
         cooldownTimerRef.current = null
       }
+      if (qrRetryTimerRef.current) {
+        window.clearTimeout(qrRetryTimerRef.current)
+        qrRetryTimerRef.current = null
+      }
       setQrCooldown(false)
       if (previousFocusRef.current) {
         previousFocusRef.current.focus()
@@ -601,6 +626,10 @@ export function WhatsAppQrModal({
 
     return () => {
       window.clearTimeout(focusTimer)
+      if (qrRetryTimerRef.current) {
+        window.clearTimeout(qrRetryTimerRef.current)
+        qrRetryTimerRef.current = null
+      }
       abortRef.current?.abort()
     }
   }, [open, clearQrImage])

@@ -13,6 +13,7 @@ import {
   __setWhatsAppRepositoryForTests,
   type WhatsAppSessionRepository,
 } from "@/lib/whatsapp/session-service";
+import { getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
 import { __resetRateLimitStateForTests } from "@/lib/security/rate-limit";
 
 const mockAuthorize = vi.fn();
@@ -140,6 +141,9 @@ describe("Phase 2 — HttpWahaAdapter Live Contract Tests", () => {
       `POST ${TEST_BASE_URL}/api/sessions/ws_existing/start`,
       `GET ${TEST_BASE_URL}/api/sessions/ws_existing`,
     ]);
+    const putBody = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    expect(putBody.name).toBe("ws_existing");
+    expect(putBody.config.webhooks[0].url).toBe(WEBHOOK_URL);
   });
 
   it("falls back to legacy POST /api/sessions/start when POST /api/sessions returns 404/405", async () => {
@@ -449,5 +453,12 @@ describe("Phase 2 — HttpWahaAdapter Live Contract Tests", () => {
     process.env.WAHA_BASE_URL = "https://127.0.0.1:3000";
     await expect(adapter.getServerVersion()).rejects.toBeInstanceOf(WahaUnavailableError);
     expect(crypto.randomBytes(1).length).toBe(1);
+  });
+
+  it("uses the live sslip.io host as default WAHA_BASE_URL when env var is unset", () => {
+    delete process.env.WAHA_BASE_URL;
+    const cfg = getWahaRuntimeConfig("https://flowik.online");
+    expect(cfg.baseUrl).toBe("https://waha.189-11-190-147.sslip.io");
+    expect(cfg.usingDefaultBaseUrl).toBe(true);
   });
 });

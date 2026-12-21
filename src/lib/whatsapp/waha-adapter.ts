@@ -378,16 +378,34 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
       headers.set(k, v);
     }
 
+    const useLocalAbort = !init.signal;
+    const controller = useLocalAbort ? new AbortController() : null;
+    const timer = controller
+      ? setTimeout(() => controller.abort(), WAHA_FETCH_TIMEOUT_MS)
+      : null;
+
     try {
       return await fetch(pinnedUrl.toString(), {
         ...init,
         headers,
         cache: "no-store",
         redirect: "error",
-        signal: init.signal ?? AbortSignal.timeout(WAHA_FETCH_TIMEOUT_MS),
+        signal: init.signal ?? controller!.signal,
       });
-    } catch {
-      throw new WahaUnavailableError("WAHA request failed", "network_error");
+    } catch (err) {
+      const errName = err instanceof Error ? err.name : "";
+      const errMsg = err instanceof Error ? err.message.toLowerCase() : "";
+      let code = "network_error";
+      if (controller?.signal.aborted || errName === "AbortError" || errName === "TimeoutError") {
+        code = "network_timeout";
+      } else if (errMsg.includes("redirect")) {
+        code = "network_redirect";
+      } else if (errName === "TypeError") {
+        code = "network_typeerror";
+      }
+      throw new WahaUnavailableError("WAHA request failed", code);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -502,7 +520,7 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify({ config: sessionConfig }),
+        body: JSON.stringify({ name: opts.sessionName, config: sessionConfig }),
       });
 
       if (putRes.status === 422) {
@@ -517,7 +535,7 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
             "Content-Type": "application/json",
             Accept: "application/json",
           },
-          body: JSON.stringify({ config: genericSessionConfig }),
+          body: JSON.stringify({ name: opts.sessionName, config: genericSessionConfig }),
         });
       }
 

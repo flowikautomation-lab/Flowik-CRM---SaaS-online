@@ -344,6 +344,7 @@ export async function POST(req: NextRequest) {
           ipAddress: auth.ctx.ipAddress,
           metadata: {
             reason: "waha_upstream_capacity",
+            usingDefaultBaseUrl: config.usingDefaultBaseUrl,
             ...(fallbackDiagnosticCode ? { diagnosticCode: fallbackDiagnosticCode } : {}),
           },
         });
@@ -370,6 +371,7 @@ export async function POST(req: NextRequest) {
         ipAddress: auth.ctx.ipAddress,
         metadata: {
           reason: isUnavailable ? "waha_unavailable" : "adapter_error",
+          usingDefaultBaseUrl: config.usingDefaultBaseUrl,
           ...(diagnosticCode ? { diagnosticCode } : {}),
         },
       });
