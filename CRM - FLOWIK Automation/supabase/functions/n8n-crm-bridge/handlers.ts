@@ -516,6 +516,8 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     { data: activeFlows },
     { data: stages },
     { data: recentMsgs },
+    { data: gcalIntegration },
+    { data: upcomingApts },
   ] = await Promise.all([
     kq.limit(25),
     sq.limit(25),
@@ -548,6 +550,23 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
       .eq("contact_id", contactId)
       .order("enviada_em", { ascending: false })
       .limit(12),
+    tenant.organization_id
+      ? admin
+          .from("channel_integrations")
+          .select("status, sync_enabled, public_config")
+          .eq("organization_id", tenant.organization_id)
+          .eq("channel", "google_calendar")
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    admin
+      .from("appointments")
+      .select("titulo, inicio, fim, status")
+      .eq("tenant_id", tenant.id)
+      .in("status", ["agendado", "confirmado"])
+      .gte("fim", new Date().toISOString())
+      .lte("inicio", new Date(Date.now() + 7 * 86400_000).toISOString())
+      .order("inicio", { ascending: true })
+      .limit(15),
   ]);
 
   // Execute matching active automation flows
@@ -673,6 +692,45 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   }
 
   parts.push(`[HORÁRIOS DE ATENDIMENTO DO AGENTE]\n${hoursEval.summary}`);
+
+  // [AGENDA E GOOGLE CALENDAR]
+  const gcalConnected = gcalIntegration?.status === "connected" && gcalIntegration?.sync_enabled !== false;
+  const gcalEmail =
+    gcalConnected && typeof (gcalIntegration?.public_config as Record<string, unknown> | null)?.connectedEmail === "string"
+      ? String((gcalIntegration?.public_config as Record<string, unknown>).connectedEmail)
+      : "";
+  const fmtSlot = (iso: string) => {
+    try {
+      return new Intl.DateTimeFormat("pt-BR", {
+        timeZone: tz,
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(new Date(iso));
+    } catch {
+      return iso;
+    }
+  };
+  const busyLines = (upcomingApts || []).map((a) => {
+    const startFmt = fmtSlot(String(a.inicio));
+    const endFmt = fmtSlot(String(a.fim));
+    return `- Ocupado: ${startFmt} até ${endFmt} (${str(String(a.titulo || "Compromisso"), 80)})`;
+  });
+  parts.push(
+    [
+      "[AGENDA E GOOGLE CALENDAR]",
+      gcalConnected
+        ? `Google Calendar: CONECTADO${gcalEmail ? ` (${gcalEmail})` : ""}. Ao confirmar reunião/horário com o lead, o evento será criado automaticamente no Google Calendar do usuário e na Agenda do CRM.`
+        : "Google Calendar: não conectado. Ao confirmar reunião/horário com o lead, o evento será salvo na Agenda interna do CRM.",
+      `Fuso horário do workspace: ${tz}.`,
+      busyLines.length > 0
+        ? `Horários já ocupados nos próximos 7 dias (evite conflitos):\n${busyLines.join("\n")}`
+        : "Nenhum horário ocupado nos próximos 7 dias.",
+      "Regras para agendar: antes de marcar, confirme data, horário e assunto com o lead. Quando confirmado, preencha `appointment` com `shouldBook: true`, `title` (nome claro do agendamento com nome do lead e assunto), `notes` (descrição completa da reunião e necessidade do lead), `startIso` em ISO 8601 com offset do fuso do workspace e `durationMinutes` (padrão 60).",
+    ].join("\n")
+  );
 
   // [FAQ OFICIAL]
   const faqList = Array.isArray(agent?.faq) ? (agent.faq as FaqItem[]) : [];
@@ -1120,6 +1178,21 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
 
   // Create appointment inside public.appointments if confirmed by the lead
   let createdAppointmentId: string | undefined;
+  const appointmentTitle =
+    str(appointmentRaw?.title, 200) || `Reunião — ${cc?.nome || leadName || "Lead"}`;
+  const appointmentDescParts: string[] = [];
+  if (appointmentRaw?.notes?.trim()) appointmentDescParts.push(str(appointmentRaw.notes, 1000));
+  if (intentSummary && intentSummary !== appointmentRaw?.notes?.trim()) {
+    appointmentDescParts.push(`Resumo: ${str(intentSummary, 600)}`);
+  }
+  const aptContactMeta = [
+    cc?.nome || leadName ? `Lead: ${cc?.nome || leadName}` : "",
+    company || cc?.empresa ? `Empresa: ${company || cc?.empresa}` : "",
+    cc?.telefone ? `WhatsApp: ${cc.telefone}` : "",
+  ].filter(Boolean);
+  if (aptContactMeta.length > 0) appointmentDescParts.push(aptContactMeta.join(" | "));
+  const appointmentDescription = appointmentDescParts.join("\n\n") || null;
+
   if (appointmentRaw?.shouldBook && appointmentRaw.startIso) {
     const startMs = new Date(appointmentRaw.startIso).getTime();
     if (!Number.isNaN(startMs)) {
@@ -1130,8 +1203,8 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
         .insert({
           tenant_id: tenantId,
           contact_id: contactId,
-          titulo: str(appointmentRaw.title, 200) || `Reunião — ${cc?.nome || leadName || "Lead"}`,
-          descricao: str(appointmentRaw.notes, 1000) || intentSummary || null,
+          titulo: appointmentTitle,
+          descricao: appointmentDescription,
           inicio: new Date(startMs).toISOString(),
           fim: new Date(startMs + durationMs).toISOString(),
           status: "agendado",
@@ -1146,9 +1219,13 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
   // Sync outbound to Google Calendar / Google Sheets / Notion if connected & enabled
   if (orgId) {
     const sendChannels = getEnabledChannels(activeAgent?.integracoes_config, "enviar");
+    const cfgObj =
+      activeAgent?.integracoes_config && typeof activeAgent.integracoes_config === "object"
+        ? (activeAgent.integracoes_config as IntegracoesConfig)
+        : {};
+    const gcalExplicitlyDisabled = cfgObj.google_calendar?.enviar === false;
     const shouldSyncGcal =
-      Boolean(appointmentRaw?.shouldBook && appointmentRaw.startIso) &&
-      (sendChannels.includes("google_calendar") || sendChannels.length === 0);
+      Boolean(appointmentRaw?.shouldBook && appointmentRaw.startIso) && !gcalExplicitlyDisabled;
     if (shouldSyncGcal || sendChannels.includes("google_sheets") || sendChannels.includes("notion")) {
       await callAgentContextApi({
         action: "sync_outbound",
@@ -1163,7 +1240,13 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
         intentSummary,
         timeZone: tenant?.timezone || "America/Sao_Paulo",
         enabledChannels: sendChannels,
-        appointment: shouldSyncGcal ? appointmentRaw : undefined,
+        appointment: shouldSyncGcal
+          ? {
+              ...appointmentRaw,
+              title: appointmentTitle,
+              notes: appointmentDescription || appointmentRaw?.notes || intentSummary,
+            }
+          : undefined,
       });
     }
 

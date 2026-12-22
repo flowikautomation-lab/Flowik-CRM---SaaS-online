@@ -307,6 +307,101 @@ export async function getValidGoogleTokenForOrg(
   };
 }
 
+export type GoogleCalendarEventResult =
+  | { ok: true; googleEventId: string; htmlLink: string | null }
+  | { ok: false; error: string; notConnected?: boolean };
+
+async function recordCalendarSyncStatus(
+  admin: SupabaseClient,
+  organizationId: string,
+  lastError: string | null
+): Promise<void> {
+  try {
+    const patch: Record<string, unknown> = lastError
+      ? { last_error: lastError.slice(0, 300), updated_at: new Date().toISOString() }
+      : { last_synced_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString() };
+    await admin
+      .from("channel_integrations")
+      .update(patch)
+      .eq("organization_id", organizationId)
+      .eq("channel", "google_calendar");
+  } catch {
+    // Non-blocking audit update
+  }
+}
+
+export async function createGoogleCalendarEventDetailed(
+  admin: SupabaseClient,
+  organizationId: string,
+  opts: {
+    summary: string;
+    description?: string | null;
+    startIso: string;
+    endIso: string;
+    timeZone?: string;
+  }
+): Promise<GoogleCalendarEventResult> {
+  const auth = await getValidGoogleTokenForOrg(admin, organizationId, "google_calendar");
+  if (!auth) {
+    return {
+      ok: false,
+      notConnected: true,
+      error: "Google Calendar não está conectado ou o token expirou.",
+    };
+  }
+
+  const calendarId = String(auth.publicConfig.calendarId || "primary").trim() || "primary";
+  const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`;
+
+  let res: Response;
+  try {
+    res = await safeFetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        summary: opts.summary,
+        description: opts.description || undefined,
+        start: {
+          dateTime: opts.startIso,
+          timeZone: opts.timeZone || "America/Sao_Paulo",
+        },
+        end: {
+          dateTime: opts.endIso,
+          timeZone: opts.timeZone || "America/Sao_Paulo",
+        },
+      }),
+    });
+  } catch {
+    const msg = "Falha de rede ao comunicar com o Google Calendar.";
+    await recordCalendarSyncStatus(admin, organizationId, msg);
+    return { ok: false, error: msg };
+  }
+
+  if (!res.ok) {
+    const msg =
+      res.status === 401
+        ? "Autorização do Google Calendar expirou. Reconecte em Integrações."
+        : res.status === 403
+        ? "Sem permissão para criar eventos no Google Calendar."
+        : `Google Calendar retornou erro HTTP ${res.status}.`;
+    await recordCalendarSyncStatus(admin, organizationId, msg);
+    return { ok: false, error: msg };
+  }
+
+  const data = (await res.json()) as { id?: string; htmlLink?: string };
+  if (!data.id) {
+    const msg = "Google Calendar não retornou o ID do evento criado.";
+    await recordCalendarSyncStatus(admin, organizationId, msg);
+    return { ok: false, error: msg };
+  }
+
+  await recordCalendarSyncStatus(admin, organizationId, null);
+  return { ok: true, googleEventId: data.id, htmlLink: data.htmlLink || null };
+}
+
 export async function createGoogleCalendarEventForOrg(
   admin: SupabaseClient,
   organizationId: string,
@@ -318,36 +413,103 @@ export async function createGoogleCalendarEventForOrg(
     timeZone?: string;
   }
 ): Promise<{ googleEventId: string; htmlLink: string | null } | null> {
+  const result = await createGoogleCalendarEventDetailed(admin, organizationId, opts);
+  if (!result.ok) return null;
+  return { googleEventId: result.googleEventId, htmlLink: result.htmlLink };
+}
+
+export async function updateGoogleCalendarEventForOrg(
+  admin: SupabaseClient,
+  organizationId: string,
+  googleEventId: string,
+  opts: {
+    summary: string;
+    description?: string | null;
+    startIso: string;
+    endIso: string;
+    timeZone?: string;
+  }
+): Promise<GoogleCalendarEventResult> {
   const auth = await getValidGoogleTokenForOrg(admin, organizationId, "google_calendar");
-  if (!auth) return null;
+  if (!auth) {
+    return {
+      ok: false,
+      notConnected: true,
+      error: "Google Calendar não está conectado ou o token expirou.",
+    };
+  }
 
   const calendarId = String(auth.publicConfig.calendarId || "primary").trim() || "primary";
-  const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`;
+  const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(googleEventId)}`;
 
-  const res = await safeFetch(endpoint, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${auth.accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      summary: opts.summary,
-      description: opts.description || undefined,
-      start: {
-        dateTime: opts.startIso,
-        timeZone: opts.timeZone || "America/Sao_Paulo",
+  let res: Response;
+  try {
+    res = await safeFetch(endpoint, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Content-Type": "application/json",
       },
-      end: {
-        dateTime: opts.endIso,
-        timeZone: opts.timeZone || "America/Sao_Paulo",
-      },
-    }),
-  });
+      body: JSON.stringify({
+        summary: opts.summary,
+        description: opts.description ?? "",
+        start: {
+          dateTime: opts.startIso,
+          timeZone: opts.timeZone || "America/Sao_Paulo",
+        },
+        end: {
+          dateTime: opts.endIso,
+          timeZone: opts.timeZone || "America/Sao_Paulo",
+        },
+      }),
+    });
+  } catch {
+    const msg = "Falha de rede ao atualizar evento no Google Calendar.";
+    await recordCalendarSyncStatus(admin, organizationId, msg);
+    return { ok: false, error: msg };
+  }
 
-  if (!res.ok) return null;
-  const data = (await res.json()) as { id?: string; htmlLink?: string };
-  if (!data.id) return null;
-  return { googleEventId: data.id, htmlLink: data.htmlLink || null };
+  if (!res.ok) {
+    const msg = `Google Calendar retornou erro HTTP ${res.status} ao atualizar evento.`;
+    await recordCalendarSyncStatus(admin, organizationId, msg);
+    return { ok: false, error: msg };
+  }
+
+  const data = (await res.json().catch(() => ({}))) as { id?: string; htmlLink?: string };
+  await recordCalendarSyncStatus(admin, organizationId, null);
+  return { ok: true, googleEventId: data.id || googleEventId, htmlLink: data.htmlLink || null };
+}
+
+export async function deleteGoogleCalendarEventForOrg(
+  admin: SupabaseClient,
+  organizationId: string,
+  googleEventId: string
+): Promise<{ ok: boolean; error?: string; notConnected?: boolean }> {
+  const auth = await getValidGoogleTokenForOrg(admin, organizationId, "google_calendar");
+  if (!auth) {
+    return { ok: false, notConnected: true, error: "Google Calendar não está conectado." };
+  }
+
+  const calendarId = String(auth.publicConfig.calendarId || "primary").trim() || "primary";
+  const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(googleEventId)}`;
+
+  try {
+    const res = await safeFetch(endpoint, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${auth.accessToken}` },
+    });
+    if (res.ok || res.status === 404 || res.status === 410) {
+      await recordCalendarSyncStatus(admin, organizationId, null);
+      return { ok: true };
+    }
+    const msg = `Google Calendar retornou erro HTTP ${res.status} ao remover evento.`;
+    await recordCalendarSyncStatus(admin, organizationId, msg);
+    return { ok: false, error: msg };
+  } catch {
+    const msg = "Falha de rede ao remover evento no Google Calendar.";
+    await recordCalendarSyncStatus(admin, organizationId, msg);
+    return { ok: false, error: msg };
+  }
 }
 
 export async function readGoogleSheetPreviewForOrg(

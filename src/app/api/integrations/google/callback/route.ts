@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   buildMaskedSecrets,
+  decryptChannelSecrets,
   encryptChannelSecrets,
   CHANNEL_CATALOG,
 } from "@/lib/integrations/channels";
@@ -49,7 +50,7 @@ export async function GET(req: NextRequest) {
 
     const { data: existing } = await admin
       .from("channel_integrations")
-      .select("id, public_config, webhook_token")
+      .select("id, public_config, secrets_encrypted, webhook_token")
       .eq("organization_id", state.organizationId)
       .eq("channel", state.app)
       .maybeSingle();
@@ -65,10 +66,27 @@ export async function GET(req: NextRequest) {
         : {}),
     };
 
+    let preservedRefreshToken: string | null = null;
+    if (!tokens.refreshToken && existing?.secrets_encrypted) {
+      try {
+        const prevSecrets = decryptChannelSecrets(
+          state.organizationId,
+          state.app,
+          existing.secrets_encrypted
+        );
+        if (prevSecrets.refreshToken) {
+          preservedRefreshToken = prevSecrets.refreshToken;
+        }
+      } catch {
+        preservedRefreshToken = null;
+      }
+    }
+
+    const effectiveRefreshToken = tokens.refreshToken || preservedRefreshToken;
     const secretMap: Record<string, string> = {
       accessToken: tokens.accessToken,
       expiresAt: String(tokens.expiresAt),
-      ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
+      ...(effectiveRefreshToken ? { refreshToken: effectiveRefreshToken } : {}),
     };
 
     const encrypted = encryptChannelSecrets(state.organizationId, state.app, secretMap);
@@ -76,7 +94,7 @@ export async function GET(req: NextRequest) {
     const webhookToken =
       existing?.webhook_token || crypto.randomBytes(24).toString("base64url");
 
-    await admin.from("channel_integrations").upsert(
+    const { error: upsertError } = await admin.from("channel_integrations").upsert(
       {
         organization_id: state.organizationId,
         tenant_id: state.tenantId,
@@ -96,6 +114,13 @@ export async function GET(req: NextRequest) {
       },
       { onConflict: "organization_id,channel" }
     );
+
+    if (upsertError) {
+      console.error("Failed to save Google OAuth integration:", upsertError.code, upsertError.message);
+      return NextResponse.redirect(
+        `${origin}/crm/integracoes?google_oauth=error&app=${encodeURIComponent(state.app)}&reason=db_save_failed`
+      );
+    }
 
     return NextResponse.redirect(
       `${origin}/crm/integracoes?google_oauth=connected&app=${encodeURIComponent(state.app)}`

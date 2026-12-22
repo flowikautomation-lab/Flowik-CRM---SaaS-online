@@ -599,13 +599,14 @@ export function IntegracoesPage() {
 
   useEffect(() => {
     const oauthState = searchParams.get('google_oauth')
+    const oauthReason = searchParams.get('reason')
     if (!oauthState) return
     if (oauthState === 'connected') {
       toast.success('Conta Google conectada com sucesso!')
       void loadIntegrations({ silent: true })
     } else if (oauthState === 'not_configured') {
       toast.error(
-        'OAuth do Google ainda não foi configurado no servidor (GOOGLE_OAUTH_CLIENT_ID / SECRET).'
+        'OAuth do Google ainda não foi configurado no servidor (GOOGLE_INTEGRATIONS_CLIENT_ID / SECRET).'
       )
     } else if (oauthState === 'cancelled') {
       toast.info('Conexão com a conta Google cancelada.')
@@ -613,11 +614,14 @@ export function IntegracoesPage() {
       toast.error('Somente Owner e Admin podem conectar integrações Google.')
     } else if (oauthState === 'invalid_state') {
       toast.error('Sessão de autorização expirada. Tente novamente.')
+    } else if (oauthReason === 'db_save_failed') {
+      toast.error('Google autorizou, mas ocorreu um erro ao salvar a conexão no banco de dados.')
     } else {
       toast.error('Não foi possível concluir a conexão com o Google.')
     }
     const next = new URLSearchParams(searchParams)
     next.delete('google_oauth')
+    next.delete('reason')
     next.delete('app')
     setSearchParams(next, { replace: true })
   }, [loadIntegrations, searchParams, setSearchParams])
@@ -775,9 +779,14 @@ export function IntegracoesPage() {
     }
     if (state.primaryDto) {
       try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+        if (currentTenant?.organization_id) {
+          headers['x-organization-id'] = currentTenant.organization_id
+        }
         const res = await fetch('/api/integrations/channels', {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          headers,
           body: JSON.stringify({ channel: state.primaryDto.channel, syncEnabled: nextChecked }),
         })
         if (!res.ok) {
@@ -796,9 +805,14 @@ export function IntegracoesPage() {
     setTesting(true)
     setTestResult(null)
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (currentTenant?.organization_id) {
+        headers['x-organization-id'] = currentTenant.organization_id
+      }
       const res = await fetch('/api/integrations/channels/test', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers,
         body: JSON.stringify({ channel: selectedChannel, config: draftConfig }),
       })
       const data = (await res.json()) as {
@@ -832,9 +846,14 @@ export function IntegracoesPage() {
     setSaving(true)
     setTestResult(null)
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (currentTenant?.organization_id) {
+        headers['x-organization-id'] = currentTenant.organization_id
+      }
       const res = await fetch('/api/integrations/channels', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers,
         body: JSON.stringify({
           channel: selectedChannel,
           syncEnabled: true,
@@ -875,9 +894,13 @@ export function IntegracoesPage() {
     if (!disconnectTarget) return
     setDisconnecting(true)
     try {
+      const headers: Record<string, string> = {}
+      if (currentTenant?.organization_id) {
+        headers['x-organization-id'] = currentTenant.organization_id
+      }
       const res = await fetch(
         `/api/integrations/channels?channel=${encodeURIComponent(disconnectTarget.channel)}`,
-        { method: 'DELETE' }
+        { method: 'DELETE', credentials: 'same-origin', headers }
       )
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string }
@@ -1094,6 +1117,13 @@ export function IntegracoesPage() {
                     <p className="text-[13px] leading-[18px] text-[var(--crm-text-muted)] line-clamp-2">
                       {app.description}
                     </p>
+                    {state.connected &&
+                      typeof state.primaryDto?.publicConfig?.connectedEmail === 'string' &&
+                      state.primaryDto.publicConfig.connectedEmail && (
+                        <p className="text-[12px] font-medium text-[var(--crm-success-text)] truncate">
+                          {state.primaryDto.publicConfig.connectedEmail}
+                        </p>
+                      )}
                   </div>
                 </div>
 
@@ -1146,13 +1176,14 @@ export function IntegracoesPage() {
                       <button
                         type="button"
                         onClick={() => openAppModal(app)}
-                        className={`h-8 px-3.5 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer ${
+                        className={`h-8 px-3.5 rounded-lg text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                           state.connected
-                            ? 'bg-[var(--crm-success-soft)] text-[var(--crm-success-text)] border border-[rgba(40,127,110,0.35)] hover:brightness-95'
+                            ? 'bg-[var(--crm-success-soft)] text-[var(--crm-success-text)] border border-[rgba(40,127,110,0.4)] hover:brightness-95'
                             : 'bg-[var(--crm-surface-3)] text-[var(--crm-text)] border border-[var(--crm-border-strong)] hover:bg-[var(--crm-primary-pill)] hover:text-[var(--crm-primary-pill-fg)]'
                         }`}
                       >
-                        {state.connected ? 'Conectado' : 'Conectar'}
+                        {state.connected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        <span>{state.connected ? 'Conectado' : 'Conectar'}</span>
                       </button>
 
                       <ToggleSwitch
@@ -1247,6 +1278,9 @@ export function IntegracoesPage() {
                       app: selectedChannel,
                       tenant_id: currentTenant?.id || '',
                     })
+                    if (currentTenant?.organization_id) {
+                      params.set('org_id', currentTenant.organization_id)
+                    }
                     window.location.assign(`/api/integrations/google/start?${params.toString()}`)
                   }}
                   className="w-full"

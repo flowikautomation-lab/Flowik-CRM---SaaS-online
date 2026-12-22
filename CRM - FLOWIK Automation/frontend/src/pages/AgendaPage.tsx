@@ -124,6 +124,36 @@ export function AgendaPage() {
 
   const [editing, setEditing] = useState<Partial<Appointment> | null>(null)
   const [saving, setSaving] = useState(false)
+  const [googleCalConnected, setGoogleCalConnected] = useState<boolean | null>(null)
+  const [googleCalEmail, setGoogleCalEmail] = useState<string | null>(null)
+
+  const loadGoogleCalendarStatus = async () => {
+    if (!currentTenant?.organization_id) return
+    try {
+      const res = await fetch('/api/integrations/channels', {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: { 'x-organization-id': currentTenant.organization_id },
+      })
+      if (!res.ok) return
+      const data = (await res.json()) as {
+        channels?: Array<{
+          channel?: string
+          status?: string
+          publicConfig?: { connectedEmail?: string | null }
+        }>
+      }
+      const gcal = (data.channels || []).find((c) => c.channel === 'google_calendar')
+      setGoogleCalConnected(gcal?.status === 'connected')
+      setGoogleCalEmail(
+        typeof gcal?.publicConfig?.connectedEmail === 'string'
+          ? gcal.publicConfig.connectedEmail
+          : null
+      )
+    } catch {
+      // ignore non-critical banner status errors
+    }
+  }
 
   const loadData = async () => {
     if (!currentTenant) return
@@ -155,7 +185,8 @@ export function AgendaPage() {
 
   useEffect(() => {
     void loadData()
-  }, [currentTenant?.id])
+    void loadGoogleCalendarStatus()
+  }, [currentTenant?.id, currentTenant?.organization_id])
 
   useEffect(() => {
     if (!filterOpen) return
@@ -234,19 +265,35 @@ export function AgendaPage() {
         status: editing.status || 'agendado',
         origem: editing.origem || 'humano',
       }
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (currentTenant.organization_id) {
+        headers['x-organization-id'] = currentTenant.organization_id
+      }
       if (editing.id) {
-        const { error } = await supabase
-          .from('appointments')
-          .update(payload)
-          .eq('id', editing.id)
-          .eq('tenant_id', currentTenant.id)
-        if (error) throw error
-        toast.success('Agendamento atualizado.')
-      } else {
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-        if (currentTenant.organization_id) {
-          headers['x-organization-id'] = currentTenant.organization_id
+        const res = await fetch('/api/agenda/appointments', {
+          method: 'PATCH',
+          credentials: 'same-origin',
+          headers,
+          body: JSON.stringify({ ...payload, id: editing.id }),
+        })
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string
+          googleSynced?: boolean
+          googleError?: string | null
         }
+        if (!res.ok) {
+          throw new Error(data.error || 'Erro ao atualizar agendamento.')
+        }
+        if (data.googleError) {
+          toast.warning(`Agendamento atualizado no CRM, mas o Google Calendar avisou: ${data.googleError}`)
+        } else {
+          toast.success(
+            data.googleSynced
+              ? 'Agendamento atualizado e sincronizado com o Google Calendar.'
+              : 'Agendamento atualizado.'
+          )
+        }
+      } else {
         const res = await fetch('/api/agenda/appointments', {
           method: 'POST',
           credentials: 'same-origin',
@@ -257,15 +304,20 @@ export function AgendaPage() {
           error?: string
           googleSynced?: boolean
           syncedToGoogle?: boolean
+          googleError?: string | null
         }
         if (!res.ok) {
           throw new Error(data.error || 'Erro ao criar agendamento.')
         }
-        toast.success(
-          data.googleSynced || data.syncedToGoogle
-            ? 'Agendamento criado e sincronizado com o Google Calendar.'
-            : 'Agendamento criado na agenda do CRM.'
-        )
+        if (data.googleError) {
+          toast.warning(`Agendamento salvo no CRM, mas o Google Calendar avisou: ${data.googleError}`)
+        } else {
+          toast.success(
+            data.googleSynced || data.syncedToGoogle
+              ? 'Agendamento criado e sincronizado com o Google Calendar.'
+              : 'Agendamento criado na agenda do CRM.'
+          )
+        }
       }
       setEditing(null)
       await loadData()
@@ -301,10 +353,21 @@ export function AgendaPage() {
         title="Agenda"
         subtitle={`Compromissos e agendamentos do workspace · ${timezone}`}
         actions={
-          <FintechButton variant="contrast" onClick={() => openNewModal()}>
-            <Plus className="w-4 h-4" />
-            <span>Novo agendamento</span>
-          </FintechButton>
+          <div className="flex flex-wrap items-center gap-2">
+            {googleCalConnected === true ? (
+              <StatusBadge tone="success" dot>
+                Google Calendar{googleCalEmail ? ` · ${googleCalEmail}` : ' conectado'}
+              </StatusBadge>
+            ) : googleCalConnected === false ? (
+              <FintechButton variant="secondary" size="sm" onClick={() => navigate('/integracoes')}>
+                Conectar Google Calendar
+              </FintechButton>
+            ) : null}
+            <FintechButton variant="contrast" onClick={() => openNewModal()}>
+              <Plus className="w-4 h-4" />
+              <span>Novo agendamento</span>
+            </FintechButton>
+          </div>
         }
       />
 

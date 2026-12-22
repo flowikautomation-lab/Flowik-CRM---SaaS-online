@@ -56,12 +56,13 @@ function eqConst(a: string, b: string): boolean {
  */
 export async function POST(req: NextRequest) {
   const provided = req.headers.get("x-flowik-bridge-secret") || "";
-  const expected =
-    readServerEnv("N8N_BRIDGE_SECRET") ||
-    readServerEnv("FLOWIK_INTERNAL_DISPATCH_SECRET") ||
-    "";
+  const validSecrets = [
+    readServerEnv("N8N_BRIDGE_SECRET"),
+    readServerEnv("FLOWIK_INTERNAL_DISPATCH_SECRET"),
+    readServerEnv("N8N_WEBHOOK_HMAC_SECRET"),
+  ].filter((s): s is string => Boolean(s));
 
-  if (!expected || !provided || !eqConst(provided, expected)) {
+  if (validSecrets.length === 0 || !provided || !validSecrets.some((s) => eqConst(provided, s))) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
@@ -137,9 +138,22 @@ export async function POST(req: NextRequest) {
     const startMs = new Date(appointment.startIso).getTime();
     if (!Number.isNaN(startMs)) {
       const durationMs = Math.max(15, Math.min(240, Number(appointment.durationMinutes || 60))) * 60_000;
+      const descParts: string[] = [];
+      if (appointment.notes?.trim()) descParts.push(appointment.notes.trim());
+      if (intentSummary?.trim() && intentSummary.trim() !== appointment.notes?.trim()) {
+        descParts.push(`Resumo: ${intentSummary.trim()}`);
+      }
+      const contactInfo = [
+        leadName ? `Lead: ${leadName}` : "",
+        company ? `Empresa: ${company}` : "",
+        phone ? `WhatsApp: ${phone}` : "",
+      ].filter(Boolean);
+      if (contactInfo.length > 0) descParts.push(contactInfo.join(" | "));
+      descParts.push("Agendado automaticamente pelo Agente de IA.");
+
       const gEvent = await createGoogleCalendarEventForOrg(admin, organizationId, {
-        summary: appointment.title || `Reunião — ${leadName || "Lead"}`,
-        description: appointment.notes || intentSummary || null,
+        summary: appointment.title?.trim() || `Reunião — ${leadName || "Lead"}`,
+        description: descParts.join("\n\n"),
         startIso: new Date(startMs).toISOString(),
         endIso: new Date(startMs + durationMs).toISOString(),
         timeZone: timeZone || "America/Sao_Paulo",
