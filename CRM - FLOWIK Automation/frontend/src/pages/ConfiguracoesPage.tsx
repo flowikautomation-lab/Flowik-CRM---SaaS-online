@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { supabase, LANDING_URL } from '@/lib/supabase'
 import { useAccess } from '@/contexts/AccessContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useTheme } from '@/contexts/ThemeContext'
+import { SegurancaSection } from '@/pages/SegurancaPage'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import type { Tables } from '@/types/database'
@@ -20,14 +21,11 @@ import {
 } from '@/components/ui/fintech'
 import {
   AlertTriangle,
-  ArrowRight,
   Check,
   CreditCard,
-  Download,
   ExternalLink,
   Eye,
   Plus,
-  ShieldCheck,
   Trash2,
   UserPlus,
 } from 'lucide-react'
@@ -225,7 +223,6 @@ export function ConfiguracoesPage() {
   const [contactsCount, setContactsCount] = useState(0)
   const [aiCreditsUsed, setAiCreditsUsed] = useState(0)
   const [openingPortal, setOpeningPortal] = useState(false)
-  const [exportingLgpd, setExportingLgpd] = useState(false)
   const [plans, setPlans] = useState<BillingPlanItem[]>([])
   const [billingInterval, setBillingInterval] = useState<BillingInterval>('annual')
   const [checkoutPlan, setCheckoutPlan] = useState<string | null>(null)
@@ -471,29 +468,6 @@ export function ConfiguracoesPage() {
       window.location.assign(`${LANDING_URL}/billing`)
     } finally {
       setOpeningPortal(false)
-    }
-  }
-
-  const handleLgpdExport = async () => {
-    setExportingLgpd(true)
-    try {
-      const res = await fetch('/api/privacy/export', { method: 'POST' })
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string }
-        throw new Error(err.error || 'Exportação indisponível no momento.')
-      }
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'flowik-lgpd-export.json'
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success('Exportação concluída.')
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Erro ao exportar dados.')
-    } finally {
-      setExportingLgpd(false)
     }
   }
 
@@ -823,53 +797,8 @@ export function ConfiguracoesPage() {
         </div>
       )}
 
-      {/* Tab 4: Privacidade e Segurança */}
-      {tab === 'seguranca' && (
-        <div className="space-y-5 max-w-4xl">
-          <FintechCard className="space-y-4">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1">
-                <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
-                  Segurança da conta e credenciais
-                </h2>
-                <p className="text-[13px] text-[var(--crm-text-muted)]">
-                  Tokens de integrações são armazenados criptografados com AES-256-GCM no servidor.
-                </p>
-              </div>
-              <StatusBadge tone="success">Protegido</StatusBadge>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-2">
-              <Link to="/usuario">
-                <FintechButton variant="contrast">
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Gerenciar senha, 2FA e sessões</span>
-                  <ArrowRight className="w-4 h-4" />
-                </FintechButton>
-              </Link>
-            </div>
-          </FintechCard>
-
-          <FintechCard className="space-y-4">
-            <div className="space-y-1">
-              <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
-                Portabilidade de dados (LGPD)
-              </h2>
-              <p className="text-[13px] text-[var(--crm-text-muted)]">
-                Exporte os registros vinculados ao seu workspace em formato JSON.
-              </p>
-            </div>
-            <FintechButton
-              variant="secondary"
-              loading={exportingLgpd}
-              onClick={() => void handleLgpdExport()}
-            >
-              <Download className="w-4 h-4" />
-              <span>Exportar dados</span>
-            </FintechButton>
-          </FintechCard>
-        </div>
-      )}
+      {/* Tab 4: Segurança (2FA, sessões, chaves de API e LGPD) */}
+      {tab === 'seguranca' && <SegurancaSection embedded />}
 
       {/* Tab 6: Billing (ao lado de Localização) */}
       {tab === 'billing' && (() => {

@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
   DndContext,
+  DragOverlay,
   PointerSensor,
   useSensor,
   useSensors,
   useDroppable,
   useDraggable,
   type DragEndEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -115,38 +118,27 @@ function ContatosSkeleton() {
   )
 }
 
-function KanbanCard({
+function KanbanCardContent({
   contact,
   stageColor,
   temperature,
   onEdit,
   onOpenChat,
+  floating = false,
 }: {
   contact: Contact
   stageColor: string
   temperature: LeadTemperature
   onEdit: (c: Contact) => void
   onOpenChat: (id: string) => void
+  floating?: boolean
 }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: contact.id,
-  })
-
-  const style = transform
-    ? {
-        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-        zIndex: 50,
-      }
-    : undefined
-
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      {...listeners}
-      {...attributes}
-      className={`p-3.5 rounded-xl bg-[var(--crm-surface)] border border-[var(--crm-border)] space-y-2.5 cursor-grab active:cursor-grabbing hover:border-[var(--crm-border-strong)] transition-colors ${
-        isDragging ? 'opacity-80 ring-2 ring-[var(--crm-accent)]' : ''
+      className={`p-3.5 rounded-xl bg-[var(--crm-surface)] border border-[var(--crm-border)] space-y-2.5 transition-colors ${
+        floating
+          ? 'w-[272px] shadow-2xl ring-2 ring-[var(--crm-accent)] rotate-[1deg] cursor-grabbing pointer-events-none'
+          : 'cursor-grab active:cursor-grabbing hover:border-[var(--crm-border-strong)]'
       }`}
     >
       <div className="flex items-start justify-between gap-2">
@@ -198,6 +190,41 @@ function KanbanCard({
           <StatusBadge tone={TEMP_META[temperature].tone}>{TEMP_META[temperature].label}</StatusBadge>
         </div>
       </div>
+    </div>
+  )
+}
+
+function KanbanCard({
+  contact,
+  stageColor,
+  temperature,
+  onEdit,
+  onOpenChat,
+}: {
+  contact: Contact
+  stageColor: string
+  temperature: LeadTemperature
+  onEdit: (c: Contact) => void
+  onOpenChat: (id: string) => void
+}) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: contact.id,
+  })
+
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      className={isDragging ? 'opacity-30 rounded-xl ring-1 ring-[var(--crm-accent)]/60' : ''}
+    >
+      <KanbanCardContent
+        contact={contact}
+        stageColor={stageColor}
+        temperature={temperature}
+        onEdit={onEdit}
+        onOpenChat={onOpenChat}
+      />
     </div>
   )
 }
@@ -285,6 +312,7 @@ export function ContatosPage() {
 
   const [editingContact, setEditingContact] = useState<Partial<Contact> | null>(null)
   const [saving, setSaving] = useState(false)
+  const [activeDragId, setActiveDragId] = useState<string | null>(null)
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
@@ -380,7 +408,12 @@ export function ContatosPage() {
 
   const activeFilterCount = (stageFilter !== 'all' ? 1 : 0) + (iaFilter !== 'all' ? 1 : 0)
 
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveDragId(String(event.active.id))
+  }
+
   const handleDragEnd = async (event: DragEndEvent) => {
+    setActiveDragId(null)
     const { active, over } = event
     if (!over || !currentTenant) return
     const contactId = String(active.id)
@@ -765,7 +798,12 @@ export function ContatosPage() {
               }
             />
           ) : view === 'kanban' ? (
-            <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+            <DndContext
+              sensors={sensors}
+              onDragStart={handleDragStart}
+              onDragCancel={() => setActiveDragId(null)}
+              onDragEnd={handleDragEnd}
+            >
               <div className="flex-1 min-h-[420px] flex gap-4 overflow-x-auto pb-2">
                 {stages.map((stage) => (
                   <KanbanColumn
@@ -778,6 +816,32 @@ export function ContatosPage() {
                   />
                 ))}
               </div>
+              {typeof document !== 'undefined'
+                ? createPortal(
+                    <DragOverlay zIndex={1000} dropAnimation={null}>
+                      {activeDragId
+                        ? (() => {
+                            const activeContact = contacts.find((c) => c.id === activeDragId)
+                            if (!activeContact) return null
+                            const activeStage = activeContact.stage_id
+                              ? stageMap.get(activeContact.stage_id)
+                              : stages[0]
+                            return (
+                              <KanbanCardContent
+                                contact={activeContact}
+                                stageColor={activeStage?.cor || '#246BFF'}
+                                temperature={classifyLeadQualification(activeContact, stageMap)}
+                                onEdit={() => undefined}
+                                onOpenChat={() => undefined}
+                                floating
+                              />
+                            )
+                          })()
+                        : null}
+                    </DragOverlay>,
+                    document.body
+                  )
+                : null}
             </DndContext>
           ) : (
             <FintechCard padding="p-0 overflow-hidden">

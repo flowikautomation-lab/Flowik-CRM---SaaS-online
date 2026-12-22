@@ -176,14 +176,6 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     group: 'OUTROS',
   },
   {
-    slug: 'seguranca',
-    label: 'Segurança',
-    crmPath: '/seguranca',
-    nextPath: '/crm/seguranca',
-    icon: 'ShieldCheck',
-    group: 'OUTROS',
-  },
-  {
     slug: 'configuracoes',
     label: 'Configurações',
     crmPath: '/configuracoes',

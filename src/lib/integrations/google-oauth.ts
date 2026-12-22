@@ -26,8 +26,18 @@ const GOOGLE_SCOPES: Record<GoogleOAuthApp, string> = {
 };
 
 function getGoogleClientConfig(): { clientId: string; clientSecret: string } | null {
-  const clientId = readServerEnv("GOOGLE_OAUTH_CLIENT_ID")?.trim() || "";
-  const clientSecret = readServerEnv("GOOGLE_OAUTH_CLIENT_SECRET")?.trim() || "";
+  const clientId =
+    (
+      readServerEnv("GOOGLE_INTEGRATIONS_CLIENT_ID") ||
+      readServerEnv("GOOGLE_OAUTH_CLIENT_ID") ||
+      ""
+    ).trim();
+  const clientSecret =
+    (
+      readServerEnv("GOOGLE_INTEGRATIONS_CLIENT_SECRET") ||
+      readServerEnv("GOOGLE_OAUTH_CLIENT_SECRET") ||
+      ""
+    ).trim();
   if (!clientId || !clientSecret) return null;
   return { clientId, clientSecret };
 }
@@ -40,6 +50,7 @@ function getStateSigningKey(): string {
   const raw =
     readServerEnv("AUTOMATION_SECRETS_MASTER_KEY") ||
     readServerEnv("FLOWIK_ENCRYPTION_MASTER_KEY") ||
+    readServerEnv("GOOGLE_INTEGRATIONS_CLIENT_SECRET") ||
     readServerEnv("GOOGLE_OAUTH_CLIENT_SECRET") ||
     "";
   if (!raw) {

@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useAccess } from '@/contexts/AccessContext'
 import { useTheme } from '@/contexts/ThemeContext'
+import { useMessageNotifications } from '@/hooks/useMessageNotifications'
 import { BrandLogo } from '@/components/BrandLogo'
 import { TrialBanner } from '@/components/access/TrialBanner'
 import {
@@ -46,6 +47,8 @@ import {
   User,
   UserCheck,
   Users,
+  Volume2,
+  VolumeX,
   Workflow,
   X,
 } from 'lucide-react'
@@ -103,6 +106,19 @@ export function AppLayout() {
   const [searchQuery, setSearchQuery] = useState('')
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [supportModalOpen, setSupportModalOpen] = useState(false)
+  const notifPromptDismissKey = `flowik:notif-prompt-dismissed:${user?.id || 'anonymous'}`
+  const [notifPromptDismissed, setNotifPromptDismissed] = useState(() => {
+    try {
+      return localStorage.getItem(`flowik:notif-prompt-dismissed:${user?.id || 'anonymous'}`) === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  const messageNotifs = useMessageNotifications({
+    tenantId: currentTenant?.id,
+    onOpenContact: (contactId) => navigate(`/inbox?contato=${contactId}`),
+  })
 
   const supportDismissKey = `flowik:support-card-dismissed:${user?.id || 'anonymous'}`
   const [supportDismissed, setSupportDismissed] = useState(() => {
@@ -132,6 +148,14 @@ export function AppLayout() {
       setSupportDismissed(false)
     }
   }, [supportDismissKey])
+
+  useEffect(() => {
+    try {
+      setNotifPromptDismissed(localStorage.getItem(notifPromptDismissKey) === 'true')
+    } catch {
+      setNotifPromptDismissed(false)
+    }
+  }, [notifPromptDismissKey])
 
   useEffect(() => {
     setMobileOpen(false)
@@ -237,11 +261,11 @@ export function AppLayout() {
         setSearchOpen(false)
         setNotificationsOpen((v) => !v)
       },
-      unreadCount: 0,
+      unreadCount: messageNotifs.unreadCount,
       theme,
       toggleTheme,
     }),
-    [theme, toggleTheme]
+    [messageNotifs.unreadCount, theme, toggleTheme]
   )
 
   const sidebarBody = (isMobile: boolean) => {
@@ -637,12 +661,78 @@ export function AppLayout() {
                 type="button"
                 onClick={shellHeaderValue.toggleNotifications}
                 aria-label="Notificações"
-                className="p-2 rounded-lg text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] cursor-pointer"
+                className="relative p-2 rounded-lg text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] cursor-pointer"
               >
                 <Bell className="w-4 h-4" />
+                {messageNotifs.unreadCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--crm-danger)]"
+                  />
+                )}
               </button>
             </div>
           </header>
+
+          {/* Browser notification permission prompt (top-right, non-blocking) */}
+          {messageNotifs.browserPermission === 'default' && !notifPromptDismissed && !notificationsOpen && (
+            <div
+              role="status"
+              className="fixed top-16 lg:top-4 right-4 z-40 w-[320px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] p-4 shadow-xl space-y-3"
+            >
+              <div className="flex items-start gap-2.5">
+                <span className="w-8 h-8 rounded-lg bg-[var(--crm-accent)]/15 text-[var(--crm-accent)] flex items-center justify-center shrink-0">
+                  <Bell className="w-4 h-4" />
+                </span>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="text-[13px] font-semibold text-[var(--crm-text)]">
+                    Ativar notificações?
+                  </p>
+                  <p className="text-[12px] leading-[17px] text-[var(--crm-text-muted)]">
+                    Receba alertas com som de novas mensagens mesmo em outras abas ou fora do app.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotifPromptDismissed(true)
+                    try {
+                      localStorage.setItem(notifPromptDismissKey, 'true')
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  aria-label="Fechar aviso de notificações"
+                  className="p-0.5 rounded-md text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotifPromptDismissed(true)
+                    try {
+                      localStorage.setItem(notifPromptDismissKey, 'true')
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg text-[12px] font-medium text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] cursor-pointer"
+                >
+                  Agora não
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void messageNotifs.requestBrowserPermission()}
+                  className="px-3 py-1.5 rounded-lg bg-[var(--crm-accent)] hover:bg-[var(--crm-accent-hover)] text-white text-[12px] font-semibold cursor-pointer"
+                >
+                  Ativar notificações
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Notifications Dropdown anchored top-right */}
           {notificationsOpen && (
@@ -650,27 +740,110 @@ export function AppLayout() {
               ref={notifRef}
               role="dialog"
               aria-label="Notificações"
-              className="fixed lg:absolute top-16 right-5 z-40 w-[300px] rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-4 space-y-3"
+              className="fixed lg:absolute top-16 right-5 z-40 w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-4 shadow-xl space-y-3"
             >
-              <div className="flex items-center justify-between">
-                <h2 className="text-[14px] font-semibold text-[var(--crm-text)]">Notificações</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[14px] font-semibold text-[var(--crm-text)]">
+                  Notificações {messageNotifs.unreadCount > 0 ? `(${messageNotifs.unreadCount})` : ''}
+                </h2>
+                <div className="flex items-center gap-1">
+                  {messageNotifs.unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={messageNotifs.markAllRead}
+                      className="px-2 py-1 rounded-md text-[11px] font-medium text-[var(--crm-accent)] hover:bg-[var(--crm-surface-2)] cursor-pointer"
+                    >
+                      Marcar lidas
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setNotificationsOpen(false)}
+                    aria-label="Fechar notificações"
+                    className="p-1 rounded-md text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2">
                 <button
                   type="button"
-                  onClick={() => setNotificationsOpen(false)}
-                  aria-label="Fechar notificações"
-                  className="p-1 rounded-md text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] cursor-pointer"
+                  onClick={messageNotifs.toggleSoundMuted}
+                  className="inline-flex items-center gap-2 text-[12px] font-medium text-[var(--crm-text)] cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  {messageNotifs.soundMuted ? (
+                    <VolumeX className="w-4 h-4 text-[var(--crm-text-muted)]" />
+                  ) : (
+                    <Volume2 className="w-4 h-4 text-[var(--crm-accent)]" />
+                  )}
+                  <span>Som: {messageNotifs.soundMuted ? 'Mudo' : 'Ativo'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={messageNotifs.testSound}
+                  className="px-2 py-1 rounded-md border border-[var(--crm-border)] bg-[var(--crm-surface)] text-[11px] font-semibold text-[var(--crm-text)] hover:border-[var(--crm-border-strong)] cursor-pointer"
+                >
+                  Testar som
                 </button>
               </div>
-              <div className="py-6 text-center space-y-1">
-                <p className="text-[13px] font-medium text-[var(--crm-text-muted)]">
-                  Nenhuma notificação por enquanto
-                </p>
-                <p className="text-[12px] text-[var(--crm-text-subtle)]">
-                  Atualizações de conversas e agenda aparecerão aqui.
-                </p>
-              </div>
+
+              {messageNotifs.browserPermission === 'default' && (
+                <button
+                  type="button"
+                  onClick={() => void messageNotifs.requestBrowserPermission()}
+                  className="w-full py-2 px-3 rounded-xl bg-[var(--crm-accent)]/15 border border-[var(--crm-accent)]/40 text-[12px] font-semibold text-[var(--crm-accent)] hover:bg-[var(--crm-accent)]/25 cursor-pointer transition-colors"
+                >
+                  Ativar notificações fora do app
+                </button>
+              )}
+
+              {messageNotifs.items.length === 0 ? (
+                <div className="py-5 text-center space-y-1">
+                  <p className="text-[13px] font-medium text-[var(--crm-text-muted)]">
+                    Nenhuma notificação por enquanto
+                  </p>
+                  <p className="text-[12px] text-[var(--crm-text-subtle)]">
+                    Novas mensagens recebidas aparecerão aqui com som.
+                  </p>
+                </div>
+              ) : (
+                <div className="max-h-[280px] overflow-y-auto divide-y divide-[var(--crm-border)] -mx-1 px-1">
+                  {messageNotifs.items.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        messageNotifs.markRead(item.id)
+                        setNotificationsOpen(false)
+                        navigate(`/inbox?contato=${item.contactId}`)
+                      }}
+                      className={`w-full text-left py-2.5 px-2 rounded-lg hover:bg-[var(--crm-surface-2)] transition-colors cursor-pointer space-y-0.5 ${
+                        item.read ? 'opacity-70' : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[13px] font-semibold text-[var(--crm-text)] truncate">
+                          {!item.read && (
+                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--crm-accent)] mr-1.5 align-middle" />
+                          )}
+                          {item.senderName}
+                        </span>
+                        <span className="text-[11px] text-[var(--crm-text-subtle)] shrink-0 tabular-nums">
+                          {new Date(item.createdAt).toLocaleTimeString('pt-BR', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      <p className="text-[12px] text-[var(--crm-text-muted)] truncate">
+                        {item.preview}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

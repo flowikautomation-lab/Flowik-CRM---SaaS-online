@@ -11,11 +11,32 @@ function isValidUuid(id: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 }
 
+function getInitials(name: string | null, phone: string | null): string {
+  const src = (name || phone || "C").trim();
+  const parts = src.split(/\s+/).filter(Boolean);
+  const raw = parts.length >= 2 ? `${parts[0][0]}${parts[1][0]}` : src.slice(0, 2);
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, "") || "C";
+}
+
+function buildInitialsSvgResponse(initials: string): NextResponse {
+  const safe = initials.slice(0, 2);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="${safe}"><rect width="96" height="96" rx="48" fill="#1F2230"/><text x="50%" y="53%" dominant-baseline="middle" text-anchor="middle" fill="#E6E9F2" font-family="Inter,system-ui,-apple-system,sans-serif" font-size="34" font-weight="600">${safe}</text></svg>`;
+  return new NextResponse(svg, {
+    status: 200,
+    headers: {
+      "Content-Type": "image/svg+xml; charset=utf-8",
+      "Cache-Control": "private, max-age=300",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 /**
  * GET /api/inbox/avatar/[contactId]
  * Authenticated multi-tenant proxy that resolves and streams a WhatsApp contact's
- * profile picture from WAHA (or cached contacts.avatar_url). Returns 404 when absent
- * so the UI falls back cleanly to initials.
+ * profile picture from WAHA (trying phone@c.us first, then chat_id for @lid contacts).
+ * Returns a clean initials SVG (200 OK) when no photo is available so browsers never
+ * log noisy 404 errors in DevTools.
  */
 export async function GET(
   _req: NextRequest,
@@ -41,12 +62,12 @@ export async function GET(
 
   const { data: contact } = await admin
     .from("contacts")
-    .select("id, tenant_id, chat_id, telefone, avatar_url, session_id")
+    .select("id, tenant_id, nome, chat_id, telefone, avatar_url, session_id")
     .eq("id", contactId)
     .maybeSingle();
 
   if (!contact) {
-    return new NextResponse(null, { status: 404 });
+    return buildInitialsSvgResponse("C");
   }
 
   const [{ data: member }, { data: profile }] = await Promise.all([
@@ -63,6 +84,7 @@ export async function GET(
     return new NextResponse(null, { status: 403 });
   }
 
+  const initials = getInitials(contact.nome, contact.telefone);
   let pictureUrl = contact.avatar_url || "";
 
   if (!pictureUrl) {
@@ -77,50 +99,58 @@ export async function GET(
         .maybeSingle();
 
       const sessionName = sess?.waha_session_name || sess?.session_name;
-      const waId =
-        contact.chat_id ||
-        (contact.telefone ? `${contact.telefone.replace(/\D/g, "")}@c.us` : "");
+      const digits = (contact.telefone || "").replace(/\D/g, "");
+      const candidates = Array.from(
+        new Set(
+          [digits ? `${digits}@c.us` : "", contact.chat_id || ""].filter(
+            (v) => v && !v.endsWith("@g.us")
+          )
+        )
+      );
 
-      if (sessionName && waId) {
-        try {
-          const endpoint = new URL("/api/contacts/profile-picture", cfg.baseUrl);
-          endpoint.searchParams.set("contactId", waId);
-          endpoint.searchParams.set("session", sessionName);
-          assertPinnedWahaUrl(endpoint.toString(), cfg.baseUrl);
+      if (sessionName && candidates.length > 0) {
+        for (const waId of candidates) {
+          try {
+            const endpoint = new URL("/api/contacts/profile-picture", cfg.baseUrl);
+            endpoint.searchParams.set("contactId", waId);
+            endpoint.searchParams.set("session", sessionName);
+            assertPinnedWahaUrl(endpoint.toString(), cfg.baseUrl);
 
-          const res = await fetch(endpoint.toString(), {
-            method: "GET",
-            redirect: "manual",
-            headers: {
-              Accept: "application/json",
-              ...(cfg.apiKey ? { "X-Api-Key": cfg.apiKey } : {}),
-              ...buildCfAccessHeaders(cfg),
-            },
-            cache: "no-store",
-          });
+            const res = await fetch(endpoint.toString(), {
+              method: "GET",
+              redirect: "manual",
+              headers: {
+                Accept: "application/json",
+                ...(cfg.apiKey ? { "X-Api-Key": cfg.apiKey } : {}),
+                ...buildCfAccessHeaders(cfg),
+              },
+              cache: "no-store",
+            });
 
-          if (res.ok) {
-            const payload = (await res.json().catch(() => ({}))) as {
-              profilePictureURL?: string | null;
-            };
-            if (payload.profilePictureURL && /^https?:\/\//i.test(payload.profilePictureURL)) {
-              pictureUrl = payload.profilePictureURL;
-              await admin
-                .from("contacts")
-                .update({ avatar_url: pictureUrl })
-                .eq("id", contact.id)
-                .eq("tenant_id", contact.tenant_id);
+            if (res.ok) {
+              const payload = (await res.json().catch(() => ({}))) as {
+                profilePictureURL?: string | null;
+              };
+              if (payload.profilePictureURL && /^https?:\/\//i.test(payload.profilePictureURL)) {
+                pictureUrl = payload.profilePictureURL;
+                await admin
+                  .from("contacts")
+                  .update({ avatar_url: pictureUrl })
+                  .eq("id", contact.id)
+                  .eq("tenant_id", contact.tenant_id);
+                break;
+              }
             }
+          } catch {
+            // Try next candidate or fall back cleanly to initials SVG
           }
-        } catch {
-          // Graceful fallback to 404 (initials)
         }
       }
     }
   }
 
   if (!pictureUrl || !/^https?:\/\//i.test(pictureUrl)) {
-    return new NextResponse(null, { status: 404 });
+    return buildInitialsSvgResponse(initials);
   }
 
   try {
@@ -130,14 +160,14 @@ export async function GET(
       cache: "no-store",
     });
     if (imgRes.status >= 300 && imgRes.status < 400) {
-      return new NextResponse(null, { status: 404 });
+      return buildInitialsSvgResponse(initials);
     }
     if (!imgRes.ok) {
-      return new NextResponse(null, { status: 404 });
+      return buildInitialsSvgResponse(initials);
     }
     const contentType = imgRes.headers.get("content-type") || "image/jpeg";
     if (!contentType.startsWith("image/")) {
-      return new NextResponse(null, { status: 404 });
+      return buildInitialsSvgResponse(initials);
     }
     const buf = await imgRes.arrayBuffer();
     return new NextResponse(buf, {
@@ -149,6 +179,6 @@ export async function GET(
       },
     });
   } catch {
-    return new NextResponse(null, { status: 404 });
+    return buildInitialsSvgResponse(initials);
   }
 }

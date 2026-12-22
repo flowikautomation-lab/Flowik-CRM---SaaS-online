@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
   DndContext,
+  DragOverlay,
   PointerSensor,
   useDraggable,
   useDroppable,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core'
 import { supabase } from '@/lib/supabase'
 import { useTenant } from '@/contexts/TenantContext'
@@ -37,34 +40,27 @@ const TEMP_META: Record<LeadTemperature, { label: string; tone: BadgeTone }> = {
   frio: { label: 'Frio', tone: 'neutral' },
 }
 
-function PipelineCard({
+function PipelineCardContent({
   contact,
   stageColor,
   temperature,
   onOpenChat,
+  floating = false,
 }: {
   contact: Contact
   stageColor: string
   temperature: LeadTemperature
   onOpenChat: (id: string) => void
+  floating?: boolean
 }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: contact.id,
-  })
-  const style: React.CSSProperties = {
-    transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
-    opacity: isDragging ? 0.65 : 1,
-    zIndex: isDragging ? 40 : undefined,
-  }
   const meta = TEMP_META[temperature]
-
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      {...listeners}
-      {...attributes}
-      className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-3.5 space-y-2.5 cursor-grab active:cursor-grabbing hover:border-[var(--crm-border-strong)] transition-colors"
+      className={`rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-3.5 space-y-2.5 transition-colors ${
+        floating
+          ? 'w-[272px] shadow-2xl ring-2 ring-[var(--crm-accent)] rotate-[1deg] cursor-grabbing pointer-events-none'
+          : 'cursor-grab active:cursor-grabbing hover:border-[var(--crm-border-strong)]'
+      }`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -102,6 +98,38 @@ function PipelineCard({
           <span>Conversa</span>
         </button>
       </div>
+    </div>
+  )
+}
+
+function PipelineCard({
+  contact,
+  stageColor,
+  temperature,
+  onOpenChat,
+}: {
+  contact: Contact
+  stageColor: string
+  temperature: LeadTemperature
+  onOpenChat: (id: string) => void
+}) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: contact.id,
+  })
+
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      className={isDragging ? 'opacity-30 rounded-xl border border-dashed border-[var(--crm-accent)]' : ''}
+    >
+      <PipelineCardContent
+        contact={contact}
+        stageColor={stageColor}
+        temperature={temperature}
+        onOpenChat={onOpenChat}
+      />
     </div>
   )
 }
@@ -204,6 +232,7 @@ export function PipelinePage() {
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [tempFilter, setTempFilter] = useState<TempFilter>('todos')
+  const [activeDragId, setActiveDragId] = useState<string | null>(null)
 
   const [leadModalOpen, setLeadModalOpen] = useState(false)
   const [newLeadName, setNewLeadName] = useState('')
@@ -277,7 +306,12 @@ export function PipelinePage() {
     [filteredContacts]
   )
 
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveDragId(String(event.active.id))
+  }
+
   const handleDragEnd = async (event: DragEndEvent) => {
+    setActiveDragId(null)
     const { active, over } = event
     if (!over || !currentTenant) return
     const contactId = String(active.id)
@@ -443,7 +477,12 @@ export function PipelinePage() {
               }
             />
           ) : (
-            <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+            <DndContext
+              sensors={sensors}
+              onDragStart={handleDragStart}
+              onDragCancel={() => setActiveDragId(null)}
+              onDragEnd={handleDragEnd}
+            >
               <div className="flex gap-4 overflow-x-auto pb-3 items-stretch">
                 {stages.map((stage) => {
                   const stageContacts = filteredContacts.filter((c) => {
@@ -457,11 +496,36 @@ export function PipelinePage() {
                       stage={stage}
                       items={stageContacts}
                       stageMap={stageMap}
-                      onOpenChat={(id) => navigate(`/inbox?contact=${id}`)}
+                      onOpenChat={(id) => navigate(`/inbox?contato=${id}`)}
                     />
                   )
                 })}
               </div>
+              {typeof document !== 'undefined'
+                ? createPortal(
+                    <DragOverlay zIndex={1000} dropAnimation={null}>
+                      {activeDragId
+                        ? (() => {
+                            const activeContact = contacts.find((c) => c.id === activeDragId)
+                            if (!activeContact) return null
+                            const activeStage = activeContact.stage_id
+                              ? stageMap.get(activeContact.stage_id)
+                              : stages[0]
+                            return (
+                              <PipelineCardContent
+                                contact={activeContact}
+                                stageColor={activeStage?.cor || '#246BFF'}
+                                temperature={classifyLeadQualification(activeContact, stageMap)}
+                                onOpenChat={() => undefined}
+                                floating
+                              />
+                            )
+                          })()
+                        : null}
+                    </DragOverlay>,
+                    document.body
+                  )
+                : null}
             </DndContext>
           )}
         </>

@@ -8,6 +8,7 @@ import { emitSecurityEvent } from "@/lib/security/audit";
 import { extractClientIp } from "@/lib/security/session";
 import { mapWahaStatusToManagedStatus } from "@/lib/whatsapp/types";
 import { forwardWahaMessageToN8n } from "@/lib/whatsapp/webhook-forwarder";
+import { ingestWahaInboundMessage } from "@/lib/whatsapp/inbound-ingest";
 import {
   computeTimeToConnectMs,
   recordWebhookFailureAndCheckAlert,
@@ -317,14 +318,30 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Schedule async forwarding & onboarding milestone without blocking < 1s ack
-  if (parsed.data.event === "message") {
+  // Schedule direct DB ingestion + async forwarding & onboarding milestone without blocking < 1s ack
+  if (parsed.data.event === "message" || parsed.data.event === "message.any") {
     const forwardMeta = {
       workspaceId: waSession.workspace_id,
       sessionId: waSession.id,
       requestId,
     };
     const asyncWork = async () => {
+      const supaAdmin = createSupabaseAdminClient();
+
+      // Persist inbound message directly in Postgres so Inbox + Notifications update even if n8n fails/lags
+      if (supaAdmin) {
+        try {
+          await ingestWahaInboundMessage({
+            admin: supaAdmin,
+            sessionName: waSession.waha_session_name,
+            tenantId: waSession.tenant_id,
+            eventData: parsed.data as Record<string, unknown>,
+          });
+        } catch {
+          // Non-blocking: forwarder still runs
+        }
+      }
+
       // Independent opt-out ("SAIR") & reply cancellation (does not depend on n8n)
       try {
         const msgPayload = (parsed.data as { payload?: Record<string, unknown> }).payload;
@@ -338,7 +355,6 @@ export async function POST(req: NextRequest) {
             /\b(n[aã]o\s+quero\s+mais\s+receber|pode\s+me\s+remover|tire\s+meu\s+n[uú]mero)\b/i.test(
               bodyText
             );
-          const supaAdmin = createSupabaseAdminClient();
           if (supaAdmin && e164) {
             if (isOptOut) {
               await supaAdmin

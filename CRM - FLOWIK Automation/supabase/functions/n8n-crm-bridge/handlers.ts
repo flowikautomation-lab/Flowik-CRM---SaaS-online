@@ -364,7 +364,19 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     });
   };
 
-  if (ing.duplicada) return await skip("duplicate_message");
+  // Do NOT skip when ing.duplicada is true because direct webhook ingestion may have
+  // already persisted the row while reserve_automation_idempotency (WF-02) guarantees
+  // the AI never replies twice to the same inbound message.
+  let resolvedMessageId = ing.message_id ?? null;
+  if (ing.duplicada && !resolvedMessageId) {
+    const { data: existingMsg } = await admin
+      .from("messages")
+      .select("id")
+      .eq("tenant_id", tenant.id)
+      .eq("external_id", externalId)
+      .maybeSingle();
+    resolvedMessageId = existingMsg?.id ?? null;
+  }
   if (!tenant.ia_ativa || ing.ia_pausada) return await skip("ai_paused");
 
   const { data: hc } = await admin

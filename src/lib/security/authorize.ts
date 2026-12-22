@@ -191,10 +191,19 @@ export async function authorizeWorkspaceRequest(
     };
   }
 
+  const rawActivity = req.cookies.get("flowik_last_activity")?.value;
+  const parsedActivityMs = rawActivity ? Number(rawActivity) : NaN;
+  const lastActivityIso =
+    Number.isFinite(parsedActivityMs) && parsedActivityMs > 0
+      ? new Date(parsedActivityMs).toISOString()
+      : undefined;
+  const enforceStrictLifetime =
+    readServerEnv("FLOWIK_ENFORCE_STRICT_SESSION_LIFETIME") === "true";
+
   const freshness = evaluateSessionFreshness({
-    createdAtIso: user.created_at,
-    lastSignInAtIso: user.last_sign_in_at,
-    lastActivityIso: user.updated_at || user.last_sign_in_at,
+    createdAtIso: enforceStrictLifetime ? user.created_at : undefined,
+    lastSignInAtIso: enforceStrictLifetime ? user.last_sign_in_at : undefined,
+    lastActivityIso,
   });
 
   if (!freshness.valid) {

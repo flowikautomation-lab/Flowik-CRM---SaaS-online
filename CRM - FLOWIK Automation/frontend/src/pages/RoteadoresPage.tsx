@@ -954,41 +954,74 @@ export function RoteadoresPage() {
     }
   }
 
+  const resolveRuleDestino = (
+    rule: Pick<RuleRow, 'destino' | 'agente_id'>
+  ): 'suporte' | 'atendimento' | 'humano' => {
+    if (rule.destino === 'humano') return 'humano'
+    const targetAgent =
+      agents.find((a) => a.id === rule.agente_id) ||
+      agents.find((a) => a.tipo === rule.destino) ||
+      agents[0]
+    return targetAgent?.tipo === 'suporte' ? 'suporte' : 'atendimento'
+  }
+
   const handleSave = async () => {
     if (!currentTenant) return
     setSaving(true)
 
-    await supabase.from('routing_rules').delete().eq('tenant_id', currentTenant.id)
-    if (rules.length > 0) {
-      const { error } = await supabase.from('routing_rules').insert(
-        rules.map((r, i) => ({
-          tenant_id: currentTenant.id,
-          condicao: r.condicao,
-          valor: r.valor,
-          destino: r.destino,
-          agente_id: r.agente_id,
-          ordem: i + 1,
-        }))
-      )
-      if (error) {
-        toast.error('Erro ao salvar regras.')
-        setSaving(false)
-        return
+    try {
+      const { error: delErr } = await supabase
+        .from('routing_rules')
+        .delete()
+        .eq('tenant_id', currentTenant.id)
+      if (delErr) throw delErr
+
+      if (rules.length > 0) {
+        const sanitizedRules = rules.map((r, i) => {
+          const destino = resolveRuleDestino(r)
+          const validAgentId =
+            destino === 'humano'
+              ? null
+              : agents.some((a) => a.id === r.agente_id)
+              ? r.agente_id
+              : agents.find((a) => a.tipo === destino)?.id || agents[0]?.id || null
+          return {
+            tenant_id: currentTenant.id,
+            condicao: r.condicao,
+            valor: r.condicao === 'palavra_chave' ? (r.valor || '').trim() : '',
+            destino,
+            agente_id: validAgentId,
+            ordem: i + 1,
+          }
+        })
+        const { error: insErr } = await supabase.from('routing_rules').insert(sanitizedRules)
+        if (insErr) throw insErr
       }
+
+      const { error: htErr } = await supabase
+        .from('human_takeover_config')
+        .upsert(
+          {
+            tenant_id: currentTenant.id,
+            mensagem: humanTakeoverMsg,
+          },
+          { onConflict: 'tenant_id' }
+        )
+      if (htErr) throw htErr
+
+      toast.success('Regras salvas com sucesso.')
+      await loadData()
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro desconhecido'
+      toast.error(`Erro ao salvar regras: ${msg}`)
+    } finally {
+      setSaving(false)
     }
-
-    await supabase.from('human_takeover_config').upsert({
-      tenant_id: currentTenant.id,
-      mensagem: humanTakeoverMsg,
-    })
-
-    setSaving(false)
-    toast.success('Regras salvas com sucesso.')
-    await loadData()
   }
 
   const addRule = () => {
     if (!currentTenant) return
+    const defaultAgent = agents[0]
     setRules((prev) => [
       ...prev,
       {
@@ -996,8 +1029,8 @@ export function RoteadoresPage() {
         tenant_id: currentTenant.id,
         condicao: 'palavra_chave',
         valor: '',
-        destino: 'agente',
-        agente_id: agents[0]?.id || null,
+        destino: defaultAgent?.tipo === 'suporte' ? 'suporte' : 'atendimento',
+        agente_id: defaultAgent?.id || null,
         ordem: prev.length + 1,
         criado_em: new Date().toISOString(),
       },
@@ -1335,7 +1368,11 @@ export function RoteadoresPage() {
                             if (e.target.value === 'humano') {
                               updateRule(rule.id, { destino: 'humano', agente_id: null })
                             } else {
-                              updateRule(rule.id, { destino: 'agente', agente_id: e.target.value })
+                              const target = agents.find((a) => a.id === e.target.value)
+                              updateRule(rule.id, {
+                                destino: target?.tipo === 'suporte' ? 'suporte' : 'atendimento',
+                                agente_id: e.target.value,
+                              })
                             }
                           }}
                           className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"

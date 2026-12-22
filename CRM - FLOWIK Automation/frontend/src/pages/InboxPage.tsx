@@ -131,8 +131,12 @@ export function InboxPage() {
   const [contacts, setContacts] = useState<Contact[]>([])
   const [stages, setStages] = useState<Stage[]>([])
   const [selectedContactId, setSelectedContactId] = useState<string | null>(
-    searchParams.get('contato')
+    searchParams.get('contato') || searchParams.get('contact')
   )
+  const selectedContactIdRef = useRef<string | null>(selectedContactId)
+  useEffect(() => {
+    selectedContactIdRef.current = selectedContactId
+  }, [selectedContactId])
   const [messages, setMessages] = useState<Message[]>([])
   const [appointments, setAppointments] = useState<Appointment[]>([])
 
@@ -178,9 +182,9 @@ export function InboxPage() {
     [contacts, selectedContactId]
   )
 
-  const loadContactsAndStages = async () => {
+  const loadContactsAndStages = async (opts?: { silent?: boolean }) => {
     if (!currentTenant) return
-    setLoadingContacts(true)
+    if (!opts?.silent) setLoadingContacts(true)
     const [cRes, sRes] = await Promise.all([
       supabase
         .from('contacts')
@@ -195,16 +199,43 @@ export function InboxPage() {
     ])
     if (cRes.data) setContacts(cRes.data)
     if (sRes.data) setStages(sRes.data)
-    setLoadingContacts(false)
+    if (!opts?.silent) setLoadingContacts(false)
   }
 
   useEffect(() => {
-    setSelectedContactId(searchParams.get('contato'))
+    const fromUrl = searchParams.get('contato') || searchParams.get('contact')
+    if (fromUrl !== selectedContactIdRef.current) {
+      setSelectedContactId(fromUrl)
+    }
+  }, [searchParams])
+
+  useEffect(() => {
     void loadContactsAndStages()
   }, [currentTenant?.id])
 
   useEffect(() => {
     if (!currentTenant) return
+
+    const syncActiveConversation = async () => {
+      await loadContactsAndStages({ silent: true })
+      const activeId = selectedContactIdRef.current
+      if (!activeId) return
+      const { data } = await supabase
+        .from('messages')
+        .select('*')
+        .eq('tenant_id', currentTenant.id)
+        .eq('contact_id', activeId)
+        .order('criado_em', { ascending: true })
+      if (data) {
+        setMessages((prev) => {
+          if (prev.length === data.length && prev[prev.length - 1]?.id === data[data.length - 1]?.id) {
+            return prev
+          }
+          scrollToBottom()
+          return data
+        })
+      }
+    }
 
     const channel = supabase
       .channel(`inbox-${currentTenant.id}`)
@@ -218,14 +249,17 @@ export function InboxPage() {
         },
         (payload) => {
           if (payload.eventType === 'INSERT') {
-            setContacts((prev) => [payload.new as Contact, ...prev])
+            const incoming = payload.new as Contact
+            setContacts((prev) => (prev.some((c) => c.id === incoming.id) ? prev : [incoming, ...prev]))
           } else if (payload.eventType === 'UPDATE') {
             const updated = payload.new as Contact
-            setContacts((prev) =>
-              prev
-                .map((c) => (c.id === updated.id ? updated : c))
-                .sort((a, b) => (b.ultima_msg_em || '').localeCompare(a.ultima_msg_em || ''))
-            )
+            setContacts((prev) => {
+              const exists = prev.some((c) => c.id === updated.id)
+              const next = exists
+                ? prev.map((c) => (c.id === updated.id ? updated : c))
+                : [updated, ...prev]
+              return next.sort((a, b) => (b.ultima_msg_em || '').localeCompare(a.ultima_msg_em || ''))
+            })
           } else if (payload.eventType === 'DELETE') {
             setContacts((prev) => prev.filter((c) => c.id !== payload.old.id))
           }
@@ -241,25 +275,72 @@ export function InboxPage() {
         },
         (payload) => {
           const newMsg = payload.new as Message
-          if (newMsg.contact_id === selectedContactId) {
+          const activeId = selectedContactIdRef.current
+          if (newMsg.contact_id === activeId) {
             setMessages((prev) => {
               if (prev.some((m) => m.id === newMsg.id)) return prev
               return [...prev, newMsg]
             })
             scrollToBottom()
+            if (newMsg.direcao === 'in') {
+              void supabase
+                .from('contacts')
+                .update({ nao_lidas: 0 })
+                .eq('id', newMsg.contact_id)
+                .eq('tenant_id', currentTenant.id)
+            }
           }
+
+          setContacts((prev) => {
+            const exists = prev.some((c) => c.id === newMsg.contact_id)
+            if (!exists) {
+              void loadContactsAndStages({ silent: true })
+              return prev
+            }
+            const preview = (newMsg.conteudo || `[${newMsg.tipo}]`).slice(0, 120)
+            const msgTs = newMsg.criado_em || new Date().toISOString()
+            return prev
+              .map((c) =>
+                c.id === newMsg.contact_id
+                  ? {
+                      ...c,
+                      ultima_msg_em: msgTs,
+                      ultima_msg_preview: preview,
+                      nao_lidas:
+                        newMsg.direcao === 'in' && newMsg.contact_id !== activeId
+                          ? (c.nao_lidas || 0) + 1
+                          : c.nao_lidas,
+                    }
+                  : c
+              )
+              .sort((a, b) => (b.ultima_msg_em || '').localeCompare(a.ultima_msg_em || ''))
+          })
         }
       )
       .subscribe((status) => {
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          void loadContactsAndStages()
+          void syncActiveConversation()
         }
       })
 
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncActiveConversation()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    const fallbackTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncActiveConversation()
+      }
+    }, 15_000)
+
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.clearInterval(fallbackTimer)
       void supabase.removeChannel(channel)
     }
-  }, [currentTenant?.id, selectedContactId])
+  }, [currentTenant?.id])
 
   useEffect(() => {
     if (!currentTenant || !selectedContactId) {

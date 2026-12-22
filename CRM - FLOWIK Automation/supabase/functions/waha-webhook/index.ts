@@ -160,53 +160,116 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    if (payload.event === 'message') {
-      // Independent opt-out ("SAIR") & reply cancellation handling (does not depend on n8n)
-      if (sess.tenant_id && payload.payload && typeof payload.payload === 'object') {
-        const msg = payload.payload as Record<string, unknown>
-        if (!msg.fromMe) {
-          const rawFrom = String(msg.from || '').trim()
-          const digits = rawFrom.replace(/@.*$/, '').replace(/\D/g, '')
-          const e164 = digits ? `+${digits}` : ''
-          const bodyText = String(msg.body || '').trim()
-          const isOptOut =
-            /^\s*(sair|stop|parar|descadastrar|cancelar|remover)\s*[.!]?\s*$/i.test(bodyText) ||
-            /\b(n[aã]o\s+quero\s+mais\s+receber|pode\s+me\s+remover|tire\s+meu\s+n[uú]mero)\b/i.test(
-              bodyText
-            )
+    if ((payload.event === 'message' || payload.event === 'message.any') && payload.payload && typeof payload.payload === 'object') {
+      const msg = payload.payload as Record<string, unknown>
+      if (!msg.fromMe) {
+        const rawFrom = String(msg.from || '').trim()
+        const isGroupOrBroadcast =
+          !rawFrom ||
+          rawFrom.endsWith('@g.us') ||
+          rawFrom === 'status@broadcast' ||
+          rawFrom.includes('@newsletter')
 
-          if (e164 && isOptOut) {
-            await admin
-              .from('opt_outs')
-              .upsert(
-                { tenant_id: sess.tenant_id, telefone: e164, motivo: bodyText.slice(0, 120) },
-                { onConflict: 'tenant_id,telefone' }
-              )
-            await admin
-              .from('outreach_queue')
-              .update({ status: 'opt_out', last_error: 'opt_out' })
-              .eq('tenant_id', sess.tenant_id)
-              .eq('telefone', e164)
-              .eq('status', 'pendente')
-            await admin
-              .from('prospects')
-              .update({ status: 'opt_out' })
-              .eq('tenant_id', sess.tenant_id)
-              .eq('telefone', e164)
-          } else if (e164) {
-            // Any reply cancels remaining auto outreach messages for that contact
-            await admin
-              .from('outreach_queue')
-              .update({ status: 'respondeu', last_error: 'lead_respondeu' })
-              .eq('tenant_id', sess.tenant_id)
-              .eq('telefone', e164)
-              .eq('status', 'pendente')
-            await admin
-              .from('prospects')
-              .update({ status: 'respondeu' })
-              .eq('tenant_id', sess.tenant_id)
-              .eq('telefone', e164)
+        // Direct DB ingestion so Inbox + Realtime Notifications work immediately even if n8n fails/lags
+        if (!isGroupOrBroadcast) {
+          try {
+            const data = msg._data && typeof msg._data === 'object' ? (msg._data as Record<string, unknown>) : null
+            const info = data?.Info && typeof data.Info === 'object' ? (data.Info as Record<string, unknown>) : null
+            const key = data?.key && typeof data.key === 'object' ? (data.key as Record<string, unknown>) : null
+            const media = msg.media && typeof msg.media === 'object' ? (msg.media as Record<string, unknown>) : null
+            const senderAlt = String(info?.SenderAlt || key?.remoteJidAlt || data?.participant || msg.participant || '').trim()
+            const phonePick =
+              senderAlt && !senderAlt.endsWith('@lid') && !senderAlt.endsWith('@g.us')
+                ? senderAlt
+                : !rawFrom.endsWith('@lid') && !rawFrom.endsWith('@g.us')
+                  ? rawFrom
+                  : ''
+            const telDigits = phonePick ? phonePick.split('@')[0].split(':')[0].replace(/\D/g, '') : ''
+            const pushName = String(data?.notifyName || info?.PushName || msg.pushName || msg.notifyName || '').trim() || null
+            const mimetype = String(media?.mimetype || msg.mimetype || data?.mimetype || '').toLowerCase()
+            const rawType = String(msg.type || data?.type || '').toLowerCase()
+            const tipo =
+              mimetype.startsWith('image/') || rawType === 'image' || rawType === 'imagem'
+                ? 'imagem'
+                : mimetype.startsWith('audio/') || mimetype.includes('ogg') || rawType === 'audio' || rawType === 'ptt' || rawType === 'voice'
+                  ? 'audio'
+                  : mimetype === 'application/pdf' || rawType === 'pdf' || rawType === 'document' || rawType === 'documento'
+                    ? 'pdf'
+                    : msg.hasMedia === true && !String(msg.body || '').trim()
+                      ? 'outro'
+                      : 'texto'
+            const externalId = String(msg.id || payload.id || '').trim()
+            const bodyText = String(msg.body || data?.caption || '').trim()
+            const mediaUrl = typeof media?.url === 'string' && media.url.trim() ? media.url.trim() : null
+            const rawTs = Number(msg.timestamp ?? payload.timestamp ?? 0)
+            const enviadaEm =
+              Number.isFinite(rawTs) && rawTs > 0
+                ? new Date(rawTs > 1e12 ? rawTs : rawTs * 1000).toISOString()
+                : new Date().toISOString()
+
+            if (externalId) {
+              await admin.rpc('ingest_message', {
+                p_session_name: sess.waha_session_name || sess.session_name,
+                p_chat_id: rawFrom,
+                p_telefone: telDigits,
+                p_nome: pushName,
+                p_direcao: 'in',
+                p_remetente: 'lead',
+                p_tipo: tipo,
+                p_conteudo: bodyText || `[${tipo}]`,
+                p_external_id: externalId,
+                p_enviada_em: enviadaEm,
+                p_media_url: mediaUrl,
+              })
+            }
+          } catch {
+            // Non-blocking: continue to opt-out & n8n forwarder
           }
+        }
+      }
+
+      // Independent opt-out ("SAIR") & reply cancellation (does not depend on n8n)
+      if (sess.tenant_id && !msg.fromMe) {
+        const rawFrom = String(msg.from || '').trim()
+        const digits = rawFrom.replace(/@.*$/, '').replace(/\D/g, '')
+        const e164 = digits ? `+${digits}` : ''
+        const bodyText = String(msg.body || '').trim()
+        const isOptOut =
+          /^\s*(sair|stop|parar|descadastrar|cancelar|remover)\s*[.!]?\s*$/i.test(bodyText) ||
+          /\b(n[aã]o\s+quero\s+mais\s+receber|pode\s+me\s+remover|tire\s+meu\s+n[uú]mero)\b/i.test(
+            bodyText
+          )
+
+        if (e164 && isOptOut) {
+          await admin
+            .from('opt_outs')
+            .upsert(
+              { tenant_id: sess.tenant_id, telefone: e164, motivo: bodyText.slice(0, 120) },
+              { onConflict: 'tenant_id,telefone' }
+            )
+          await admin
+            .from('outreach_queue')
+            .update({ status: 'opt_out', last_error: 'opt_out' })
+            .eq('tenant_id', sess.tenant_id)
+            .eq('telefone', e164)
+            .eq('status', 'pendente')
+          await admin
+            .from('prospects')
+            .update({ status: 'opt_out' })
+            .eq('tenant_id', sess.tenant_id)
+            .eq('telefone', e164)
+        } else if (e164) {
+          await admin
+            .from('outreach_queue')
+            .update({ status: 'respondeu', last_error: 'lead_respondeu' })
+            .eq('tenant_id', sess.tenant_id)
+            .eq('telefone', e164)
+            .eq('status', 'pendente')
+          await admin
+            .from('prospects')
+            .update({ status: 'respondeu' })
+            .eq('tenant_id', sess.tenant_id)
+            .eq('telefone', e164)
         }
       }
 
