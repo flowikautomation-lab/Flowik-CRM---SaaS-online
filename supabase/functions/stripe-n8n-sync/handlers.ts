@@ -39,8 +39,27 @@ function isUuid(v: unknown): v is string {
   return typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 }
 
+function collectStrings(node: unknown, out: Set<string>, depth = 0): void {
+  if (depth > 4 || node === null || node === undefined) return;
+  if (typeof node === "string") {
+    const trimmed = node.trim();
+    if (trimmed) out.add(trimmed);
+    return;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) collectStrings(item, out, depth + 1);
+    return;
+  }
+  if (typeof node === "object") {
+    for (const val of Object.values(node as Record<string, unknown>)) {
+      collectStrings(val, out, depth + 1);
+    }
+  }
+}
+
 interface LookupHints {
   orgId: string | null;
+  tenantId: string | null;
   userId: string | null;
   customerId: string | null;
   email: string | null;
@@ -48,17 +67,27 @@ interface LookupHints {
   priceId: string | null;
   planId: string | null;
   planSlug: string | null;
+  addon: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
 }
 
 function extractHints(eventObj: Record<string, unknown>): LookupHints {
   const metadata = (eventObj.metadata ?? {}) as Record<string, unknown>;
   const customerDetails = (eventObj.customer_details ?? {}) as Record<string, unknown>;
   const items = ((eventObj.items as Record<string, unknown> | undefined)?.data ?? []) as Array<Record<string, unknown>>;
-  const firstPrice = (items[0]?.price ?? {}) as Record<string, unknown>;
+  const firstItem = (items[0] ?? {}) as Record<string, unknown>;
+  const firstPrice = (firstItem.price ?? {}) as Record<string, unknown>;
+  const lines = ((eventObj.lines as Record<string, unknown> | undefined)?.data ?? []) as Array<Record<string, unknown>>;
+  const firstLine = (lines[0] ?? {}) as Record<string, unknown>;
+  const firstLinePrice = (firstLine.price ?? {}) as Record<string, unknown>;
+  const firstLinePeriod = (firstLine.period ?? {}) as Record<string, unknown>;
   const parentSub = ((eventObj.parent as Record<string, unknown> | undefined)?.subscription_details ?? {}) as Record<string, unknown>;
+  const parentMeta = (parentSub.metadata ?? {}) as Record<string, unknown>;
 
-  const rawOrg = metadata.organization_id ?? eventObj.client_reference_id;
-  const rawUser = metadata.user_id;
+  const rawOrg = metadata.organization_id ?? parentMeta.organization_id ?? eventObj.client_reference_id;
+  const rawTenant = metadata.tenant_id ?? parentMeta.tenant_id;
+  const rawUser = metadata.user_id ?? parentMeta.user_id;
   const rawCustomer = eventObj.customer;
   const rawEmail = customerDetails.email ?? eventObj.customer_email ?? eventObj.email;
   const rawSub =
@@ -70,15 +99,45 @@ function extractHints(eventObj: Record<string, unknown>): LookupHints {
           ? eventObj.id
           : null;
 
+  const priceId =
+    typeof firstPrice.id === "string"
+      ? firstPrice.id
+      : typeof firstLinePrice.id === "string"
+        ? firstLinePrice.id
+        : null;
+
+  const periodStart =
+    asIso(firstItem.current_period_start) ??
+    asIso(eventObj.current_period_start) ??
+    asIso(firstLinePeriod.start);
+  const periodEnd =
+    asIso(firstItem.current_period_end) ??
+    asIso(eventObj.current_period_end) ??
+    asIso(firstLinePeriod.end);
+
   return {
     orgId: isUuid(rawOrg) ? rawOrg : null,
+    tenantId: isUuid(rawTenant) ? rawTenant : null,
     userId: isUuid(rawUser) ? rawUser : null,
     customerId: typeof rawCustomer === "string" ? rawCustomer : null,
     email: typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : null,
     subscriptionId: rawSub,
-    priceId: typeof firstPrice.id === "string" ? firstPrice.id : null,
-    planId: isUuid(metadata.plan_id) ? metadata.plan_id : null,
-    planSlug: typeof metadata.plan_slug === "string" ? metadata.plan_slug : null,
+    priceId,
+    planId: isUuid(metadata.plan_id) ? metadata.plan_id : isUuid(parentMeta.plan_id) ? parentMeta.plan_id : null,
+    planSlug:
+      typeof metadata.plan_slug === "string"
+        ? metadata.plan_slug
+        : typeof parentMeta.plan_slug === "string"
+          ? parentMeta.plan_slug
+          : null,
+    addon:
+      typeof metadata.addon === "string"
+        ? metadata.addon
+        : typeof parentMeta.addon === "string"
+          ? parentMeta.addon
+          : null,
+    periodStart,
+    periodEnd,
   };
 }
 
@@ -214,6 +273,37 @@ export async function processStripeEvent(
   }
 
   const hints = extractHints(dataObject);
+
+  // Optional leads_500 addon handling via n8n path
+  if (hints.addon === "leads_500" && hints.tenantId) {
+    const rawSubStatus = mapStripeStatus(typeof dataObject.status === "string" ? dataObject.status : undefined);
+    const addonStatus =
+      eventType === "customer.subscription.deleted"
+        ? "expirado"
+        : Boolean(dataObject.cancel_at_period_end)
+          ? "cancelado"
+          : rawSubStatus === "active" || rawSubStatus === "trialing" || eventType === "invoice.paid"
+            ? "ativo"
+            : "expirado";
+    const nowIso = new Date().toISOString();
+    await admin.from("subscription_addons").upsert(
+      {
+        tenant_id: hints.tenantId,
+        addon: "leads_500",
+        status: addonStatus,
+        provider_subscription_id: hints.subscriptionId,
+        valido_ate: hints.periodEnd ?? new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        atualizado_em: nowIso,
+      },
+      { onConflict: "tenant_id,addon" }
+    );
+    await admin
+      .from("webhook_events")
+      .update({ processing_status: "processed", processed_at: nowIso })
+      .eq("stripe_event_id", eventId);
+    return { ok: true, matched: true, addon: "leads_500", addonStatus, eventId, eventType };
+  }
+
   const { organizationId, ownerUserId } = await resolveOrganizationAndOwner(admin, hints);
 
   if (!organizationId) {
@@ -228,25 +318,53 @@ export async function processStripeEvent(
     return { ok: true, matched: false, eventId, eventType };
   }
 
-  // Resolve plan_id if provided
+  // Resolve plan_id & plan_slug across stripe_price_id, limits.stripe_prices (multi-currency), and provider_ids.stripe
+  const { data: allPlans } = await admin
+    .from("plans")
+    .select("id, slug, stripe_price_id, limits, provider_ids");
+  const planRows = (allPlans ?? []) as Array<{
+    id: string;
+    slug: string;
+    stripe_price_id?: string | null;
+    limits?: unknown;
+    provider_ids?: unknown;
+  }>;
+
   let planId = hints.planId;
-  let planSlug = hints.planSlug;
-  if (!planId && hints.priceId) {
-    const { data: p } = await admin
-      .from("plans")
-      .select("id, slug")
-      .eq("stripe_price_id", hints.priceId)
-      .maybeSingle();
-    if (p) {
-      planId = p.id;
-      planSlug = planSlug ?? p.slug;
+  let planSlug = hints.planSlug
+    ? hints.planSlug.toLowerCase() === "start"
+      ? "starter"
+      : hints.planSlug.toLowerCase()
+    : null;
+
+  if (planId && !planSlug) {
+    const found = planRows.find((p) => p.id === planId);
+    if (found) planSlug = found.slug;
+  }
+
+  if ((!planId || !planSlug) && hints.priceId) {
+    for (const p of planRows) {
+      if (p.stripe_price_id === hints.priceId) {
+        planId = planId ?? p.id;
+        planSlug = planSlug ?? p.slug;
+        break;
+      }
+      const candidates = new Set<string>();
+      collectStrings((p.limits as Record<string, unknown> | null)?.stripe_prices, candidates);
+      collectStrings((p.provider_ids as Record<string, unknown> | null)?.stripe, candidates);
+      if (candidates.has(hints.priceId)) {
+        planId = planId ?? p.id;
+        planSlug = planSlug ?? p.slug;
+        break;
+      }
     }
   }
+
   if (!planId && planSlug) {
-    const { data: p } = await admin.from("plans").select("id, slug").eq("slug", planSlug).maybeSingle();
-    if (p) {
-      planId = p.id;
-      planSlug = p.slug;
+    const found = planRows.find((p) => p.slug.toLowerCase() === planSlug);
+    if (found) {
+      planId = found.id;
+      planSlug = found.slug;
     }
   }
 
@@ -317,6 +435,18 @@ export async function processStripeEvent(
     );
   }
 
+  // Resolve linked tenant_id for subscriptions.tenant_id
+  let resolvedTenantId = hints.tenantId;
+  if (!resolvedTenantId) {
+    const { data: tenantRow } = await admin
+      .from("tenants")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .limit(1)
+      .maybeSingle();
+    resolvedTenantId = tenantRow?.id ?? null;
+  }
+
   // Update subscriptions row (preserve existing plan_id if event doesn't include one)
   const { data: existingSub } = await admin
     .from("subscriptions")
@@ -325,18 +455,31 @@ export async function processStripeEvent(
     .maybeSingle();
 
   const effectivePlanId = planId ?? existingSub?.plan_id ?? null;
+  if (effectivePlanId && !planSlug) {
+    const matched = planRows.find((p) => p.id === effectivePlanId);
+    if (matched) planSlug = matched.slug;
+  }
+
   if (effectivePlanId) {
     await admin.from("subscriptions").upsert(
       {
         organization_id: organizationId,
+        ...(resolvedTenantId ? { tenant_id: resolvedTenantId } : {}),
         plan_id: effectivePlanId,
-        ...(hints.customerId ? { stripe_customer_id: hints.customerId } : {}),
-        ...(hints.subscriptionId ? { stripe_subscription_id: hints.subscriptionId } : {}),
+        provider: "stripe",
+        ...(hints.customerId
+          ? { stripe_customer_id: hints.customerId, provider_customer_id: hints.customerId }
+          : {}),
+        ...(hints.subscriptionId
+          ? { stripe_subscription_id: hints.subscriptionId, provider_subscription_id: hints.subscriptionId }
+          : {}),
         ...(hints.priceId ? { stripe_price_id: hints.priceId } : {}),
         status: planStatus,
         read_only_mode: !isActive,
         ai_paused: !isActive,
         ai_paused_reason: aiPausedReason,
+        ...(hints.periodStart ? { current_period_start: hints.periodStart } : {}),
+        ...(hints.periodEnd ? { current_period_end: hints.periodEnd } : {}),
         ...(dataObject.trial_end ? { trial_ends_at: asIso(dataObject.trial_end) } : {}),
         ...(dataObject.cancel_at_period_end !== undefined
           ? { cancel_at_period_end: Boolean(dataObject.cancel_at_period_end) }

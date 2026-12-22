@@ -1,14 +1,28 @@
 import React from "react";
+import dynamic from "next/dynamic";
 import { headers } from "next/headers";
 import { Navbar } from "@/components/landing/Navbar";
 import { HeroSection } from "@/components/landing/HeroSection";
 import { IntegrationsStrip } from "@/components/landing/IntegrationsStrip";
-import { ChemiclyBentoSection } from "@/components/landing/ChemiclyBentoSection";
-import { MetricsSection } from "@/components/landing/MetricsSection";
-import { PricingSection } from "@/components/landing/PricingSection";
-import { TestimonialsSection } from "@/components/landing/TestimonialsSection";
-import { FAQSection } from "@/components/landing/FAQSection";
-import { FooterSection } from "@/components/landing/FooterSection";
+
+const ChemiclyBentoSection = dynamic(() =>
+  import("@/components/landing/ChemiclyBentoSection").then((m) => m.ChemiclyBentoSection)
+);
+const MetricsSection = dynamic(() =>
+  import("@/components/landing/MetricsSection").then((m) => m.MetricsSection)
+);
+const PricingSection = dynamic(() =>
+  import("@/components/landing/PricingSection").then((m) => m.PricingSection)
+);
+const TestimonialsSection = dynamic(() =>
+  import("@/components/landing/TestimonialsSection").then((m) => m.TestimonialsSection)
+);
+const FAQSection = dynamic(() =>
+  import("@/components/landing/FAQSection").then((m) => m.FAQSection)
+);
+const FooterSection = dynamic(() =>
+  import("@/components/landing/FooterSection").then((m) => m.FooterSection)
+);
 
 export default async function HomePage() {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
@@ -18,8 +32,9 @@ export default async function HomePage() {
     name: "FLOWIK CRM",
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web",
+    url: "https://flowik.online",
     description:
-      "An AI-powered omnichannel CRM that turns conversations into customers — uniting WhatsApp, Instagram, Messenger, SMS, Email, and AI Voice Calls.",
+      "CRM com Inteligência Artificial para WhatsApp: agentes autônomos, qualificação de leads, pipeline comercial, fluxos automatizados, agenda integrada e gestão de equipes em ambiente multi-tenant.",
     publisher: {
       "@type": "Organization",
       name: "FLOWIK",

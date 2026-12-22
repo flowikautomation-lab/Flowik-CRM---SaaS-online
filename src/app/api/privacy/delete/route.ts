@@ -3,6 +3,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { authorizeWorkspaceRequest } from "@/lib/security/authorize";
 import { emitSecurityEvent } from "@/lib/security/audit";
 import { privacyRequestSchema } from "@/lib/security/validation";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 
 export async function POST(req: NextRequest) {
   const authz = await authorizeWorkspaceRequest(req, "api:privacy:delete", {
@@ -11,6 +12,14 @@ export async function POST(req: NextRequest) {
   });
   if (!authz.ok) {
     return authz.response;
+  }
+
+  const rl = await checkRateLimit("api", `privacy-delete:${authz.ctx.organizationId}`, {
+    limit: 3,
+    windowSeconds: 3600,
+  });
+  if (!rl.allowed) {
+    return buildRateLimitResponse(rl, "Privacy deletion request rate limit reached");
   }
 
   const rawBody = await req.json().catch(() => ({}));

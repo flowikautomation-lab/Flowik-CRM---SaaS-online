@@ -4,6 +4,8 @@ import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { readServerEnv } from "@/lib/env";
+import { verifyCsrfOrigin } from "@/lib/security/session";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import {
   createGoogleCalendarEventDetailed,
   deleteGoogleCalendarEventForOrg,
@@ -67,6 +69,13 @@ async function authorizeAppointmentAccess(
   );
   if (isInternal) return { ok: true, isInternal: true };
 
+  if (!verifyCsrfOrigin(req)) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "CSRF validation failed" }, { status: 403 }),
+    };
+  }
+
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
     return {
@@ -99,6 +108,14 @@ async function authorizeAppointmentAccess(
       ok: false,
       response: NextResponse.json({ error: "Sem permissão neste workspace." }, { status: 403 }),
     };
+  }
+
+  const rl = await checkRateLimit("api", `agenda-write:${tenantId}:${user.id}`, {
+    limit: 40,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return { ok: false, response: buildRateLimitResponse(rl) };
   }
 
   return { ok: true, isInternal: false };

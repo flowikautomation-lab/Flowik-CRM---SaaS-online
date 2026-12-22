@@ -18,6 +18,7 @@ const instrumentSerif = Instrument_Serif({
   weight: ["400"],
   style: ["normal", "italic"],
   display: "swap",
+  preload: false,
 });
 
 const jetbrainsMono = JetBrains_Mono({
@@ -25,6 +26,7 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   weight: ["400", "500"],
   display: "swap",
+  preload: false,
 });
 
 const syne = Syne({
@@ -32,6 +34,7 @@ const syne = Syne({
   subsets: ["latin"],
   weight: ["600", "700"],
   display: "swap",
+  preload: false,
 });
 
 const interTight = Inter_Tight({
@@ -41,7 +44,7 @@ const interTight = Inter_Tight({
   display: "swap",
 });
 
-const marketingUrl = process.env.NEXT_PUBLIC_MARKETING_URL || "https://crm.flowik.com";
+const marketingUrl = process.env.NEXT_PUBLIC_MARKETING_URL || "https://flowik.online";
 
 export const metadata: Metadata = {
   metadataBase: new URL(marketingUrl),

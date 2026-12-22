@@ -3,6 +3,8 @@ import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { syncUnsyncedAppointmentsForTenant } from "@/lib/integrations/calendar-sync";
+import { verifyCsrfOrigin } from "@/lib/security/session";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 
 const SyncRequestSchema = z.object({
   tenant_id: z.string().uuid(),
@@ -13,6 +15,12 @@ const SyncRequestSchema = z.object({
  * Pushes upcoming unsynced CRM appointments (`google_event_id IS NULL`) to Google Calendar.
  */
 export async function POST(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json(
+      { error: "CSRF validation failed" },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
   let body: unknown;
   try {
     body = await req.json();
@@ -68,6 +76,12 @@ export async function POST(req: NextRequest) {
       { status: 403, headers: { "Cache-Control": "no-store" } }
     );
   }
+
+  const rl = await checkRateLimit("api", `agenda-sync:${tenantId}`, {
+    limit: 10,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
 
   if (!tenant?.organization_id) {
     return NextResponse.json(

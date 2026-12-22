@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { verifyCsrfOrigin } from "@/lib/security/session";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 
 const patchMemberSchema = z.object({
   tenant_id: z.string().uuid(),
@@ -61,6 +63,9 @@ async function authorize(tenantId: string, targetUserId: string) {
 }
 
 export async function PATCH(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json({ error: "CSRF validation failed" }, { status: 403 });
+  }
   let body: unknown;
   try {
     body = await req.json();
@@ -75,8 +80,32 @@ export async function PATCH(req: NextRequest) {
   const ctx = await authorize(data.tenant_id, data.user_id);
   if ("error" in ctx) return ctx.error;
 
+  const rl = await checkRateLimit("api", `team-members:${ctx.user.id}`, {
+    limit: 40,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
+
   if (data.role === "owner" && !ctx.isSuper && !ctx.isOwner) {
     return NextResponse.json({ error: "Somente o Owner pode promover para Owner." }, { status: 403 });
+  }
+
+  // Validate cross-tenant ownership of every requested team_id BEFORE modifying memberships
+  const requestedTeamIds =
+    data.team_ids !== undefined ? Array.from(new Set(data.team_ids)) : undefined;
+  if (requestedTeamIds && requestedTeamIds.length > 0) {
+    const { data: ownedTeams } = await ctx.admin
+      .from("teams")
+      .select("id")
+      .eq("tenant_id", data.tenant_id)
+      .in("id", requestedTeamIds);
+    const ownedSet = new Set((ownedTeams || []).map((t) => t.id));
+    if (requestedTeamIds.some((id) => !ownedSet.has(id))) {
+      return NextResponse.json(
+        { error: "Uma ou mais equipes não pertencem a este workspace." },
+        { status: 403 }
+      );
+    }
   }
 
   const patch: Record<string, unknown> = {};
@@ -109,15 +138,15 @@ export async function PATCH(req: NextRequest) {
       .eq("status", "ativo");
   }
 
-  if (data.team_ids !== undefined) {
+  if (requestedTeamIds !== undefined) {
     await ctx.admin
       .from("team_members")
       .delete()
       .eq("tenant_id", data.tenant_id)
       .eq("user_id", data.user_id);
-    if (data.team_ids.length > 0) {
+    if (requestedTeamIds.length > 0) {
       await ctx.admin.from("team_members").insert(
-        data.team_ids.map((teamId) => ({
+        requestedTeamIds.map((teamId) => ({
           team_id: teamId,
           tenant_id: data.tenant_id,
           user_id: data.user_id,
@@ -131,6 +160,9 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json({ error: "CSRF validation failed" }, { status: 403 });
+  }
   const tenantId = req.nextUrl.searchParams.get("tenant_id") || "";
   const userId = req.nextUrl.searchParams.get("user_id") || "";
   if (!z.string().uuid().safeParse(tenantId).success || !z.string().uuid().safeParse(userId).success) {
@@ -138,6 +170,12 @@ export async function DELETE(req: NextRequest) {
   }
   const ctx = await authorize(tenantId, userId);
   if ("error" in ctx) return ctx.error;
+
+  const rl = await checkRateLimit("api", `team-members:${ctx.user.id}`, {
+    limit: 40,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
 
   if (userId === ctx.user.id) {
     return NextResponse.json({ error: "Você não pode remover seu próprio acesso." }, { status: 400 });

@@ -8,6 +8,8 @@ import {
   sendTeamInviteEmail,
 } from "@/lib/auth/team-invites";
 import { resolvePublicAppOrigin } from "@/lib/env";
+import { verifyCsrfOrigin } from "@/lib/security/session";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 
 const createInviteSchema = z.object({
   tenant_id: z.string().uuid(),
@@ -94,6 +96,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json({ error: "CSRF validation failed" }, { status: 403 });
+  }
   let body: unknown;
   try {
     body = await req.json();
@@ -112,6 +117,12 @@ export async function POST(req: NextRequest) {
   const data = parsed.data;
   const ctx = await requireManager(data.tenant_id);
   if ("error" in ctx) return ctx.error;
+
+  const rl = await checkRateLimit("api", `team-invite:${data.tenant_id}`, {
+    limit: 25,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
 
   if (data.role === "owner" && !ctx.isSuper && !ctx.isOwner) {
     return NextResponse.json(
@@ -152,9 +163,28 @@ export async function POST(req: NextRequest) {
     .ilike("email", normalizedEmail)
     .eq("status", "pending");
 
+  const teamIds = Array.from(new Set(data.team_ids || []));
+
+  // Enforce strict tenant ownership for every invited team_id
+  let teamNames: string[] = [];
+  if (teamIds.length > 0) {
+    const { data: tRows } = await ctx.admin
+      .from("teams")
+      .select("id, nome")
+      .eq("tenant_id", data.tenant_id)
+      .in("id", teamIds);
+    const ownedSet = new Set((tRows || []).map((t) => t.id));
+    if (teamIds.some((id) => !ownedSet.has(id))) {
+      return NextResponse.json(
+        { error: "Uma ou mais equipes não pertencem a este workspace." },
+        { status: 403 }
+      );
+    }
+    teamNames = (tRows || []).map((t) => t.nome);
+  }
+
   const { rawToken, tokenHash } = generateInviteToken();
   const expiresAt = new Date(Date.now() + INVITE_EXPIRES_DAYS * 86_400_000).toISOString();
-  const teamIds = data.team_ids || [];
 
   const { data: created, error: insErr } = await ctx.admin
     .from("workspace_invites")
@@ -176,16 +206,6 @@ export async function POST(req: NextRequest) {
 
   if (insErr || !created) {
     return NextResponse.json({ error: "Erro ao registrar convite." }, { status: 500 });
-  }
-
-  let teamNames: string[] = [];
-  if (teamIds.length > 0) {
-    const { data: tRows } = await ctx.admin
-      .from("teams")
-      .select("nome")
-      .eq("tenant_id", data.tenant_id)
-      .in("id", teamIds);
-    teamNames = (tRows || []).map((t) => t.nome);
   }
 
   const origin = resolvePublicAppOrigin(req.nextUrl.origin);
@@ -231,6 +251,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json({ error: "CSRF validation failed" }, { status: 403 });
+  }
   const id = req.nextUrl.searchParams.get("id") || "";
   const tenantId = req.nextUrl.searchParams.get("tenant_id") || "";
   if (!z.string().uuid().safeParse(id).success || !z.string().uuid().safeParse(tenantId).success) {
@@ -238,6 +261,12 @@ export async function DELETE(req: NextRequest) {
   }
   const ctx = await requireManager(tenantId);
   if ("error" in ctx) return ctx.error;
+
+  const rl = await checkRateLimit("api", `team-invite:${tenantId}`, {
+    limit: 25,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
 
   await ctx.admin
     .from("workspace_invites")

@@ -5,6 +5,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getStripeServerClient } from "@/lib/stripe/server";
 import { readServerEnv } from "@/lib/env";
 import { mapStripeStatusToLocal } from "@/lib/billing/subscription-state";
+import { matchPlanByStripePriceId } from "@/lib/billing/resolve-stripe-price";
 import { emitSecurityEvent } from "@/lib/security/audit";
 import { invalidateEntitlementsCache } from "@/lib/security/authorize";
 import { extractClientIp } from "@/lib/security/session";
@@ -40,6 +41,60 @@ function extractPeriodTimestamps(sub: Stripe.Subscription): {
 function parseStripeTimestamp(sigHeader: string): number | null {
   const match = sigHeader.match(/(?:^|,)t=(\d+)/);
   return match ? Number(match[1]) : null;
+}
+
+type AdminClient = NonNullable<ReturnType<typeof createSupabaseAdminClient>>;
+
+async function resolvePlanFromDb(
+  admin: AdminClient,
+  hints: {
+    planId?: string | null;
+    planSlug?: string | null;
+    priceId?: string | null;
+  }
+): Promise<{ id: string; slug: string } | null> {
+  const { data: plans } = await admin
+    .from("plans")
+    .select("id, slug, stripe_price_id, limits, provider_ids");
+
+  const list = (plans ?? []) as Array<{
+    id: string;
+    slug: string;
+    stripe_price_id?: string | null;
+    limits?: unknown;
+    provider_ids?: unknown;
+  }>;
+
+  if (hints.planId) {
+    const byId = list.find((p) => p.id === hints.planId);
+    if (byId) return { id: byId.id, slug: byId.slug };
+  }
+
+  if (hints.priceId) {
+    const byPrice = matchPlanByStripePriceId(list, hints.priceId);
+    if (byPrice) return byPrice;
+  }
+
+  if (hints.planSlug) {
+    const normalized =
+      hints.planSlug.trim().toLowerCase() === "start"
+        ? "starter"
+        : hints.planSlug.trim().toLowerCase();
+    const bySlug = list.find((p) => p.slug.toLowerCase() === normalized);
+    if (bySlug) return { id: bySlug.id, slug: bySlug.slug };
+  }
+
+  return null;
+}
+
+async function resolveTenantIdByOrg(admin: AdminClient, orgId: string): Promise<string | null> {
+  const { data } = await admin
+    .from("tenants")
+    .select("id")
+    .eq("organization_id", orgId)
+    .limit(1)
+    .maybeSingle();
+  return data?.id ?? null;
 }
 
 export async function POST(req: NextRequest) {
@@ -136,23 +191,15 @@ export async function POST(req: NextRequest) {
           const sub = await stripe.subscriptions.retrieve(String(session.subscription));
           const priceId = sub.items.data[0]?.price?.id ?? null;
           const period = extractPeriodTimestamps(sub);
-          let resolvedPlanId = session.metadata?.plan_id ?? null;
-          if (!resolvedPlanId && priceId) {
-            const { data: planByPrice } = await admin
-              .from("plans")
-              .select("id")
-              .eq("stripe_price_id", priceId)
-              .maybeSingle();
-            resolvedPlanId = planByPrice?.id ?? null;
-          }
-          if (!resolvedPlanId && session.metadata?.plan_slug) {
-            const { data: planBySlug } = await admin
-              .from("plans")
-              .select("id")
-              .eq("slug", session.metadata.plan_slug)
-              .maybeSingle();
-            resolvedPlanId = planBySlug?.id ?? null;
-          }
+          const resolvedPlan = await resolvePlanFromDb(admin, {
+            planId: session.metadata?.plan_id ?? sub.metadata?.plan_id ?? null,
+            planSlug: session.metadata?.plan_slug ?? sub.metadata?.plan_slug ?? null,
+            priceId,
+          });
+          const tenantId =
+            session.metadata?.tenant_id ??
+            sub.metadata?.tenant_id ??
+            (await resolveTenantIdByOrg(admin, orgId));
 
           const mappedStatus = mapStripeStatusToLocal(sub.status);
           const isOperational = mappedStatus === "active" || mappedStatus === "trialing";
@@ -160,7 +207,11 @@ export async function POST(req: NextRequest) {
           await admin.from("subscriptions").upsert(
             {
               organization_id: orgId,
-              plan_id: resolvedPlanId,
+              ...(tenantId ? { tenant_id: tenantId } : {}),
+              plan_id: resolvedPlan?.id ?? null,
+              provider: "stripe",
+              provider_customer_id: String(sub.customer),
+              provider_subscription_id: sub.id,
               stripe_customer_id: String(sub.customer),
               stripe_subscription_id: sub.id,
               stripe_price_id: priceId,
@@ -244,36 +295,77 @@ export async function POST(req: NextRequest) {
             .maybeSingle();
           orgId = customerRow?.organization_id;
         }
+        if (!orgId) {
+          const { data: subRow } = await admin
+            .from("subscriptions")
+            .select("organization_id")
+            .eq("stripe_subscription_id", sub.id)
+            .maybeSingle();
+          orgId = subRow?.organization_id;
+        }
 
         if (orgId) {
           affectedOrgId = orgId;
-          let updatedPlanId: string | undefined;
-          if (priceId) {
-            const { data: matchedPlan } = await admin
-              .from("plans")
-              .select("id")
-              .eq("stripe_price_id", priceId)
-              .maybeSingle();
-            if (matchedPlan?.id) updatedPlanId = matchedPlan.id;
-          }
+          const resolvedPlan = await resolvePlanFromDb(admin, {
+            planId: sub.metadata?.plan_id ?? null,
+            planSlug: sub.metadata?.plan_slug ?? null,
+            priceId,
+          });
+          const tenantId = sub.metadata?.tenant_id ?? (await resolveTenantIdByOrg(admin, orgId));
 
-          await admin
+          const { data: existingSub } = await admin
             .from("subscriptions")
-            .update({
-              ...(updatedPlanId ? { plan_id: updatedPlanId } : {}),
-              stripe_customer_id: String(sub.customer),
-              stripe_subscription_id: sub.id,
-              stripe_price_id: priceId,
-              status,
-              trial_ends_at: sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null,
-              read_only_mode: !isOperational,
-              ai_paused: !isOperational,
-              ai_paused_reason: isOperational ? null : `subscription_${status}`,
-              current_period_start: period.start,
-              current_period_end: period.end,
-              cancel_at_period_end: Boolean(sub.cancel_at_period_end),
-            })
-            .eq("organization_id", orgId);
+            .select("plan_id")
+            .eq("organization_id", orgId)
+            .maybeSingle();
+
+          const effectivePlanId = resolvedPlan?.id ?? existingSub?.plan_id ?? null;
+
+          if (effectivePlanId) {
+            await admin.from("subscriptions").upsert(
+              {
+                organization_id: orgId,
+                ...(tenantId ? { tenant_id: tenantId } : {}),
+                plan_id: effectivePlanId,
+                provider: "stripe",
+                provider_customer_id: String(sub.customer),
+                provider_subscription_id: sub.id,
+                stripe_customer_id: String(sub.customer),
+                stripe_subscription_id: sub.id,
+                stripe_price_id: priceId,
+                status,
+                trial_ends_at: sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null,
+                read_only_mode: !isOperational,
+                ai_paused: !isOperational,
+                ai_paused_reason: isOperational ? null : `subscription_${status}`,
+                current_period_start: period.start,
+                current_period_end: period.end,
+                cancel_at_period_end: Boolean(sub.cancel_at_period_end),
+              },
+              { onConflict: "organization_id" }
+            );
+          } else {
+            await admin
+              .from("subscriptions")
+              .update({
+                ...(tenantId ? { tenant_id: tenantId } : {}),
+                provider: "stripe",
+                provider_customer_id: String(sub.customer),
+                provider_subscription_id: sub.id,
+                stripe_customer_id: String(sub.customer),
+                stripe_subscription_id: sub.id,
+                stripe_price_id: priceId,
+                status,
+                trial_ends_at: sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null,
+                read_only_mode: !isOperational,
+                ai_paused: !isOperational,
+                ai_paused_reason: isOperational ? null : `subscription_${status}`,
+                current_period_start: period.start,
+                current_period_end: period.end,
+                cancel_at_period_end: Boolean(sub.cancel_at_period_end),
+              })
+              .eq("organization_id", orgId);
+          }
         }
         break;
       }
@@ -284,16 +376,27 @@ export async function POST(req: NextRequest) {
         const subId = typeof subRef === "string" ? subRef : subRef?.id;
         if (subId) {
           const sub = await stripe.subscriptions.retrieve(subId);
+          const priceId = sub.items?.data?.[0]?.price?.id ?? null;
           const period = extractPeriodTimestamps(sub);
           const status =
             event.type === "invoice.payment_failed"
               ? "past_due"
               : mapStripeStatusToLocal(sub.status);
           const isOperational = status === "active" || status === "trialing";
+          const resolvedPlan = await resolvePlanFromDb(admin, {
+            planId: sub.metadata?.plan_id ?? null,
+            planSlug: sub.metadata?.plan_slug ?? null,
+            priceId,
+          });
 
           const { data: updatedRows } = await admin
             .from("subscriptions")
             .update({
+              ...(resolvedPlan?.id ? { plan_id: resolvedPlan.id } : {}),
+              ...(priceId ? { stripe_price_id: priceId } : {}),
+              provider: "stripe",
+              provider_customer_id: String(sub.customer),
+              provider_subscription_id: sub.id,
               status,
               read_only_mode: !isOperational,
               ai_paused: !isOperational,
@@ -306,19 +409,61 @@ export async function POST(req: NextRequest) {
 
           affectedOrgId = updatedRows?.[0]?.organization_id ?? null;
 
+          // Fallback if invoice.paid arrived before stripe_subscription_id was persisted
+          if (!affectedOrgId) {
+            let fallbackOrgId = sub.metadata?.organization_id ?? null;
+            if (!fallbackOrgId) {
+              const { data: customerRow } = await admin
+                .from("stripe_customers")
+                .select("organization_id")
+                .eq("stripe_customer_id", String(sub.customer))
+                .maybeSingle();
+              fallbackOrgId = customerRow?.organization_id ?? null;
+            }
+            if (fallbackOrgId) {
+              affectedOrgId = fallbackOrgId;
+              const tenantId =
+                sub.metadata?.tenant_id ?? (await resolveTenantIdByOrg(admin, fallbackOrgId));
+              await admin.from("subscriptions").upsert(
+                {
+                  organization_id: fallbackOrgId,
+                  ...(tenantId ? { tenant_id: tenantId } : {}),
+                  ...(resolvedPlan?.id ? { plan_id: resolvedPlan.id } : {}),
+                  provider: "stripe",
+                  provider_customer_id: String(sub.customer),
+                  provider_subscription_id: sub.id,
+                  stripe_customer_id: String(sub.customer),
+                  stripe_subscription_id: sub.id,
+                  stripe_price_id: priceId,
+                  status,
+                  read_only_mode: !isOperational,
+                  ai_paused: !isOperational,
+                  ai_paused_reason: isOperational ? null : "invoice_payment_failed",
+                  current_period_start: period.start,
+                  current_period_end: period.end,
+                },
+                { onConflict: "organization_id" }
+              );
+            }
+          }
+
           // Reset AI credit counters on successful renewal invoice
           if (event.type === "invoice.paid" && affectedOrgId && period.start && period.end) {
-            await admin.from("usage_counters").upsert(
-              {
-                organization_id: affectedOrgId,
-                period_start: period.start.slice(0, 10),
-                period_end: period.end.slice(0, 10),
-                ai_credits_used: 0,
-                ai_credits_reserved: 0,
-                leads_used: 0,
-              },
-              { onConflict: "organization_id,period_start" }
-            );
+            try {
+              await admin.from("usage_counters").upsert(
+                {
+                  organization_id: affectedOrgId,
+                  period_start: period.start.slice(0, 10),
+                  period_end: period.end.slice(0, 10),
+                  ai_credits_used: 0,
+                  ai_credits_reserved: 0,
+                  leads_used: 0,
+                },
+                { onConflict: "organization_id,period_start" }
+              );
+            } catch {
+              // Non-fatal: subscription status sync must still complete
+            }
           }
         }
         break;
@@ -328,7 +473,7 @@ export async function POST(req: NextRequest) {
     if (affectedOrgId) {
       const { data: latestSub } = await admin
         .from("subscriptions")
-        .select("status, read_only_mode, stripe_customer_id")
+        .select("status, read_only_mode, stripe_customer_id, plan_id")
         .eq("organization_id", affectedOrgId)
         .maybeSingle();
 
@@ -337,6 +482,16 @@ export async function POST(req: NextRequest) {
           (latestSub.status === "active" || latestSub.status === "trialing") &&
           !Boolean(latestSub.read_only_mode);
         const nowIso = new Date().toISOString();
+
+        let syncedPlanSlug: string | null = null;
+        if (latestSub.plan_id) {
+          const { data: planRow } = await admin
+            .from("plans")
+            .select("slug")
+            .eq("id", latestSub.plan_id)
+            .maybeSingle();
+          syncedPlanSlug = planRow?.slug ?? null;
+        }
 
         const { data: orgRow } = await admin
           .from("organizations")
@@ -368,7 +523,11 @@ export async function POST(req: NextRequest) {
 
         await admin
           .from("tenants")
-          .update({ ia_ativa: isActive, atualizado_em: nowIso })
+          .update({
+            ...(syncedPlanSlug ? { plano: syncedPlanSlug } : {}),
+            ia_ativa: isActive,
+            atualizado_em: nowIso,
+          })
           .eq("organization_id", affectedOrgId);
       }
 

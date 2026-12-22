@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { assertPinnedWahaUrl, buildCfAccessHeaders, getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
+import { verifyCsrfOrigin } from "@/lib/security/session";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 
 const MAX_MEDIA_BYTES = 16 * 1024 * 1024; // 16 MB
-const WAHA_SEND_TIMEOUT_MS = 20_000;
+const WAHA_SEND_TIMEOUT_MS = 15_000;
 
 function isValidUuid(id: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
@@ -94,6 +96,9 @@ async function postToWaha(
  * sends it through the tenant's connected WAHA session, and inserts the message in `public.messages`.
  */
 export async function POST(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json({ error: "CSRF validation failed" }, { status: 403 });
+  }
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json({ error: "Supabase não configurado." }, { status: 503 });
@@ -158,6 +163,12 @@ export async function POST(req: NextRequest) {
   if (!member && !profile?.is_super_admin) {
     return NextResponse.json({ error: "Sem permissão neste workspace." }, { status: 403 });
   }
+
+  const rl = await checkRateLimit("api", `inbox-media:${tenantId}:${user.id}`, {
+    limit: 30,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
 
   const { data: accessLevel } = await admin.rpc("tenant_access", { t: tenantId });
   if (accessLevel === "bloqueado" && !profile?.is_super_admin) {

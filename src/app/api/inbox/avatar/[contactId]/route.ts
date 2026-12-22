@@ -6,6 +6,10 @@ import {
   buildCfAccessHeaders,
   getWahaRuntimeConfig,
 } from "@/lib/whatsapp/waha-config";
+import { isSafeExternalMediaUrl } from "@/lib/security/safe-media-url";
+
+const AVATAR_FETCH_TIMEOUT_MS = 6_000;
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5 MB
 
 function isValidUuid(id: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
@@ -116,6 +120,8 @@ export async function GET(
             endpoint.searchParams.set("session", sessionName);
             assertPinnedWahaUrl(endpoint.toString(), cfg.baseUrl);
 
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), AVATAR_FETCH_TIMEOUT_MS);
             const res = await fetch(endpoint.toString(), {
               method: "GET",
               redirect: "manual",
@@ -125,13 +131,14 @@ export async function GET(
                 ...buildCfAccessHeaders(cfg),
               },
               cache: "no-store",
-            });
+              signal: controller.signal,
+            }).finally(() => clearTimeout(timer));
 
             if (res.ok) {
               const payload = (await res.json().catch(() => ({}))) as {
                 profilePictureURL?: string | null;
               };
-              if (payload.profilePictureURL && /^https?:\/\//i.test(payload.profilePictureURL)) {
+              if (payload.profilePictureURL && isSafeExternalMediaUrl(payload.profilePictureURL)) {
                 pictureUrl = payload.profilePictureURL;
                 await admin
                   .from("contacts")
@@ -149,15 +156,18 @@ export async function GET(
     }
   }
 
-  if (!pictureUrl || !/^https?:\/\//i.test(pictureUrl)) {
+  if (!pictureUrl || !isSafeExternalMediaUrl(pictureUrl)) {
     return buildInitialsSvgResponse(initials);
   }
 
+  const imgController = new AbortController();
+  const imgTimer = setTimeout(() => imgController.abort(), AVATAR_FETCH_TIMEOUT_MS);
   try {
     const imgRes = await fetch(pictureUrl, {
       method: "GET",
       redirect: "manual",
       cache: "no-store",
+      signal: imgController.signal,
     });
     if (imgRes.status >= 300 && imgRes.status < 400) {
       return buildInitialsSvgResponse(initials);
@@ -165,11 +175,18 @@ export async function GET(
     if (!imgRes.ok) {
       return buildInitialsSvgResponse(initials);
     }
+    const contentLength = Number(imgRes.headers.get("content-length") || "0");
+    if (Number.isFinite(contentLength) && contentLength > MAX_AVATAR_BYTES) {
+      return buildInitialsSvgResponse(initials);
+    }
     const contentType = imgRes.headers.get("content-type") || "image/jpeg";
     if (!contentType.startsWith("image/")) {
       return buildInitialsSvgResponse(initials);
     }
     const buf = await imgRes.arrayBuffer();
+    if (buf.byteLength > MAX_AVATAR_BYTES) {
+      return buildInitialsSvgResponse(initials);
+    }
     return new NextResponse(buf, {
       status: 200,
       headers: {
@@ -180,5 +197,7 @@ export async function GET(
     });
   } catch {
     return buildInitialsSvgResponse(initials);
+  } finally {
+    clearTimeout(imgTimer);
   }
 }

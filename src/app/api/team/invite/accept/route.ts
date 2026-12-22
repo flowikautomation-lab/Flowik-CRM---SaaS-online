@@ -92,15 +92,24 @@ async function attachMemberToInvite(params: {
   }
 
   if (Array.isArray(invite.team_ids) && invite.team_ids.length > 0) {
-    await admin.from("team_members").upsert(
-      invite.team_ids.map((teamId) => ({
-        team_id: teamId,
-        tenant_id: tenantId,
-        user_id: userId,
-        recebe_leads: true,
-      })),
-      { onConflict: "team_id,user_id" }
-    );
+    const uniqueTeamIds = Array.from(new Set(invite.team_ids));
+    const { data: validTeams } = await admin
+      .from("teams")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .in("id", uniqueTeamIds);
+    const validTeamIds = (validTeams || []).map((t) => t.id);
+    if (validTeamIds.length > 0) {
+      await admin.from("team_members").upsert(
+        validTeamIds.map((teamId) => ({
+          team_id: teamId,
+          tenant_id: tenantId,
+          user_id: userId,
+          recebe_leads: true,
+        })),
+        { onConflict: "team_id,user_id" }
+      );
+    }
   }
 
   await admin

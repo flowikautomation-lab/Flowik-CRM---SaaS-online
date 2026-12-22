@@ -10,6 +10,10 @@ import {
   toDbPlanSlug,
   type BillingInterval,
 } from "@/lib/billing/plan-catalog";
+import {
+  resolveStripePriceIdFromPlan,
+  type SupportedCurrency,
+} from "@/lib/billing/resolve-stripe-price";
 import { checkoutRequestSchema, verifyTurnstileToken } from "@/lib/security/validation";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import { extractClientIp, verifyCsrfOrigin } from "@/lib/security/session";
@@ -119,29 +123,36 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Plan not found in catalog" }, { status: 404 });
     }
 
-    // Resolve exact Stripe Price ID for the selected interval
-    const limitsPrices = (plan.limits as { stripe_prices?: Record<string, string> } | null)
-      ?.stripe_prices;
-    const envKey = `STRIPE_PRICE_${planSlug.toUpperCase()}_${billingInterval.toUpperCase()}`;
-    const legacyMonthlyEnvMap: Record<string, string | undefined> = {
-      starter: readServerEnv("STRIPE_PRICE_STARTER_MONTHLY"),
-      professional: readServerEnv("STRIPE_PRICE_PROFESSIONAL_MONTHLY"),
-      business: readServerEnv("STRIPE_PRICE_BUSINESS_MONTHLY"),
-    };
+    // Resolve exact Stripe Price ID for the selected currency + interval
+    const upperCurrency = String(currency || "brl").toUpperCase();
+    const normalizedCurrency = (
+      upperCurrency === "BRL" || upperCurrency === "EUR" || upperCurrency === "USD"
+        ? upperCurrency
+        : "BRL"
+    ) as SupportedCurrency;
 
-    let stripePriceId =
-      limitsPrices?.[billingInterval] ||
-      readServerEnv(envKey) ||
-      (billingInterval === "monthly" ? legacyMonthlyEnvMap[planSlug] : undefined);
+    let stripePriceId: string | null | undefined = resolveStripePriceIdFromPlan({
+      planSlug,
+      billingInterval,
+      currency: normalizedCurrency,
+      planRow: plan,
+      readEnv: readServerEnv,
+    });
+
+    const currencyLookupKey = `flowik_${planSlug}_${normalizedCurrency.toLowerCase()}_${billingInterval}`;
+    const defaultLookupKey = `flowik_${planSlug}_${billingInterval}`;
 
     if (!stripePriceId || stripePriceId.includes("placeholder")) {
-      const lookupKey = `flowik_${planSlug}_${billingInterval}`;
       const lookedUp = await stripe.prices.list({
-        lookup_keys: [lookupKey],
+        lookup_keys: [currencyLookupKey, defaultLookupKey],
         active: true,
-        limit: 1,
+        limit: 5,
       });
+      const exactCurrencyMatch = lookedUp.data.find(
+        (p) => p.lookup_key === currencyLookupKey || p.currency?.toUpperCase() === normalizedCurrency
+      );
       stripePriceId =
+        exactCurrencyMatch?.id ||
         lookedUp.data[0]?.id ||
         PLAN_PRICING_MATRIX[planSlug].stripePrices[billingInterval] ||
         plan.stripe_price_id;
@@ -241,14 +252,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const origin = resolvePublicAppOrigin(req.nextUrl.origin);
-    const lookupKey = `flowik_${planSlug}_${billingInterval}`;
+    const { data: linkedTenant } = await admin
+      .from("tenants")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .limit(1)
+      .maybeSingle();
+    const tenantId = linkedTenant?.id ?? null;
 
+    const origin = resolvePublicAppOrigin(req.nextUrl.origin);
+    const lookupKey = defaultLookupKey;
+
+    // Do NOT force top-level `currency` when passing an explicit `price` ID in line_items:
+    // Stripe Checkout derives currency from the Price object (avoids BRL/EUR/USD mismatch errors)
+    // and automatically shows all enabled payment methods configured in the Stripe Dashboard.
     const createCheckoutSession = (customerId: string, priceId: string) =>
       stripe.checkout.sessions.create({
         mode: "subscription",
         customer: customerId,
-        currency,
         line_items: [{ price: priceId, quantity: 1 }],
         payment_method_collection: "always",
         allow_promotion_codes: false,
@@ -257,20 +278,22 @@ export async function POST(req: NextRequest) {
         metadata: {
           user_id: user.id,
           organization_id: organizationId,
+          ...(tenantId ? { tenant_id: tenantId } : {}),
           plan_id: plan.id,
           plan_slug: plan.slug,
           billing_interval: billingInterval,
-          currency,
+          currency: normalizedCurrency,
         },
         subscription_data: {
           trial_period_days: PLAN_PRICING_MATRIX[planSlug].trialDays,
           metadata: {
             user_id: user.id,
             organization_id: organizationId,
+            ...(tenantId ? { tenant_id: tenantId } : {}),
             plan_id: plan.id,
             plan_slug: plan.slug,
             billing_interval: billingInterval,
-            currency,
+            currency: normalizedCurrency,
           },
         },
         success_url: `${origin}/onboarding?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
@@ -316,11 +339,16 @@ export async function POST(req: NextRequest) {
         if (isStripeMissingPriceError(err) && !triedPriceLookupRecovery) {
           triedPriceLookupRecovery = true;
           const lookedUp = await stripe.prices.list({
-            lookup_keys: [lookupKey],
+            lookup_keys: [currencyLookupKey, lookupKey],
             active: true,
-            limit: 1,
+            limit: 5,
           });
-          const fallbackPriceId = lookedUp.data[0]?.id;
+          const fallbackPriceId =
+            lookedUp.data.find(
+              (p) =>
+                p.lookup_key === currencyLookupKey ||
+                p.currency?.toUpperCase() === normalizedCurrency
+            )?.id ?? lookedUp.data[0]?.id;
           if (fallbackPriceId && fallbackPriceId !== activePriceId) {
             activePriceId = fallbackPriceId;
             continue;
@@ -384,7 +412,10 @@ export async function POST(req: NextRequest) {
       await admin.from("subscriptions").upsert(
         {
           organization_id: organizationId,
+          ...(tenantId ? { tenant_id: tenantId } : {}),
           plan_id: plan.id,
+          provider: "stripe",
+          provider_customer_id: activeCustomerId,
           stripe_customer_id: activeCustomerId,
           stripe_price_id: activePriceId,
           status: "pending",

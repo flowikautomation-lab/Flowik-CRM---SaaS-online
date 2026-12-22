@@ -62,6 +62,17 @@ function makeAdminClient() {
           }),
         };
       }
+      if (table === "tenants") {
+        return {
+          select: () => ({
+            eq: () => ({
+              limit: () => ({
+                maybeSingle: async () => ({ data: { id: "tenant-1" }, error: null }),
+              }),
+            }),
+          }),
+        };
+      }
       if (table === "stripe_customers") {
         return {
           select: () => ({
@@ -218,9 +229,9 @@ describe("Fase 1 — Stripe checkout/portal resilience & onboarding DB migration
     expect(res.status).toBe(200);
     expect(json.checkoutUrl).toBe("https://checkout.stripe.com/c/pay/cs_ok_1");
     expect(mockStripePricesList).toHaveBeenCalledWith({
-      lookup_keys: ["flowik_starter_annual"],
+      lookup_keys: ["flowik_starter_usd_annual", "flowik_starter_annual"],
       active: true,
-      limit: 1,
+      limit: 5,
     });
     expect(mockState.subscriptionsUpserts).toHaveLength(1);
     expect(mockState.subscriptionsUpserts[0]).toMatchObject({

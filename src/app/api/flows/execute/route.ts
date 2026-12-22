@@ -3,6 +3,8 @@ import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { assertPinnedWahaUrl, buildCfAccessHeaders, getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
+import { verifyCsrfOrigin } from "@/lib/security/session";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 
 const ExecuteFlowSchema = z.object({
   tenant_id: z.string().uuid(),
@@ -30,6 +32,9 @@ interface FlowDefinition {
  * strictly scoped to the authenticated workspace (owner/admin only).
  */
 export async function POST(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json({ error: "CSRF validation failed" }, { status: 403 });
+  }
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json({ error: "Supabase não configurado." }, { status: 503 });
@@ -79,6 +84,25 @@ export async function POST(req: NextRequest) {
       { error: "Somente Owner e Admin podem testar ou executar fluxos." },
       { status: 403 }
     );
+  }
+
+  const rl = await checkRateLimit("api", `flows-exec:${tenantId}:${user.id}`, {
+    limit: 15,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
+
+  if (!profile?.is_super_admin) {
+    const { data: accessLevel } = await admin.rpc("tenant_access", { t: tenantId });
+    if (accessLevel === "bloqueado") {
+      return NextResponse.json(
+        {
+          error: "Período de teste expirado ou assinatura inativa. Regularize seu plano em Billing.",
+          code: "subscription_blocked",
+        },
+        { status: 403 }
+      );
+    }
   }
 
   const { data: flow, error: flowErr } = await admin
@@ -149,7 +173,7 @@ export async function POST(req: NextRequest) {
           for (const [k, v] of Object.entries(cfHeaders)) headers.set(k, v);
 
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 12_000);
+          const timer = setTimeout(() => controller.abort(), 8_000);
           try {
             const res = await fetch(pinnedUrl.toString(), {
               method: "POST",
