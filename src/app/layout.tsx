@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 import { Plus_Jakarta_Sans, Instrument_Serif, JetBrains_Mono, Syne, Inter_Tight } from "next/font/google";
 import "./globals.css";
 import { AppProviders } from "@/components/providers";
-import { DEFAULT_LOCALE, LOCALE_META } from "@/i18n/config";
+import { LOCALE_COOKIE_NAME, LOCALE_META, resolveInitialLocale } from "@/i18n/config";
 
 const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-plus-jakarta",
@@ -86,16 +87,23 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  // Opt into dynamic rendering so Next.js 16 injects per-request CSP nonces into all <script> tags.
+  // Opt into dynamic rendering so Next.js 16 injects per-request CSP nonces and resolves geo locale.
   await connection();
+  const [reqHeaders, cookieStore] = await Promise.all([headers(), cookies()]);
+  const initialLocale = resolveInitialLocale({
+    cookieLocale: cookieStore.get(LOCALE_COOKIE_NAME)?.value ?? null,
+    countryCode:
+      reqHeaders.get("cf-ipcountry") ?? reqHeaders.get("x-vercel-ip-country") ?? null,
+    acceptLanguage: reqHeaders.get("accept-language"),
+  });
 
   return (
     <html
-      lang={LOCALE_META[DEFAULT_LOCALE].htmlLang}
+      lang={LOCALE_META[initialLocale].htmlLang}
       className={`${plusJakarta.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable} ${syne.variable} ${interTight.variable} dark h-full`}
     >
       <body className="min-h-full flex flex-col bg-[#060609] text-[#F5F5F7] selection:bg-[#8B5CF6]/30 selection:text-white">
-        <AppProviders initialLocale={DEFAULT_LOCALE}>{children}</AppProviders>
+        <AppProviders initialLocale={initialLocale}>{children}</AppProviders>
       </body>
     </html>
   );

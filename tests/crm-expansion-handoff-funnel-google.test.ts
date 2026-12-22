@@ -70,7 +70,7 @@ describe("CRM Expansion — Handoff Activities, Funnel, Agent Subsections, Googl
     expect(src).toContain("{ id: 'billing', label: 'Billing' }");
     expect(src).toContain("monthly_price");
     expect(src).not.toContain("price_monthly");
-    expect(src).toContain("billing-checkout");
+    expect(src).toContain("/api/billing/checkout");
   });
 
   it("adds Empresa, FAQ, Objeções, Produtos, Integrações, and reply delay to Agentes modal", () => {

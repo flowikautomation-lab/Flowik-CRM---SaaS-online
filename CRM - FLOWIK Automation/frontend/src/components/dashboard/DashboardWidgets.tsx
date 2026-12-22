@@ -1,6 +1,61 @@
+import { useEffect, useRef, useState } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
 import { FintechCard, SkeletonBlock } from '@/components/ui/fintech'
 
 const GAUGE_TICKS = 28
+
+/**
+ * Lightweight requestAnimationFrame counter for Dashboard KPIs.
+ * Respects `prefers-reduced-motion` by displaying the final value immediately.
+ */
+export function AnimatedMetricValue({
+  value,
+  format,
+  className = '',
+}: {
+  value: number
+  format?: (n: number) => string
+  className?: string
+}) {
+  const reduced = useReducedMotion()
+  const [display, setDisplay] = useState(value)
+  const prevRef = useRef(value)
+
+  useEffect(() => {
+    if (reduced) {
+      setDisplay(value)
+      prevRef.current = value
+      return
+    }
+    const start = prevRef.current
+    const diff = value - start
+    if (diff === 0) return
+
+    const duration = 520
+    const startedAt = performance.now()
+    let raf = 0
+
+    const tick = (now: number) => {
+      const elapsed = now - startedAt
+      const progress = Math.min(1, elapsed / duration)
+      // Ease out cubic
+      const eased = 1 - Math.pow(1 - progress, 3)
+      const current = start + diff * eased
+      setDisplay(progress < 1 ? current : value)
+      if (progress < 1) {
+        raf = requestAnimationFrame(tick)
+      } else {
+        prevRef.current = value
+      }
+    }
+
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [value, reduced])
+
+  const formatted = format ? format(display) : Math.round(display).toLocaleString('pt-BR')
+  return <span className={className}>{formatted}</span>
+}
 
 export function QualificationGauge({
   hot,
@@ -11,6 +66,7 @@ export function QualificationGauge({
   warm: number
   cold: number
 }) {
+  const reduced = useReducedMotion()
   const total = hot + warm + cold
 
   let hotTicks = 0
@@ -77,7 +133,7 @@ export function QualificationGauge({
           aria-label={`Qualificação de leads: ${hot} quentes, ${warm} mornos, ${cold} frios`}
         >
           {ticks.map((t) => (
-            <line
+            <motion.line
               key={t.i}
               x1={t.x1.toFixed(2)}
               y1={t.y1.toFixed(2)}
@@ -86,6 +142,18 @@ export function QualificationGauge({
               stroke={t.color}
               strokeWidth={5.2}
               strokeLinecap="round"
+              initial={reduced ? { opacity: 1 } : { opacity: 0, scaleY: 0.4 }}
+              animate={{ opacity: 1, scaleY: 1 }}
+              transition={
+                reduced
+                  ? { duration: 0 }
+                  : {
+                      duration: 0.35,
+                      delay: t.i * 0.015,
+                      ease: [0.22, 1, 0.36, 1],
+                    }
+              }
+              style={{ transformOrigin: `${t.x1.toFixed(1)}px ${t.y1.toFixed(1)}px` }}
             />
           ))}
         </svg>
@@ -93,7 +161,7 @@ export function QualificationGauge({
         <div className="absolute inset-x-0 bottom-1.5 text-center pointer-events-none">
           <p className="text-[12px] leading-[16px] text-[var(--crm-text-muted)]">Total de leads</p>
           <p className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] text-[var(--crm-text)] tabular-nums">
-            {total.toLocaleString('pt-BR')}
+            <AnimatedMetricValue value={total} />
           </p>
         </div>
       </div>

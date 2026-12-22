@@ -4,17 +4,21 @@ import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, m } from "framer-motion";
 import {
   AlertTriangle,
+  Building2,
   CheckCircle2,
   ChevronDown,
   Clock,
   FileText,
+  Landmark,
   Loader2,
   QrCode,
   RefreshCw,
   ShieldAlert,
   Smartphone,
   Trash2,
+  TrendingUp,
   Upload,
+  User,
 } from "lucide-react";
 import type { OnboardingGoalKey, OnboardingSegmentKey } from "@config/onboarding";
 import type { OnboardingCopy } from "@/i18n/onboarding";
@@ -45,7 +49,65 @@ import {
 
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
 
+export interface CountryOption {
+  code: string;
+  flag: string;
+  label: string;
+  defaultLanguage: Locale;
+  defaultTimezone: string;
+}
+
+export const ONBOARDING_COUNTRIES: CountryOption[] = [
+  { code: "BR", flag: "🇧🇷", label: "Brasil", defaultLanguage: "pt-BR", defaultTimezone: "America/Sao_Paulo" },
+  { code: "PT", flag: "🇵🇹", label: "Portugal", defaultLanguage: "pt-BR", defaultTimezone: "Europe/Lisbon" },
+  { code: "US", flag: "🇺🇸", label: "United States", defaultLanguage: "en", defaultTimezone: "America/New_York" },
+  { code: "ES", flag: "🇪🇸", label: "España", defaultLanguage: "es", defaultTimezone: "Europe/Madrid" },
+  { code: "MX", flag: "🇲🇽", label: "México", defaultLanguage: "es", defaultTimezone: "America/New_York" },
+  { code: "AR", flag: "🇦🇷", label: "Argentina", defaultLanguage: "es", defaultTimezone: "America/Sao_Paulo" },
+  { code: "CO", flag: "🇨🇴", label: "Colombia", defaultLanguage: "es", defaultTimezone: "America/New_York" },
+  { code: "CL", flag: "🇨🇱", label: "Chile", defaultLanguage: "es", defaultTimezone: "America/Sao_Paulo" },
+  { code: "GB", flag: "🇬🇧", label: "United Kingdom", defaultLanguage: "en", defaultTimezone: "UTC" },
+  { code: "DE", flag: "🇩🇪", label: "Deutschland", defaultLanguage: "en", defaultTimezone: "Europe/Madrid" },
+];
+
+export const ANNUAL_REVENUE_OPTIONS: Array<{
+  value: string;
+  title: string;
+  subtitle: string;
+  icon: "solo" | "growth" | "scale" | "enterprise";
+}> = [
+  {
+    value: "ate_300k",
+    title: "Até R$ 300 mil / ano",
+    subtitle: "Operação inicial ou profissional autônomo",
+    icon: "solo",
+  },
+  {
+    value: "300k_1_5m",
+    title: "R$ 300 mil a R$ 1,5 milhão / ano",
+    subtitle: "Empresa em crescimento com time enxuto",
+    icon: "growth",
+  },
+  {
+    value: "1_5m_10m",
+    title: "R$ 1,5 milhão a R$ 10 milhões / ano",
+    subtitle: "Operação estruturada em escala",
+    icon: "scale",
+  },
+  {
+    value: "acima_10m",
+    title: "Acima de R$ 10 milhões / ano",
+    subtitle: "Alto volume e múltiplas equipes",
+    icon: "enterprise",
+  },
+];
+
 export function StepWelcome({
+  welcomeSubStep = "locale",
+  country = "BR",
+  setCountry,
+  annualRevenue = "300k_1_5m",
+  setAnnualRevenue,
   goal,
   setGoal,
   segment,
@@ -58,6 +120,11 @@ export function StepWelcome({
   canMutate,
   subtitleOverride,
 }: {
+  welcomeSubStep?: "locale" | "revenue";
+  country?: string;
+  setCountry?: (v: string) => void;
+  annualRevenue?: string;
+  setAnnualRevenue?: (v: string) => void;
   goal: OnboardingGoalKey;
   setGoal: (v: OnboardingGoalKey) => void;
   segment: OnboardingSegmentKey;
@@ -88,71 +155,214 @@ export function StepWelcome({
     ease: MOTION_EASINGS.standard,
   };
 
+  const renderRevenueIcon = (kind: "solo" | "growth" | "scale" | "enterprise") => {
+    if (kind === "solo") return <User className="w-4 h-4" />;
+    if (kind === "growth") return <TrendingUp className="w-4 h-4" />;
+    if (kind === "scale") return <Building2 className="w-4 h-4" />;
+    return <Landmark className="w-4 h-4" />;
+  };
+
+  if (welcomeSubStep === "locale") {
+    return (
+      <StepBlockStagger className="space-y-6">
+        <StepBlockItem index={0} className="text-center space-y-1.5">
+          <h2
+            tabIndex={-1}
+            className="text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+          >
+            {language === "en"
+              ? "Your country & language"
+              : language === "es"
+              ? "Tu país e idioma"
+              : "País de residência e idioma"}
+          </h2>
+          <p className="text-sm text-[#A4ABB8]">
+            {subtitleOverride ||
+              (language === "en"
+                ? "We automatically adapt timezone, currency, and interface language."
+                : language === "es"
+                ? "Adaptamos automáticamente la zona horaria, moneda e idioma."
+                : "Ajustamos automaticamente fuso horário, moeda e idioma da plataforma.")}
+          </p>
+        </StepBlockItem>
+
+        <StepBlockItem index={1} className="space-y-4">
+          <AnimatedField
+            label={language === "en" ? "Country of residence" : language === "es" ? "País de residencia" : "Escolha o país"}
+            htmlFor="onb-country"
+          >
+            <select
+              id="onb-country"
+              disabled={!canMutate}
+              value={country}
+              onChange={(e) => {
+                const nextCode = e.target.value;
+                setCountry?.(nextCode);
+                const match = ONBOARDING_COUNTRIES.find((c) => c.code === nextCode);
+                if (match) {
+                  setLanguage(match.defaultLanguage);
+                  setTimezone(match.defaultTimezone);
+                }
+              }}
+              className="w-full bg-transparent px-3.5 py-3 text-sm text-[#F8F9FB] focus:outline-none cursor-pointer"
+            >
+              {ONBOARDING_COUNTRIES.map((c) => (
+                <option key={c.code} value={c.code} className="bg-[#14161F]">
+                  {c.flag} {c.label}
+                </option>
+              ))}
+            </select>
+          </AnimatedField>
+
+          <div className="space-y-1.5">
+            <span className="block text-xs font-medium text-[#A4ABB8]">
+              {copy.steps.welcome.languageLabel}
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              {([
+                { code: "pt-BR" as Locale, label: "Português" },
+                { code: "en" as Locale, label: "English" },
+                { code: "es" as Locale, label: "Español" },
+              ]).map((opt) => {
+                const active = language === opt.code;
+                return (
+                  <m.button
+                    key={opt.code}
+                    type="button"
+                    disabled={!canMutate}
+                    whileHover={canMutate ? hoverAnim : undefined}
+                    whileTap={canMutate ? tapAnim : undefined}
+                    transition={microTransition}
+                    onClick={() => setLanguage(opt.code)}
+                    className={`rounded-xl border px-3 py-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? "border-[#F8F9FB] bg-[#F8F9FB] text-[#0B0C10]"
+                        : "border-[#272835] bg-[#1A1B25] text-[#A4ABB8] hover:border-[#3A3E52] hover:text-[#F8F9FB]"
+                    }`}
+                  >
+                    {opt.label}
+                  </m.button>
+                );
+              })}
+            </div>
+          </div>
+
+          <AnimatedField label={copy.steps.welcome.timezoneLabel} htmlFor="onb-tz">
+            <select
+              id="onb-tz"
+              disabled={!canMutate}
+              value={timezone}
+              onChange={(e) => setTimezone(e.target.value)}
+              className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] focus:outline-none cursor-pointer"
+            >
+              <option value="America/Sao_Paulo" className="bg-[#14161F]">America/Sao_Paulo (GMT-3)</option>
+              <option value="America/New_York" className="bg-[#14161F]">America/New_York (EST/EDT)</option>
+              <option value="Europe/Madrid" className="bg-[#14161F]">Europe/Madrid (CET)</option>
+              <option value="Europe/Lisbon" className="bg-[#14161F]">Europe/Lisbon (WET)</option>
+              <option value="UTC" className="bg-[#14161F]">UTC</option>
+            </select>
+          </AnimatedField>
+        </StepBlockItem>
+      </StepBlockStagger>
+    );
+  }
+
   return (
-    <StepBlockStagger className="space-y-6">
-      <StepBlockItem index={0}>
-        <h2 tabIndex={-1} className="text-xl sm:text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
-          {copy.steps.welcome.title}
+    <StepBlockStagger className="space-y-5">
+      <StepBlockItem index={0} className="text-center space-y-1.5">
+        <h2
+          tabIndex={-1}
+          className="text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+        >
+          {language === "en"
+            ? "What is your company's annual revenue?"
+            : language === "es"
+            ? "¿Cuál es la facturación anual de tu empresa?"
+            : "Qual o faturamento anual da sua empresa?"}
         </h2>
-        <p className="text-sm text-[#A4ABB8] mt-1">
-          {subtitleOverride || copy.steps.welcome.subtitle}
+        <p className="text-sm text-[#A4ABB8]">
+          {language === "en"
+            ? "Helps us personalize your AI agent and funnel templates."
+            : language === "es"
+            ? "Nos ayuda a personalizar tu agente IA y tu embudo."
+            : "Usamos isso para adaptar seu agente de IA e os modelos do funil."}
         </p>
       </StepBlockItem>
 
       <StepBlockItem index={1} className="space-y-2.5">
-        <span className="block text-xs font-medium text-[#A4ABB8]">
-          {copy.steps.welcome.goalLabel}
-        </span>
-        <div className="grid gap-2.5">
-          {goalKeys.map((g) => {
-            const active = goal === g;
-            return (
-              <m.button
-                key={g}
-                type="button"
-                disabled={!canMutate}
-                onClick={() => setGoal(g)}
-                whileHover={canMutate ? hoverAnim : undefined}
-                whileTap={canMutate ? tapAnim : undefined}
-                transition={microTransition}
-                className={`w-full text-left flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition-colors cursor-pointer disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
+        {ANNUAL_REVENUE_OPTIONS.map((opt) => {
+          const active = annualRevenue === opt.value;
+          return (
+            <m.button
+              key={opt.value}
+              type="button"
+              disabled={!canMutate}
+              onClick={() => setAnnualRevenue?.(opt.value)}
+              whileHover={canMutate ? hoverAnim : undefined}
+              whileTap={canMutate ? tapAnim : undefined}
+              transition={microTransition}
+              className={`w-full text-left flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 transition-colors cursor-pointer disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
+                active
+                  ? "border-[#F8F9FB] bg-[#1C1E2A] text-[#F8F9FB]"
+                  : "border-[#272835] bg-[#151720] text-[#A4ABB8] hover:border-[#3A3E52] hover:text-[#F8F9FB]"
+              }`}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
+                    active
+                      ? "border-[#3A3E52] bg-[#242736] text-[#F8F9FB]"
+                      : "border-[#272835] bg-[#1B1D27] text-[#A4ABB8]"
+                  }`}
+                >
+                  {renderRevenueIcon(opt.icon)}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-semibold text-[#F8F9FB] truncate">
+                    {opt.title}
+                  </span>
+                  <span className="block text-[12px] text-[#808897] truncate">
+                    {opt.subtitle}
+                  </span>
+                </span>
+              </span>
+
+              <span
+                className={`w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-colors ${
                   active
-                    ? "border-[#2563EB] bg-[rgba(37,99,235,0.14)] text-[#F8F9FB] font-medium"
-                    : "border-[#272835] bg-[#1A1B25] text-[#A4ABB8] hover:border-[#353849] hover:text-[#F8F9FB]"
+                    ? "border-[#F8F9FB] bg-[#F8F9FB] text-[#0B0C10]"
+                    : "border-[#3A3E52] bg-transparent"
                 }`}
               >
-                <span>{copy.steps.welcome.goals[g]}</span>
-                <span className="w-5 h-5 flex items-center justify-center shrink-0">
-                  <AnimatePresence initial={false}>
-                    {active && (
-                      <m.span
-                        key="goal-check"
-                        variants={
-                          shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.popIn
-                        }
-                        initial="hidden"
-                        animate="visible"
-                        exit="exit"
-                      >
-                        <AnimatedCheck size={14} strokeWidth={2.5} className="text-[#40C4AA]" />
-                      </m.span>
-                    )}
-                  </AnimatePresence>
-                </span>
-              </m.button>
-            );
-          })}
-        </div>
+                <AnimatePresence initial={false}>
+                  {active && (
+                    <m.span
+                      key="rev-check"
+                      variants={
+                        shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.popIn
+                      }
+                      initial="hidden"
+                      animate="visible"
+                      exit="exit"
+                    >
+                      <AnimatedCheck size={12} strokeWidth={3} className="text-[#0B0C10]" />
+                    </m.span>
+                  )}
+                </AnimatePresence>
+              </span>
+            </m.button>
+          );
+        })}
       </StepBlockItem>
 
-      <StepBlockItem index={2} className="grid sm:grid-cols-2 gap-4">
+      <StepBlockItem index={2} className="grid sm:grid-cols-2 gap-3">
         <AnimatedField label={copy.steps.welcome.segmentLabel} htmlFor="onb-segment">
           <select
             id="onb-segment"
             disabled={!canMutate}
             value={segment}
             onChange={(e) => setSegment(e.target.value as OnboardingSegmentKey)}
-            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] focus:outline-none cursor-pointer"
+            className="w-full bg-transparent px-3 py-2 text-xs text-[#F8F9FB] focus:outline-none cursor-pointer"
           >
             {segmentKeys.map((seg) => (
               <option key={seg} value={seg} className="bg-[#14161F]">
@@ -162,35 +372,19 @@ export function StepWelcome({
           </select>
         </AnimatedField>
 
-        <AnimatedField label={copy.steps.welcome.languageLabel} htmlFor="onb-lang">
+        <AnimatedField label={copy.steps.welcome.goalLabel} htmlFor="onb-goal">
           <select
-            id="onb-lang"
+            id="onb-goal"
             disabled={!canMutate}
-            value={language}
-            onChange={(e) => setLanguage(e.target.value as Locale)}
-            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] focus:outline-none cursor-pointer"
+            value={goal}
+            onChange={(e) => setGoal(e.target.value as OnboardingGoalKey)}
+            className="w-full bg-transparent px-3 py-2 text-xs text-[#F8F9FB] focus:outline-none cursor-pointer"
           >
-            <option value="pt-BR" className="bg-[#14161F]">Português (BR)</option>
-            <option value="en" className="bg-[#14161F]">English</option>
-            <option value="es" className="bg-[#14161F]">Español</option>
-          </select>
-        </AnimatedField>
-      </StepBlockItem>
-
-      <StepBlockItem index={3}>
-        <AnimatedField label={copy.steps.welcome.timezoneLabel} htmlFor="onb-tz">
-          <select
-            id="onb-tz"
-            disabled={!canMutate}
-            value={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
-            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] focus:outline-none cursor-pointer"
-          >
-            <option value="America/Sao_Paulo" className="bg-[#14161F]">America/Sao_Paulo (GMT-3)</option>
-            <option value="America/New_York" className="bg-[#14161F]">America/New_York (EST/EDT)</option>
-            <option value="Europe/Madrid" className="bg-[#14161F]">Europe/Madrid (CET)</option>
-            <option value="Europe/Lisbon" className="bg-[#14161F]">Europe/Lisbon (WET)</option>
-            <option value="UTC" className="bg-[#14161F]">UTC</option>
+            {goalKeys.map((g) => (
+              <option key={g} value={g} className="bg-[#14161F]">
+                {copy.steps.welcome.goals[g]}
+              </option>
+            ))}
           </select>
         </AnimatedField>
       </StepBlockItem>

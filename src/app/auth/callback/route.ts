@@ -37,5 +37,13 @@ export async function GET(request: NextRequest) {
     planParam,
   });
 
-  return NextResponse.redirect(`${appOrigin}${resolution.nextPath}`);
+  const res = NextResponse.redirect(`${appOrigin}${resolution.nextPath}`);
+  res.cookies.set("flowik_returning_user", "1", {
+    httpOnly: false,
+    sameSite: "lax",
+    path: "/",
+    secure: request.nextUrl.protocol === "https:",
+    maxAge: 60 * 60 * 24 * 180,
+  });
+  return res;
 }

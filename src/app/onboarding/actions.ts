@@ -45,6 +45,8 @@ const welcomeSchema = z
     segment: z.enum(["saas", "ecommerce", "clinic", "real_estate", "agency", "education"]),
     timezone: z.string().trim().min(3).max(64),
     language: z.enum(["pt-BR", "en", "es"]),
+    country: z.string().trim().min(2).max(64).optional(),
+    annualRevenue: z.string().trim().min(2).max(64).optional(),
   })
   .strict();
 
@@ -288,7 +290,33 @@ export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSche
     }
 
     const ctx = await resolveServerOnboardingContext(true);
-    const { goal, segment, timezone, language } = parsed.data;
+    const { goal, segment, timezone, language, country, annualRevenue } = parsed.data;
+
+    const { data: existingTenant } = await ctx.admin
+      .from("tenants")
+      .select("crm_preferences")
+      .eq("id", ctx.tenantId)
+      .maybeSingle();
+    const mergedCrmPrefs = {
+      ...((existingTenant?.crm_preferences as Record<string, unknown> | null) ?? {}),
+      ...(country ? { country } : {}),
+      ...(annualRevenue ? { annual_revenue: annualRevenue } : {}),
+      localization: {
+        ...(((existingTenant?.crm_preferences as Record<string, unknown> | null)
+          ?.localization as Record<string, unknown> | undefined) ?? {}),
+        language,
+        timezone,
+      },
+    };
+
+    const personalizationPayload = {
+      goal,
+      segment,
+      timezone,
+      language,
+      ...(country ? { country } : {}),
+      ...(annualRevenue ? { annualRevenue } : {}),
+    };
 
     await Promise.all([
       ctx.admin
@@ -297,17 +325,21 @@ export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSche
         .eq("id", ctx.workspaceId),
       ctx.admin
         .from("tenants")
-        .update({ business_segment: segment, timezone })
+        .update({
+          business_segment: segment,
+          timezone,
+          crm_preferences: mergedCrmPrefs,
+        })
         .eq("id", ctx.tenantId),
       ctx.admin
         .from("onboarding_workspace_state")
         .update({
-          personalization: { goal, segment, timezone, language },
+          personalization: personalizationPayload,
         })
         .eq("workspace_id", ctx.workspaceId),
     ]);
 
-    const unlockedBadge = await markStepCompletedServer(ctx, "welcome", { goal, segment, timezone, language });
+    const unlockedBadge = await markStepCompletedServer(ctx, "welcome", personalizationPayload);
     const snapshot = await buildOnboardingSnapshot(ctx);
     revalidatePath("/onboarding");
     return { ok: true, snapshot, unlockedBadge };

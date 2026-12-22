@@ -1,15 +1,22 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { supabase, LANDING_URL } from '@/lib/supabase'
+import { supabase } from '@/lib/supabase'
 import { useAccess } from '@/contexts/AccessContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { SegurancaSection } from '@/pages/SegurancaPage'
 import { AuditoriaSection } from '@/pages/AuditoriaPage'
+import { playNotificationSound } from '@/lib/notificationSound'
+import {
+  DEFAULT_NOTIFICATION_PREFS,
+  normalizeNotificationPrefs,
+  readLocalNotificationPrefs,
+  writeLocalNotificationPrefs,
+  type NotificationPrefs,
+} from '@/lib/notificationPrefs'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import type { Tables } from '@/types/database'
 import {
   FintechButton,
   FintechCard,
@@ -26,9 +33,10 @@ import {
   CreditCard,
   ExternalLink,
   Eye,
-  Plus,
-  Trash2,
-  UserPlus,
+  Play,
+  Volume1,
+  Volume2,
+  VolumeX,
 } from 'lucide-react'
 
 interface BillingPlanItem {
@@ -54,12 +62,8 @@ function formatBillingPrice(centsOrUnits: number | null | undefined): string {
   }).format(value)
 }
 
-type Stage = Tables<'pipeline_stages'>
-type Member = Tables<'tenant_members'>
-
 type SettingsTab =
   | 'conta'
-  | 'equipe'
   | 'notificacoes'
   | 'seguranca'
   | 'auditoria'
@@ -82,33 +86,11 @@ function resolvePlanSlug(raw: string | null | undefined): 'start' | 'professiona
   return 'start'
 }
 
-interface NotificationPrefs {
-  general: boolean
-  conversationAlerts: boolean
-  planLimitAlerts: boolean
-  weeklySummary: boolean
-  methods: {
-    email: boolean
-    push: boolean
-  }
-}
-
 interface LocalizationPrefs {
   language: 'pt-BR' | 'en' | 'es'
   timezone: string
   currency: 'BRL' | 'USD' | 'EUR'
   dateFormat: 'dd/MM/yyyy' | 'MM/dd/yyyy'
-}
-
-const DEFAULT_NOTIFICATIONS: NotificationPrefs = {
-  general: true,
-  conversationAlerts: true,
-  planLimitAlerts: true,
-  weeklySummary: false,
-  methods: {
-    email: true,
-    push: true,
-  },
 }
 
 const DEFAULT_LOCALIZATION: LocalizationPrefs = {
@@ -191,7 +173,6 @@ export function ConfiguracoesPage() {
     if (t === 'plano' || t === 'billing') return 'billing'
     if (
       t === 'conta' ||
-      t === 'equipe' ||
       t === 'notificacoes' ||
       t === 'seguranca' ||
       t === 'auditoria' ||
@@ -208,18 +189,12 @@ export function ConfiguracoesPage() {
 
   // Conta
   const [workspaceName, setWorkspaceName] = useState('')
-  const [stages, setStages] = useState<Stage[]>([])
-  const [newStageName, setNewStageName] = useState('')
-  const [newStageColor, setNewStageColor] = useState('#2563EB')
-
-  // Equipe
-  const [members, setMembers] = useState<Member[]>([])
-  const [inviteEmail, setInviteEmail] = useState('')
-  const [inviteRole, setInviteRole] = useState<'admin' | 'agente'>('agente')
-  const [inviting, setInviting] = useState(false)
+  const [membersCount, setMembersCount] = useState(1)
 
   // Notificações & Localização
-  const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(DEFAULT_NOTIFICATIONS)
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(() =>
+    readLocalNotificationPrefs()
+  )
   const [locPrefs, setLocPrefs] = useState<LocalizationPrefs>(DEFAULT_LOCALIZATION)
 
   // Uso / Plano / Billing
@@ -246,17 +221,11 @@ export function ConfiguracoesPage() {
       setWorkspaceName(currentTenant.nome || '')
       const prefs = (currentTenant.crm_preferences || {}) as Record<string, unknown>
       if (prefs.notifications && typeof prefs.notifications === 'object') {
-        const n = prefs.notifications as Partial<NotificationPrefs>
-        setNotifPrefs({
-          general: n.general ?? DEFAULT_NOTIFICATIONS.general,
-          conversationAlerts: n.conversationAlerts ?? DEFAULT_NOTIFICATIONS.conversationAlerts,
-          planLimitAlerts: n.planLimitAlerts ?? DEFAULT_NOTIFICATIONS.planLimitAlerts,
-          weeklySummary: n.weeklySummary ?? DEFAULT_NOTIFICATIONS.weeklySummary,
-          methods: {
-            email: n.methods?.email ?? true,
-            push: n.methods?.push ?? true,
-          },
-        })
+        const merged = normalizeNotificationPrefs(prefs.notifications as Partial<NotificationPrefs>)
+        setNotifPrefs(merged)
+        writeLocalNotificationPrefs(merged)
+      } else {
+        setNotifPrefs(readLocalNotificationPrefs())
       }
       if (prefs.localization && typeof prefs.localization === 'object') {
         const l = prefs.localization as Partial<LocalizationPrefs>
@@ -268,20 +237,20 @@ export function ConfiguracoesPage() {
         })
       }
 
-      const [sRes, mRes, cRes, pRes] = await Promise.all([
-        supabase
-          .from('pipeline_stages')
-          .select('*')
-          .eq('tenant_id', currentTenant.id)
-          .order('ordem', { ascending: true }),
+      const [mRes, cRes, msgRes, pRes] = await Promise.all([
         supabase
           .from('tenant_members')
-          .select('*')
+          .select('user_id', { count: 'exact', head: true })
           .eq('tenant_id', currentTenant.id),
         supabase
           .from('contacts')
           .select('id', { count: 'exact', head: true })
           .eq('tenant_id', currentTenant.id),
+        supabase
+          .from('messages')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', currentTenant.id)
+          .eq('direcao', 'out'),
         supabase
           .from('plans')
           .select('id, slug, name, description, monthly_price, currency, ordem, limits')
@@ -289,11 +258,11 @@ export function ConfiguracoesPage() {
           .order('ordem', { ascending: true }),
       ])
 
-      if (sRes.data) setStages(sRes.data)
-      if (mRes.data) setMembers(mRes.data)
+      setMembersCount(mRes.count ?? 1)
       setContactsCount(cRes.count || 0)
       if (pRes.data) setPlans(pRes.data as unknown as BillingPlanItem[])
 
+      let aiUsageSum = 0
       if (currentTenant.organization_id) {
         const aiRes = await (
           supabase as unknown as {
@@ -308,9 +277,9 @@ export function ConfiguracoesPage() {
           .select('quantity')
           .eq('organization_id', currentTenant.organization_id)
 
-        const sum = (aiRes.data || []).reduce((acc, r) => acc + (r.quantity || 0), 0)
-        setAiCreditsUsed(sum)
+        aiUsageSum = (aiRes.data || []).reduce((acc, r) => acc + (r.quantity || 0), 0)
       }
+      setAiCreditsUsed(Math.max(aiUsageSum, msgRes.count || 0))
     } finally {
       setLoading(false)
     }
@@ -322,13 +291,75 @@ export function ConfiguracoesPage() {
 
   const planSlug = resolvePlanSlug(subscription?.plan_slug || currentTenant?.plano)
   const planLimits = PLAN_LIMITS_BY_SLUG[planSlug]
-  const seatLimitReached = members.length >= planLimits.maxUsers
+
+  const persistNotifPrefs = async (next: NotificationPrefs) => {
+    writeLocalNotificationPrefs(next)
+    if (!currentTenant) return
+    const currentPrefs = (currentTenant.crm_preferences || {}) as Record<string, unknown>
+    await (
+      supabase as unknown as {
+        from: (t: string) => {
+          update: (v: Record<string, unknown>) => {
+            eq: (c: string, val: string) => Promise<{ error: { message: string } | null }>
+          }
+        }
+      }
+    )
+      .from('tenants')
+      .update({
+        crm_preferences: {
+          ...currentPrefs,
+          notifications: next,
+        },
+      })
+      .eq('id', currentTenant.id)
+  }
+
+  const updateNotifPrefs = (
+    updater: (prev: NotificationPrefs) => NotificationPrefs,
+    persistNow = true
+  ) => {
+    setNotifPrefs((prev) => {
+      const next = normalizeNotificationPrefs(updater(prev))
+      if (persistNow) {
+        void persistNotifPrefs(next)
+      } else {
+        writeLocalNotificationPrefs(next)
+      }
+      return next
+    })
+  }
+
+  const handleTogglePushMethod = async (nextChecked: boolean) => {
+    if (
+      nextChecked &&
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'default'
+    ) {
+      try {
+        const result = await Notification.requestPermission()
+        if (result === 'denied') {
+          toast.error('Permissão de notificações bloqueada no navegador.')
+          updateNotifPrefs((p) => ({ ...p, methods: { ...p.methods, push: false } }))
+          return
+        }
+      } catch {
+        // continue gracefully
+      }
+    }
+    updateNotifPrefs((p) => ({ ...p, methods: { ...p.methods, push: nextChecked } }))
+    toast.success(
+      nextChecked ? 'Notificações push ativadas.' : 'Notificações push desativadas.'
+    )
+  }
 
   const handleSaveChanges = async () => {
     if (!currentTenant) return
     setSaving(true)
     try {
       const currentPrefs = (currentTenant.crm_preferences || {}) as Record<string, unknown>
+      writeLocalNotificationPrefs(notifPrefs)
       const { error } = await (
         supabase as unknown as {
           from: (t: string) => {
@@ -358,89 +389,29 @@ export function ConfiguracoesPage() {
     }
   }
 
-  const handleAddStage = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!currentTenant || !newStageName.trim()) return
-    const { error } = await supabase.from('pipeline_stages').insert({
-      tenant_id: currentTenant.id,
-      nome: newStageName.trim(),
-      cor: newStageColor,
-      ordem: stages.length + 1,
-    })
-    if (error) {
-      toast.error('Erro ao criar etapa.')
-    } else {
-      setNewStageName('')
-      toast.success('Etapa adicionada.')
-      await loadDetails()
-    }
-  }
-
-  const handleDeleteStage = async (id: string) => {
-    if (!currentTenant) return
-    const { error } = await supabase
-      .from('pipeline_stages')
-      .delete()
-      .eq('id', id)
-      .eq('tenant_id', currentTenant.id)
-    if (error) toast.error('Erro ao remover etapa.')
-    else {
-      toast.success('Etapa removida.')
-      await loadDetails()
-    }
-  }
-
-  const handleInvite = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!currentTenant || !inviteEmail.trim()) return
-    if (seatLimitReached) {
-      toast.error(`Limite de ${planLimits.maxUsers} usuários do plano ${planLimits.name} atingido.`)
-      return
-    }
-    setInviting(true)
-    const { data, error } = await supabase.functions.invoke('invite-member', {
-      body: { tenant_id: currentTenant.id, email: inviteEmail.trim(), role: inviteRole },
-    })
-    setInviting(false)
-    if (error || data?.error) {
-      toast.error(data?.error || 'Erro ao convidar membro.')
-    } else {
-      toast.success('Convite enviado!')
-      setInviteEmail('')
-      await loadDetails()
-    }
-  }
-
-  const handleChangeRole = async (userId: string, role: 'owner' | 'admin' | 'agente') => {
-    if (!currentTenant) return
-    const { error } = await supabase
-      .from('tenant_members')
-      .update({ role })
-      .eq('tenant_id', currentTenant.id)
-      .eq('user_id', userId)
-    if (error) toast.error('Erro ao alterar função.')
-    else {
-      toast.success('Função atualizada.')
-      await loadDetails()
-    }
-  }
-
   const handleCheckoutPlan = async (planSlugTarget: string) => {
     if (!currentTenant || !canManageWorkspace) return
     setCheckoutPlan(planSlugTarget)
     try {
-      const { data, error } = await supabase.functions.invoke('billing-checkout', {
-        body: {
-          tenant_id: currentTenant.id,
-          plan_slug: planSlugTarget,
-          billing_interval: billingInterval,
-        },
+      const normalizedCurrency = (locPrefs.currency || 'BRL').toLowerCase()
+      const res = await fetch('/api/billing/checkout', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          planSlug: planSlugTarget === 'start' ? 'starter' : planSlugTarget,
+          billingInterval,
+          currency: normalizedCurrency,
+        }),
       })
-      if (error) throw error
-      const res = data as { checkoutUrl?: string; error?: string } | null
-      if (res?.error) throw new Error(res.error)
-      if (!res?.checkoutUrl) throw new Error('URL de checkout indisponível.')
-      window.location.assign(res.checkoutUrl)
+      const data = (await res.json().catch(() => ({}))) as {
+        checkoutUrl?: string
+        error?: string
+      }
+      if (!res.ok || !data.checkoutUrl) {
+        throw new Error(data.error || 'Erro ao iniciar checkout da Stripe.')
+      }
+      window.location.assign(data.checkoutUrl)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Erro ao iniciar checkout.')
     } finally {
@@ -460,15 +431,21 @@ export function ConfiguracoesPage() {
         credentials: 'include',
         headers,
       })
-      if (!res.ok) throw new Error('portal_fallback')
-      const data = (await res.json()) as { portalUrl?: string }
-      if (data.portalUrl) {
+      const data = (await res.json().catch(() => ({}))) as {
+        portalUrl?: string
+        error?: string
+      }
+      if (res.ok && data.portalUrl) {
         window.location.assign(data.portalUrl)
         return
       }
-      throw new Error('portal_fallback')
-    } catch {
-      window.location.assign(`${LANDING_URL}/billing`)
+      throw new Error(data.error || 'Nenhuma fatura encontrada para este workspace ainda.')
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível abrir o portal de faturas agora.'
+      )
     } finally {
       setOpeningPortal(false)
     }
@@ -480,7 +457,7 @@ export function ConfiguracoesPage() {
 
   const usageRows = [
     { label: 'Leads no ciclo', used: contactsCount, limit: planLimits.maxLeads },
-    { label: 'Usuários ativos', used: members.length, limit: planLimits.maxUsers },
+    { label: 'Usuários ativos', used: membersCount, limit: planLimits.maxUsers },
     { label: 'Créditos de IA', used: aiCreditsUsed, limit: planLimits.maxAiCredits },
   ]
 
@@ -488,7 +465,7 @@ export function ConfiguracoesPage() {
     <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
       <PageHeader
         title="Configurações"
-        subtitle="Gerencie workspace, equipe, notificações, segurança, auditoria e assinatura"
+        subtitle="Gerencie workspace, notificações, segurança, auditoria, localização e assinatura"
         actions={
           <FintechButton variant="contrast" loading={saving} onClick={() => void handleSaveChanges()}>
             Salvar alterações
@@ -501,7 +478,6 @@ export function ConfiguracoesPage() {
         onChange={handleChangeTab}
         tabs={[
           { id: 'conta', label: 'Conta' },
-          { id: 'equipe', label: 'Equipe' },
           { id: 'notificacoes', label: 'Notificações' },
           { id: 'seguranca', label: 'Privacidade e Segurança' },
           { id: 'auditoria', label: 'Auditoria' },
@@ -510,7 +486,7 @@ export function ConfiguracoesPage() {
         ]}
       />
 
-      {/* Tab 1: Conta (Workspace + Etapas do funil) */}
+      {/* Tab 1: Conta (Workspace + Aparência) */}
       {tab === 'conta' && (
         <div className="space-y-5 max-w-4xl">
           <FintechCard className="space-y-4">
@@ -569,140 +545,10 @@ export function ConfiguracoesPage() {
               onChange={setTheme}
             />
           </FintechCard>
-
-          <FintechCard className="space-y-4">
-            <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
-              Etapas do funil
-            </h2>
-
-            <div className="divide-y divide-[var(--crm-border)]">
-              {stages.map((s) => (
-                <div key={s.id} className="flex items-center justify-between py-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: s.cor }}
-                    />
-                    <span className="text-[14px] font-medium text-[var(--crm-text)]">{s.nome}</span>
-                    {s.is_inicial && <StatusBadge tone="neutral">Inicial</StatusBadge>}
-                  </div>
-                  {!s.is_inicial && (
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteStage(s.id)}
-                      aria-label={`Remover etapa ${s.nome}`}
-                      className="p-1.5 rounded-lg text-[var(--crm-danger-text)] hover:bg-[var(--crm-danger-soft)] cursor-pointer transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <form onSubmit={handleAddStage} className="flex flex-wrap items-center gap-2.5 pt-2">
-              <input
-                type="color"
-                value={newStageColor}
-                onChange={(e) => setNewStageColor(e.target.value)}
-                aria-label="Cor da etapa"
-                className="w-10 h-10 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] cursor-pointer"
-              />
-              <input
-                type="text"
-                value={newStageName}
-                onChange={(e) => setNewStageName(e.target.value)}
-                placeholder="Nome da nova etapa..."
-                className="flex-1 min-w-[200px] h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-accent)]"
-              />
-              <FintechButton type="submit" variant="contrast" className="h-10">
-                <Plus className="w-4 h-4" />
-                <span>Adicionar</span>
-              </FintechButton>
-            </form>
-          </FintechCard>
         </div>
       )}
 
-      {/* Tab 2: Equipe */}
-      {tab === 'equipe' && (
-        <div className="space-y-5 max-w-4xl">
-          <FintechCard className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="space-y-0.5">
-                <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
-                  Membros da equipe
-                </h2>
-                <p className="text-[13px] text-[var(--crm-text-muted)] tabular-nums">
-                  {members.length} de {planLimits.maxUsers} assentos utilizados no plano {planLimits.name}.
-                </p>
-              </div>
-              {seatLimitReached && (
-                <StatusBadge tone="warning">Limite do plano atingido</StatusBadge>
-              )}
-            </div>
-
-            {seatLimitReached ? (
-              <div className="rounded-xl border border-[rgba(255,189,76,0.28)] bg-[var(--crm-warning-soft)] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[13px] text-[var(--crm-warning)]">
-                <span>
-                  Você atingiu o limite de {planLimits.maxUsers} usuários do plano {planLimits.name}.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleChangeTab('billing')}
-                  className="font-semibold underline underline-offset-2 cursor-pointer"
-                >
-                  Ver plano
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleInvite} className="flex flex-wrap items-center gap-2.5">
-                <input
-                  type="email"
-                  required
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="E-mail do colaborador..."
-                  className="flex-1 min-w-[220px] h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-accent)]"
-                />
-                <select
-                  value={inviteRole}
-                  onChange={(e) => setInviteRole(e.target.value as 'admin' | 'agente')}
-                  className="h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
-                >
-                  <option value="agente">Agente</option>
-                  <option value="admin">Admin</option>
-                </select>
-                <FintechButton type="submit" variant="contrast" loading={inviting} className="h-10">
-                  <UserPlus className="w-4 h-4" />
-                  <span>Convidar</span>
-                </FintechButton>
-              </form>
-            )}
-
-            <div className="divide-y divide-[var(--crm-border)] pt-2">
-              {members.map((m) => (
-                <div key={m.user_id} className="py-3 flex items-center justify-between gap-3">
-                  <span className="text-[13px] text-[var(--crm-text)] truncate">{m.user_id}</span>
-                  <select
-                    value={m.role}
-                    onChange={(e) =>
-                      void handleChangeRole(m.user_id, e.target.value as 'owner' | 'admin' | 'agente')
-                    }
-                    className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] cursor-pointer"
-                  >
-                    <option value="owner">Owner</option>
-                    <option value="admin">Admin</option>
-                    <option value="agente">Agente</option>
-                  </select>
-                </div>
-              ))}
-            </div>
-          </FintechCard>
-        </div>
-      )}
-
-      {/* Tab 3: Notificações (1:1 com Design CRM/config.jpg — apenas E-mail e Push) */}
+      {/* Tab 2: Notificações (100% funcional + Volume do som) */}
       {tab === 'notificacoes' && (
         <div className="space-y-4 max-w-4xl">
           <FintechCard className="flex items-center justify-between gap-4">
@@ -716,7 +562,7 @@ export function ConfiguracoesPage() {
             </div>
             <ToggleSwitch
               checked={notifPrefs.general}
-              onChange={(v) => setNotifPrefs((p) => ({ ...p, general: v }))}
+              onChange={(v) => updateNotifPrefs((p) => ({ ...p, general: v }))}
               label="Notificações gerais"
             />
           </FintechCard>
@@ -732,7 +578,7 @@ export function ConfiguracoesPage() {
             </div>
             <ToggleSwitch
               checked={notifPrefs.conversationAlerts}
-              onChange={(v) => setNotifPrefs((p) => ({ ...p, conversationAlerts: v }))}
+              onChange={(v) => updateNotifPrefs((p) => ({ ...p, conversationAlerts: v }))}
               label="Alertas de novas conversas"
             />
           </FintechCard>
@@ -748,7 +594,7 @@ export function ConfiguracoesPage() {
             </div>
             <ToggleSwitch
               checked={notifPrefs.planLimitAlerts}
-              onChange={(v) => setNotifPrefs((p) => ({ ...p, planLimitAlerts: v }))}
+              onChange={(v) => updateNotifPrefs((p) => ({ ...p, planLimitAlerts: v }))}
               label="Alertas de limite do plano"
             />
           </FintechCard>
@@ -764,9 +610,97 @@ export function ConfiguracoesPage() {
             </div>
             <ToggleSwitch
               checked={notifPrefs.weeklySummary}
-              onChange={(v) => setNotifPrefs((p) => ({ ...p, weeklySummary: v }))}
+              onChange={(v) => updateNotifPrefs((p) => ({ ...p, weeklySummary: v }))}
               label="Resumo semanal de desempenho"
             />
+          </FintechCard>
+
+          <FintechCard className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="space-y-0.5">
+                <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                  Som das notificações
+                </h2>
+                <p className="text-[13px] text-[var(--crm-text-muted)]">
+                  Ative ou ajuste o volume do som tocado ao receber mensagens e transbordos.
+                </p>
+              </div>
+              <ToggleSwitch
+                checked={notifPrefs.soundEnabled}
+                onChange={(v) =>
+                  updateNotifPrefs((p) => ({
+                    ...p,
+                    soundEnabled: v,
+                    soundVolume: v && p.soundVolume === 0 ? DEFAULT_NOTIFICATION_PREFS.soundVolume : p.soundVolume,
+                  }))
+                }
+                label="Ativar som das notificações"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                aria-label="Alternar mudo"
+                onClick={() =>
+                  updateNotifPrefs((p) => ({ ...p, soundEnabled: !p.soundEnabled }))
+                }
+                className="w-9 h-9 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] flex items-center justify-center text-[var(--crm-text)] hover:bg-[var(--crm-surface-3)] transition-colors cursor-pointer shrink-0"
+              >
+                {!notifPrefs.soundEnabled || notifPrefs.soundVolume === 0 ? (
+                  <VolumeX className="w-4 h-4 text-[var(--crm-text-muted)]" />
+                ) : notifPrefs.soundVolume < 50 ? (
+                  <Volume1 className="w-4 h-4" />
+                ) : (
+                  <Volume2 className="w-4 h-4" />
+                )}
+              </button>
+
+              <div className="flex-1 min-w-[180px] flex items-center gap-3">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  disabled={!notifPrefs.soundEnabled}
+                  value={notifPrefs.soundEnabled ? notifPrefs.soundVolume : 0}
+                  onChange={(e) => {
+                    const nextVol = Number(e.target.value)
+                    updateNotifPrefs(
+                      (p) => ({
+                        ...p,
+                        soundEnabled: nextVol > 0,
+                        soundVolume: nextVol,
+                      }),
+                      false
+                    )
+                  }}
+                  onMouseUp={() => void persistNotifPrefs(notifPrefs)}
+                  onTouchEnd={() => void persistNotifPrefs(notifPrefs)}
+                  aria-label="Volume do som de notificação"
+                  className="w-full accent-[var(--crm-accent)] cursor-pointer disabled:opacity-50"
+                />
+                <span className="w-11 text-right text-[13px] font-semibold text-[var(--crm-text)] tabular-nums">
+                  {notifPrefs.soundEnabled ? notifPrefs.soundVolume : 0}%
+                </span>
+              </div>
+
+              <FintechButton
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  playNotificationSound(
+                    true,
+                    notifPrefs.soundVolume > 0
+                      ? notifPrefs.soundVolume
+                      : DEFAULT_NOTIFICATION_PREFS.soundVolume
+                  )
+                }
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>Testar som</span>
+              </FintechButton>
+            </div>
           </FintechCard>
 
           <FintechCard className="space-y-3">
@@ -783,16 +717,14 @@ export function ConfiguracoesPage() {
               <CheckboxRow
                 checked={notifPrefs.methods.email}
                 onChange={(v) =>
-                  setNotifPrefs((p) => ({ ...p, methods: { ...p.methods, email: v } }))
+                  updateNotifPrefs((p) => ({ ...p, methods: { ...p.methods, email: v } }))
                 }
                 title="E-mail"
                 description="Receba notificações no seu endereço de e-mail cadastrado."
               />
               <CheckboxRow
                 checked={notifPrefs.methods.push}
-                onChange={(v) =>
-                  setNotifPrefs((p) => ({ ...p, methods: { ...p.methods, push: v } }))
-                }
+                onChange={(v) => void handleTogglePushMethod(v)}
                 title="Notificações push"
                 description="Receba alertas imediatos no navegador durante o atendimento."
               />

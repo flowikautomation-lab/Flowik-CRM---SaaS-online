@@ -3,8 +3,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -37,7 +39,8 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 };
 
 export function AuthCard({ mode }: { mode: "login" | "register" }) {
-  const { dict } = useI18n();
+  const { locale, dict } = useI18n();
+  const prefersReducedMotion = useReducedMotion();
   const searchParams = useSearchParams();
   const [selectedPlan, setSelectedPlan] = useState<PlanSlug | null>(null);
   const [selectedBilling, setSelectedBilling] = useState<BillingInterval>("annual");
@@ -154,6 +157,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
     try {
       window.sessionStorage.removeItem("flowik_selected_plan");
       window.sessionStorage.removeItem("flowik_billing_interval");
+      document.cookie = "flowik_returning_user=1; path=/; max-age=15552000; SameSite=Lax";
     } catch {
       // Ignore storage errors
     }
@@ -477,46 +481,97 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
       ? PLAN_PRICING_MATRIX[normalizedPlanKey as keyof typeof PLAN_PRICING_MATRIX]?.name
       : null;
 
-  return (
-    <div className="crm-theme crm-grid-bg min-h-screen w-full flex flex-col justify-between text-[#F8F9FB]">
-      {/* Minimal Figma Auth Top Header */}
-      <header className="w-full px-5 sm:px-8 py-4 flex items-center justify-between border-b border-[#272835]/70 bg-[#0D0D12]/90">
-        <FlowikLogo href="/" size="sm" />
-        <LanguageSelector align="right" compact />
-      </header>
+  const backdropCopy =
+    locale === "pt-BR"
+      ? {
+          badge: "Flowik CRM · Inteligência Artificial & WhatsApp",
+          headline: "Atendimento inteligente, funil organizado e vendas no piloto automático.",
+          sub: "Um único workspace isolado e rápido para sua equipe responder, qualificar e fechar negócios 24/7.",
+          backHome: "Voltar ao site",
+        }
+      : locale === "es"
+      ? {
+          badge: "Flowik CRM · Inteligencia Artificial y WhatsApp",
+          headline: "Atención inteligente, embudo organizado y ventas en piloto automático.",
+          sub: "Un único espacio privado y rápido para que tu equipo responda, califique y cierre negocios 24/7.",
+          backHome: "Volver al sitio",
+        }
+      : {
+          badge: "Flowik CRM · AI & WhatsApp",
+          headline: "Intelligent conversations, organized pipeline, and sales on autopilot.",
+          sub: "One fast, isolated workspace where your team responds, qualifies, and closes deals 24/7.",
+          backHome: "Back to site",
+        };
 
-      {/* Centered Fintech Auth Card (1:1 with Figma e-mail verificação / forms / butons) */}
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-[440px] rounded-2xl border border-[#272835] bg-[#14161F] p-7 sm:p-8">
-          <div className="text-center space-y-2 mb-6">
-            <div className="mx-auto w-12 h-12 rounded-full border border-[#272835] bg-[#1A1B25] flex items-center justify-center text-[#F8F9FB]">
-              {authView === "forgot" || authView === "verify_otp" ? (
-                <Mail className="w-5 h-5" />
-              ) : mode === "register" ? (
-                <User className="w-5 h-5" />
-              ) : (
-                <Lock className="w-5 h-5" />
-              )}
-            </div>
-            <h1 className="text-[24px] leading-[31px] font-semibold tracking-[-0.015em] text-[#F8F9FB]">
-              {authView === "verify_otp"
-                ? "Confirme seu e-mail"
-                : authView === "forgot"
-                ? "Recuperar acesso"
-                : mode === "register"
-                ? dict.auth.registerTitle
-                : dict.auth.loginTitle}
-            </h1>
-            <p className="text-[13px] text-[#A4ABB8]">
-              {authView === "verify_otp"
-                ? `Digite o código de 6 dígitos enviado para ${otpEmail || email.trim()}.`
-                : authView === "forgot"
-                ? "Informe seu email para receber o link de redefinição."
-                : mode === "register"
-                ? dict.auth.registerSubtitle
-                : dict.auth.loginSubtitle}
-            </p>
+  const ease = [0.22, 1, 0.36, 1] as const;
+
+  return (
+    <div className="crm-theme min-h-screen w-full bg-[#08090D] text-[#F8F9FB] grid grid-cols-1 lg:grid-cols-12">
+      {/* Left Auth Column */}
+      <div className="lg:col-span-5 flex flex-col justify-between min-h-screen bg-[#08090D]">
+        <header className="w-full px-6 sm:px-8 py-5 flex items-center justify-between gap-3">
+          <FlowikLogo href="/?landing=1" size="sm" />
+          <div className="flex items-center gap-2.5">
+            <Link
+              href="/?landing=1"
+              className="hidden sm:inline-flex items-center gap-1.5 text-[12px] text-[#A4ABB8] hover:text-[#F8F9FB] transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>{backdropCopy.backHome}</span>
+            </Link>
+            <LanguageSelector align="right" compact />
           </div>
+        </header>
+
+        <main className="flex-1 flex items-center justify-center px-6 sm:px-8 py-6">
+          <motion.div
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease }}
+            className="w-full max-w-[400px] space-y-6"
+          >
+            <div className="space-y-2">
+              <div className="w-11 h-11 rounded-full border border-[#232636] bg-[#12141D] flex items-center justify-center text-[#F8F9FB] overflow-hidden">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.span
+                    key={authView === "default" ? mode : authView}
+                    initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.7 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.7 }}
+                    transition={{ duration: 0.2, ease }}
+                    className="inline-flex items-center justify-center"
+                  >
+                    {authView === "forgot" || authView === "verify_otp" ? (
+                      <Mail className="w-5 h-5" />
+                    ) : mode === "register" ? (
+                      <User className="w-5 h-5" />
+                    ) : (
+                      <Lock className="w-5 h-5" />
+                    )}
+                  </motion.span>
+                </AnimatePresence>
+              </div>
+              <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] text-[#F8F9FB] pt-1">
+                {authView === "verify_otp"
+                  ? "Confirme seu e-mail"
+                  : authView === "forgot"
+                  ? "Recuperar acesso"
+                  : mode === "register"
+                  ? dict.auth.registerTitle
+                  : dict.auth.loginTitle}
+              </h1>
+              <p className="text-[14px] leading-[20px] text-[#A4ABB8]">
+                {authView === "verify_otp"
+                  ? `Digite o código de 6 dígitos enviado para ${otpEmail || email.trim()}.`
+                  : authView === "forgot"
+                  ? "Informe seu email para receber o link de redefinição."
+                  : mode === "register"
+                  ? dict.auth.registerSubtitle
+                  : dict.auth.loginSubtitle}
+              </p>
+            </div>
+
+            <div>
 
           {selectedPlanName && authView === "default" && (
             <div className="mb-5 rounded-xl border border-[rgba(64,196,170,0.28)] bg-[rgba(64,196,170,0.08)] px-3.5 py-2.5 flex items-center justify-between text-[12px]">
@@ -762,32 +817,66 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
             </>
           )}
 
-          <div className="mt-6 text-center space-y-3">
-            <Link
-              href={mode === "login" ? "/register" : "/login"}
-              className="block text-[12px] text-[#A4ABB8] hover:text-[#F8F9FB] transition-colors"
-            >
-              {mode === "login" ? dict.auth.switchToRegister : dict.auth.switchToLogin}
-            </Link>
-            <div className="inline-flex items-center justify-center gap-1.5 text-[11px] text-[#808897]">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#40C4AA]" />
-              <span>{dict.auth.securityNote}</span>
+            <div className="mt-6 text-center space-y-3">
+              <Link
+                href={mode === "login" ? "/register" : "/login"}
+                className="block text-[12px] text-[#A4ABB8] hover:text-[#F8F9FB] transition-colors"
+              >
+                {mode === "login" ? dict.auth.switchToRegister : dict.auth.switchToLogin}
+              </Link>
+              <div className="inline-flex items-center justify-center gap-1.5 text-[11px] text-[#808897]">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#40C4AA]" />
+                <span>{dict.auth.securityNote}</span>
+              </div>
+            </div>
+            </div>
+          </motion.div>
+        </main>
+
+        <footer className="w-full px-6 sm:px-8 py-4 flex items-center justify-between text-[12px] text-[#808897]">
+          <span>© 2026 FLOWIK CRM</span>
+          <Link
+            href="/status"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#232636] bg-[#12141D] hover:bg-[#1A1D2B] px-3 py-1.5 text-[12px] text-[#A4ABB8] hover:text-[#F8F9FB] transition-colors"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            Suporte
+          </Link>
+        </footer>
+      </div>
+
+      {/* Right Editorial Artwork Showcase using /images/login-backdrop.png */}
+      <aside className="hidden lg:block lg:col-span-7 p-3 lg:p-4 bg-[#08090D]">
+        <motion.div
+          initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 1.03 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.7, ease }}
+          className="relative h-full min-h-[calc(100vh-2rem)] w-full rounded-[28px] overflow-hidden border border-white/10"
+        >
+          <img
+            src="/images/login-backdrop.png"
+            alt="Flowik CRM"
+            className="absolute inset-0 h-full w-full object-cover object-center"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#08090D]/90 via-[#08090D]/20 to-[#08090D]/35" />
+
+          <div className="relative z-10 h-full flex flex-col justify-between p-10">
+            <div className="inline-flex items-center gap-2 self-start rounded-full border border-white/20 bg-black/30 backdrop-blur-md px-4 py-1.5 text-[12px] font-medium text-white/95">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#40C4AA]" />
+              <span>{backdropCopy.badge}</span>
+            </div>
+
+            <div className="max-w-xl space-y-3">
+              <h2 className="text-[34px] leading-[40px] font-semibold tracking-[-0.025em] text-white">
+                {backdropCopy.headline}
+              </h2>
+              <p className="text-[15px] leading-[22px] text-white/80">
+                {backdropCopy.sub}
+              </p>
             </div>
           </div>
-        </div>
-      </main>
-
-      {/* Minimal Figma Auth Footer */}
-      <footer className="w-full px-5 sm:px-8 py-4 flex items-center justify-between text-[12px] text-[#808897]">
-        <span>© 2026 FLOWIK CRM</span>
-        <Link
-          href="/status"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#272835] bg-[#14161F] hover:bg-[#1A1B25] px-3 py-1.5 text-[12px] text-[#A4ABB8] hover:text-[#F8F9FB] transition-colors"
-        >
-          <HelpCircle className="w-3.5 h-3.5" />
-          Suporte
-        </Link>
-      </footer>
+        </motion.div>
+      </aside>
     </div>
   );
 }

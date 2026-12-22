@@ -11,6 +11,8 @@ import {
   type Dictionary,
 } from "./index";
 
+const MANUAL_LOCALE_KEY = "flowik_locale_manual";
+
 interface I18nContextValue {
   locale: Locale;
   dict: Dictionary;
@@ -30,11 +32,27 @@ export function I18nProvider({
 
   useEffect(() => {
     try {
-      const stored = window.localStorage.getItem(LOCALE_COOKIE_NAME);
-      if (stored) {
-        const normalized = normalizeLocale(stored);
-        if (normalized !== locale) {
-          setLocaleState(normalized);
+      // Explicit ?lang= query param always wins
+      const params = new URLSearchParams(window.location.search);
+      const queryLang = params.get("lang");
+      if (queryLang) {
+        const normalized = normalizeLocale(queryLang);
+        setLocaleState(normalized);
+        window.localStorage.setItem(LOCALE_COOKIE_NAME, normalized);
+        window.localStorage.setItem(MANUAL_LOCALE_KEY, "1");
+        document.cookie = `${LOCALE_COOKIE_NAME}=${encodeURIComponent(normalized)}; path=/; max-age=31536000; SameSite=Lax`;
+        return;
+      }
+
+      // Only override server's geo-detected locale if the user explicitly chose a language before
+      const isManual = window.localStorage.getItem(MANUAL_LOCALE_KEY) === "1";
+      if (isManual) {
+        const stored = window.localStorage.getItem(LOCALE_COOKIE_NAME);
+        if (stored) {
+          const normalized = normalizeLocale(stored);
+          if (normalized !== locale) {
+            setLocaleState(normalized);
+          }
         }
       }
     } catch {
@@ -52,6 +70,7 @@ export function I18nProvider({
     setLocaleState(normalized);
     try {
       window.localStorage.setItem(LOCALE_COOKIE_NAME, normalized);
+      window.localStorage.setItem(MANUAL_LOCALE_KEY, "1");
       document.cookie = `${LOCALE_COOKIE_NAME}=${encodeURIComponent(normalized)}; path=/; max-age=31536000; SameSite=Lax`;
     } catch {
       // Ignore storage/cookie errors

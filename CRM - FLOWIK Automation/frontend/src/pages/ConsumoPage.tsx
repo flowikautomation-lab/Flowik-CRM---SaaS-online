@@ -1,13 +1,53 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { motion, useReducedMotion } from 'framer-motion'
 import { useTenant } from '@/contexts/TenantContext'
-import { supabase, LANDING_URL } from '@/lib/supabase'
+import { supabase } from '@/lib/supabase'
 import {
   FintechCard,
   PageHeader,
   SkeletonBlock,
   StatusBadge,
 } from '@/components/ui/fintech'
-import { AlertTriangle, CreditCard, ExternalLink } from 'lucide-react'
+import { AlertTriangle, CreditCard } from 'lucide-react'
+import {
+  Area,
+  AreaChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+} from 'recharts'
+
+interface DayPoint {
+  dia: string
+  total: number
+}
+
+function buildDailySeries(timestamps: Array<string | null | undefined>, days = 14): DayPoint[] {
+  const counts = new Map<string, number>()
+  const labels: Array<{ key: string; label: string }> = []
+  const now = new Date()
+
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(now)
+    d.setHours(0, 0, 0, 0)
+    d.setDate(d.getDate() - i)
+    const key = d.toISOString().slice(0, 10)
+    const label = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`
+    counts.set(key, 0)
+    labels.push({ key, label })
+  }
+
+  for (const raw of timestamps) {
+    if (!raw) continue
+    const key = String(raw).slice(0, 10)
+    if (counts.has(key)) {
+      counts.set(key, (counts.get(key) || 0) + 1)
+    }
+  }
+
+  return labels.map(({ key, label }) => ({ dia: label, total: counts.get(key) || 0 }))
+}
 
 function ConsumoSkeleton() {
   return (
@@ -19,18 +59,17 @@ function ConsumoSkeleton() {
         </div>
         <div className="flex items-center gap-2">
           <SkeletonBlock className="h-9 w-9 rounded-full" />
-          <SkeletonBlock className="h-9 w-9 rounded-full" />
           <SkeletonBlock className="h-9 w-44 rounded-lg" />
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <SkeletonBlock key={i} className="h-[132px] rounded-2xl" />
-          ))}
+          <SkeletonBlock className="h-[248px] rounded-2xl" />
+          <SkeletonBlock className="h-[248px] rounded-2xl" />
+          <SkeletonBlock className="md:col-span-2 h-[248px] rounded-2xl" />
         </div>
-        <SkeletonBlock className="lg:col-span-4 h-[180px] rounded-2xl" />
+        <SkeletonBlock className="lg:col-span-4 h-[248px] rounded-2xl" />
       </div>
     </div>
   )
@@ -38,10 +77,14 @@ function ConsumoSkeleton() {
 
 export function ConsumoPage() {
   const { currentTenant, subscription } = useTenant()
+  const prefersReducedMotion = useReducedMotion()
   const [loading, setLoading] = useState(true)
   const [contactsCount, setContactsCount] = useState(0)
+  const [contactDates, setContactDates] = useState<string[]>([])
   const [aiCreditsUsed, setAiCreditsUsed] = useState(0)
+  const [aiCreditDates, setAiCreditDates] = useState<string[]>([])
   const [whatsappSentCount, setWhatsappSentCount] = useState(0)
+  const [whatsappDates, setWhatsappDates] = useState<string[]>([])
 
   useEffect(() => {
     if (!currentTenant) return
@@ -53,33 +96,51 @@ export function ConsumoPage() {
           supabase as unknown as {
             from: (t: string) => {
               select: (s: string) => {
-                eq: (c: string, v: string) => Promise<{ data: Array<{ quantity: number }> | null }>
+                eq: (c: string, v: string) => Promise<{
+                  data: Array<{ quantity: number; created_at?: string | null }> | null
+                }>
               }
             }
           }
         )
           .from('ai_usage')
-          .select('quantity')
+          .select('quantity, created_at')
           .eq('organization_id', currentTenant.organization_id)
-      : Promise.resolve({ data: [] as Array<{ quantity: number }> })
+      : Promise.resolve({ data: [] as Array<{ quantity: number; created_at?: string | null }> })
 
     Promise.all([
       supabase
         .from('contacts')
-        .select('id', { count: 'exact', head: true })
+        .select('id, criado_em')
         .eq('tenant_id', currentTenant.id),
       supabase
         .from('messages')
-        .select('id', { count: 'exact', head: true })
+        .select('id, direcao, remetente, criado_em')
         .eq('tenant_id', currentTenant.id)
         .eq('direcao', 'out'),
       aiPromise,
     ]).then(([cRes, mRes, aiRes]) => {
       if (!active) return
-      setContactsCount(cRes.count || 0)
-      setWhatsappSentCount(mRes.count || 0)
-      const sum = (aiRes.data || []).reduce((acc, r) => acc + (r.quantity || 0), 0)
-      setAiCreditsUsed(sum)
+      const contactsRows = cRes.data || []
+      const outboundRows = mRes.data || []
+      const aiRows = aiRes.data || []
+
+      setContactsCount(contactsRows.length)
+      setContactDates(contactsRows.map((r) => r.criado_em))
+
+      setWhatsappSentCount(outboundRows.length)
+      const outboundDates = outboundRows.map((r) => r.criado_em)
+      setWhatsappDates(outboundDates)
+
+      const aiUsageSum = aiRows.reduce((acc, r) => acc + (r.quantity || 0), 0)
+      // Every outbound message sent to a lead counts as at least 1 AI credit consumed.
+      const effectiveAiCredits = Math.max(aiUsageSum, outboundRows.length)
+      setAiCreditsUsed(effectiveAiCredits)
+      setAiCreditDates(
+        outboundRows.length >= aiUsageSum
+          ? outboundDates
+          : aiRows.map((r) => r.created_at || '')
+      )
       setLoading(false)
     })
 
@@ -87,6 +148,10 @@ export function ConsumoPage() {
       active = false
     }
   }, [currentTenant?.id, currentTenant?.organization_id])
+
+  const leadsSeries = useMemo(() => buildDailySeries(contactDates, 14), [contactDates])
+  const aiSeries = useMemo(() => buildDailySeries(aiCreditDates, 14), [aiCreditDates])
+  const whatsappSeries = useMemo(() => buildDailySeries(whatsappDates, 14), [whatsappDates])
 
   if (loading) {
     return <ConsumoSkeleton />
@@ -97,14 +162,41 @@ export function ConsumoPage() {
   const maxAi = slug === 'business' ? 15000 : slug === 'starter' || slug === 'start' ? 500 : 3000
 
   const meters = [
-    { label: 'Leads processados', used: contactsCount, limit: maxLeads },
-    { label: 'Créditos de IA', used: aiCreditsUsed, limit: maxAi },
-    { label: 'Mensagens WhatsApp', used: whatsappSentCount, limit: 5000 },
-    { label: 'Envios de e-mail', used: 0, limit: 5000 },
+    {
+      id: 'leads',
+      label: 'Leads processados',
+      subtitle: 'Últimos 14 dias',
+      used: contactsCount,
+      limit: maxLeads,
+      color: '#2563EB',
+      series: leadsSeries,
+      wide: false,
+    },
+    {
+      id: 'ai',
+      label: 'Créditos de IA',
+      subtitle: '1 crédito por mensagem enviada ao lead',
+      used: aiCreditsUsed,
+      limit: maxAi,
+      color: '#40C4AA',
+      series: aiSeries,
+      wide: false,
+    },
+    {
+      id: 'whatsapp',
+      label: 'Mensagens WhatsApp',
+      subtitle: 'Envios registrados nos últimos 14 dias',
+      used: whatsappSentCount,
+      limit: 5000,
+      color: '#3B82F6',
+      series: whatsappSeries,
+      wide: true,
+    },
   ]
 
   const planName = subscription?.plan_name || currentTenant?.plano || 'Professional'
   const statusLabel = subscription?.status === 'active' || !subscription?.status ? 'Ativo' : subscription.status
+  const ease = [0.22, 1, 0.36, 1] as const
 
   return (
     <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
@@ -112,20 +204,19 @@ export function ConsumoPage() {
         title="Consumo"
         subtitle="Acompanhe os limites do plano atual e o uso do ciclo"
         actions={
-          <a
-            href={`${LANDING_URL}/billing`}
+          <Link
+            to="/configuracoes?tab=billing"
             className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] hover:opacity-90 text-[13px] font-semibold transition-opacity"
           >
             <CreditCard className="w-4 h-4" />
             <span>Gerenciar assinatura</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+          </Link>
         }
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-4">
-          {meters.map((m) => {
+          {meters.map((m, idx) => {
             const pct = Math.min(100, Math.round((m.used / Math.max(m.limit, 1)) * 100))
             const alertLevel = pct >= 100 ? '100%' : pct >= 85 ? '85%' : pct >= 70 ? '70%' : null
             const barColor =
@@ -133,68 +224,150 @@ export function ConsumoPage() {
                 ? 'bg-[var(--crm-danger)]'
                 : pct >= 85
                 ? 'bg-[var(--crm-warning)]'
-                : 'bg-[var(--crm-accent)]'
+                : ''
+            const gradId = `consumo-grad-${m.id}`
 
             return (
-              <FintechCard key={m.label} className="space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[14px] font-semibold text-[var(--crm-text)]">
-                    {m.label}
-                  </span>
-                  {alertLevel && (
-                    <StatusBadge tone={pct >= 100 ? 'danger' : 'warning'}>
-                      <AlertTriangle className="w-3 h-3" />
-                      <span>{alertLevel}</span>
-                    </StatusBadge>
-                  )}
-                </div>
+              <motion.div
+                key={m.id}
+                className={m.wide ? 'md:col-span-2' : ''}
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.38, delay: idx * 0.06, ease }}
+              >
+                <FintechCard className="space-y-3.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="block text-[14px] font-semibold text-[var(--crm-text)]">
+                        {m.label}
+                      </span>
+                      <span className="block text-[12px] text-[var(--crm-text-muted)]">
+                        {m.subtitle}
+                      </span>
+                    </div>
+                    {alertLevel && (
+                      <StatusBadge tone={pct >= 100 ? 'danger' : 'warning'}>
+                        <AlertTriangle className="w-3 h-3" />
+                        <span>{alertLevel}</span>
+                      </StatusBadge>
+                    )}
+                  </div>
 
-                <div className="flex items-baseline justify-between gap-2 tabular-nums">
-                  <span className="text-[14px] font-semibold text-[var(--crm-text)]">
-                    {m.used.toLocaleString('pt-BR')}
-                    <span className="font-normal text-[var(--crm-text-muted)]">
-                      {' '}
-                      / {m.limit.toLocaleString('pt-BR')}
+                  <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                    <span className="text-[18px] font-semibold text-[var(--crm-text)]">
+                      {m.used.toLocaleString('pt-BR')}
+                      <span className="text-[13px] font-normal text-[var(--crm-text-muted)]">
+                        {' '}
+                        / {m.limit.toLocaleString('pt-BR')}
+                      </span>
                     </span>
-                  </span>
-                  <span className="text-[13px] font-medium text-[var(--crm-text-muted)]">
-                    {pct}%
-                  </span>
-                </div>
+                    <span className="text-[13px] font-medium text-[var(--crm-text-muted)]">
+                      {pct}%
+                    </span>
+                  </div>
 
-                <div className="h-2 w-full rounded-full bg-[var(--crm-surface-3)] overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all ${barColor}`}
-                    style={{ width: `${Math.max(pct, m.used > 0 ? 2 : 0)}%` }}
-                  />
-                </div>
-              </FintechCard>
+                  <div className="h-2 w-full rounded-full bg-[var(--crm-surface-3)] overflow-hidden">
+                    <motion.div
+                      className={`h-full rounded-full ${barColor}`}
+                      style={barColor ? undefined : { backgroundColor: m.color }}
+                      initial={
+                        prefersReducedMotion
+                          ? { width: `${Math.max(pct, m.used > 0 ? 2 : 0)}%` }
+                          : { width: 0 }
+                      }
+                      animate={{ width: `${Math.max(pct, m.used > 0 ? 2 : 0)}%` }}
+                      transition={{ duration: 0.55, delay: 0.12 + idx * 0.06, ease }}
+                    />
+                  </div>
+
+                  <div className="h-[92px] w-full pt-1">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={m.series} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor={m.color} stopOpacity={0.28} />
+                            <stop offset="100%" stopColor={m.color} stopOpacity={0.02} />
+                          </linearGradient>
+                        </defs>
+                        <XAxis
+                          dataKey="dia"
+                          axisLine={false}
+                          tickLine={false}
+                          interval="preserveStartEnd"
+                          minTickGap={24}
+                          tick={{ fill: 'var(--crm-text-subtle)', fontSize: 10 }}
+                        />
+                        <Tooltip
+                          cursor={{ stroke: 'var(--crm-border-strong)', strokeDasharray: '3 3' }}
+                          contentStyle={{
+                            backgroundColor: 'var(--crm-surface)',
+                            border: '1px solid var(--crm-border-strong)',
+                            borderRadius: '8px',
+                            color: 'var(--crm-text)',
+                            fontSize: '12px',
+                            padding: '6px 10px',
+                          }}
+                          formatter={(val) => [Number(val).toLocaleString('pt-BR'), m.label]}
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="total"
+                          stroke={m.color}
+                          strokeWidth={2}
+                          fill={`url(#${gradId})`}
+                          isAnimationActive={!prefersReducedMotion}
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </FintechCard>
+              </motion.div>
             )
           })}
         </div>
 
         {/* Cartão lateral "Status da conta" */}
-        <FintechCard className="lg:col-span-4 space-y-4">
-          <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">Status da conta</h2>
-          <div className="divide-y divide-[var(--crm-border)] text-[14px]">
-            <div className="py-2.5 flex items-center justify-between gap-3">
-              <span className="text-[var(--crm-text-muted)]">Plano atual</span>
-              <span className="font-semibold text-[var(--crm-text)] capitalize">{planName}</span>
-            </div>
-            <div className="py-2.5 flex items-center justify-between gap-3">
-              <span className="text-[var(--crm-text-muted)]">Status</span>
-              <StatusBadge tone="success">{statusLabel}</StatusBadge>
-            </div>
-            {subscription?.current_period_end && (
+        <motion.div
+          className="lg:col-span-4"
+          initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.38, delay: 0.18, ease }}
+        >
+          <FintechCard className="space-y-4">
+            <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">Status da conta</h2>
+            <div className="divide-y divide-[var(--crm-border)] text-[14px]">
               <div className="py-2.5 flex items-center justify-between gap-3">
-                <span className="text-[var(--crm-text-muted)]">Renovação</span>
+                <span className="text-[var(--crm-text-muted)]">Plano atual</span>
+                <span className="font-semibold text-[var(--crm-text)] capitalize">{planName}</span>
+              </div>
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <span className="text-[var(--crm-text-muted)]">Status</span>
+                <StatusBadge tone="success">{statusLabel}</StatusBadge>
+              </div>
+              {subscription?.current_period_end && (
+                <div className="py-2.5 flex items-center justify-between gap-3">
+                  <span className="text-[var(--crm-text-muted)]">Renovação</span>
+                  <span className="font-semibold text-[var(--crm-text)] tabular-nums">
+                    {new Date(subscription.current_period_end).toLocaleDateString('pt-BR')}
+                  </span>
+                </div>
+              )}
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <span className="text-[var(--crm-text-muted)]">Créditos usados</span>
                 <span className="font-semibold text-[var(--crm-text)] tabular-nums">
-                  {new Date(subscription.current_period_end).toLocaleDateString('pt-BR')}
+                  {aiCreditsUsed.toLocaleString('pt-BR')} / {maxAi.toLocaleString('pt-BR')}
                 </span>
               </div>
-            )}
-          </div>
-        </FintechCard>
+            </div>
+            <Link
+              to="/configuracoes?tab=billing"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] hover:bg-[var(--crm-surface-3)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--crm-text)] transition-colors"
+            >
+              <CreditCard className="w-4 h-4" />
+              <span>Abrir Billing nas Configurações</span>
+            </Link>
+          </FintechCard>
+        </motion.div>
       </div>
     </div>
   )

@@ -43,5 +43,13 @@ export async function POST(req: NextRequest) {
     planParam,
   });
 
-  return NextResponse.json({ ok: true, ...resolution }, { headers });
+  const res = NextResponse.json({ ok: true, ...resolution }, { headers });
+  res.cookies.set("flowik_returning_user", "1", {
+    httpOnly: false,
+    sameSite: "lax",
+    path: "/",
+    secure: req.nextUrl.protocol === "https:",
+    maxAge: 60 * 60 * 24 * 180,
+  });
+  return res;
 }

@@ -200,7 +200,6 @@ describe("Phase 3 — Usuário, Integrações, Configurações & Official Suppor
     for (const marker of [
       "ConfiguracoesSkeleton",
       "Conta",
-      "Equipe",
       "Notificações",
       "Privacidade e Segurança",
       "Auditoria",
@@ -208,9 +207,13 @@ describe("Phase 3 — Usuário, Integrações, Configurações & Official Suppor
       "Localização",
       "Uso do ciclo",
       "Método de notificação",
+      "Som das notificações",
+      "Volume do som de notificação",
     ]) {
       expect(config, `ConfiguracoesPage missing "${marker}"`).toContain(marker);
     }
     expect(config, "ConfiguracoesPage must NOT offer SMS notifications").not.toMatch(/\bSMS\b/);
+    expect(config, "ConfiguracoesPage must NOT contain Etapas do funil section").not.toContain("Etapas do funil");
+    expect(config, "ConfiguracoesPage must NOT contain Equipe tab").not.toContain("{ id: 'equipe'");
   });
 });

@@ -86,7 +86,8 @@ Deno.serve(async (req) => {
       target.searchParams.set('interval', interval)
       checkoutUrl = target.toString()
     } else {
-      const target = new URL('/billing', appOrigin)
+      const target = new URL('/crm/configuracoes', appOrigin)
+      target.searchParams.set('tab', 'billing')
       target.searchParams.set('checkout_plan', planSlug)
       target.searchParams.set('billing', interval)
       checkoutUrl = target.toString()

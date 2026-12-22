@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useTenant } from '@/contexts/TenantContext'
 import { supabase } from '@/lib/supabase'
 import {
@@ -10,6 +11,7 @@ import {
   UnderlineTabs,
 } from '@/components/ui/fintech'
 import {
+  AnimatedMetricValue,
   DashboardSkeleton,
   QualificationGauge,
 } from '@/components/dashboard/DashboardWidgets'
@@ -74,6 +76,7 @@ const PERIOD_OPTIONS: Array<{ value: PeriodPreset; label: string }> = [
 
 export function DashboardPage() {
   const { currentTenant } = useTenant()
+  const prefersReducedMotion = useReducedMotion()
   const [periodo, setPeriodo] = useState<PeriodPreset>(30)
   const [customRange, setCustomRange] = useState<{ start: string; end: string } | null>(null)
   const [dateDraft, setDateDraft] = useState<{ start: string; end: string }>(() => {
@@ -355,6 +358,17 @@ export function DashboardPage() {
 
   const periodShortLabel = effectiveDays === 1 ? 'Últimas 24h' : `Últimos ${effectiveDays}d`
 
+  const cardEase = [0.22, 1, 0.36, 1] as const
+  const getCardMotion = (delayIndex: number) =>
+    prefersReducedMotion
+      ? {}
+      : {
+          initial: { opacity: 0, y: 14 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: 0.42, delay: delayIndex * 0.055, ease: cardEase },
+          whileHover: { y: -2, transition: { duration: 0.18, ease: cardEase } },
+        }
+
   return (
     <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5">
       {/* Header matching Figma Financial Dashboard */}
@@ -525,7 +539,8 @@ export function DashboardPage() {
       {/* Row 1: 3 Equal Cards matching My Balance / My Cards / Spending Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Card 1: Pipeline estimado (My Balance) */}
-        <FintechCard className="flex flex-col justify-between gap-6">
+        <motion.div {...getCardMotion(0)} className="h-full">
+        <FintechCard className="flex flex-col justify-between gap-6 h-full">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -544,7 +559,7 @@ export function DashboardPage() {
 
             <div className="space-y-2">
               <p className="text-[32px] leading-[40px] font-semibold tracking-[-0.02em] text-[var(--crm-text)] tabular-nums">
-                {formatBrl(totalPipelineValue)}
+                <AnimatedMetricValue value={totalPipelineValue} format={formatBrl} />
               </p>
 
               {delta.percentChange !== null ? (
@@ -589,9 +604,11 @@ export function DashboardPage() {
             </Link>
           </div>
         </FintechCard>
+        </motion.div>
 
         {/* Card 2: Atendimento (My Cards — flat layout, zero nested box) */}
-        <FintechCard className="flex flex-col justify-between gap-4">
+        <motion.div {...getCardMotion(1)} className="h-full">
+        <FintechCard className="flex flex-col justify-between gap-4 h-full">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <MessageSquare className="w-4 h-4 text-[var(--crm-text-muted)] shrink-0" />
@@ -617,14 +634,22 @@ export function DashboardPage() {
             ]}
           />
 
+          <AnimatePresence mode="wait" initial={false}>
           {cardTab === 'hoje' ? (
-            <div className="grid grid-cols-2 gap-4 pt-1">
+            <motion.div
+              key="atendimento-hoje"
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: cardEase }}
+              className="grid grid-cols-2 gap-4 pt-1"
+            >
               <div>
                 <p className="text-[12px] leading-[17px] text-[var(--crm-text-muted)]">
                   Conversas hoje
                 </p>
                 <p className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] text-[var(--crm-text)] tabular-nums mt-1">
-                  {(rpcData?.conversas_hoje ?? 0).toLocaleString('pt-BR')}
+                  <AnimatedMetricValue value={rpcData?.conversas_hoje ?? 0} />
                 </p>
               </div>
               <div>
@@ -632,18 +657,25 @@ export function DashboardPage() {
                   Respostas da IA
                 </p>
                 <p className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] text-[var(--crm-text)] tabular-nums mt-1">
-                  {(rpcData?.msgs_ia ?? 0).toLocaleString('pt-BR')}
+                  <AnimatedMetricValue value={rpcData?.msgs_ia ?? 0} />
                 </p>
               </div>
-            </div>
+            </motion.div>
           ) : (
-            <div className="grid grid-cols-2 gap-4 pt-1">
+            <motion.div
+              key="atendimento-pendentes"
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: cardEase }}
+              className="grid grid-cols-2 gap-4 pt-1"
+            >
               <div>
                 <p className="text-[12px] leading-[17px] text-[var(--crm-text-muted)]">
                   Não lidas
                 </p>
                 <p className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] text-[var(--crm-warning)] tabular-nums mt-1">
-                  {(rpcData?.nao_lidas ?? 0).toLocaleString('pt-BR')}
+                  <AnimatedMetricValue value={rpcData?.nao_lidas ?? 0} />
                 </p>
               </div>
               <div>
@@ -651,11 +683,12 @@ export function DashboardPage() {
                   Agendamentos
                 </p>
                 <p className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] text-[var(--crm-text)] tabular-nums mt-1">
-                  {(rpcData?.agendamentos_proximos ?? 0).toLocaleString('pt-BR')}
+                  <AnimatedMetricValue value={rpcData?.agendamentos_proximos ?? 0} />
                 </p>
               </div>
-            </div>
+            </motion.div>
           )}
+          </AnimatePresence>
 
           <div className="flex items-center justify-between pt-3 border-t border-[var(--crm-border)] text-[13px] leading-[18px]">
             <span className="text-[var(--crm-text-muted)]">
@@ -668,9 +701,11 @@ export function DashboardPage() {
             </span>
           </div>
         </FintechCard>
+        </motion.div>
 
         {/* Card 3: Qualificação de leads (Spending Summary segmented gauge) */}
-        <FintechCard className="flex flex-col justify-between gap-2">
+        <motion.div {...getCardMotion(2)} className="h-full">
+        <FintechCard className="flex flex-col justify-between gap-2 h-full">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <PieChartIcon className="w-4 h-4 text-[var(--crm-text-muted)] shrink-0" />
@@ -692,12 +727,14 @@ export function DashboardPage() {
             cold={qualificationCounts.cold}
           />
         </FintechCard>
+        </motion.div>
       </div>
 
       {/* Row 2: 8-col Volume de mensagens + 4-col Conversas recentes */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Volume de mensagens (Budget Overview) */}
-        <FintechCard className="lg:col-span-8 flex flex-col justify-between gap-5">
+        <motion.div {...getCardMotion(3)} className="lg:col-span-8">
+        <FintechCard className="flex flex-col justify-between gap-5 h-full">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <BarChart2 className="w-4 h-4 text-[var(--crm-text-muted)]" />
@@ -724,7 +761,7 @@ export function DashboardPage() {
                 <ArrowDownLeft className="w-3.5 h-3.5 text-[var(--crm-accent)]" />
               </p>
               <p className="text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-[var(--crm-text)] tabular-nums mt-0.5">
-                {totalRecebidas.toLocaleString('pt-BR')}
+                <AnimatedMetricValue value={totalRecebidas} />
               </p>
             </div>
             <div>
@@ -733,7 +770,7 @@ export function DashboardPage() {
                 <ArrowUpRight className="w-3.5 h-3.5 text-[var(--crm-success)]" />
               </p>
               <p className="text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-[var(--crm-text)] tabular-nums mt-0.5">
-                {totalEnviadas.toLocaleString('pt-BR')}
+                <AnimatedMetricValue value={totalEnviadas} />
               </p>
             </div>
           </div>
@@ -792,9 +829,11 @@ export function DashboardPage() {
             )}
           </div>
         </FintechCard>
+        </motion.div>
 
         {/* Right: Conversas recentes (Recent Transactions) */}
-        <FintechCard className="lg:col-span-4 flex flex-col justify-between gap-4">
+        <motion.div {...getCardMotion(4)} className="lg:col-span-4">
+        <FintechCard className="flex flex-col justify-between gap-4 h-full">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -818,6 +857,14 @@ export function DashboardPage() {
               ]}
             />
 
+            <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={convTab}
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: cardEase }}
+            >
             {recentConversations.length === 0 ? (
               <div className="py-10 text-center space-y-1">
                 <p className="text-[14px] font-medium text-[var(--crm-text)]">
@@ -881,6 +928,8 @@ export function DashboardPage() {
                 })}
               </div>
             )}
+            </motion.div>
+            </AnimatePresence>
           </div>
 
           <Link to="/inbox">
@@ -890,9 +939,15 @@ export function DashboardPage() {
             </FintechButton>
           </Link>
         </FintechCard>
+        </motion.div>
       </div>
 
       {/* Row 3: Distribuição do funil por etapa */}
+      <motion.div
+        initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.42, delay: 0.28, ease: cardEase }}
+      >
       <FintechCard className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="space-y-0.5">
@@ -941,10 +996,12 @@ export function DashboardPage() {
                   </div>
 
                   <div className="flex-1 h-2 rounded-full bg-[var(--crm-surface-2)] overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all"
+                    <motion.div
+                      className="h-full rounded-full"
+                      initial={prefersReducedMotion ? { width: `${pct}%` } : { width: 0 }}
+                      animate={{ width: `${pct}%` }}
+                      transition={{ duration: 0.6, delay: 0.15, ease: cardEase }}
                       style={{
-                        width: `${pct}%`,
                         backgroundColor: stage.cor,
                       }}
                     />
@@ -964,6 +1021,7 @@ export function DashboardPage() {
           </div>
         )}
       </FintechCard>
+      </motion.div>
     </div>
   )
 }

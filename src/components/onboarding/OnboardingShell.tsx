@@ -2,12 +2,29 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { m } from "framer-motion";
-import { CheckCircle2, Flame, Volume2, VolumeX, Wind } from "lucide-react";
-import { useOnboardingQuality } from "@/lib/onboarding/quality-tier";
-import { MOTION_VARIANTS } from "@/lib/motion";
+import { AnimatePresence, m } from "framer-motion";
 import {
-  ONBOARDING_STEPS,
+  ArrowLeft,
+  ArrowRight,
+  Bot,
+  Check,
+  ChevronRight,
+  Flag,
+  GitBranch,
+  Globe,
+  HelpCircle,
+  Loader2,
+  MessageSquare,
+  Rocket,
+  SlidersHorizontal,
+  Smartphone,
+  TrendingUp,
+  Users,
+  Zap,
+} from "lucide-react";
+import { useOnboardingQuality } from "@/lib/onboarding/quality-tier";
+import { MOTION_DURATIONS, MOTION_EASINGS, MOTION_VARIANTS } from "@/lib/motion";
+import {
   getStepDefinition,
   type OnboardingBadgeKey,
   type OnboardingGoalKey,
@@ -34,14 +51,11 @@ import {
   skipOnboardingStepAction,
   verifyWhatsappStepAction,
 } from "@/app/onboarding/actions";
-import { Timeline } from "./Timeline";
-import { XPBar } from "./XPBar";
 import { BadgeToast } from "./BadgeToast";
-import { StepStage } from "./StepStage";
 import { OnboardingWebVitals } from "./OnboardingWebVitals";
 import {
-  OnboardingCompanionPanel,
   OnboardingMotionProvider,
+  StepTransition,
   useStepDirection,
 } from "./motion";
 import { StepKnowledge, StepWelcome, StepWhatsapp } from "./steps/StepEarlyStages";
@@ -52,10 +66,45 @@ import {
   type FunnelStageItem,
   type PendingInviteDraft,
 } from "./steps/StepPipelineStages";
-import { StepBonus, StepLaunch, StepSandbox, type SandboxMessageItem } from "./steps/StepLaunchStages";
+import {
+  StepBonus,
+  StepLaunch,
+  StepSandbox,
+  type SandboxMessageItem,
+} from "./steps/StepLaunchStages";
 import { playRewardSound } from "./sound-fx";
 
 const REDUCE_MOTION_STORAGE_KEY = "flowik_reduce_motion";
+
+function renderStepMedallionIcon(stepKey: OnboardingStepKey, welcomeSubStep: "locale" | "revenue") {
+  if (stepKey === "welcome") {
+    return welcomeSubStep === "locale" ? (
+      <Globe className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />
+    ) : (
+      <TrendingUp className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />
+    );
+  }
+  switch (stepKey) {
+    case "whatsapp":
+      return <Smartphone className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+    case "knowledge":
+      return <Bot className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+    case "qualification":
+      return <SlidersHorizontal className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+    case "funnel":
+      return <GitBranch className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+    case "team":
+      return <Users className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+    case "sandbox":
+      return <MessageSquare className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+    case "launch":
+      return <Rocket className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+    case "bonus_flows":
+      return <Zap className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+    case "bonus_hours":
+      return <Flag className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+  }
+}
 
 export function OnboardingShell({ initialSnapshot }: { initialSnapshot: OnboardingSnapshot }) {
   const { locale, setLocale } = useI18n();
@@ -63,17 +112,14 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
   const [currentStepKey, setCurrentStepKey] = useState<OnboardingStepKey>(
     initialSnapshot.currentStepKey
   );
+  const [welcomeSubStep, setWelcomeSubStep] = useState<"locale" | "revenue">("locale");
   const [loading, setLoading] = useState(false);
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [knowledgeShakeKey, setKnowledgeShakeKey] = useState(0);
   const [launchShakeKey, setLaunchShakeKey] = useState(0);
-
-  // Audio strictly muted by default (user opt-in)
-  const [soundEnabled, setSoundEnabled] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
 
-  // Respect prefers-reduced-motion + persisted user setting
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const stored = window.localStorage.getItem(REDUCE_MOTION_STORAGE_KEY);
@@ -87,16 +133,11 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  const toggleReduceMotion = () => {
-    const next = !reduceMotion;
-    setReduceMotion(next);
-    window.localStorage.setItem(REDUCE_MOTION_STORAGE_KEY, String(next));
-  };
-
   const qualityState = useOnboardingQuality(reduceMotion);
 
-  // Track step view duration, `step_viewed`, `time_per_step`, and `drop_off`
-  const stepEnterTsRef = useRef<number>(typeof performance !== "undefined" ? performance.now() : Date.now());
+  const stepEnterTsRef = useRef<number>(
+    typeof performance !== "undefined" ? performance.now() : Date.now()
+  );
   const prevStepRef = useRef<OnboardingStepKey | null>(null);
 
   useEffect(() => {
@@ -115,10 +156,8 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
         keepalive: true,
       }).catch(() => undefined);
     }
-
     prevStepRef.current = currentStepKey;
     stepEnterTsRef.current = now;
-
     void fetch("/api/onboarding/analytics", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -130,32 +169,6 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
     }).catch(() => undefined);
   }, [currentStepKey, qualityState.tier]);
 
-  useEffect(() => {
-    const onPageHide = () => {
-      if (snapshot.onboardingCompleted || typeof navigator === "undefined" || !navigator.sendBeacon) {
-        return;
-      }
-      const elapsedMs = Math.max(
-        0,
-        Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - stepEnterTsRef.current)
-      );
-      const blob = new Blob(
-        [
-          JSON.stringify({
-            eventName: "drop_off",
-            stepKey: currentStepKey,
-            durationMs: elapsedMs,
-            qualityTier: qualityState.tier,
-          }),
-        ],
-        { type: "application/json" }
-      );
-      navigator.sendBeacon("/api/onboarding/analytics", blob);
-    };
-    window.addEventListener("pagehide", onPageHide);
-    return () => window.removeEventListener("pagehide", onPageHide);
-  }, [currentStepKey, qualityState.tier, snapshot.onboardingCompleted]);
-
   const copy = useMemo(() => getOnboardingCopy(locale), [locale]);
   const activeDef = getStepDefinition(currentStepKey);
   const orderedStepKeys = useMemo(
@@ -166,6 +179,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
     orderedStepKeys,
     currentStepKey
   );
+
   const stepAnnouncement = useMemo(
     () =>
       copy.a11yLive.stepAnnouncement
@@ -174,6 +188,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
         .replace("{title}", copy.steps[currentStepKey].navTitle),
     [copy, currentIndex, currentStepKey, totalSteps]
   );
+
   const [toastEvent, setToastEvent] = useState<{
     id: string;
     xpAwarded: number;
@@ -188,36 +203,40 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           xpAwarded,
           badgeKey,
         });
-        playRewardSound(celebrate ? "celebrate" : badgeKey ? "badge" : "step", soundEnabled);
+        playRewardSound(celebrate ? "celebrate" : badgeKey ? "badge" : "step", false);
         setTimeout(() => setToastEvent(null), 4000);
       }
     },
-    [soundEnabled]
+    []
   );
 
-  // Step 0 State
-  const [goal, setGoal] = useState<OnboardingGoalKey>(initialSnapshot.personalization.goal);
-  const [segment, setSegment] = useState<OnboardingSegmentKey>(initialSnapshot.personalization.segment);
-  const [timezone, setTimezone] = useState(initialSnapshot.personalization.timezone);
+  // Welcome state (Country/Language + Annual Revenue + Segment + Goal)
+  const initialPers = initialSnapshot.personalization as {
+    goal: OnboardingGoalKey;
+    segment: OnboardingSegmentKey;
+    timezone: string;
+    language?: Locale;
+    country?: string;
+    annualRevenue?: string;
+  };
+  const [country, setCountry] = useState(initialPers.country || "BR");
+  const [annualRevenue, setAnnualRevenue] = useState(initialPers.annualRevenue || "300k_1_5m");
+  const [goal, setGoal] = useState<OnboardingGoalKey>(initialPers.goal);
+  const [segment, setSegment] = useState<OnboardingSegmentKey>(initialPers.segment);
+  const [timezone, setTimezone] = useState(initialPers.timezone);
   const [prefLang, setPrefLang] = useState<Locale>(locale);
 
-  // Step 1 State
+  // Remaining steps state
   const [riskAcknowledged, setRiskAcknowledged] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-
-  // Step 2 State
   const [description, setDescription] = useState(initialSnapshot.knowledge.description);
   const [tone, setTone] = useState(initialSnapshot.knowledge.tone);
   const [faqs, setFaqs] = useState(initialSnapshot.knowledge.faqs);
-
-  // Step 3 State
   const [selectedQuestions, setSelectedQuestions] = useState<string[]>(() =>
     initialSnapshot.qualification.questions.length >= 3
       ? initialSnapshot.qualification.questions
       : copy.segmentQuestions[initialSnapshot.personalization.segment].slice(0, 3)
   );
-
-  // Step 4 State
   const [pipelineName, setPipelineName] = useState(initialSnapshot.funnel.pipelineName);
   const [stages, setStages] = useState<FunnelStageItem[]>(() =>
     initialSnapshot.funnel.stages.length >= 3
@@ -232,47 +251,50 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           color: idx === 4 ? "#10B981" : "#2563EB",
         }))
   );
-
-  // Step 5 State
   const [invitesDraft, setInvitesDraft] = useState<PendingInviteDraft[]>([]);
-
-  // Step 6 State
   const [sandboxMessages, setSandboxMessages] = useState<SandboxMessageItem[]>([]);
-
-  // Step 7 State
   const [aiDisclosureChecked, setAiDisclosureChecked] = useState(
     initialSnapshot.launch.aiDisclosureEnabled
   );
   const [handoffChecked, setHandoffChecked] = useState(initialSnapshot.launch.humanHandoffEnabled);
   const [hoursChecked, setHoursChecked] = useState(initialSnapshot.launch.businessHoursConfirmed);
-
-  // Bonus State
   const [bonusFlowsEnabled, setBonusFlowsEnabled] = useState(true);
   const [bonusHoursEnabled, setBonusHoursEnabled] = useState(true);
 
-  const bonusMap = useMemo(() => {
-    const map = {} as Record<OnboardingStepKey, boolean>;
-    for (const s of ONBOARDING_STEPS) map[s.key] = s.isBonus;
-    return map;
-  }, []);
-
-  const syncAfterServerUpdate = (nextSnap: OnboardingSnapshot | undefined, xpDelta: number, badge: OnboardingBadgeKey | null = null) => {
+  const syncAfterServerUpdate = (
+    nextSnap: OnboardingSnapshot | undefined,
+    xpDelta: number,
+    badge: OnboardingBadgeKey | null = null
+  ) => {
     if (!nextSnap) return;
     setSnapshot(nextSnap);
     setCurrentStepKey(nextSnap.currentStepKey);
     if (xpDelta > 0 || badge) {
-      triggerReward(xpAwardedValue(xpDelta), badge, nextSnap.founderBadgeUnlocked);
+      triggerReward(Math.max(0, xpDelta), badge, nextSnap.founderBadgeUnlocked);
     }
   };
-
-  const xpAwardedValue = (delta: number) => (delta > 0 ? delta : 0);
 
   const handleSelectStep = async (stepKey: OnboardingStepKey) => {
     setErrorBanner(null);
     setCurrentStepKey(stepKey);
+    if (stepKey === "welcome") setWelcomeSubStep("locale");
     const res = await selectOnboardingStepAction(stepKey);
     if (res.ok && res.snapshot) {
       setSnapshot(res.snapshot);
+    }
+  };
+
+  const handleBack = () => {
+    setErrorBanner(null);
+    if (currentStepKey === "welcome" && welcomeSubStep === "revenue") {
+      setWelcomeSubStep("locale");
+      return;
+    }
+    const idx = orderedStepKeys.indexOf(currentStepKey);
+    if (idx > 0) {
+      const prevKey = orderedStepKeys[idx - 1];
+      setCurrentStepKey(prevKey);
+      if (prevKey === "welcome") setWelcomeSubStep("revenue");
     }
   };
 
@@ -319,7 +341,11 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
         if (res.snapshot) setSnapshot(res.snapshot);
         return;
       }
-      syncAfterServerUpdate(res.snapshot, (res.snapshot?.totalXp ?? prevXp) - prevXp, res.unlockedBadge ?? null);
+      syncAfterServerUpdate(
+        res.snapshot,
+        (res.snapshot?.totalXp ?? prevXp) - prevXp,
+        res.unlockedBadge ?? null
+      );
     } finally {
       setLoading(false);
     }
@@ -383,10 +409,16 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
   };
 
   const handlePrimaryAction = async () => {
-    setLoading(true);
     setErrorBanner(null);
-    const prevXp = snapshot.totalXp;
 
+    if (currentStepKey === "welcome" && welcomeSubStep === "locale") {
+      setLocale(prefLang);
+      setWelcomeSubStep("revenue");
+      return;
+    }
+
+    setLoading(true);
+    const prevXp = snapshot.totalXp;
     try {
       switch (currentStepKey) {
         case "welcome": {
@@ -395,12 +427,17 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
             segment,
             timezone,
             language: prefLang,
+            country,
+            annualRevenue,
           });
           if (!res.ok) return setErrorBanner(res.error || "Error");
           setLocale(prefLang);
-          // Refresh default segment templates if user changed segment before configuring Q&A/Funnel
           setSelectedQuestions(copy.segmentQuestions[segment].slice(0, 3));
-          syncAfterServerUpdate(res.snapshot, (res.snapshot?.totalXp ?? prevXp) - prevXp, res.unlockedBadge ?? null);
+          syncAfterServerUpdate(
+            res.snapshot,
+            (res.snapshot?.totalXp ?? prevXp) - prevXp,
+            res.unlockedBadge ?? null
+          );
           break;
         }
         case "whatsapp": {
@@ -414,13 +451,21 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           }
           const res = await saveKnowledgeStepAction({ description, tone, faqs });
           if (!res.ok) return setErrorBanner(res.error || "Error");
-          syncAfterServerUpdate(res.snapshot, (res.snapshot?.totalXp ?? prevXp) - prevXp, res.unlockedBadge ?? null);
+          syncAfterServerUpdate(
+            res.snapshot,
+            (res.snapshot?.totalXp ?? prevXp) - prevXp,
+            res.unlockedBadge ?? null
+          );
           break;
         }
         case "qualification": {
           const res = await saveQualificationStepAction({ questions: selectedQuestions });
           if (!res.ok) return setErrorBanner(res.error || "Error");
-          syncAfterServerUpdate(res.snapshot, (res.snapshot?.totalXp ?? prevXp) - prevXp, res.unlockedBadge ?? null);
+          syncAfterServerUpdate(
+            res.snapshot,
+            (res.snapshot?.totalXp ?? prevXp) - prevXp,
+            res.unlockedBadge ?? null
+          );
           break;
         }
         case "funnel": {
@@ -429,14 +474,22 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
             stages: stages.map((s) => ({ name: s.name, color: s.color })),
           });
           if (!res.ok) return setErrorBanner(res.error || "Error");
-          syncAfterServerUpdate(res.snapshot, (res.snapshot?.totalXp ?? prevXp) - prevXp, res.unlockedBadge ?? null);
+          syncAfterServerUpdate(
+            res.snapshot,
+            (res.snapshot?.totalXp ?? prevXp) - prevXp,
+            res.unlockedBadge ?? null
+          );
           break;
         }
         case "team": {
           const res = await saveTeamStepAction({ invites: invitesDraft });
           if (!res.ok) return setErrorBanner(res.error || "Error");
           setInvitesDraft([]);
-          syncAfterServerUpdate(res.snapshot, (res.snapshot?.totalXp ?? prevXp) - prevXp, res.unlockedBadge ?? null);
+          syncAfterServerUpdate(
+            res.snapshot,
+            (res.snapshot?.totalXp ?? prevXp) - prevXp,
+            res.unlockedBadge ?? null
+          );
           break;
         }
         case "sandbox": {
@@ -461,12 +514,17 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
             businessHoursConfirmed: true,
           });
           if (!res.ok) return setErrorBanner(res.error || "Error");
-          syncAfterServerUpdate(res.snapshot, (res.snapshot?.totalXp ?? prevXp) - prevXp, res.unlockedBadge ?? null);
+          syncAfterServerUpdate(
+            res.snapshot,
+            (res.snapshot?.totalXp ?? prevXp) - prevXp,
+            res.unlockedBadge ?? null
+          );
           break;
         }
         case "bonus_flows":
         case "bonus_hours": {
-          const enabled = currentStepKey === "bonus_flows" ? bonusFlowsEnabled : bonusHoursEnabled;
+          const enabled =
+            currentStepKey === "bonus_flows" ? bonusFlowsEnabled : bonusHoursEnabled;
           const res = await saveBonusStepAction({ stepKey: currentStepKey, enabled });
           if (!res.ok) return setErrorBanner(res.error || "Error");
           syncAfterServerUpdate(res.snapshot, (res.snapshot?.totalXp ?? prevXp) - prevXp);
@@ -479,9 +537,10 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
   };
 
   const getPrimaryButtonLabel = (): string => {
+    if (currentStepKey === "welcome") {
+      return prefLang === "en" ? "Continue" : prefLang === "es" ? "Continuar" : "Continuar";
+    }
     switch (currentStepKey) {
-      case "welcome":
-        return copy.steps.welcome.primaryAction;
       case "whatsapp":
         return copy.steps.whatsapp.verifyButton;
       case "knowledge":
@@ -503,6 +562,22 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
     }
   };
 
+  const canGoBack =
+    (currentStepKey === "welcome" && welcomeSubStep === "revenue") || currentIndex > 0;
+  const isWideCard =
+    currentStepKey === "funnel" ||
+    currentStepKey === "sandbox" ||
+    currentStepKey === "whatsapp" ||
+    currentStepKey === "knowledge";
+
+  const pillSteps = useMemo(() => {
+    const base = snapshot.steps.filter((s) => !s.stepKey.startsWith("bonus_"));
+    return base.slice(0, 5);
+  }, [snapshot.steps]);
+
+  const medallionKey =
+    currentStepKey === "welcome" ? `welcome-${welcomeSubStep}` : currentStepKey;
+
   return (
     <OnboardingMotionProvider
       reduceMotion={reduceMotion}
@@ -510,7 +585,21 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
         setReduceMotion(next);
       }}
     >
-      <div className="crm-theme relative min-h-dvh bg-[#0D0D12] text-[#F8F9FB] flex flex-col">
+      <div className="crm-theme relative min-h-dvh bg-[#0B0C10] text-[#F8F9FB] flex flex-col justify-between overflow-x-clip">
+        {/* Subtle hairline architectural grid backdrop (reference aesthetic) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 opacity-[0.045]"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, #F8F9FB 1px, transparent 1px), linear-gradient(to bottom, #F8F9FB 1px, transparent 1px)",
+            backgroundSize: "64px 64px",
+            maskImage: "radial-gradient(ellipse 65% 60% at 50% 48%, black 20%, transparent 100%)",
+            WebkitMaskImage:
+              "radial-gradient(ellipse 65% 60% at 50% 48%, black 20%, transparent 100%)",
+          }}
+        />
+
         <OnboardingWebVitals qualityTier={qualityState.tier} />
         <a
           href="#onboarding-stage"
@@ -521,249 +610,334 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
 
         <BadgeToast event={toastEvent} copy={copy} reduceMotion={reduceMotion} />
 
-        {/* Top Bar */}
-        <header className="relative z-20 border-b border-[#272835] bg-[#090A0F] px-4 sm:px-6 py-3">
-          <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <FlowikLogo href="/dashboard" size="sm" />
-              <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-[#272835] bg-[#14161F] px-2.5 py-0.5 text-[11px] font-mono text-[#A4ABB8]">
-                <CheckCircle2 className="w-3 h-3 text-[#40C4AA]" aria-hidden="true" />
-                {copy.meta.title}
-              </span>
-            </div>
+        {/* Minimal Top Header matching reference screenshots */}
+        <header className="relative z-20 px-5 sm:px-8 py-4">
+          <div className="mx-auto max-w-7xl flex items-center justify-between gap-4">
+            <FlowikLogo href="/crm/dashboard" size="sm" />
 
-            <div className="flex flex-wrap items-center gap-2">
-              {snapshot.isTrial && snapshot.streakDays > 0 && (
-                <span
-                  title={copy.gamification.streakLabel}
-                  className="inline-flex items-center gap-1 rounded-full border border-[#FFBD4C]/30 bg-[rgba(255,189,76,0.12)] px-2.5 py-1 text-[11px] font-mono tabular-nums text-[#FFBD4C]"
-                >
-                  <Flame className="w-3 h-3 text-[#FFBD4C]" aria-hidden="true" />
-                  {snapshot.streakDays} {copy.gamification.streakDays}
-                </span>
-              )}
+            {/* Clean Centered Horizontal Pill Stepper */}
+            <nav
+              aria-label="Etapas do onboarding"
+              className="hidden md:flex items-center gap-1.5 overflow-x-auto max-w-full"
+            >
+              {pillSteps.map((st, idx) => {
+                const isActive = st.stepKey === currentStepKey;
+                const isDone = st.status === "completed";
+                return (
+                  <React.Fragment key={st.stepKey}>
+                    <button
+                      type="button"
+                      onClick={() => void handleSelectStep(st.stepKey)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                        isActive
+                          ? "border-[#F8F9FB] bg-[#161822] text-[#F8F9FB]"
+                          : isDone
+                          ? "border-[#40C4AA]/40 bg-[rgba(64,196,170,0.08)] text-[#F8F9FB]"
+                          : "border-[#232636] bg-transparent text-[#808897] hover:text-[#F8F9FB]"
+                      }`}
+                    >
+                      {isDone ? (
+                        <span className="w-4 h-4 rounded-full bg-[#40C4AA] text-[#0B0C10] inline-flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </span>
+                      ) : (
+                        <span
+                          className={`text-[11px] tabular-nums ${
+                            isActive ? "text-[#F8F9FB]" : "text-[#808897]"
+                          }`}
+                        >
+                          {idx + 1}.
+                        </span>
+                      )}
+                      <span>{copy.steps[st.stepKey].navTitle}</span>
+                    </button>
+                    {idx < pillSteps.length - 1 && (
+                      <ChevronRight className="w-3.5 h-3.5 text-[#3A3E52] shrink-0" aria-hidden="true" />
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </nav>
 
-              <button
-                type="button"
-                onClick={() => setSoundEnabled((s) => !s)}
-                aria-pressed={soundEnabled}
-                aria-label={soundEnabled ? copy.controls.soundOn : copy.controls.soundOff}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#272835] bg-[#14161F] px-2.5 py-1.5 text-xs text-[#A4ABB8] hover:bg-[#1A1B25] hover:text-[#F8F9FB] cursor-pointer transition-colors"
-              >
-                {soundEnabled ? (
-                  <Volume2 className="w-3.5 h-3.5 text-[#40C4AA]" aria-hidden="true" />
-                ) : (
-                  <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                <span className="hidden md:inline">
-                  {soundEnabled ? copy.controls.soundOn : copy.controls.soundOff}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={toggleReduceMotion}
-                aria-pressed={reduceMotion}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#272835] bg-[#14161F] px-2.5 py-1.5 text-xs text-[#A4ABB8] hover:bg-[#1A1B25] hover:text-[#F8F9FB] cursor-pointer transition-colors"
-              >
-                <Wind className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
-                <span className="hidden md:inline">
-                  {reduceMotion ? copy.controls.reduceMotionOn : copy.controls.reduceMotionOff}
-                </span>
-              </button>
-
-              <LanguageSelector compact />
-
-              <Link
-                href="/settings"
-                className="rounded-lg border border-[#272835] px-3 py-1.5 text-xs font-medium text-[#A4ABB8] hover:text-[#F8F9FB] hover:bg-[#1A1B25] transition-colors"
-              >
-                {copy.controls.backToSettings}
-              </Link>
-            </div>
+            <LanguageSelector align="right" compact />
           </div>
         </header>
 
-        {/* Main 3-Column Desktop / Responsive Mobile Layout */}
+        {/* Centered Single Floating Card Stage */}
         <m.main
-          variants={reduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.fadeUp}
-          initial="hidden"
-          animate="visible"
-          className="relative z-10 flex-1 mx-auto max-w-7xl w-full px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_260px] gap-5 items-start"
+          id="onboarding-stage"
+          initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: MOTION_DURATIONS.normal, ease: MOTION_EASINGS.standard }}
+          className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8"
         >
-          <Timeline
-            steps={snapshot.steps}
-            currentStepKey={currentStepKey}
-            onSelectStep={handleSelectStep}
-            copy={copy}
-            bonusMap={bonusMap}
-            reduceMotion={reduceMotion}
-          />
+          <div
+            className={`w-full transition-all duration-300 ${
+              isWideCard ? "max-w-[660px]" : "max-w-[500px]"
+            }`}
+          >
+            {/* Mobile compact step counter */}
+            <p className="md:hidden text-center text-[12px] text-[#808897] mb-3 tabular-nums">
+              {currentIndex + 1} / {totalSteps} · {copy.steps[currentStepKey].navTitle}
+            </p>
 
-          <div className="space-y-4 min-w-0">
-            <OnboardingCompanionPanel
-              stepKey={currentStepKey}
-              copy={copy}
-              variant="mobile"
-            />
+            <div className="rounded-3xl border border-[#232636] bg-[#12141D]/95 backdrop-blur-sm p-6 sm:p-8 shadow-2xl space-y-6">
+              {/* Animated Icon Medallion with fade-in / fade-out */}
+              <div className="flex justify-center">
+                <div className="w-14 h-14 rounded-full border border-[#272A38] bg-[#1A1D29] flex items-center justify-center overflow-hidden">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <m.span
+                      key={medallionKey}
+                      initial={
+                        reduceMotion
+                          ? { opacity: 1 }
+                          : { opacity: 0, scale: 0.72, y: 6 }
+                      }
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={
+                        reduceMotion
+                          ? { opacity: 0 }
+                          : { opacity: 0, scale: 0.72, y: -6 }
+                      }
+                      transition={{ duration: 0.24, ease: MOTION_EASINGS.standard }}
+                      className="inline-flex items-center justify-center"
+                    >
+                      {renderStepMedallionIcon(currentStepKey, welcomeSubStep)}
+                    </m.span>
+                  </AnimatePresence>
+                </div>
+              </div>
 
-            <StepStage
-              stepKey={currentStepKey}
-              direction={direction}
-              announcement={stepAnnouncement}
-              reduceMotion={reduceMotion}
-              errorBanner={errorBanner}
-              readOnlyNotice={snapshot.canMutate ? null : copy.meta.readOnlyBanner}
-            >
-            {currentStepKey === "welcome" && (
-              <StepWelcome
-                goal={goal}
-                setGoal={setGoal}
-                segment={segment}
-                setSegment={setSegment}
-                timezone={timezone}
-                setTimezone={setTimezone}
-                language={prefLang}
-                setLanguage={(l) => {
-                  setPrefLang(l);
-                  setLocale(l);
-                }}
-                copy={copy}
-                canMutate={snapshot.canMutate}
-                subtitleOverride={
-                  snapshot.experiments?.copyVariant === "action_focused"
-                    ? copy.abVariants.action_focused.welcomeSubtitle
-                    : undefined
-                }
-              />
-            )}
+              {/* Error Banner */}
+              <AnimatePresence initial={false}>
+                {errorBanner && (
+                  <m.div
+                    key="onb-error"
+                    role="alert"
+                    variants={reduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.fadeIn}
+                    initial="hidden"
+                    animate="visible"
+                    exit="exit"
+                    className="rounded-xl border border-[rgba(223,28,65,0.35)] bg-[rgba(223,28,65,0.12)] px-4 py-2.5 text-[12px] text-[#ED8296] text-center"
+                  >
+                    {errorBanner}
+                  </m.div>
+                )}
+              </AnimatePresence>
 
-            {currentStepKey === "whatsapp" && (
-              <StepWhatsapp
-                snapshot={snapshot}
-                riskAcknowledged={riskAcknowledged}
-                setRiskAcknowledged={setRiskAcknowledged}
-                qrDataUrl={qrDataUrl}
-                onRequestQr={handleRequestQr}
-                onVerifyStatus={handleVerifyWhatsapp}
-                loading={loading}
-                copy={copy}
-                reduceMotion={reduceMotion}
-                canMutate={snapshot.canMutate}
-              />
-            )}
+              {/* Step Content with directional Framer Motion transition */}
+              <StepTransition
+                stepKey={medallionKey}
+                direction={direction}
+                announcement={stepAnnouncement}
+              >
+                {currentStepKey === "welcome" && (
+                  <StepWelcome
+                    welcomeSubStep={welcomeSubStep}
+                    country={country}
+                    setCountry={setCountry}
+                    annualRevenue={annualRevenue}
+                    setAnnualRevenue={setAnnualRevenue}
+                    goal={goal}
+                    setGoal={setGoal}
+                    segment={segment}
+                    setSegment={setSegment}
+                    timezone={timezone}
+                    setTimezone={setTimezone}
+                    language={prefLang}
+                    setLanguage={(l) => {
+                      setPrefLang(l);
+                      setLocale(l);
+                    }}
+                    copy={copy}
+                    canMutate={snapshot.canMutate}
+                    subtitleOverride={
+                      snapshot.experiments?.copyVariant === "action_focused"
+                        ? copy.abVariants.action_focused.welcomeSubtitle
+                        : undefined
+                    }
+                  />
+                )}
 
-            {currentStepKey === "knowledge" && (
-              <StepKnowledge
-                description={description}
-                setDescription={setDescription}
-                tone={tone}
-                setTone={setTone}
-                faqs={faqs}
-                setFaqs={setFaqs}
-                docs={snapshot.knowledge.docs}
-                onUploadPdf={handleUploadPdf}
-                uploadingPdf={uploadingPdf}
-                copy={copy}
-                reduceMotion={reduceMotion}
-                canMutate={snapshot.canMutate}
-                validationShakeKey={knowledgeShakeKey}
-              />
-            )}
+                {currentStepKey === "whatsapp" && (
+                  <StepWhatsapp
+                    snapshot={snapshot}
+                    riskAcknowledged={riskAcknowledged}
+                    setRiskAcknowledged={setRiskAcknowledged}
+                    qrDataUrl={qrDataUrl}
+                    onRequestQr={handleRequestQr}
+                    onVerifyStatus={handleVerifyWhatsapp}
+                    loading={loading}
+                    copy={copy}
+                    reduceMotion={reduceMotion}
+                    canMutate={snapshot.canMutate}
+                  />
+                )}
 
-            {currentStepKey === "qualification" && (
-              <StepQualification
-                segment={segment}
-                selectedQuestions={selectedQuestions}
-                setSelectedQuestions={setSelectedQuestions}
-                copy={copy}
-                canMutate={snapshot.canMutate}
-              />
-            )}
+                {currentStepKey === "knowledge" && (
+                  <StepKnowledge
+                    description={description}
+                    setDescription={setDescription}
+                    tone={tone}
+                    setTone={setTone}
+                    faqs={faqs}
+                    setFaqs={setFaqs}
+                    docs={snapshot.knowledge.docs}
+                    onUploadPdf={handleUploadPdf}
+                    uploadingPdf={uploadingPdf}
+                    copy={copy}
+                    reduceMotion={reduceMotion}
+                    canMutate={snapshot.canMutate}
+                    validationShakeKey={knowledgeShakeKey}
+                  />
+                )}
 
-            {currentStepKey === "funnel" && (
-              <StepFunnel
-                pipelineName={pipelineName}
-                setPipelineName={setPipelineName}
-                stages={stages}
-                setStages={setStages}
-                planSlug={snapshot.planSlug}
-                copy={copy}
-                canMutate={snapshot.canMutate}
-              />
-            )}
+                {currentStepKey === "qualification" && (
+                  <StepQualification
+                    segment={segment}
+                    selectedQuestions={selectedQuestions}
+                    setSelectedQuestions={setSelectedQuestions}
+                    copy={copy}
+                    canMutate={snapshot.canMutate}
+                  />
+                )}
 
-            {currentStepKey === "team" && (
-              <StepTeam
-                snapshot={snapshot}
-                invites={invitesDraft}
-                setInvites={setInvitesDraft}
-                copy={copy}
-                canMutate={snapshot.canMutate}
-              />
-            )}
+                {currentStepKey === "funnel" && (
+                  <StepFunnel
+                    pipelineName={pipelineName}
+                    setPipelineName={setPipelineName}
+                    stages={stages}
+                    setStages={setStages}
+                    planSlug={snapshot.planSlug}
+                    copy={copy}
+                    canMutate={snapshot.canMutate}
+                  />
+                )}
 
-            {currentStepKey === "sandbox" && (
-              <StepSandbox
-                snapshot={snapshot}
-                messages={sandboxMessages}
-                onSendSandboxMessage={handleSendSandbox}
-                loading={loading}
-                copy={copy}
-                canMutate={snapshot.canMutate}
-              />
-            )}
+                {currentStepKey === "team" && (
+                  <StepTeam
+                    snapshot={snapshot}
+                    invites={invitesDraft}
+                    setInvites={setInvitesDraft}
+                    copy={copy}
+                    canMutate={snapshot.canMutate}
+                  />
+                )}
 
-            {currentStepKey === "launch" && (
-              <StepLaunch
-                aiDisclosureChecked={aiDisclosureChecked}
-                setAiDisclosureChecked={setAiDisclosureChecked}
-                handoffChecked={handoffChecked}
-                setHandoffChecked={setHandoffChecked}
-                hoursChecked={hoursChecked}
-                setHoursChecked={setHoursChecked}
-                founderUnlocked={snapshot.founderBadgeUnlocked}
-                copy={copy}
-                canMutate={snapshot.canMutate}
-                totalXp={snapshot.totalXp}
-                validationShakeKey={launchShakeKey}
-              />
-            )}
+                {currentStepKey === "sandbox" && (
+                  <StepSandbox
+                    snapshot={snapshot}
+                    messages={sandboxMessages}
+                    onSendSandboxMessage={handleSendSandbox}
+                    loading={loading}
+                    copy={copy}
+                    canMutate={snapshot.canMutate}
+                  />
+                )}
 
-            {(currentStepKey === "bonus_flows" || currentStepKey === "bonus_hours") && (
-              <StepBonus
-                stepKey={currentStepKey}
-                enabled={currentStepKey === "bonus_flows" ? bonusFlowsEnabled : bonusHoursEnabled}
-                setEnabled={
-                  currentStepKey === "bonus_flows" ? setBonusFlowsEnabled : setBonusHoursEnabled
-                }
-                copy={copy}
-                canMutate={snapshot.canMutate}
-              />
-            )}
-          </StepStage>
-        </div>
+                {currentStepKey === "launch" && (
+                  <StepLaunch
+                    aiDisclosureChecked={aiDisclosureChecked}
+                    setAiDisclosureChecked={setAiDisclosureChecked}
+                    handoffChecked={handoffChecked}
+                    setHandoffChecked={setHandoffChecked}
+                    hoursChecked={hoursChecked}
+                    setHoursChecked={setHoursChecked}
+                    founderUnlocked={snapshot.founderBadgeUnlocked}
+                    copy={copy}
+                    canMutate={snapshot.canMutate}
+                    totalXp={snapshot.totalXp}
+                    validationShakeKey={launchShakeKey}
+                  />
+                )}
 
-        <OnboardingCompanionPanel
-          stepKey={currentStepKey}
-          copy={copy}
-          variant="desktop"
-        />
-      </m.main>
+                {(currentStepKey === "bonus_flows" || currentStepKey === "bonus_hours") && (
+                  <StepBonus
+                    stepKey={currentStepKey}
+                    enabled={currentStepKey === "bonus_flows" ? bonusFlowsEnabled : bonusHoursEnabled}
+                    setEnabled={
+                      currentStepKey === "bonus_flows"
+                        ? setBonusFlowsEnabled
+                        : setBonusHoursEnabled
+                    }
+                    copy={copy}
+                    canMutate={snapshot.canMutate}
+                  />
+                )}
+              </StepTransition>
 
-      <XPBar
-        totalXp={snapshot.totalXp}
-        level={snapshot.level}
-        founderUnlocked={snapshot.founderBadgeUnlocked}
-        canSkip={activeDef.skippable}
-        onSkip={handleSkipStep}
-        primaryLabel={getPrimaryButtonLabel()}
-        onPrimaryAction={handlePrimaryAction}
-        loading={loading}
-        canMutate={snapshot.canMutate}
-        copy={copy}
-        reduceMotion={reduceMotion}
-      />
+              {/* Minimal In-Card Footer Actions */}
+              <div className="pt-2 space-y-2.5">
+                <m.button
+                  type="button"
+                  disabled={loading || (!snapshot.canMutate && !(currentStepKey === "welcome" && welcomeSubStep === "locale"))}
+                  onClick={() => void handlePrimaryAction()}
+                  whileHover={reduceMotion ? undefined : { y: -1 }}
+                  whileTap={reduceMotion ? undefined : { scale: 0.985 }}
+                  transition={{ duration: 0.14 }}
+                  className="w-full h-11 rounded-xl bg-[#F8F9FB] hover:bg-[#DFE1E6] disabled:opacity-50 text-[#0B0C10] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  {loading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <>
+                      <span>{getPrimaryButtonLabel()}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </m.button>
+
+                <div className="flex items-center justify-between gap-2 text-[12px] text-[#808897]">
+                  {canGoBack ? (
+                    <button
+                      type="button"
+                      onClick={handleBack}
+                      className="inline-flex items-center gap-1 hover:text-[#F8F9FB] transition-colors cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Voltar</span>
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+
+                  {activeDef.skippable && (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void handleSkipStep()}
+                      className="hover:text-[#F8F9FB] transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {copy.controls.skipStep}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </m.main>
+
+        {/* Minimal Bottom Footer matching reference screenshots */}
+        <footer className="relative z-20 px-5 sm:px-8 py-4">
+          <div className="mx-auto max-w-7xl flex items-center justify-between gap-3 text-[12px] text-[#808897]">
+            <span>© 2026 Flowik CRM</span>
+            <div className="flex items-center gap-2.5">
+              <Link
+                href="/crm/dashboard"
+                className="text-[#A4ABB8] hover:text-[#F8F9FB] transition-colors"
+              >
+                Ir para o CRM
+              </Link>
+              <a
+                href="mailto:support@flowik.online?subject=Suporte%20Onboarding%20Flowik%20CRM"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#232636] bg-[#12141D] hover:bg-[#1A1D29] px-3 py-1.5 text-[12px] text-[#A4ABB8] hover:text-[#F8F9FB] transition-colors"
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>Precisa de ajuda?</span>
+              </a>
+            </div>
+          </div>
+        </footer>
       </div>
     </OnboardingMotionProvider>
   );

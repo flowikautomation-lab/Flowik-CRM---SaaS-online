@@ -8,6 +8,11 @@ import {
   setNotificationSoundMuted,
   unlockNotificationAudio,
 } from '@/lib/notificationSound'
+import {
+  NOTIF_PREFS_EVENT,
+  readLocalNotificationPrefs,
+  type NotificationPrefs,
+} from '@/lib/notificationPrefs'
 
 type MessageRow = Tables<'messages'>
 type ActivityRow = Tables<'activities'>
@@ -75,6 +80,7 @@ export function useMessageNotifications({
     getInitialBrowserPermission
   )
   const [soundMuted, setSoundMuted] = useState<boolean>(isNotificationSoundMuted)
+  const prefsRef = useRef<NotificationPrefs>(readLocalNotificationPrefs())
   const seenIdsRef = useRef<Set<string>>(new Set())
   const contactNameCacheRef = useRef<Map<string, string>>(new Map())
   const onOpenContactRef = useRef(onOpenContact)
@@ -90,6 +96,15 @@ export function useMessageNotifications({
 
   useEffect(() => {
     unlockNotificationAudio()
+    const handlePrefsChange = (e: Event) => {
+      const next = (e as CustomEvent<NotificationPrefs>).detail
+      if (next) {
+        prefsRef.current = next
+        setSoundMuted(!next.soundEnabled || next.soundVolume <= 0)
+      }
+    }
+    window.addEventListener(NOTIF_PREFS_EVENT, handlePrefsChange)
+    return () => window.removeEventListener(NOTIF_PREFS_EVENT, handlePrefsChange)
   }, [])
 
   const resolveSenderName = useCallback(
@@ -134,6 +149,9 @@ export function useMessageNotifications({
           seenIdsRef.current.add(msg.id)
 
           void (async () => {
+            const prefs = prefsRef.current
+            if (!prefs.general || !prefs.conversationAlerts) return
+
             const senderName = await resolveSenderName(msg.contact_id)
             const preview = formatMessagePreview(msg)
             const createdAt = msg.criado_em || new Date().toISOString()
@@ -151,8 +169,10 @@ export function useMessageNotifications({
               ...prev.slice(0, 29),
             ])
 
-            // Audible chime
-            playNotificationSound(false)
+            // Audible chime honoring sound enabled & volume settings
+            if (prefs.soundEnabled && prefs.soundVolume > 0 && !isNotificationSoundMuted()) {
+              playNotificationSound(false, prefs.soundVolume)
+            }
 
             // In-app toast in top-right corner
             toast(senderName, {
@@ -164,8 +184,9 @@ export function useMessageNotifications({
               },
             })
 
-            // Native desktop / background tab notification when permission granted
+            // Native desktop / background tab notification when enabled and permission granted
             if (
+              prefs.methods.push &&
               typeof window !== 'undefined' &&
               'Notification' in window &&
               Notification.permission === 'granted' &&
@@ -270,6 +291,9 @@ export function useMessageNotifications({
           seenIdsRef.current.add(dedupeKey)
 
           void (async () => {
+            const prefs = prefsRef.current
+            if (!prefs.general) return
+
             const handoffTipo = resolveActivityHandoffTipo(row)
             const contactName = row.contact_id ? await resolveSenderName(row.contact_id) : null
             const baseLabel =
@@ -297,7 +321,9 @@ export function useMessageNotifications({
               ...prev.slice(0, 29),
             ])
 
-            playNotificationSound(false)
+            if (prefs.soundEnabled && prefs.soundVolume > 0 && !isNotificationSoundMuted()) {
+              playNotificationSound(false, prefs.soundVolume)
+            }
 
             const openFn = () => {
               if (onOpenActivitiesRef.current) {
@@ -322,6 +348,7 @@ export function useMessageNotifications({
             }
 
             if (
+              prefs.methods.push &&
               typeof window !== 'undefined' &&
               'Notification' in window &&
               Notification.permission === 'granted'

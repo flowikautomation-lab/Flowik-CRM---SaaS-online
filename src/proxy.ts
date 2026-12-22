@@ -198,6 +198,32 @@ export async function proxy(request: NextRequest) {
       secure: request.nextUrl.protocol === "https:",
       maxAge: 60 * 60 * 24 * 7,
     });
+    response.cookies.set("flowik_returning_user", "1", {
+      httpOnly: false,
+      sameSite: "lax",
+      path: "/",
+      secure: request.nextUrl.protocol === "https:",
+      maxAge: 60 * 60 * 24 * 180,
+    });
+  }
+
+  // Returning user or authenticated user visiting "/" goes straight to CRM or Login
+  const stayOnLanding =
+    request.nextUrl.searchParams.get("landing") === "1" ||
+    request.nextUrl.searchParams.get("home") === "1";
+  if (pathname === "/" && !stayOnLanding) {
+    if (user) {
+      const dashUrl = request.nextUrl.clone();
+      dashUrl.pathname = "/crm/dashboard";
+      dashUrl.search = "";
+      return applySecurityHeaders(NextResponse.redirect(dashUrl), request, csp, requestId);
+    }
+    if (request.cookies.get("flowik_returning_user")?.value === "1") {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      loginUrl.search = "";
+      return applySecurityHeaders(NextResponse.redirect(loginUrl), request, csp, requestId);
+    }
   }
 
   if (isProtected && !user) {

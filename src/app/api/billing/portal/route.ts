@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
 
     const session = await stripe.billingPortal.sessions.create({
       customer: stripeCustomer.stripe_customer_id,
-      return_url: `${origin}/billing`,
+      return_url: `${origin}/crm/configuracoes?tab=billing`,
     });
 
     await emitSecurityEvent({

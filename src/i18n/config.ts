@@ -64,6 +64,61 @@ export function normalizeLocale(value: string | null | undefined): Locale {
   return DEFAULT_LOCALE;
 }
 
+const PORTUGUESE_COUNTRIES = new Set(["BR", "PT", "AO", "MZ", "CV", "GW", "ST", "TL"]);
+const SPANISH_COUNTRIES = new Set([
+  "ES", "MX", "AR", "CO", "CL", "PE", "VE", "EC", "GT", "CU", "BO",
+  "DO", "HN", "PY", "SV", "NI", "CR", "PA", "UY", "PR", "GQ",
+]);
+
+/**
+ * Maps an ISO 3166-1 alpha-2 country code (e.g. from Cloudflare `cf-ipcountry`
+ * or Vercel `x-vercel-ip-country`) to the corresponding Flowik CRM locale.
+ */
+export function detectLocaleFromCountry(countryCode: string | null | undefined): Locale | null {
+  if (!countryCode) return null;
+  const code = countryCode.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code) || code === "XX" || code === "T1") return null;
+  if (PORTUGUESE_COUNTRIES.has(code)) return "pt-BR";
+  if (SPANISH_COUNTRIES.has(code)) return "es";
+  return "en";
+}
+
+export function detectLocaleFromAcceptLanguage(header: string | null | undefined): Locale {
+  if (!header) return DEFAULT_LOCALE;
+  const parts = header.split(",");
+  for (const part of parts) {
+    const tag = part.split(";")[0]?.trim().toLowerCase() ?? "";
+    if (tag.startsWith("pt")) return "pt-BR";
+    if (tag.startsWith("es")) return "es";
+    if (tag.startsWith("en")) return "en";
+  }
+  return DEFAULT_LOCALE;
+}
+
+/**
+ * Resolves the visitor's initial locale in strict priority order:
+ * 1. Explicit `?lang=` query parameter
+ * 2. Saved `flowik_locale` cookie (explicit user preference)
+ * 3. Geo country header (`cf-ipcountry` / `x-vercel-ip-country`)
+ * 4. `Accept-Language` browser header
+ * 5. Default locale (`en`)
+ */
+export function resolveInitialLocale(params: {
+  queryLang?: string | null;
+  cookieLocale?: string | null;
+  countryCode?: string | null;
+  acceptLanguage?: string | null;
+}): Locale {
+  if (params.queryLang) return normalizeLocale(params.queryLang);
+  if (params.cookieLocale && isValidLocale(params.cookieLocale)) {
+    return params.cookieLocale;
+  }
+  const fromCountry = detectLocaleFromCountry(params.countryCode);
+  if (fromCountry) return fromCountry;
+  if (params.acceptLanguage) return detectLocaleFromAcceptLanguage(params.acceptLanguage);
+  return DEFAULT_LOCALE;
+}
+
 /**
  * Formats a currency amount using locale-aware Intl.NumberFormat.
  * When `amount` is null, returns null.

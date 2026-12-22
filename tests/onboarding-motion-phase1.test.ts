@@ -134,7 +134,9 @@ describe("Onboarding Motion Phase 1 — Tokens, Primitives, Sovereign Fintech Pa
     expect(shellSrc).not.toContain("<BackgroundShader");
     expect(shellSrc).not.toContain("<FloMascot");
     expect(shellSrc).toContain("<OnboardingMotionProvider");
-    expect(shellSrc).toContain("<OnboardingCompanionPanel");
+    expect(shellSrc).toContain("<StepTransition");
+    expect(shellSrc).toContain("renderStepMedallionIcon");
+    expect(shellSrc).toContain("AnimatePresence");
   });
 
   it("exports all required Phase 1 motion components and hooks from barrel index.ts", () => {
