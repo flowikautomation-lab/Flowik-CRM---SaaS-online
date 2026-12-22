@@ -4,24 +4,57 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { toast } from 'sonner'
-import { FintechButton, FintechCard, SkeletonBlock } from '@/components/ui/fintech'
+import { FintechButton, FintechCard, SkeletonBlock, StatusBadge } from '@/components/ui/fintech'
 import {
   AlertTriangle,
   ArrowUpRight,
+  Calendar,
+  Camera,
   CheckCircle2,
+  FileText,
   Gauge,
   History,
+  MessageCircle,
+  MessagesSquare,
+  Plug,
   Plus,
   Send,
+  Table2,
   Trash2,
+  Webhook,
   X,
 } from 'lucide-react'
+
+interface IntegrationProposal {
+  id: string
+  name: string
+  description: string
+  reason: string
+  connected: boolean
+  category: 'canais' | 'produtividade' | 'automacao'
+  authType: 'google_oauth' | 'modal'
+}
 
 interface ActionRecord {
   tool: string
   label: string
   detail: string
   route?: string
+  integration_proposals?: IntegrationProposal[]
+}
+
+const INTEGRATION_STYLE_MAP: Record<
+  string,
+  { tileBg: string; tileFg: string; icon: React.ComponentType<{ className?: string }> }
+> = {
+  google_calendar: { tileBg: '#1A73E8', tileFg: '#FFFFFF', icon: Calendar },
+  google_sheets: { tileBg: '#0F9D58', tileFg: '#FFFFFF', icon: Table2 },
+  whatsapp: { tileBg: '#25D366', tileFg: '#0D0D12', icon: MessageCircle },
+  notion: { tileBg: '#FFFFFF', tileFg: '#0D0D12', icon: FileText },
+  webhooks: { tileBg: '#353849', tileFg: '#F8F9FB', icon: Webhook },
+  telegram: { tileBg: '#26A5E4', tileFg: '#FFFFFF', icon: Send },
+  instagram_direct: { tileBg: '#E1306C', tileFg: '#FFFFFF', icon: Camera },
+  facebook_messenger: { tileBg: '#0084FF', tileFg: '#FFFFFF', icon: MessagesSquare },
 }
 
 interface ChatThread {
@@ -51,20 +84,20 @@ interface WeeklyUsage {
 
 const QUICK_PROMPTS = [
   {
+    title: 'Editar meu agente de IA',
+    prompt: 'Revise meu agente de IA atual e ajuste o prompt para ser mais consultivo e ativar mensagens picadas.',
+  },
+  {
+    title: 'Criar fluxo de automação',
+    prompt: 'Crie um fluxo para palavra-chave "orçamento" que envie uma resposta inicial e marque a tag interesse.',
+  },
+  {
+    title: 'Conectar Google Calendar',
+    prompt: 'Quero que a IA agende reuniões direto na minha agenda. Me mostre as integrações recomendadas.',
+  },
+  {
     title: 'Resumir funil e leads quentes',
-    prompt: 'Resuma meu funil atual e liste os leads mais quentes com próximos passos.',
-  },
-  {
-    title: 'Follow-up para leads parados',
-    prompt: 'Crie mensagens curtas de follow-up no WhatsApp para meus leads sem resposta.',
-  },
-  {
-    title: 'Montar proposta com produtos',
-    prompt: 'Consulte meus produtos ativos e monte um modelo de proposta comercial.',
-  },
-  {
-    title: 'Analisar canais com melhor ROI',
-    prompt: 'Analise meus canais de aquisição comparando custo e valor estimado.',
+    prompt: 'Resuma meu funil atual, liste os leads mais quentes e sugira ajustes nas regras do funil.',
   },
 ]
 
@@ -122,9 +155,11 @@ function FormattedMessage({ text }: { text: string }) {
 }
 
 export function OSIntelligencePage() {
-  const { user } = useAuth()
+  const { user, profile } = useAuth()
   const { currentTenant } = useTenant()
   const navigate = useNavigate()
+  const [connectingProvider, setConnectingProvider] = useState<string | null>(null)
+  const [aiDisabledError, setAiDisabledError] = useState(false)
 
   const [threads, setThreads] = useState<ChatThread[]>([])
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
@@ -296,6 +331,7 @@ export function OSIntelligencePage() {
     }
 
     setErrorBanner(null)
+    setAiDisabledError(false)
     setSending(true)
     if (!textOverride) setDraft('')
 
@@ -320,11 +356,13 @@ export function OSIntelligencePage() {
       })
 
       if (error || data?.error) {
-        let serverMessage = data?.error || error?.message || 'Erro ao consultar a Assistente.'
+        let serverMessage = data?.error || error?.message || 'Erro ao consultar o Assistente.'
+        let errorCode = String(data?.code || '')
         if (error && 'context' in error && error.context instanceof Response) {
           try {
             const errJson = await error.context.json()
             if (errJson?.error) serverMessage = errJson.error
+            if (errJson?.code) errorCode = String(errJson.code)
             if (errJson?.usage) setUsage(errJson.usage as WeeklyUsage)
           } catch {
             // fallback para mensagem padrão
@@ -332,6 +370,7 @@ export function OSIntelligencePage() {
         }
         setMessages((prev) => prev.filter((m) => m.id !== tempUserId))
         if (!textOverride) setDraft(textToSend)
+        setAiDisabledError(errorCode === 'AI_DISABLED')
         setErrorBanner(serverMessage)
         toast.error(serverMessage)
         void loadUsage()
@@ -383,6 +422,34 @@ export function OSIntelligencePage() {
       }
     } finally {
       setSending(false)
+    }
+  }
+
+  const handleConnectProposal = async (proposal: IntegrationProposal) => {
+    if (proposal.connected || proposal.authType !== 'google_oauth' || !currentTenant?.organization_id) {
+      navigate(`/integracoes?open=${encodeURIComponent(proposal.id)}`)
+      return
+    }
+    setConnectingProvider(proposal.id)
+    try {
+      const res = await fetch(
+        `/api/integrations/google/start?app=${encodeURIComponent(proposal.id)}`,
+        {
+          method: 'GET',
+          credentials: 'same-origin',
+          headers: { 'x-organization-id': currentTenant.organization_id },
+        }
+      )
+      const json = (await res.json().catch(() => ({}))) as { url?: string; error?: string }
+      if (!res.ok || !json.url) {
+        navigate(`/integracoes?open=${encodeURIComponent(proposal.id)}`)
+        return
+      }
+      window.location.assign(json.url)
+    } catch {
+      navigate(`/integracoes?open=${encodeURIComponent(proposal.id)}`)
+    } finally {
+      setConnectingProvider(null)
     }
   }
 
@@ -555,8 +622,8 @@ export function OSIntelligencePage() {
                     Assistente Flowik
                   </h1>
                   <p className="text-[14px] leading-[21px] text-[var(--crm-text-muted)] max-w-xl">
-                    Consulte leads, produtos, agendamentos e atualize seu funil diretamente pela
-                    conversa.
+                    Edite agentes de IA, crie fluxos, ajuste configurações do CRM e conecte
+                    integrações diretamente pela conversa.
                   </p>
                 </div>
 
@@ -604,25 +671,93 @@ export function OSIntelligencePage() {
                     <div className="flex-1 min-w-0 space-y-3">
                       <FormattedMessage text={msg.conteudo} />
 
-                      {msg.actions_taken && msg.actions_taken.length > 0 && (
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {msg.actions_taken.map((act, idx) => (
-                            <button
-                              key={`${act.tool}-${idx}`}
-                              type="button"
-                              onClick={() => act.route && navigate(act.route)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--crm-surface)] border border-[var(--crm-border)] hover:border-[var(--crm-border-strong)] text-[12px] text-[var(--crm-text-muted)] cursor-pointer transition-colors"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5 text-[var(--crm-success)] shrink-0" />
-                              <span className="font-medium text-[var(--crm-text)]">
-                                {act.label}:
-                              </span>
-                              <span className="truncate max-w-[220px]">{act.detail}</span>
-                              {act.route && <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />}
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                      {msg.actions_taken && msg.actions_taken.length > 0 && (() => {
+                        const proposals = msg.actions_taken.flatMap((a) =>
+                          Array.isArray(a.integration_proposals) ? a.integration_proposals : []
+                        )
+                        const regularActions = msg.actions_taken.filter(
+                          (a) => !Array.isArray(a.integration_proposals) || a.integration_proposals.length === 0
+                        )
+                        return (
+                          <div className="space-y-3 pt-1">
+                            {regularActions.length > 0 && (
+                              <div className="flex flex-wrap gap-2">
+                                {regularActions.map((act, idx) => (
+                                  <button
+                                    key={`${act.tool}-${idx}`}
+                                    type="button"
+                                    onClick={() => act.route && navigate(act.route)}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--crm-surface)] border border-[var(--crm-border)] hover:border-[var(--crm-border-strong)] text-[12px] text-[var(--crm-text-muted)] cursor-pointer transition-colors"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-[var(--crm-success)] shrink-0" />
+                                    <span className="font-medium text-[var(--crm-text)]">
+                                      {act.label}:
+                                    </span>
+                                    <span className="truncate max-w-[220px]">{act.detail}</span>
+                                    {act.route && <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            {proposals.length > 0 && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                {proposals.map((prop) => {
+                                  const style = INTEGRATION_STYLE_MAP[prop.id] || {
+                                    tileBg: '#353849',
+                                    tileFg: '#F8F9FB',
+                                    icon: Plug,
+                                  }
+                                  const Icon = style.icon
+                                  const isConnecting = connectingProvider === prop.id
+                                  return (
+                                    <div
+                                      key={prop.id}
+                                      className="rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] p-4 flex flex-col justify-between gap-3"
+                                    >
+                                      <div className="space-y-2.5">
+                                        <div className="flex items-start justify-between gap-2">
+                                          <div
+                                            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border border-black/10"
+                                            style={{ backgroundColor: style.tileBg, color: style.tileFg }}
+                                          >
+                                            <Icon className="w-5 h-5" />
+                                          </div>
+                                          <StatusBadge tone={prop.connected ? 'success' : 'neutral'} dot={prop.connected}>
+                                            {prop.connected ? 'Conectado' : 'Disponível'}
+                                          </StatusBadge>
+                                        </div>
+                                        <div className="space-y-1">
+                                          <p className="text-[14px] font-semibold text-[var(--crm-text)]">
+                                            {prop.name}
+                                          </p>
+                                          <p className="text-[12px] leading-[18px] text-[var(--crm-text-muted)]">
+                                            {prop.reason || prop.description}
+                                          </p>
+                                        </div>
+                                      </div>
+
+                                      <div className="flex items-center gap-2 pt-2 border-t border-[var(--crm-border)]">
+                                        <FintechButton
+                                          type="button"
+                                          variant={prop.connected ? 'secondary' : 'contrast'}
+                                          size="sm"
+                                          loading={isConnecting}
+                                          onClick={() => void handleConnectProposal(prop)}
+                                          className="flex-1 justify-center"
+                                        >
+                                          <span>{prop.connected ? 'Gerenciar' : 'Conectar agora'}</span>
+                                          <ArrowUpRight className="w-3.5 h-3.5" />
+                                        </FintechButton>
+                                      </div>
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })()}
                     </div>
                   </div>
                 )
@@ -662,6 +797,16 @@ export function OSIntelligencePage() {
                     ? `Cota semanal esgotada. Renovação em ${resetLabel}.`
                     : `Mensagem com ${draftChars} caracteres excede os ${usage.chars_remaining} restantes.`)}
               </span>
+              {aiDisabledError && profile?.is_super_admin && (
+                <FintechButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => navigate('/admin')}
+                >
+                  Configurar LLM
+                </FintechButton>
+              )}
             </FintechCard>
           )}
 
@@ -689,7 +834,7 @@ export function OSIntelligencePage() {
               placeholder={
                 quotaDepleted
                   ? 'Cota semanal atingida...'
-                  : 'Pergunte algo sobre leads, funil ou produtos...'
+                  : 'Peça para editar um agente, criar um fluxo, ajustar o CRM ou conectar integrações...'
               }
               className="flex-1 bg-transparent resize-none border-0 outline-none text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] py-1.5 max-h-32 leading-relaxed disabled:opacity-60"
             />

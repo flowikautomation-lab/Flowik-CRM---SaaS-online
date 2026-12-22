@@ -130,22 +130,33 @@ function getBridgeSecret(): string {
 
 async function callAgentContextApi(payload: Record<string, unknown>): Promise<Record<string, unknown> | null> {
   const secret = getBridgeSecret();
-  if (!secret) return null;
+  const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "").trim();
+  if (!secret && !serviceRoleKey) {
+    console.warn("[agent-context] Missing bridge secret and service role key");
+    return null;
+  }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (secret) headers["x-flowik-bridge-secret"] = secret;
+    if (serviceRoleKey) headers["Authorization"] = `Bearer ${serviceRoleKey}`;
+
     const res = await fetch(`${getAppBaseUrl()}/api/integrations/agent-context`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-flowik-bridge-secret": secret,
-      },
+      headers,
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn("[agent-context] HTTP", res.status);
+      return null;
+    }
     return (await res.json()) as Record<string, unknown>;
-  } catch {
+  } catch (err) {
+    console.warn("[agent-context] request failed:", err instanceof Error ? err.name : "error");
     return null;
   } finally {
     clearTimeout(timer);

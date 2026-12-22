@@ -12,6 +12,7 @@ import {
   fetchGoogleUserEmail,
   verifyGoogleOAuthState,
 } from "@/lib/integrations/google-oauth";
+import { syncUnsyncedAppointmentsForTenant } from "@/lib/integrations/calendar-sync";
 
 /**
  * GET /api/integrations/google/callback
@@ -120,6 +121,14 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(
         `${origin}/crm/integracoes?google_oauth=error&app=${encodeURIComponent(state.app)}&reason=db_save_failed`
       );
+    }
+
+    if (state.app === "google_calendar" && state.tenantId) {
+      await syncUnsyncedAppointmentsForTenant(
+        admin,
+        state.organizationId,
+        state.tenantId
+      ).catch(() => undefined);
     }
 
     return NextResponse.redirect(

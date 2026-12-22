@@ -4,11 +4,22 @@ import { decryptSecret } from '../_shared/crypto.ts'
 
 type AIProvider = 'openai' | 'gemini' | 'anthropic' | 'openai_compatible'
 
+interface IntegrationProposal {
+  id: string
+  name: string
+  description: string
+  reason: string
+  connected: boolean
+  category: 'canais' | 'produtividade' | 'automacao'
+  authType: 'google_oauth' | 'modal'
+}
+
 interface ActionRecord {
   tool: string
   label: string
   detail: string
   route?: string
+  integration_proposals?: IntegrationProposal[]
 }
 
 interface ToolDef {
@@ -16,6 +27,111 @@ interface ToolDef {
   description: string
   parameters: Record<string, unknown>
 }
+
+interface StageRow {
+  id: string
+  nome: string
+  ordem: number
+  tipo: string
+  objetivo: string | null
+  regras_ia: string | null
+  criterio_avanco: string | null
+  dias_esfriar: number | null
+  temperatura_padrao: string | null
+}
+
+interface LlmConfig {
+  provider: AIProvider
+  model: string
+  baseUrl: string | null
+  apiKey: string
+  maxOutputTokens: number
+}
+
+const INTEGRATION_CATALOG: Record<
+  string,
+  {
+    id: string
+    name: string
+    description: string
+    category: 'canais' | 'produtividade' | 'automacao'
+    authType: 'google_oauth' | 'modal'
+    channelKey: string
+  }
+> = {
+  google_calendar: {
+    id: 'google_calendar',
+    name: 'Google Calendar',
+    description: 'Sincronize agendamentos comerciais e reuniões criadas pelo CRM e pelo agente de IA.',
+    category: 'produtividade',
+    authType: 'google_oauth',
+    channelKey: 'google_calendar',
+  },
+  google_sheets: {
+    id: 'google_sheets',
+    name: 'Google Sheets',
+    description: 'Envie leads qualificados e atualizações de funil automaticamente para suas planilhas.',
+    category: 'produtividade',
+    authType: 'google_oauth',
+    channelKey: 'google_sheets',
+  },
+  whatsapp: {
+    id: 'whatsapp',
+    name: 'WhatsApp',
+    description: 'Conecte seu número por QR code para atendimento e qualificação automática no CRM.',
+    category: 'canais',
+    authType: 'modal',
+    channelKey: 'whatsapp_waha',
+  },
+  notion: {
+    id: 'notion',
+    name: 'Notion',
+    description: 'Sincronize bases de leads, notas de atendimento e playbooks comerciais com seu Notion.',
+    category: 'produtividade',
+    authType: 'modal',
+    channelKey: 'notion',
+  },
+  webhooks: {
+    id: 'webhooks',
+    name: 'Webhooks',
+    description: 'Envie e receba eventos automaticamente em endpoints HTTPS próprios assinados via HMAC.',
+    category: 'automacao',
+    authType: 'modal',
+    channelKey: 'webhooks',
+  },
+  telegram: {
+    id: 'telegram',
+    name: 'Telegram',
+    description: 'Receba mensagens de leads pelo seu Bot do Telegram direto na caixa de entrada.',
+    category: 'canais',
+    authType: 'modal',
+    channelKey: 'telegram',
+  },
+  instagram_direct: {
+    id: 'instagram_direct',
+    name: 'Instagram Direct',
+    description: 'Atenda mensagens diretas do seu Instagram Business dentro do inbox unificado.',
+    category: 'canais',
+    authType: 'modal',
+    channelKey: 'instagram_direct',
+  },
+  facebook_messenger: {
+    id: 'facebook_messenger',
+    name: 'Facebook Messenger',
+    description: 'Centralize conversas da sua página do Facebook e responda com auxílio da IA.',
+    category: 'canais',
+    authType: 'modal',
+    channelKey: 'facebook_messenger',
+  },
+}
+
+const VALID_FLOW_TRIGGERS = new Set([
+  'nova_mensagem',
+  'palavra_chave',
+  'novo_lead',
+  'estagio_alterado',
+  'agendamento_criado',
+])
 
 const CRM_TOOLS: ToolDef[] = [
   {
@@ -36,10 +152,7 @@ const CRM_TOOLS: ToolDef[] = [
     name: 'resumo_pipeline',
     description:
       'Calcula métricas resumidas do funil de vendas por estágio e canal (quantidade, valor estimado, custo e ROI).',
-    parameters: {
-      type: 'object',
-      properties: {},
-    },
+    parameters: { type: 'object', properties: {} },
   },
   {
     name: 'consultar_produtos',
@@ -98,18 +211,194 @@ const CRM_TOOLS: ToolDef[] = [
   {
     name: 'criar_agendamento',
     description:
-      'Agenda uma reunião, call ou atendimento na Agenda do workspace, opcionalmente vinculado a um lead.',
+      'Agenda uma reunião, call ou atendimento na Agenda do workspace (e sincroniza no Google Calendar quando conectado).',
     parameters: {
       type: 'object',
       properties: {
         titulo: { type: 'string', description: 'Título do compromisso' },
-        inicio_iso: { type: 'string', description: 'Data e hora de início em ISO-8601 com fuso (ex: 2026-12-15T14:00:00-03:00)' },
-        fim_iso: { type: 'string', description: 'Data e hora de término em ISO-8601 (opcional; padrão +1h)' },
+        inicio_iso: {
+          type: 'string',
+          description: 'Data e hora de início em ISO-8601 com fuso (ex: 2026-12-23T14:00:00-03:00)',
+        },
+        fim_iso: {
+          type: 'string',
+          description: 'Data e hora de término em ISO-8601 (opcional; padrão +1h)',
+        },
         descricao: { type: 'string', description: 'Pauta ou detalhes do agendamento' },
         contact_id: { type: 'string', description: 'UUID do contato vinculado (opcional)' },
         lead_nome: { type: 'string', description: 'Nome do lead para vincular caso contact_id não esteja disponível' },
       },
       required: ['titulo', 'inicio_iso'],
+    },
+  },
+  {
+    name: 'listar_agentes_ia',
+    description:
+      'Lista todos os Agentes de IA do workspace com prompt, personalidade, delay de resposta, mensagens picadas, informações da empresa, FAQ, objeções, horários, base de conhecimento e skills.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'editar_agente_ia',
+    description:
+      'Edita configurações e informações de um Agente de IA do workspace (nome, ativo, personalidade, prompt de introdução, delay em segundos, mensagens picadas, transferir_apos_minutos, empresa_info, faq, objecoes, horarios) e pode adicionar um documento de conhecimento ou skill.',
+    parameters: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'UUID do agente de IA (opcional se houver apenas 1 ou informar agent_nome)' },
+        agent_nome: { type: 'string', description: 'Nome do agente caso agent_id não seja informado' },
+        nome: { type: 'string', description: 'Novo nome do agente' },
+        ativo: { type: 'boolean', description: 'Ativar ou pausar o agente' },
+        personalidade: { type: 'string', description: 'Tom de voz/personalidade (ex: consultivo, direto, acolhedor)' },
+        prompt: { type: 'string', description: 'Prompt de introdução e identidade completo do agente' },
+        delay_resposta_segundos: { type: 'integer', description: 'Tempo de espera antes de responder (0 a 120 segundos)' },
+        mensagens_picadas: { type: 'boolean', description: 'Se true, envia respostas divididas em balões no WhatsApp' },
+        transferir_apos_minutos: { type: 'integer', description: 'Minutos até transferir para humano (opcional)' },
+        empresa_info: {
+          type: 'object',
+          description: 'Objeto com localizacao, historia, missao, diferenciais, formas_pagamento',
+        },
+        faq: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              pergunta: { type: 'string' },
+              resposta: { type: 'string' },
+            },
+          },
+          description: 'Lista completa de perguntas frequentes (pergunta/resposta)',
+        },
+        objecoes: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              objecao: { type: 'string' },
+              resposta: { type: 'string' },
+            },
+          },
+          description: 'Lista completa de objeções comuns e respostas de contorno',
+        },
+        horarios: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              dia: { type: 'string' },
+              ativo: { type: 'boolean' },
+              inicio: { type: 'string' },
+              fim: { type: 'string' },
+            },
+          },
+          description: 'Grade de horários de atendimento do agente',
+        },
+        adicionar_conhecimento: {
+          type: 'object',
+          properties: {
+            titulo: { type: 'string' },
+            conteudo: { type: 'string' },
+          },
+          description: 'Adiciona um novo item à base de conhecimento do agente',
+        },
+        adicionar_skill: {
+          type: 'object',
+          properties: {
+            nome: { type: 'string' },
+            descricao: { type: 'string' },
+            webhook_url: { type: 'string' },
+          },
+          description: 'Adiciona uma nova skill/habilidade ao agente',
+        },
+      },
+    },
+  },
+  {
+    name: 'listar_fluxos',
+    description: 'Lista todos os fluxos de automação configurados na página Fluxos do workspace.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'gerenciar_fluxo',
+    description:
+      'Cria, edita, ativa/desativa ou exclui um fluxo de automação na página Fluxos (/fluxos) do workspace.',
+    parameters: {
+      type: 'object',
+      properties: {
+        acao: {
+          type: 'string',
+          enum: ['criar', 'editar', 'alternar_status', 'excluir'],
+          description: 'Operação a executar no fluxo',
+        },
+        flow_id: { type: 'string', description: 'UUID do fluxo (opcional se informar nome)' },
+        nome: { type: 'string', description: 'Nome do fluxo' },
+        descricao: { type: 'string', description: 'Descrição do fluxo' },
+        gatilho: {
+          type: 'string',
+          enum: ['nova_mensagem', 'palavra_chave', 'novo_lead', 'estagio_alterado', 'agendamento_criado'],
+          description: 'Evento disparador do fluxo',
+        },
+        ativo: { type: 'boolean', description: 'Se o fluxo está ativo' },
+        palavra_chave: { type: 'string', description: 'Palavra-chave de disparo (quando gatilho=palavra_chave)' },
+        mensagem: { type: 'string', description: 'Mensagem automática a enviar quando o fluxo disparar' },
+        adicionar_tag: { type: 'string', description: 'Tag a aplicar ao contato' },
+        mover_stage_nome: { type: 'string', description: 'Nome do estágio para mover o contato' },
+        pausar_ia: { type: 'boolean', description: 'Se true, pausa a IA ao acionar o fluxo' },
+      },
+      required: ['acao'],
+    },
+  },
+  {
+    name: 'atualizar_configuracoes_crm',
+    description:
+      'Atualiza configurações gerais do CRM do workspace (ia_ativa, timezone, business_segment, mensagem de transbordo) ou regras de um estágio do funil (/funil).',
+    parameters: {
+      type: 'object',
+      properties: {
+        ia_ativa: { type: 'boolean', description: 'Ativar ou desativar a IA globalmente no workspace' },
+        timezone: { type: 'string', description: 'Fuso horário IANA (ex: America/Sao_Paulo)' },
+        business_segment: { type: 'string', description: 'Segmento de negócio da empresa' },
+        human_takeover_mensagem: {
+          type: 'string',
+          description: 'Mensagem padrão exibida ao transferir atendimento para humano',
+        },
+        stage_nome: { type: 'string', description: 'Nome do estágio do funil a editar (opcional)' },
+        nova_descricao: { type: 'string', description: 'Objetivo/descrição atualizado do estágio do funil' },
+        regras_ia: { type: 'string', description: 'Instruções específicas de como a IA deve agir nesse estágio' },
+        criterio_avanco: { type: 'string', description: 'Critério para avançar o lead para o próximo estágio' },
+        dias_esfriar: { type: 'integer', description: 'Dias sem interação para esfriar o lead neste estágio' },
+      },
+    },
+  },
+  {
+    name: 'propor_integracao',
+    description:
+      'Exibe um ou mais cards interativos de integração dentro do chat para o usuário conectar provedores (Google Calendar, Google Sheets, WhatsApp, Notion, Webhooks, Telegram, Instagram Direct, Facebook Messenger). Use sempre que uma integração melhorar o pedido do usuário ou quando ele perguntar como conectar um app.',
+    parameters: {
+      type: 'object',
+      properties: {
+        provedores: {
+          type: 'array',
+          items: {
+            type: 'string',
+            enum: [
+              'google_calendar',
+              'google_sheets',
+              'whatsapp',
+              'notion',
+              'webhooks',
+              'telegram',
+              'instagram_direct',
+              'facebook_messenger',
+            ],
+          },
+          description: 'Lista de IDs de integrações recomendadas',
+        },
+        motivo: {
+          type: 'string',
+          description: 'Motivo curto e prático explicando por que conectar esta integração agora',
+        },
+      },
+      required: ['provedores', 'motivo'],
     },
   },
 ]
@@ -119,14 +408,163 @@ function normalizeBaseUrl(url: string | null | undefined, fallback: string): str
   return clean || fallback
 }
 
-async function executeCrmTool(
-  toolName: string,
-  args: Record<string, unknown>,
-  userClient: SupabaseClient,
-  tenantId: string,
-  stages: Array<{ id: string; nome: string; tipo: string }>,
+function getAppBaseUrl(): string {
+  return (
+    Deno.env.get('FLOWIK_APP_URL') ||
+    Deno.env.get('NEXT_PUBLIC_APP_URL') ||
+    'https://flowik.online'
+  )
+    .trim()
+    .replace(/\/+$/, '')
+}
+
+async function resolveLlmConfig(admin: SupabaseClient): Promise<LlmConfig | null> {
+  const { data: settings } = await admin
+    .from('platform_ai_settings')
+    .select('provider, model, base_url, api_key_encrypted, ativo, max_output_tokens')
+    .eq('id', true)
+    .maybeSingle()
+
+  if (settings && settings.ativo && settings.api_key_encrypted) {
+    const apiKey = await decryptSecret(settings.api_key_encrypted)
+    if (apiKey) {
+      return {
+        provider: settings.provider as AIProvider,
+        model: String(settings.model || '').replace(/^models\//, ''),
+        baseUrl: settings.base_url || null,
+        apiKey,
+        maxOutputTokens: Number(settings.max_output_tokens || 1200),
+      }
+    }
+  }
+
+  // Fallback to Supabase Edge Function secrets if platform_ai_settings is not populated yet
+  const geminiKey = (
+    Deno.env.get('GEMINI_API_KEY') ||
+    Deno.env.get('GOOGLE_AI_API_KEY') ||
+    ''
+  ).trim()
+  if (geminiKey) {
+    return {
+      provider: 'gemini',
+      model: (Deno.env.get('ASSISTENTE_GEMINI_MODEL') || 'gemini-flash-lite-latest')
+        .trim()
+        .replace(/^models\//, ''),
+      baseUrl: null,
+      apiKey: geminiKey,
+      maxOutputTokens: 1200,
+    }
+  }
+
+  const openaiKey = (Deno.env.get('OPENAI_API_KEY') || '').trim()
+  if (openaiKey) {
+    return {
+      provider: 'openai',
+      model: (Deno.env.get('ASSISTENTE_OPENAI_MODEL') || 'gpt-4o-mini').trim(),
+      baseUrl: null,
+      apiKey: openaiKey,
+      maxOutputTokens: 1200,
+    }
+  }
+
+  const anthropicKey = (Deno.env.get('ANTHROPIC_API_KEY') || '').trim()
+  if (anthropicKey) {
+    return {
+      provider: 'anthropic',
+      model: (Deno.env.get('ASSISTENTE_ANTHROPIC_MODEL') || 'claude-3-5-sonnet-latest').trim(),
+      baseUrl: null,
+      apiKey: anthropicKey,
+      maxOutputTokens: 1200,
+    }
+  }
+
+  return null
+}
+
+async function mirrorAppointmentToGoogleCalendar(params: {
+  organizationId: string | null
+  tenantId: string
+  appointmentId: string
+  contactId: string | null
+  title: string
+  startIso: string
+  durationMinutes: number
+  notes: string | null
+  timeZone: string
+}): Promise<string | null> {
+  if (!params.organizationId) return null
+  const secret = (
+    Deno.env.get('N8N_BRIDGE_SECRET') ||
+    Deno.env.get('FLOWIK_INTERNAL_DISPATCH_SECRET') ||
+    Deno.env.get('N8N_WEBHOOK_SECRET') ||
+    ''
+  ).trim()
+  const serviceRoleKey = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim()
+  if (!secret && !serviceRoleKey) return null
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 8000)
+  try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (secret) headers['x-flowik-bridge-secret'] = secret
+    if (serviceRoleKey) headers['Authorization'] = `Bearer ${serviceRoleKey}`
+
+    const res = await fetch(`${getAppBaseUrl()}/api/integrations/agent-context`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        action: 'sync_outbound',
+        organizationId: params.organizationId,
+        tenantId: params.tenantId,
+        contactId: params.contactId || undefined,
+        appointmentId: params.appointmentId,
+        timeZone: params.timeZone,
+        enabledChannels: ['google_calendar'],
+        appointment: {
+          shouldBook: true,
+          title: params.title,
+          startIso: params.startIso,
+          durationMinutes: params.durationMinutes,
+          notes: params.notes || undefined,
+        },
+      }),
+      signal: controller.signal,
+    })
+    if (!res.ok) return null
+    const data = (await res.json().catch(() => ({}))) as { googleEventId?: string | null }
+    return typeof data.googleEventId === 'string' ? data.googleEventId : null
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function executeCrmTool(params: {
+  toolName: string
+  args: Record<string, unknown>
+  userClient: SupabaseClient
+  tenantId: string
+  organizationId: string | null
+  timeZone: string
+  canManageWorkspace: boolean
+  stages: StageRow[]
+  integrationStatusMap: Map<string, { status: string; syncEnabled: boolean }>
   actionsTaken: ActionRecord[]
-): Promise<unknown> {
+}): Promise<unknown> {
+  const {
+    toolName,
+    args,
+    userClient,
+    tenantId,
+    organizationId,
+    timeZone,
+    canManageWorkspace,
+    stages,
+    integrationStatusMap,
+    actionsTaken,
+  } = params
+
   const stageById = new Map(stages.map((s) => [s.id, s.nome]))
 
   const findStage = (stageName?: string) => {
@@ -175,7 +613,7 @@ async function executeCrmTool(
       tool: 'buscar_leads',
       label: 'Leads consultados',
       detail: `${filtered.length} contato(s) encontrado(s)`,
-      route: '/contatos',
+      route: '/leads',
     })
 
     return { total: filtered.length, leads: filtered }
@@ -220,7 +658,7 @@ async function executeCrmTool(
       tool: 'resumo_pipeline',
       label: 'Funil analisado',
       detail: `${(data || []).length} leads no pipeline`,
-      route: '/dashboard',
+      route: '/pipeline',
     })
 
     return {
@@ -262,7 +700,7 @@ async function executeCrmTool(
       tool: 'consultar_produtos',
       label: 'Produtos consultados',
       detail: `${filtered.length} item(ns) retornado(s)`,
-      route: '/produtos',
+      route: '/agentes',
     })
 
     return { total: filtered.length, produtos: filtered }
@@ -320,22 +758,16 @@ async function executeCrmTool(
       patch.valor_estimado = args.valor_estimado
       summaryParts.push(`valor R$ ${args.valor_estimado}`)
     }
-    if (typeof args.custo === 'number' && Number.isFinite(args.custo)) {
-      patch.custo = args.custo
-    }
-    if (typeof args.canal === 'string') {
-      patch.canal = args.canal.trim() || null
-    }
-    if (typeof args.empresa === 'string') {
-      patch.empresa = args.empresa.trim() || null
-    }
+    if (typeof args.custo === 'number' && Number.isFinite(args.custo)) patch.custo = args.custo
+    if (typeof args.canal === 'string') patch.canal = args.canal.trim() || null
+    if (typeof args.empresa === 'string') patch.empresa = args.empresa.trim() || null
     if (Array.isArray(args.tags)) {
       patch.tags = args.tags.map((t) => String(t).trim()).filter(Boolean)
     }
     if (typeof args.adicionar_nota === 'string' && args.adicionar_nota.trim()) {
       const existingNotes = (targetContact.notas || '').trim()
       const stamp = new Date().toLocaleDateString('pt-BR')
-      const newLine = `[OS Intelligence ${stamp}] ${args.adicionar_nota.trim()}`
+      const newLine = `[Assistente Flowik ${stamp}] ${args.adicionar_nota.trim()}`
       patch.notas = existingNotes ? `${existingNotes}\n${newLine}` : newLine
       summaryParts.push('nota adicionada')
     }
@@ -359,7 +791,7 @@ async function executeCrmTool(
       tool: 'atualizar_lead',
       label: 'Lead atualizado',
       detail: `${leadLabel}${summaryParts.length ? ` (${summaryParts.join(', ')})` : ''}`,
-      route: '/contatos',
+      route: '/leads',
     })
 
     return {
@@ -405,7 +837,7 @@ async function executeCrmTool(
       tool: 'criar_lead',
       label: 'Lead criado',
       detail: `${created.nome} (${created.telefone})`,
-      route: '/contatos',
+      route: '/leads',
     })
 
     return { ok: true, lead: created }
@@ -445,31 +877,583 @@ async function executeCrmTool(
       if (hit) resolvedContactId = hit.id
     }
 
+    const descricao = typeof args.descricao === 'string' ? args.descricao.trim() || null : null
     const { data: appt, error: apptErr } = await userClient
       .from('appointments')
       .insert({
         tenant_id: tenantId,
         contact_id: resolvedContactId,
         titulo,
-        descricao: typeof args.descricao === 'string' ? args.descricao.trim() || null : null,
+        descricao,
         inicio: startDate.toISOString(),
         fim: endDate.toISOString(),
         status: 'agendado',
-        origem: 'os_intelligence',
+        origem: 'ia',
       })
       .select('id, titulo, inicio, fim, status, contact_id')
       .single()
 
     if (apptErr) return { error: apptErr.message }
 
+    const gcalStatus = integrationStatusMap.get('google_calendar')?.status
+    let googleEventId: string | null = null
+    if (gcalStatus === 'connected') {
+      const durationMinutes = Math.max(15, Math.round((endDate.getTime() - startDate.getTime()) / 60000))
+      googleEventId = await mirrorAppointmentToGoogleCalendar({
+        organizationId,
+        tenantId,
+        appointmentId: appt.id,
+        contactId: resolvedContactId,
+        title: titulo,
+        startIso: startDate.toISOString(),
+        durationMinutes,
+        notes: descricao,
+        timeZone,
+      })
+    }
+
     actionsTaken.push({
       tool: 'criar_agendamento',
-      label: 'Agendamento criado',
-      detail: `${appt.titulo} (${startDate.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })})`,
+      label: googleEventId ? 'Agendado no CRM e Google' : 'Agendamento criado',
+      detail: `${appt.titulo} (${startDate.toLocaleString('pt-BR', { timeZone })})`,
       route: '/agenda',
     })
 
-    return { ok: true, agendamento: appt }
+    return {
+      ok: true,
+      agendamento: appt,
+      sincronizado_google_calendar: Boolean(googleEventId),
+    }
+  }
+
+  if (toolName === 'listar_agentes_ia') {
+    const [agentsRes, knowledgeRes, skillsRes] = await Promise.all([
+      userClient
+        .from('ai_agents')
+        .select(
+          'id, nome, tipo, ativo, personalidade, prompt, delay_resposta_segundos, mensagens_picadas, transferir_apos_minutos, empresa_info, faq, objecoes, horarios'
+        )
+        .eq('tenant_id', tenantId)
+        .order('criado_em', { ascending: true }),
+      userClient
+        .from('agent_knowledge')
+        .select('id, agent_id, titulo, conteudo')
+        .eq('tenant_id', tenantId)
+        .limit(50),
+      userClient
+        .from('agent_skills')
+        .select('id, agent_id, nome, descricao, webhook_url')
+        .eq('tenant_id', tenantId)
+        .limit(50),
+    ])
+
+    if (agentsRes.error) return { error: agentsRes.error.message }
+
+    const knowledgeByAgent = new Map<string, Array<{ id: string; titulo: string; conteudo: string }>>()
+    for (const k of knowledgeRes.data || []) {
+      const list = knowledgeByAgent.get(k.agent_id) || []
+      list.push({ id: k.id, titulo: k.titulo, conteudo: k.conteudo })
+      knowledgeByAgent.set(k.agent_id, list)
+    }
+
+    const skillsByAgent = new Map<string, Array<{ id: string; nome: string; descricao: string | null; webhook_url: string | null }>>()
+    for (const s of skillsRes.data || []) {
+      const list = skillsByAgent.get(s.agent_id) || []
+      list.push({ id: s.id, nome: s.nome, descricao: s.descricao, webhook_url: s.webhook_url })
+      skillsByAgent.set(s.agent_id, list)
+    }
+
+    const agents = (agentsRes.data || []).map((a) => ({
+      ...a,
+      conhecimentos: knowledgeByAgent.get(a.id) || [],
+      skills: skillsByAgent.get(a.id) || [],
+    }))
+
+    actionsTaken.push({
+      tool: 'listar_agentes_ia',
+      label: 'Agentes consultados',
+      detail: `${agents.length} agente(s) no workspace`,
+      route: '/agentes',
+    })
+
+    return { total: agents.length, agentes: agents }
+  }
+
+  if (toolName === 'editar_agente_ia') {
+    if (!canManageWorkspace) {
+      return {
+        error: 'Somente Owner, Admin ou Gestor do workspace podem editar agentes de IA.',
+      }
+    }
+
+    const { data: allAgents, error: listErr } = await userClient
+      .from('ai_agents')
+      .select('id, nome, empresa_info')
+      .eq('tenant_id', tenantId)
+      .order('criado_em', { ascending: true })
+
+    if (listErr) return { error: listErr.message }
+    if (!allAgents || allAgents.length === 0) {
+      return { error: 'Nenhum agente de IA encontrado neste workspace. Crie um agente em /agentes primeiro.' }
+    }
+
+    const reqId = typeof args.agent_id === 'string' ? args.agent_id.trim() : ''
+    const reqNome = typeof args.agent_nome === 'string' ? args.agent_nome.trim().toLowerCase() : ''
+    let targetAgent =
+      (reqId ? allAgents.find((a) => a.id === reqId) : undefined) ||
+      (reqNome
+        ? allAgents.find((a) => (a.nome || '').toLowerCase().includes(reqNome))
+        : undefined) ||
+      (allAgents.length === 1 ? allAgents[0] : undefined)
+
+    if (!targetAgent) {
+      return {
+        error: `Especifique qual agente editar. Agentes disponíveis: ${allAgents.map((a) => `${a.nome} (${a.id})`).join(', ')}`,
+      }
+    }
+
+    const patch: Record<string, unknown> = {}
+    const changes: string[] = []
+
+    if (typeof args.nome === 'string' && args.nome.trim()) {
+      patch.nome = args.nome.trim().slice(0, 120)
+      changes.push('nome')
+    }
+    if (typeof args.ativo === 'boolean') {
+      patch.ativo = args.ativo
+      changes.push(args.ativo ? 'ativado' : 'pausado')
+    }
+    if (typeof args.personalidade === 'string' && args.personalidade.trim()) {
+      patch.personalidade = args.personalidade.trim().slice(0, 120)
+      changes.push('personalidade')
+    }
+    if (typeof args.prompt === 'string' && args.prompt.trim()) {
+      patch.prompt = args.prompt.trim().slice(0, 8000)
+      changes.push('prompt')
+    }
+    if (typeof args.delay_resposta_segundos === 'number' && Number.isFinite(args.delay_resposta_segundos)) {
+      patch.delay_resposta_segundos = Math.max(0, Math.min(120, Math.round(args.delay_resposta_segundos)))
+      changes.push(`delay ${patch.delay_resposta_segundos}s`)
+    }
+    if (typeof args.mensagens_picadas === 'boolean') {
+      patch.mensagens_picadas = args.mensagens_picadas
+      changes.push(args.mensagens_picadas ? 'mensagens picadas: sim' : 'mensagens picadas: não')
+    }
+    if (typeof args.transferir_apos_minutos === 'number' && Number.isFinite(args.transferir_apos_minutos)) {
+      patch.transferir_apos_minutos = Math.max(0, Math.min(1440, Math.round(args.transferir_apos_minutos)))
+      changes.push('tempo de transbordo')
+    }
+    if (args.empresa_info && typeof args.empresa_info === 'object' && !Array.isArray(args.empresa_info)) {
+      const currentInfo =
+        targetAgent.empresa_info && typeof targetAgent.empresa_info === 'object'
+          ? (targetAgent.empresa_info as Record<string, unknown>)
+          : {}
+      patch.empresa_info = {
+        ...currentInfo,
+        ...(args.empresa_info as Record<string, unknown>),
+      }
+      changes.push('dados da empresa')
+    }
+    if (Array.isArray(args.faq)) {
+      patch.faq = args.faq
+        .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === 'object'))
+        .map((f) => ({
+          pergunta: String(f.pergunta || '').trim(),
+          resposta: String(f.resposta || '').trim(),
+        }))
+        .filter((f) => f.pergunta && f.resposta)
+      changes.push('FAQ')
+    }
+    if (Array.isArray(args.objecoes)) {
+      patch.objecoes = args.objecoes
+        .filter((o): o is Record<string, unknown> => Boolean(o && typeof o === 'object'))
+        .map((o) => ({
+          objecao: String(o.objecao || '').trim(),
+          resposta: String(o.resposta || '').trim(),
+        }))
+        .filter((o) => o.objecao && o.resposta)
+      changes.push('objeções')
+    }
+    if (Array.isArray(args.horarios)) {
+      patch.horarios = args.horarios
+      changes.push('horários')
+    }
+
+    if (Object.keys(patch).length > 0) {
+      patch.atualizado_em = new Date().toISOString()
+      const { error: updErr } = await userClient
+        .from('ai_agents')
+        .update(patch)
+        .eq('id', targetAgent.id)
+        .eq('tenant_id', tenantId)
+      if (updErr) return { error: updErr.message }
+    }
+
+    if (args.adicionar_conhecimento && typeof args.adicionar_conhecimento === 'object') {
+      const k = args.adicionar_conhecimento as Record<string, unknown>
+      const titulo = typeof k.titulo === 'string' ? k.titulo.trim() : ''
+      const conteudo = typeof k.conteudo === 'string' ? k.conteudo.trim() : ''
+      if (titulo && conteudo) {
+        const { error: kErr } = await userClient.from('agent_knowledge').insert({
+          tenant_id: tenantId,
+          agent_id: targetAgent.id,
+          titulo: titulo.slice(0, 160),
+          conteudo: conteudo.slice(0, 8000),
+        })
+        if (kErr) return { error: kErr.message }
+        changes.push(`conhecimento "${titulo}"`)
+      }
+    }
+
+    if (args.adicionar_skill && typeof args.adicionar_skill === 'object') {
+      const s = args.adicionar_skill as Record<string, unknown>
+      const nome = typeof s.nome === 'string' ? s.nome.trim() : ''
+      const descricao = typeof s.descricao === 'string' ? s.descricao.trim() : null
+      const webhookUrl = typeof s.webhook_url === 'string' ? s.webhook_url.trim() || null : null
+      if (nome) {
+        const { error: sErr } = await userClient.from('agent_skills').insert({
+          tenant_id: tenantId,
+          agent_id: targetAgent.id,
+          nome: nome.slice(0, 120),
+          descricao: descricao ? descricao.slice(0, 2000) : null,
+          webhook_url: webhookUrl,
+        })
+        if (sErr) return { error: sErr.message }
+        changes.push(`skill "${nome}"`)
+      }
+    }
+
+    if (changes.length === 0) {
+      return { error: 'Nenhuma alteração válida foi informada para o agente.' }
+    }
+
+    const finalNome = typeof patch.nome === 'string' ? patch.nome : targetAgent.nome
+    actionsTaken.push({
+      tool: 'editar_agente_ia',
+      label: 'Agente de IA atualizado',
+      detail: `${finalNome}: ${changes.join(', ')}`,
+      route: '/agentes',
+    })
+
+    return { ok: true, agent_id: targetAgent.id, nome: finalNome, alteracoes: changes }
+  }
+
+  if (toolName === 'listar_fluxos') {
+    const { data, error } = await userClient
+      .from('automation_flows')
+      .select('id, nome, descricao, gatilho, ativo, definicao, execucoes_total, ultima_execucao_em')
+      .eq('tenant_id', tenantId)
+      .order('criado_em', { ascending: false })
+
+    if (error) return { error: error.message }
+
+    actionsTaken.push({
+      tool: 'listar_fluxos',
+      label: 'Fluxos consultados',
+      detail: `${(data || []).length} fluxo(s) encontrado(s)`,
+      route: '/fluxos',
+    })
+
+    return { total: (data || []).length, fluxos: data || [] }
+  }
+
+  if (toolName === 'gerenciar_fluxo') {
+    if (!canManageWorkspace) {
+      return { error: 'Somente Owner, Admin ou Gestor do workspace podem alterar fluxos de automação.' }
+    }
+
+    const acao = String(args.acao || '').trim()
+    const flowId = typeof args.flow_id === 'string' ? args.flow_id.trim() : ''
+    const nome = typeof args.nome === 'string' ? args.nome.trim() : ''
+
+    const resolveExistingFlow = async () => {
+      const { data: flows } = await userClient
+        .from('automation_flows')
+        .select('id, nome, descricao, gatilho, ativo, definicao')
+        .eq('tenant_id', tenantId)
+      if (!flows || flows.length === 0) return null
+      if (flowId) return flows.find((f) => f.id === flowId) || null
+      if (nome) {
+        const lower = nome.toLowerCase()
+        return (
+          flows.find((f) => f.nome.toLowerCase() === lower) ||
+          flows.find((f) => f.nome.toLowerCase().includes(lower)) ||
+          null
+        )
+      }
+      return null
+    }
+
+    if (acao === 'criar') {
+      if (!nome) return { error: 'Informe um nome para criar o fluxo.' }
+      const rawTrigger = typeof args.gatilho === 'string' ? args.gatilho.trim() : 'palavra_chave'
+      const gatilho = VALID_FLOW_TRIGGERS.has(rawTrigger) ? rawTrigger : 'palavra_chave'
+      const matchedStage =
+        typeof args.mover_stage_nome === 'string' ? findStage(args.mover_stage_nome) : null
+
+      const definicao = {
+        version: 1,
+        condicao: {
+          palavra_chave: typeof args.palavra_chave === 'string' ? args.palavra_chave.trim() : '',
+        },
+        acoes: {
+          mensagem: typeof args.mensagem === 'string' ? args.mensagem.trim() : '',
+          adicionar_tag: typeof args.adicionar_tag === 'string' ? args.adicionar_tag.trim() : '',
+          mover_stage_id: matchedStage?.id || null,
+          pausar_ia: Boolean(args.pausar_ia),
+        },
+      }
+
+      const { data: created, error: insErr } = await userClient
+        .from('automation_flows')
+        .insert({
+          tenant_id: tenantId,
+          nome: nome.slice(0, 120),
+          descricao: typeof args.descricao === 'string' ? args.descricao.trim() || null : null,
+          gatilho,
+          ativo: typeof args.ativo === 'boolean' ? args.ativo : true,
+          definicao,
+        })
+        .select('id, nome, gatilho, ativo')
+        .single()
+
+      if (insErr) return { error: insErr.message }
+
+      actionsTaken.push({
+        tool: 'gerenciar_fluxo',
+        label: 'Fluxo criado',
+        detail: `${created.nome} (${created.gatilho})`,
+        route: '/fluxos',
+      })
+
+      return { ok: true, fluxo: created }
+    }
+
+    const existing = await resolveExistingFlow()
+    if (!existing) {
+      return { error: 'Fluxo não encontrado neste workspace. Liste os fluxos primeiro para conferir o ID ou nome.' }
+    }
+
+    if (acao === 'excluir') {
+      const { error: delErr } = await userClient
+        .from('automation_flows')
+        .delete()
+        .eq('id', existing.id)
+        .eq('tenant_id', tenantId)
+      if (delErr) return { error: delErr.message }
+
+      actionsTaken.push({
+        tool: 'gerenciar_fluxo',
+        label: 'Fluxo excluído',
+        detail: existing.nome,
+        route: '/fluxos',
+      })
+      return { ok: true, excluido: existing.nome }
+    }
+
+    if (acao === 'alternar_status') {
+      const nextAtivo = typeof args.ativo === 'boolean' ? args.ativo : !existing.ativo
+      const { error: upErr } = await userClient
+        .from('automation_flows')
+        .update({ ativo: nextAtivo, atualizado_em: new Date().toISOString() })
+        .eq('id', existing.id)
+        .eq('tenant_id', tenantId)
+      if (upErr) return { error: upErr.message }
+
+      actionsTaken.push({
+        tool: 'gerenciar_fluxo',
+        label: nextAtivo ? 'Fluxo ativado' : 'Fluxo pausado',
+        detail: existing.nome,
+        route: '/fluxos',
+      })
+      return { ok: true, id: existing.id, nome: existing.nome, ativo: nextAtivo }
+    }
+
+    if (acao === 'editar') {
+      const currentDef =
+        existing.definicao && typeof existing.definicao === 'object'
+          ? (existing.definicao as {
+              version?: number
+              condicao?: Record<string, unknown>
+              acoes?: Record<string, unknown>
+            })
+          : { version: 1, condicao: {}, acoes: {} }
+
+      const nextCondicao = { ...(currentDef.condicao || {}) }
+      const nextAcoes = { ...(currentDef.acoes || {}) }
+      if (typeof args.palavra_chave === 'string') nextCondicao.palavra_chave = args.palavra_chave.trim()
+      if (typeof args.mensagem === 'string') nextAcoes.mensagem = args.mensagem.trim()
+      if (typeof args.adicionar_tag === 'string') nextAcoes.adicionar_tag = args.adicionar_tag.trim()
+      if (typeof args.pausar_ia === 'boolean') nextAcoes.pausar_ia = args.pausar_ia
+      if (typeof args.mover_stage_nome === 'string') {
+        const st = findStage(args.mover_stage_nome)
+        if (st) nextAcoes.mover_stage_id = st.id
+      }
+
+      const patch: Record<string, unknown> = {
+        definicao: { version: 1, condicao: nextCondicao, acoes: nextAcoes },
+        atualizado_em: new Date().toISOString(),
+      }
+      if (nome) patch.nome = nome.slice(0, 120)
+      if (typeof args.descricao === 'string') patch.descricao = args.descricao.trim() || null
+      if (typeof args.gatilho === 'string' && VALID_FLOW_TRIGGERS.has(args.gatilho.trim())) {
+        patch.gatilho = args.gatilho.trim()
+      }
+      if (typeof args.ativo === 'boolean') patch.ativo = args.ativo
+
+      const { error: upErr } = await userClient
+        .from('automation_flows')
+        .update(patch)
+        .eq('id', existing.id)
+        .eq('tenant_id', tenantId)
+      if (upErr) return { error: upErr.message }
+
+      actionsTaken.push({
+        tool: 'gerenciar_fluxo',
+        label: 'Fluxo atualizado',
+        detail: String(patch.nome || existing.nome),
+        route: '/fluxos',
+      })
+      return { ok: true, id: existing.id, nome: String(patch.nome || existing.nome) }
+    }
+
+    return { error: `Ação inválida para fluxo: ${acao}` }
+  }
+
+  if (toolName === 'atualizar_configuracoes_crm') {
+    if (!canManageWorkspace) {
+      return {
+        error: 'Somente Owner, Admin ou Gestor do workspace podem alterar configurações do CRM.',
+      }
+    }
+
+    const updatedParts: string[] = []
+    const tenantPatch: Record<string, unknown> = {}
+
+    if (typeof args.ia_ativa === 'boolean') {
+      tenantPatch.ia_ativa = args.ia_ativa
+      updatedParts.push(args.ia_ativa ? 'IA global ativada' : 'IA global pausada')
+    }
+    if (typeof args.timezone === 'string' && args.timezone.trim()) {
+      tenantPatch.timezone = args.timezone.trim().slice(0, 80)
+      updatedParts.push(`fuso ${tenantPatch.timezone}`)
+    }
+    if (typeof args.business_segment === 'string' && args.business_segment.trim()) {
+      tenantPatch.business_segment = args.business_segment.trim().slice(0, 120)
+      updatedParts.push('segmento')
+    }
+    if (typeof args.human_takeover_mensagem === 'string' && args.human_takeover_mensagem.trim()) {
+      const { data: currTenant } = await userClient
+        .from('tenants')
+        .select('crm_preferences')
+        .eq('id', tenantId)
+        .maybeSingle()
+      const currPrefs =
+        currTenant?.crm_preferences && typeof currTenant.crm_preferences === 'object'
+          ? (currTenant.crm_preferences as Record<string, unknown>)
+          : {}
+      const currHandoff =
+        currPrefs.human_takeover_config && typeof currPrefs.human_takeover_config === 'object'
+          ? (currPrefs.human_takeover_config as Record<string, unknown>)
+          : {}
+      tenantPatch.crm_preferences = {
+        ...currPrefs,
+        human_takeover_config: {
+          ...currHandoff,
+          mensagem: args.human_takeover_mensagem.trim().slice(0, 600),
+        },
+      }
+      updatedParts.push('mensagem de transbordo')
+    }
+
+    if (Object.keys(tenantPatch).length > 0) {
+      tenantPatch.atualizado_em = new Date().toISOString()
+      const { error: tErr } = await userClient
+        .from('tenants')
+        .update(tenantPatch)
+        .eq('id', tenantId)
+      if (tErr) return { error: tErr.message }
+    }
+
+    if (typeof args.stage_nome === 'string' && args.stage_nome.trim()) {
+      const stage = findStage(args.stage_nome)
+      if (!stage) {
+        return {
+          error: `Estágio "${args.stage_nome}" não encontrado. Válidos: ${stages.map((s) => s.nome).join(', ')}`,
+        }
+      }
+      const stagePatch: Record<string, unknown> = {}
+      if (typeof args.nova_descricao === 'string') stagePatch.objetivo = args.nova_descricao.trim()
+      if (typeof args.regras_ia === 'string') stagePatch.regras_ia = args.regras_ia.trim()
+      if (typeof args.criterio_avanco === 'string') stagePatch.criterio_avanco = args.criterio_avanco.trim()
+      if (typeof args.dias_esfriar === 'number' && Number.isFinite(args.dias_esfriar)) {
+        stagePatch.dias_esfriar = Math.max(0, Math.min(365, Math.round(args.dias_esfriar)))
+      }
+      if (Object.keys(stagePatch).length > 0) {
+        const { error: stErr } = await userClient
+          .from('pipeline_stages')
+          .update(stagePatch)
+          .eq('id', stage.id)
+          .eq('tenant_id', tenantId)
+        if (stErr) return { error: stErr.message }
+        updatedParts.push(`estágio "${stage.nome}"`)
+      }
+    }
+
+    if (updatedParts.length === 0) {
+      return { error: 'Nenhuma configuração válida foi informada.' }
+    }
+
+    actionsTaken.push({
+      tool: 'atualizar_configuracoes_crm',
+      label: 'Configurações atualizadas',
+      detail: updatedParts.join(', '),
+      route: typeof args.stage_nome === 'string' ? '/funil' : '/configuracoes',
+    })
+
+    return { ok: true, alteracoes: updatedParts }
+  }
+
+  if (toolName === 'propor_integracao') {
+    const rawList = Array.isArray(args.provedores) ? args.provedores : []
+    const reason =
+      typeof args.motivo === 'string' && args.motivo.trim()
+        ? args.motivo.trim().slice(0, 220)
+        : 'Recomendada para automatizar este processo diretamente no CRM.'
+
+    const proposals: IntegrationProposal[] = []
+    const seen = new Set<string>()
+    for (const rawId of rawList) {
+      const id = String(rawId || '').trim().toLowerCase()
+      if (!id || seen.has(id)) continue
+      const meta = INTEGRATION_CATALOG[id]
+      if (!meta) continue
+      seen.add(id)
+      const statusInfo = integrationStatusMap.get(meta.channelKey)
+      proposals.push({
+        id: meta.id,
+        name: meta.name,
+        description: meta.description,
+        reason,
+        connected: statusInfo?.status === 'connected',
+        category: meta.category,
+        authType: meta.authType,
+      })
+    }
+
+    if (proposals.length === 0) {
+      return { error: 'Nenhum provedor válido foi informado para propor.' }
+    }
+
+    actionsTaken.push({
+      tool: 'propor_integracao',
+      label: 'Integração recomendada',
+      detail: proposals.map((p) => p.name).join(', '),
+      route: '/integracoes',
+      integration_proposals: proposals,
+    })
+
+    return { ok: true, propostas: proposals }
   }
 
   return { error: `Ferramenta desconhecida: ${toolName}` }
@@ -499,7 +1483,7 @@ async function runLlmWithTools(params: {
   } = params
 
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 25000)
+  const timer = setTimeout(() => controller.abort(), 28000)
 
   try {
     if (provider === 'openai' || provider === 'openai_compatible') {
@@ -519,7 +1503,7 @@ async function runLlmWithTools(params: {
         },
       }))
 
-      for (let round = 0; round < 3; round++) {
+      for (let round = 0; round < 4; round++) {
         const res = await fetch(`${base}/chat/completions`, {
           method: 'POST',
           signal: controller.signal,
@@ -531,9 +1515,9 @@ async function runLlmWithTools(params: {
             model,
             messages,
             tools: openAiTools,
-            tool_choice: round < 2 ? 'auto' : 'none',
+            tool_choice: round < 3 ? 'auto' : 'none',
             max_tokens: maxOutputTokens,
-            temperature: 0.4,
+            temperature: 0.35,
           }),
         })
 
@@ -546,7 +1530,7 @@ async function runLlmWithTools(params: {
         if (!choice) throw new Error('Resposta vazia do provedor de IA')
 
         const toolCalls = Array.isArray(choice.tool_calls) ? choice.tool_calls : []
-        if (toolCalls.length === 0 || round === 2) {
+        if (toolCalls.length === 0 || round === 3) {
           return String(choice.content || '').trim()
         }
 
@@ -577,7 +1561,7 @@ async function runLlmWithTools(params: {
 
     if (provider === 'gemini') {
       const base = normalizeBaseUrl(baseUrl, 'https://generativelanguage.googleapis.com/v1beta')
-      const url = `${base}/models/${encodeURIComponent(model)}:generateContent`
+      let activeModel = model.replace(/^models\//, '')
 
       const contents: Array<Record<string, unknown>> = [
         ...history.map((h) => ({
@@ -597,17 +1581,15 @@ async function runLlmWithTools(params: {
         },
       ]
 
-      for (let round = 0; round < 3; round++) {
+      for (let round = 0; round < 4; round++) {
         const payload: Record<string, unknown> = {
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents,
-          generationConfig: { maxOutputTokens, temperature: 0.4 },
+          generationConfig: { maxOutputTokens, temperature: 0.35 },
         }
-        if (round < 2) {
-          payload.tools = geminiTools
-        }
+        if (round < 3) payload.tools = geminiTools
 
-        const res = await fetch(url, {
+        let res = await fetch(`${base}/models/${encodeURIComponent(activeModel)}:generateContent`, {
           method: 'POST',
           signal: controller.signal,
           headers: {
@@ -616,6 +1598,19 @@ async function runLlmWithTools(params: {
           },
           body: JSON.stringify(payload),
         })
+
+        if (res.status === 404 && activeModel !== 'gemini-flash-lite-latest') {
+          activeModel = 'gemini-flash-lite-latest'
+          res = await fetch(`${base}/models/${encodeURIComponent(activeModel)}:generateContent`, {
+            method: 'POST',
+            signal: controller.signal,
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey,
+            },
+            body: JSON.stringify(payload),
+          })
+        }
 
         const data = await res.json().catch(() => ({}))
         if (!res.ok) {
@@ -626,12 +1621,11 @@ async function runLlmWithTools(params: {
         const parts = Array.isArray(candidateContent?.parts) ? candidateContent.parts : []
         const fnCalls = parts.filter((p: Record<string, unknown>) => p.functionCall)
 
-        if (fnCalls.length === 0 || round === 2) {
-          const text = parts
+        if (fnCalls.length === 0 || round === 3) {
+          return parts
             .map((p: Record<string, unknown>) => (typeof p.text === 'string' ? p.text : ''))
             .join('\n')
             .trim()
-          return text
         }
 
         contents.push({ role: 'model', parts })
@@ -666,16 +1660,14 @@ async function runLlmWithTools(params: {
         input_schema: t.parameters,
       }))
 
-      for (let round = 0; round < 3; round++) {
+      for (let round = 0; round < 4; round++) {
         const payload: Record<string, unknown> = {
           model,
           max_tokens: maxOutputTokens,
           system: systemPrompt,
           messages,
         }
-        if (round < 2) {
-          payload.tools = anthropicTools
-        }
+        if (round < 3) payload.tools = anthropicTools
 
         const res = await fetch(`${base}/messages`, {
           method: 'POST',
@@ -696,13 +1688,12 @@ async function runLlmWithTools(params: {
         const blocks = Array.isArray(data?.content) ? data.content : []
         const toolUses = blocks.filter((b: Record<string, unknown>) => b.type === 'tool_use')
 
-        if (toolUses.length === 0 || round === 2) {
-          const text = blocks
+        if (toolUses.length === 0 || round === 3) {
+          return blocks
             .filter((b: Record<string, unknown>) => b.type === 'text')
             .map((b: Record<string, unknown>) => String(b.text || ''))
             .join('\n')
             .trim()
-          return text
         }
 
         messages.push({ role: 'assistant', content: blocks })
@@ -755,12 +1746,8 @@ Deno.serve(async (req) => {
     const rawMessage = typeof body.message === 'string' ? body.message.trim() : ''
     const charCount = [...rawMessage].length
 
-    if (!tenantId) {
-      return jsonResponse({ error: 'tenant_id é obrigatório' }, 400)
-    }
-    if (charCount === 0) {
-      return jsonResponse({ error: 'Digite uma mensagem antes de enviar' }, 400)
-    }
+    if (!tenantId) return jsonResponse({ error: 'tenant_id é obrigatório' }, 400)
+    if (charCount === 0) return jsonResponse({ error: 'Digite uma mensagem antes de enviar' }, 400)
     if (charCount > 1000) {
       return jsonResponse(
         { error: `Mensagem excede o limite de 1.000 caracteres (${charCount} enviados).` },
@@ -774,21 +1761,14 @@ Deno.serve(async (req) => {
     }
 
     const admin = createClient(supabaseUrl, serviceKey)
+    const llmConfig = await resolveLlmConfig(admin)
 
-    const { data: settings, error: settingsErr } = await admin
-      .from('platform_ai_settings')
-      .select('provider, model, base_url, api_key_encrypted, ativo, max_output_tokens')
-      .eq('id', true)
-      .maybeSingle()
-
-    if (settingsErr) throw settingsErr
-
-    if (!settings || !settings.ativo || !settings.api_key_encrypted) {
+    if (!llmConfig) {
       return jsonResponse(
         {
           code: 'AI_DISABLED',
           error:
-            'A OS Intelligence ainda não foi ativada ou configurada pelo Super Administrador.',
+            'O Assistente Flowik ainda não possui uma chave de API de LLM configurada. Configure em Administração (/admin) ou nos segredos do Supabase (GEMINI_API_KEY / OPENAI_API_KEY).',
         },
         503
       )
@@ -836,7 +1816,7 @@ Deno.serve(async (req) => {
             usage: quotaRes,
             error:
               remaining === 0
-                ? 'Você atingiu sua cota semanal de 1.000 caracteres na OS Intelligence.'
+                ? 'Você atingiu sua cota semanal de 1.000 caracteres no Assistente Flowik.'
                 : `Sua mensagem tem ${charCount} caracteres, mas restam apenas ${remaining} na sua cota semanal.`,
           },
           429
@@ -844,7 +1824,6 @@ Deno.serve(async (req) => {
       }
       quotaConsumed = true
 
-      // Validar ou criar thread pertencente ao próprio usuário + tenant
       let threadId = incomingThreadId
       let threadTitle = rawMessage.slice(0, 56)
 
@@ -863,7 +1842,6 @@ Deno.serve(async (req) => {
         threadTitle = existingThread.titulo
       }
 
-      // Ler contexto estrito do workspace via userClient (RLS ativa)
       const [
         profileRes,
         memberRes,
@@ -874,6 +1852,7 @@ Deno.serve(async (req) => {
         apptsRes,
         sessionsRes,
         agentsRes,
+        flowsRes,
         historyRes,
       ] = await Promise.all([
         userClient.from('profiles').select('nome, is_super_admin').eq('id', userId).maybeSingle(),
@@ -885,12 +1864,12 @@ Deno.serve(async (req) => {
           .maybeSingle(),
         userClient
           .from('tenants')
-          .select('nome, plano, timezone, ia_ativa, business_segment, commercial_info')
+          .select('organization_id, nome, plano, timezone, ia_ativa, business_segment, commercial_info')
           .eq('id', tenantId)
           .single(),
         userClient
           .from('pipeline_stages')
-          .select('id, nome, ordem, tipo')
+          .select('id, nome, ordem, tipo, objetivo, regras_ia, criterio_avanco, dias_esfriar, temperatura_padrao')
           .eq('tenant_id', tenantId)
           .order('ordem', { ascending: true }),
         userClient
@@ -908,20 +1887,29 @@ Deno.serve(async (req) => {
           .limit(20),
         userClient
           .from('appointments')
-          .select('id, titulo, inicio, fim, status, contact_id')
+          .select('id, titulo, inicio, fim, status, contact_id, google_event_id')
           .eq('tenant_id', tenantId)
           .order('inicio', { ascending: false })
           .limit(10),
         userClient
           .from('whatsapp_sessions')
-          .select('session_name, nome_perfil, numero, status')
+          .select('status, phone_last4, connected_at')
           .eq('tenant_id', tenantId)
           .limit(5),
         userClient
           .from('ai_agents')
-          .select('nome, tipo, ativo')
+          .select(
+            'id, nome, tipo, ativo, personalidade, delay_resposta_segundos, mensagens_picadas, transferir_apos_minutos, prompt, empresa_info, faq, objecoes'
+          )
           .eq('tenant_id', tenantId)
+          .order('criado_em', { ascending: true })
           .limit(10),
+        userClient
+          .from('automation_flows')
+          .select('id, nome, gatilho, ativo, descricao')
+          .eq('tenant_id', tenantId)
+          .order('criado_em', { ascending: false })
+          .limit(20),
         threadId
           ? userClient
               .from('ai_chat_messages')
@@ -933,17 +1921,70 @@ Deno.serve(async (req) => {
           : Promise.resolve({ data: [] as Array<{ role: string; conteudo: string }> }),
       ])
 
-      const stages = (stagesRes.data || []) as Array<{ id: string; nome: string; ordem: number; tipo: string }>
+      const organizationId = (tenantRes.data?.organization_id as string | null) ?? null
+      const timeZone = String(tenantRes.data?.timezone || 'America/Sao_Paulo')
+      const memberRole = String(memberRes.data?.role || 'agente')
+      const isSuperAdmin = Boolean(profileRes.data?.is_super_admin)
+      const canManageWorkspace =
+        isSuperAdmin || ['owner', 'admin', 'gestor'].includes(memberRole)
+
+      const integrationStatusMap = new Map<string, { status: string; syncEnabled: boolean }>()
+      if (organizationId) {
+        const { data: intRows } = await admin
+          .from('channel_integrations')
+          .select('channel, status, sync_enabled')
+          .eq('organization_id', organizationId)
+        for (const r of intRows || []) {
+          integrationStatusMap.set(String(r.channel), {
+            status: String(r.status || 'disconnected'),
+            syncEnabled: Boolean(r.sync_enabled),
+          })
+        }
+      }
+
+      const stages = (stagesRes.data || []) as StageRow[]
       const stageMap = new Map(stages.map((s) => [s.id, s.nome]))
+
+      const integrationsSummary = Object.values(INTEGRATION_CATALOG).map((item) => ({
+        id: item.id,
+        nome: item.name,
+        conectado: integrationStatusMap.get(item.channelKey)?.status === 'connected',
+      }))
 
       const compactContext = {
         usuario: {
           nome: profileRes.data?.nome || userData.user.email || 'Operador',
-          email: userData.user.email,
-          papel_no_workspace: memberRes.data?.role || 'agente',
+          papel_no_workspace: memberRole,
+          pode_gerenciar_configuracoes: canManageWorkspace,
         },
-        workspace: tenantRes.data || { id: tenantId },
-        estagios_funil: stages.map((s) => ({ nome: s.nome, tipo: s.tipo })),
+        workspace: {
+          id: tenantId,
+          nome: tenantRes.data?.nome,
+          plano: tenantRes.data?.plano,
+          timezone: timeZone,
+          ia_ativa: tenantRes.data?.ia_ativa,
+          segmento: tenantRes.data?.business_segment,
+        },
+        estagios_funil: stages.map((s) => ({
+          nome: s.nome,
+          tipo: s.tipo,
+          objetivo: s.objetivo,
+          regras_ia: s.regras_ia,
+        })),
+        agentes_ia: (agentsRes.data || []).map((a) => ({
+          id: a.id,
+          nome: a.nome,
+          ativo: a.ativo,
+          personalidade: a.personalidade,
+          delay_resposta_segundos: a.delay_resposta_segundos,
+          mensagens_picadas: a.mensagens_picadas,
+          prompt_resumo: String(a.prompt || '').slice(0, 600),
+          tem_empresa_info: Boolean(a.empresa_info && Object.keys(a.empresa_info as object).length > 0),
+          qtd_faq: Array.isArray(a.faq) ? a.faq.length : 0,
+          qtd_objecoes: Array.isArray(a.objecoes) ? a.objecoes.length : 0,
+        })),
+        fluxos_automacao: flowsRes.data || [],
+        integracoes: integrationsSummary,
         leads_recentes: (leadsRes.data || []).map((c) => ({
           id: c.id,
           nome: c.nome,
@@ -951,45 +1992,48 @@ Deno.serve(async (req) => {
           empresa: c.empresa,
           canal: c.canal,
           valor_estimado: c.valor_estimado,
-          custo: c.custo,
           estagio: c.stage_id ? stageMap.get(c.stage_id) || 'Sem estágio' : 'Sem estágio',
           tags: c.tags,
           ia_pausada: c.ia_pausada,
-          ultima_msg_em: c.ultima_msg_em,
           ultima_msg_preview: c.ultima_msg_preview,
         })),
         produtos_ativos: productsRes.data || [],
         agendamentos_recentes: apptsRes.data || [],
         canais_whatsapp: sessionsRes.data || [],
-        agentes_ia_atendimento: agentsRes.data || [],
-        data_hora_atual_brasilia: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
+        data_hora_atual: new Date().toLocaleString('pt-BR', { timeZone }),
       }
 
-      const systemPrompt = `Você é a **OS Intelligence**, a assistente comercial executiva integrada ao CRM FLOWIK.
-Você atende exclusivamente o usuário autenticado dentro do workspace atual. NUNCA invente dados de contatos, preços, datas ou resultados que não estejam no contexto abaixo ou retornados pelas ferramentas.
+      const systemPrompt = `Você é o **Assistente Flowik**, o copiloto executivo multi-tenant integrado ao CRM Flowik.
+Você atende exclusivamente o usuário autenticado dentro do workspace atual. NUNCA invente dados de contatos, preços, datas, IDs ou configurações que não estejam no contexto ou retornados pelas ferramentas.
 
-Suas responsabilidades:
-1. Analisar o funil comercial, identificar leads quentes, oportunidades paradas, ROI por canal e sugerir próximos passos práticos.
-2. Consultar produtos/serviços do workspace para montar propostas, scripts de abordagem no WhatsApp, follow-ups e quebra de objeções.
-3. Executar ações reais no CRM via ferramentas (tools) quando o usuário solicitar: criar leads, atualizar estágio/valores/notas de leads, criar agendamentos e consultar métricas.
-4. Orientar o usuário pelas páginas do CRM quando útil, citando o nome e caminho exato:
-   - Dashboard (/dashboard)
-   - Inbox Omnichannel (/inbox)
-   - Contatos & Pipeline (/contatos)
-   - Agenda (/agenda)
-   - Ligações com IA (/chamadas)
-   - Agentes & Roteadores IA (/roteadores)
-   - Campanhas (/campanhas)
-   - Conexões & Canais (/conexoes)
-   - Produtos & Serviços (/produtos)
-   - Relatórios (/relatorios)
-   - Consumo & Faturamento (/consumo)
-   - Configurações (/configuracoes)
+O que você pode fazer com ferramentas reais:
+1. Consultar e analisar leads, funil, ROI por canal e produtos (\`buscar_leads\`, \`resumo_pipeline\`, \`consultar_produtos\`).
+2. Criar e atualizar leads e criar agendamentos (\`criar_lead\`, \`atualizar_lead\`, \`criar_agendamento\`).
+3. Consultar e EDITAR Agentes de IA completos (\`listar_agentes_ia\`, \`editar_agente_ia\`): prompt de introdução, personalidade, delay de resposta em segundos, mensagens picadas (Sim/Não), dados da empresa, FAQ, objeções, horários, conhecimentos e skills.
+4. Listar, criar, editar, ativar/pausar e excluir fluxos de automação (\`listar_fluxos\`, \`gerenciar_fluxo\`).
+5. Alterar configurações gerais do CRM e regras de estágios do funil (\`atualizar_configuracoes_crm\`).
+6. Propor integrações exibindo cards clicáveis direto no chat (\`propor_integracao\`). Use quando o usuário pedir para conectar um provedor ou quando uma integração (ex.: Google Calendar para agenda, Google Sheets para planilhas, WhatsApp para atendimento, Notion, Webhooks, Telegram, Instagram Direct, Facebook Messenger) destravar o resultado desejado.
+
+Rotas oficiais do CRM:
+- Dashboard (/dashboard)
+- Inbox (/inbox)
+- Leads (/leads)
+- Pipeline (/pipeline)
+- Funil (/funil)
+- Agenda (/agenda)
+- Agentes de IA (/agentes)
+- Fluxos (/fluxos)
+- Activities (/activities)
+- Conexões (/conexoes)
+- Integrações (/integracoes)
+- Equipe (/equipe)
+- Configurações (/configuracoes)
 
 Regras de resposta:
-- Responda sempre em Português do Brasil, de forma objetiva, consultiva e orientada a vendas.
-- Formate valores em R$ (Real Brasileiro) e datas no padrão DD/MM/AAAA HH:mm.
-- Se executar uma ação via ferramenta, confirme exatamente o que foi alterado no banco.
+- Responda sempre em Português do Brasil, de forma objetiva, prática e cordial.
+- Formate valores em R$ e datas em DD/MM/AAAA HH:mm.
+- Ao executar uma alteração, confirme exatamente o que foi atualizado.
+- Nunca exponha chaves, tokens, URLs internas ou dados de outros workspaces.
 
 Contexto atual do Workspace (somente este tenant):
 ${JSON.stringify(compactContext)}`
@@ -1002,22 +2046,31 @@ ${JSON.stringify(compactContext)}`
           content: m.conteudo,
         }))
 
-      const apiKey = await decryptSecret(settings.api_key_encrypted)
       const actionsTaken: ActionRecord[] = []
-
       let assistantReply = ''
       try {
         assistantReply = await runLlmWithTools({
-          provider: settings.provider as AIProvider,
-          model: settings.model,
-          baseUrl: settings.base_url,
-          apiKey,
-          maxOutputTokens: settings.max_output_tokens,
+          provider: llmConfig.provider,
+          model: llmConfig.model,
+          baseUrl: llmConfig.baseUrl,
+          apiKey: llmConfig.apiKey,
+          maxOutputTokens: llmConfig.maxOutputTokens,
           systemPrompt,
           history,
           userMessage: rawMessage,
           executeTool: (name, args) =>
-            executeCrmTool(name, args, userClient, tenantId, stages, actionsTaken),
+            executeCrmTool({
+              toolName: name,
+              args,
+              userClient,
+              tenantId,
+              organizationId,
+              timeZone,
+              canManageWorkspace,
+              stages,
+              integrationStatusMap,
+              actionsTaken,
+            }),
         })
       } catch (llmErr) {
         if (quotaConsumed) {
@@ -1027,7 +2080,7 @@ ${JSON.stringify(compactContext)}`
         return jsonResponse(
           {
             error: isTimeout
-              ? 'A OS Intelligence demorou mais de 25s para responder. Seus caracteres não foram descontados.'
+              ? 'O Assistente Flowik demorou mais de 28s para responder. Seus caracteres não foram descontados.'
               : llmErr instanceof Error
                 ? `Erro no provedor de IA: ${llmErr.message}. Seus caracteres foram estornados.`
                 : 'Falha ao consultar o provedor de IA.',

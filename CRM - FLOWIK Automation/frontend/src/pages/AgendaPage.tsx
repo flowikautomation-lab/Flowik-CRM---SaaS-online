@@ -37,6 +37,7 @@ import {
   ChevronRight,
   MessageSquare,
   Plus,
+  RefreshCw,
   SlidersHorizontal,
   X,
 } from 'lucide-react'
@@ -126,6 +127,7 @@ export function AgendaPage() {
   const [saving, setSaving] = useState(false)
   const [googleCalConnected, setGoogleCalConnected] = useState<boolean | null>(null)
   const [googleCalEmail, setGoogleCalEmail] = useState<string | null>(null)
+  const [syncingGoogle, setSyncingGoogle] = useState(false)
 
   const loadGoogleCalendarStatus = async () => {
     if (!currentTenant?.organization_id) return
@@ -248,6 +250,66 @@ export function AgendaPage() {
     return eachDayOfInterval({ start, end })
   }, [refDate, view])
 
+  const unsyncedCount = useMemo(() => {
+    const cutoff = Date.now() - 24 * 60 * 60 * 1000
+    return appointments.filter(
+      (a) =>
+        !a.google_event_id &&
+        (a.status === 'agendado' || a.status === 'confirmado') &&
+        new Date(a.fim).getTime() >= cutoff
+    ).length
+  }, [appointments])
+
+  const handleSyncGoogle = async () => {
+    if (!currentTenant) return
+    setSyncingGoogle(true)
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (currentTenant.organization_id) {
+        headers['x-organization-id'] = currentTenant.organization_id
+      }
+      const res = await fetch('/api/agenda/appointments/sync', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+        body: JSON.stringify({ tenant_id: currentTenant.id }),
+      })
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string
+        connected?: boolean
+        synced?: number
+        failed?: number
+        totalPending?: number
+        lastError?: string | null
+      }
+      if (!res.ok) {
+        throw new Error(data.error || 'Falha ao sincronizar com o Google Calendar.')
+      }
+      if (data.connected === false) {
+        setGoogleCalConnected(false)
+        toast.warning(data.lastError || 'Google Calendar não está conectado. Reconecte em Integrações.')
+        return
+      }
+      if ((data.synced || 0) > 0 && (data.failed || 0) === 0) {
+        toast.success(
+          `${data.synced} agendamento${data.synced === 1 ? '' : 's'} sincronizado${data.synced === 1 ? '' : 's'} com o Google Calendar.`
+        )
+      } else if ((data.failed || 0) > 0) {
+        toast.warning(
+          data.lastError ||
+            `${data.synced || 0} sincronizado(s) e ${data.failed} com erro no Google Calendar.`
+        )
+      } else {
+        toast.info('Todos os agendamentos ativos já estão sincronizados com o Google Calendar.')
+      }
+      await loadData()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao sincronizar com o Google Calendar.')
+    } finally {
+      setSyncingGoogle(false)
+    }
+  }
+
   const activeFilterCount = (origemFilter !== 'all' ? 1 : 0) + (statusFilter !== 'all' ? 1 : 0)
 
   const handleSave = async (e: React.FormEvent) => {
@@ -355,9 +417,26 @@ export function AgendaPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {googleCalConnected === true ? (
-              <StatusBadge tone="success" dot>
-                Google Calendar{googleCalEmail ? ` · ${googleCalEmail}` : ' conectado'}
-              </StatusBadge>
+              <>
+                <StatusBadge tone="success" dot>
+                  Google Calendar{googleCalEmail ? ` · ${googleCalEmail}` : ' conectado'}
+                </StatusBadge>
+                <FintechButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleSyncGoogle()}
+                  disabled={syncingGoogle}
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingGoogle ? 'animate-spin' : ''}`} />
+                  <span>
+                    {syncingGoogle
+                      ? 'Sincronizando...'
+                      : unsyncedCount > 0
+                        ? `Sincronizar Google (${unsyncedCount})`
+                        : 'Sincronizar Google'}
+                  </span>
+                </FintechButton>
+              </>
             ) : googleCalConnected === false ? (
               <FintechButton variant="secondary" size="sm" onClick={() => navigate('/integracoes')}>
                 Conectar Google Calendar
@@ -526,8 +605,10 @@ export function AgendaPage() {
                             <StatusBadge tone={apt.origem === 'ia' ? 'info' : 'neutral'}>
                               {apt.origem === 'ia' ? 'IA' : 'Humano'}
                             </StatusBadge>
-                            {apt.google_event_id && (
-                              <StatusBadge tone="success">Google Calendar</StatusBadge>
+                            {apt.google_event_id ? (
+                              <StatusBadge tone="success">Sincronizado no Google Calendar</StatusBadge>
+                            ) : (
+                              <StatusBadge tone="neutral">Apenas no CRM</StatusBadge>
                             )}
                           </div>
                           <p className="text-[13px] text-[var(--crm-text-muted)] tabular-nums">
@@ -636,10 +717,17 @@ export function AgendaPage() {
             onSubmit={handleSave}
             className="w-full max-w-md bg-[var(--crm-surface)] rounded-2xl border border-[var(--crm-border)] p-6 space-y-4"
           >
-            <div className="flex items-center justify-between border-b border-[var(--crm-border)] pb-3">
-              <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
-                {editing.id ? 'Detalhes do agendamento' : 'Novo agendamento'}
-              </h2>
+            <div className="flex items-center justify-between border-b border-[var(--crm-border)] pb-3 gap-2">
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                  {editing.id ? 'Detalhes do agendamento' : 'Novo agendamento'}
+                </h2>
+                {editing.id && (
+                  <StatusBadge tone={editing.google_event_id ? 'success' : 'neutral'}>
+                    {editing.google_event_id ? 'Sincronizado no Google Calendar' : 'Apenas no CRM'}
+                  </StatusBadge>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setEditing(null)}

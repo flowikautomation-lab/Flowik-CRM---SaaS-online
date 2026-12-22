@@ -330,6 +330,24 @@ async function recordCalendarSyncStatus(
   }
 }
 
+async function readGoogleApiErrorMessage(res: Response): Promise<string | null> {
+  try {
+    const body = (await res.json()) as {
+      error?: { message?: string; status?: string } | string
+    }
+    const raw =
+      typeof body?.error === "string"
+        ? body.error
+        : typeof body?.error?.message === "string"
+          ? body.error.message
+          : null
+    if (!raw) return null
+    return raw.replace(/\s+/g, " ").trim().slice(0, 180)
+  } catch {
+    return null
+  }
+}
+
 export async function createGoogleCalendarEventDetailed(
   admin: SupabaseClient,
   organizationId: string,
@@ -381,12 +399,14 @@ export async function createGoogleCalendarEventDetailed(
   }
 
   if (!res.ok) {
-    const msg =
+    const apiMsg = await readGoogleApiErrorMessage(res);
+    const baseMsg =
       res.status === 401
         ? "Autorização do Google Calendar expirou. Reconecte em Integrações."
         : res.status === 403
         ? "Sem permissão para criar eventos no Google Calendar."
         : `Google Calendar retornou erro HTTP ${res.status}.`;
+    const msg = apiMsg ? `${baseMsg} (${apiMsg})` : baseMsg;
     await recordCalendarSyncStatus(admin, organizationId, msg);
     return { ok: false, error: msg };
   }
@@ -470,7 +490,9 @@ export async function updateGoogleCalendarEventForOrg(
   }
 
   if (!res.ok) {
-    const msg = `Google Calendar retornou erro HTTP ${res.status} ao atualizar evento.`;
+    const apiMsg = await readGoogleApiErrorMessage(res);
+    const baseMsg = `Google Calendar retornou erro HTTP ${res.status} ao atualizar evento.`;
+    const msg = apiMsg ? `${baseMsg} (${apiMsg})` : baseMsg;
     await recordCalendarSyncStatus(admin, organizationId, msg);
     return { ok: false, error: msg };
   }

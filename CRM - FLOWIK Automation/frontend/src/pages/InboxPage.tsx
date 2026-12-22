@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { format, isToday, isYesterday } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { supabase } from '@/lib/supabase'
+import { splitAiMessageBubbles } from '@/lib/inboxSplit'
 import { useTenant } from '@/contexts/TenantContext'
 import { useAuth } from '@/contexts/AuthContext'
 import type { Tables } from '@/types/database'
@@ -867,6 +868,47 @@ export function InboxPage() {
                     {group.items.map((msg) => {
                       const isLead = msg.remetente === 'lead'
                       const isIA = msg.remetente === 'ia'
+                      const rawText = (msg.conteudo || '').trim()
+                      const isPlaceholder =
+                        Boolean(msg.media_url) &&
+                        (rawText === '[imagem]' ||
+                          rawText === '[audio]' ||
+                          rawText === '[pdf]' ||
+                          rawText === '[outro]')
+                      const aiBubbles =
+                        isIA && msg.tipo === 'texto' && !msg.media_url
+                          ? splitAiMessageBubbles(rawText)
+                          : []
+
+                      if (aiBubbles.length > 1) {
+                        return (
+                          <div key={msg.id} className="flex justify-end">
+                            <div className="max-w-[72%] flex flex-col items-end gap-1.5">
+                              {aiBubbles.map((chunk, idx) => (
+                                <div
+                                  key={`${msg.id}-part-${idx}`}
+                                  className="rounded-2xl px-4 py-2.5 space-y-1 bg-[var(--crm-surface-2)] text-[var(--crm-text)] border border-[var(--crm-border-strong)]"
+                                >
+                                  {idx === 0 && (
+                                    <div className="flex items-center gap-1.5 text-[12px] font-medium opacity-80">
+                                      <Bot className="w-3.5 h-3.5" />
+                                      <span>Assistente IA</span>
+                                    </div>
+                                  )}
+                                  <p className="text-[14px] leading-[21px] whitespace-pre-wrap break-words">
+                                    {chunk}
+                                  </p>
+                                  {idx === aiBubbles.length - 1 && (
+                                    <div className="text-right text-[11px] opacity-65 tabular-nums">
+                                      {msg.enviada_em ? format(new Date(msg.enviada_em), 'HH:mm') : ''}
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )
+                      }
 
                       return (
                         <div
@@ -953,21 +995,11 @@ export function InboxPage() {
                               </div>
                             )}
 
-                            {(() => {
-                              const rawText = (msg.conteudo || '').trim()
-                              const isPlaceholder =
-                                Boolean(msg.media_url) &&
-                                (rawText === '[imagem]' ||
-                                  rawText === '[audio]' ||
-                                  rawText === '[pdf]' ||
-                                  rawText === '[outro]')
-                              if (isPlaceholder) return null
-                              return (
-                                <p className="text-[14px] leading-[21px] whitespace-pre-wrap break-words">
-                                  {rawText || 'Mensagem sem conteúdo'}
-                                </p>
-                              )
-                            })()}
+                            {!isPlaceholder && (
+                              <p className="text-[14px] leading-[21px] whitespace-pre-wrap break-words">
+                                {rawText || 'Mensagem sem conteúdo'}
+                              </p>
+                            )}
 
                             <div className="text-right text-[11px] opacity-65 tabular-nums">
                               {msg.enviada_em ? format(new Date(msg.enviada_em), 'HH:mm') : ''}

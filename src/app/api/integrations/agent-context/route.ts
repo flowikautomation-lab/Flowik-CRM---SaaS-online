@@ -49,12 +49,7 @@ function eqConst(a: string, b: string): boolean {
   return crypto.timingSafeEqual(ba, bb);
 }
 
-/**
- * POST /api/integrations/agent-context
- * Server-to-server endpoint used by `n8n-crm-bridge` to read connected integrations
- * (Google Sheets, Notion) and mirror outbound actions (Google Calendar, Sheets, Notion).
- */
-export async function POST(req: NextRequest) {
+function isAuthorizedInternalRequest(req: NextRequest): boolean {
   const provided = req.headers.get("x-flowik-bridge-secret") || "";
   const validSecrets = [
     readServerEnv("N8N_BRIDGE_SECRET"),
@@ -62,7 +57,27 @@ export async function POST(req: NextRequest) {
     readServerEnv("N8N_WEBHOOK_HMAC_SECRET"),
   ].filter((s): s is string => Boolean(s));
 
-  if (validSecrets.length === 0 || !provided || !validSecrets.some((s) => eqConst(provided, s))) {
+  if (provided && validSecrets.some((s) => eqConst(provided, s))) {
+    return true;
+  }
+
+  const authHeader = req.headers.get("authorization") || "";
+  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  const serviceRoleKey = readServerEnv("SUPABASE_SERVICE_ROLE_KEY") || "";
+  if (bearer && serviceRoleKey && eqConst(bearer, serviceRoleKey)) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * POST /api/integrations/agent-context
+ * Server-to-server endpoint used by `n8n-crm-bridge` and `crm-ai-assistant` to read
+ * connected integrations (Google Sheets, Notion) and mirror outbound actions (Google Calendar, Sheets, Notion).
+ */
+export async function POST(req: NextRequest) {
+  if (!isAuthorizedInternalRequest(req)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 

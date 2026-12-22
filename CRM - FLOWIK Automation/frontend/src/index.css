@@ -31,6 +31,11 @@
     --crm-warning: #ffbd4c;
     --crm-warning-text: #ffbd4c;
     --crm-warning-soft: rgba(255, 189, 76, 0.14);
+    --crm-warning-border: rgba(255, 189, 76, 0.35);
+    --crm-purple: #a855f7;
+    --crm-purple-text: #d8b4fe;
+    --crm-purple-soft: rgba(168, 85, 247, 0.16);
+    --crm-purple-border: rgba(168, 85, 247, 0.38);
     --crm-danger: #df1c41;
     --crm-danger-text: #ed8296;
     --crm-danger-soft: rgba(223, 28, 65, 0.14);
@@ -94,6 +99,11 @@
     --crm-warning: #d98218;
     --crm-warning-text: #854d0e;
     --crm-warning-soft: #fff6e0;
+    --crm-warning-border: #eab308;
+    --crm-purple: #7e22ce;
+    --crm-purple-text: #6b21a8;
+    --crm-purple-soft: #f5f3ff;
+    --crm-purple-border: #c4b5fd;
     --crm-danger: #df1c41;
     --crm-danger-text: #95122b;
     --crm-danger-soft: #feeff2;

@@ -123,6 +123,7 @@ export function AppLayout() {
   const messageNotifs = useMessageNotifications({
     tenantId: currentTenant?.id,
     onOpenContact: (contactId) => navigate(`/inbox?contato=${contactId}`),
+    onOpenActivities: () => navigate('/activities'),
   })
 
   const supportDismissKey = `flowik:support-card-dismissed:${user?.id || 'anonymous'}`
@@ -386,6 +387,8 @@ export function AppLayout() {
                   const locked = Boolean(
                     pageSlug && item.path !== '/admin' && !isPageUnlocked(pageSlug)
                   )
+                  const activitiesBadge =
+                    item.path === '/activities' ? messageNotifs.pendingActivitiesCount : 0
                   return (
                     <NavLink
                       key={item.path}
@@ -395,7 +398,9 @@ export function AppLayout() {
                         isCompact
                           ? locked
                             ? `${item.label} — Disponível nos planos`
-                            : item.label
+                            : activitiesBadge > 0
+                              ? `${item.label} (${activitiesBadge} pendente${activitiesBadge === 1 ? '' : 's'})`
+                              : item.label
                           : locked
                           ? 'Disponível nos planos'
                           : undefined
@@ -403,7 +408,7 @@ export function AppLayout() {
                       aria-label={isCompact ? item.label : undefined}
                       className={({ isActive }) =>
                         isCompact
-                          ? `flex items-center justify-center h-9 w-full rounded-[10px] transition-colors ${
+                          ? `relative flex items-center justify-center h-9 w-full rounded-[10px] transition-colors ${
                               isActive
                                 ? 'bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)]'
                                 : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)]'
@@ -419,6 +424,20 @@ export function AppLayout() {
                         <Icon className="w-[17px] h-[17px] stroke-[1.75] shrink-0" />
                         {!isCompact && <span className="truncate">{item.label}</span>}
                       </span>
+                      {!isCompact && activitiesBadge > 0 && !locked && (
+                        <span
+                          aria-label={`${activitiesBadge} pendência${activitiesBadge === 1 ? '' : 's'}`}
+                          className="min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--crm-warning)] text-[#0d0d12] text-[11px] font-semibold inline-flex items-center justify-center tabular-nums shrink-0"
+                        >
+                          {activitiesBadge > 99 ? '99+' : activitiesBadge}
+                        </span>
+                      )}
+                      {isCompact && activitiesBadge > 0 && !locked && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--crm-warning)]"
+                        />
+                      )}
                       {!isCompact && locked && (
                         <Lock className="w-3.5 h-3.5 shrink-0 opacity-65" aria-label="Disponível nos planos" />
                       )}
@@ -754,7 +773,7 @@ export function AppLayout() {
                     Ativar notificações?
                   </p>
                   <p className="text-[12px] leading-[17px] text-[var(--crm-text-muted)]">
-                    Receba alertas com som de novas mensagens mesmo em outras abas ou fora do app.
+                    Receba alertas com som de novas mensagens e revisões da IA mesmo em outras abas.
                   </p>
                 </div>
                 <button
@@ -870,7 +889,7 @@ export function AppLayout() {
                     Nenhuma notificação por enquanto
                   </p>
                   <p className="text-[12px] text-[var(--crm-text-subtle)]">
-                    Novas mensagens recebidas aparecerão aqui com som.
+                    Novas mensagens e revisões da IA aparecerão aqui com som.
                   </p>
                 </div>
               ) : (
@@ -882,16 +901,28 @@ export function AppLayout() {
                       onClick={() => {
                         messageNotifs.markRead(item.id)
                         setNotificationsOpen(false)
-                        navigate(`/inbox?contato=${item.contactId}`)
+                        if (item.kind === 'activity') {
+                          navigate('/activities')
+                        } else if (item.contactId) {
+                          navigate(`/inbox?contato=${item.contactId}`)
+                        }
                       }}
-                      className={`w-full text-left py-2.5 px-2 rounded-lg hover:bg-[var(--crm-surface-2)] transition-colors cursor-pointer space-y-0.5 ${
+                      className={`w-full text-left py-2.5 px-2 rounded-lg hover:bg-[var(--crm-surface-2)] transition-colors cursor-pointer space-y-1 ${
                         item.read ? 'opacity-70' : ''
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[13px] font-semibold text-[var(--crm-text)] truncate">
                           {!item.read && (
-                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--crm-accent)] mr-1.5 align-middle" />
+                            <span
+                              className={`inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle ${
+                                item.kind === 'activity'
+                                  ? item.transbordoTipo === 'nao_soube_responder'
+                                    ? 'bg-[var(--crm-purple)]'
+                                    : 'bg-[var(--crm-warning)]'
+                                  : 'bg-[var(--crm-accent)]'
+                              }`}
+                            />
                           )}
                           {item.senderName}
                         </span>
@@ -902,6 +933,17 @@ export function AppLayout() {
                           })}
                         </span>
                       </div>
+                      {item.kind === 'activity' && (
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                            item.transbordoTipo === 'nao_soube_responder'
+                              ? 'bg-[var(--crm-purple-soft)] text-[var(--crm-purple-text)] border-[var(--crm-purple-border)]'
+                              : 'bg-[var(--crm-warning-soft)] text-[var(--crm-warning-text)] border-[var(--crm-warning-border)]'
+                          }`}
+                        >
+                          {item.transbordoTipo === 'nao_soube_responder' ? 'Dúvida IA' : 'Ajuda IA'}
+                        </span>
+                      )}
                       <p className="text-[12px] text-[var(--crm-text-muted)] truncate">
                         {item.preview}
                       </p>

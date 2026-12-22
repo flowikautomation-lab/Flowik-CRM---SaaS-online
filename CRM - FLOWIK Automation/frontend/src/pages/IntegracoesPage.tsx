@@ -626,6 +626,19 @@ export function IntegracoesPage() {
     setSearchParams(next, { replace: true })
   }, [loadIntegrations, searchParams, setSearchParams])
 
+  useEffect(() => {
+    if (loading) return
+    const openId = searchParams.get('open')
+    if (!openId) return
+    const targetApp = CATALOG_APPS.find((a) => a.id === openId)
+    if (targetApp && targetApp.availability === 'active') {
+      openAppModal(targetApp)
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('open')
+    setSearchParams(next, { replace: true })
+  }, [loading, searchParams, setSearchParams])
+
   const getAppState = useCallback(
     (app: CatalogApp) => {
       const primaryDto =

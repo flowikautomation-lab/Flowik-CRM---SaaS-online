@@ -58,8 +58,12 @@ async function authorizeAppointmentAccess(
     readServerEnv("FLOWIK_INTERNAL_DISPATCH_SECRET"),
     readServerEnv("N8N_WEBHOOK_HMAC_SECRET"),
   ].filter((s): s is string => Boolean(s));
+  const authHeader = req.headers.get("authorization") || "";
+  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  const serviceRoleKey = readServerEnv("SUPABASE_SERVICE_ROLE_KEY") || "";
   const isInternal = Boolean(
-    bridgeHeader && secrets.some((secret) => eqConst(bridgeHeader, secret))
+    (bridgeHeader && secrets.some((secret) => eqConst(bridgeHeader, secret))) ||
+      (bearer && serviceRoleKey && eqConst(bearer, serviceRoleKey))
   );
   if (isInternal) return { ok: true, isInternal: true };
 

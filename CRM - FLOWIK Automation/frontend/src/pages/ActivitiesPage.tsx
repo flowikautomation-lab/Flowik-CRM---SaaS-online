@@ -38,21 +38,21 @@ type FilterTab = 'pendentes' | 'ajuda' | 'nao_soube' | 'resolvidos'
 
 function ActivitiesSkeleton() {
   return (
-    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5" aria-busy="true" aria-label="Carregando transbordos">
-      <div className="flex items-center justify-between gap-4">
+    <div className="p-4 sm:p-6 lg:p-7 max-w-[1440px] mx-auto space-y-5" aria-busy="true" aria-label="Carregando transbordos">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-2">
           <SkeletonBlock className="h-[31px] w-40" />
-          <SkeletonBlock className="h-[20px] w-96" />
+          <SkeletonBlock className="h-[20px] w-72 max-w-full" />
         </div>
-        <SkeletonBlock className="h-10 w-40 rounded-lg" />
+        <SkeletonBlock className="h-10 w-40 rounded-lg shrink-0" />
       </div>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[1, 2, 3, 4].map((i) => (
           <SkeletonBlock key={i} className="h-24 rounded-2xl" />
         ))}
       </div>
       <SkeletonBlock className="h-16 rounded-2xl" />
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         {[1, 2, 3, 4].map((i) => (
           <SkeletonBlock key={i} className="h-44 rounded-2xl" />
         ))}
@@ -127,7 +127,7 @@ export function ActivitiesPage() {
     void loadData()
   }, [loadData])
 
-  // Realtime updates when AI triggers a new handoff card
+  // Realtime updates when AI triggers or updates a handoff card (toast/sound/browser alert handled globally)
   useEffect(() => {
     if (!currentTenant) return
     const channel = supabase
@@ -140,17 +140,8 @@ export function ActivitiesPage() {
           table: 'activities',
           filter: `tenant_id=eq.${currentTenant.id}`,
         },
-        (payload) => {
+        () => {
           void loadData()
-          if (payload.eventType === 'INSERT') {
-            const row = payload.new as ActivityRow
-            const kind = getHandoffKind(row)
-            if (kind === 'nao_soube_responder') {
-              toast.warning(row.title || 'A IA não soube responder uma dúvida.')
-            } else if (kind === 'ajuda') {
-              toast.info(row.title || 'A IA solicitou ajuda humana.')
-            }
-          }
         }
       )
       .subscribe()
@@ -284,12 +275,12 @@ export function ActivitiesPage() {
   if (loading) return <ActivitiesSkeleton />
 
   return (
-    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5">
+    <div className="p-4 sm:p-6 lg:p-7 max-w-[1440px] mx-auto space-y-5">
       <PageHeader
         title="Activities"
         subtitle="Central de transbordo humano — leads em que a IA precisa de ajuda ou não soube responder"
         actions={
-          <FintechButton variant="contrast" onClick={() => setModalOpen(true)}>
+          <FintechButton variant="contrast" onClick={() => setModalOpen(true)} className="w-full sm:w-auto">
             <Plus className="w-4 h-4" />
             <span>Novo transbordo</span>
           </FintechButton>
@@ -301,64 +292,68 @@ export function ActivitiesPage() {
       ) : (
         <>
           {/* KPIs + legenda de cores */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <FintechCard className="space-y-1">
-              <p className="text-[12px] text-[var(--crm-text-muted)]">Aguardando humano</p>
-              <p className="text-[28px] font-semibold text-[var(--crm-text)] tabular-nums">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <FintechCard className="p-4 sm:p-5 space-y-1">
+              <p className="text-[12px] font-medium text-[var(--crm-text-muted)]">Aguardando humano</p>
+              <p className="text-[24px] sm:text-[28px] font-semibold text-[var(--crm-text)] tabular-nums">
                 {counts.pendentes}
               </p>
             </FintechCard>
 
-            <div className="rounded-2xl border border-[rgba(217,130,24,0.45)] bg-[rgba(217,130,24,0.08)] p-5 space-y-1">
-              <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#F59E0B]">
-                <AlertTriangle className="w-3.5 h-3.5" />
-                <span>IA precisa de ajuda</span>
+            <div className="rounded-2xl border border-[var(--crm-warning-border)] bg-[var(--crm-warning-soft)] p-4 sm:p-5 space-y-1">
+              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--crm-warning-text)]">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">IA precisa de ajuda</span>
               </div>
-              <p className="text-[28px] font-semibold text-[var(--crm-text)] tabular-nums">
+              <p className="text-[24px] sm:text-[28px] font-semibold text-[var(--crm-text)] tabular-nums">
                 {counts.ajuda}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[rgba(168,85,247,0.45)] bg-[rgba(168,85,247,0.08)] p-5 space-y-1">
-              <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#C084FC]">
-                <HelpCircle className="w-3.5 h-3.5" />
-                <span>IA não soube responder</span>
+            <div className="rounded-2xl border border-[var(--crm-purple-border)] bg-[var(--crm-purple-soft)] p-4 sm:p-5 space-y-1">
+              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--crm-purple-text)]">
+                <HelpCircle className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">IA não soube responder</span>
               </div>
-              <p className="text-[28px] font-semibold text-[var(--crm-text)] tabular-nums">
+              <p className="text-[24px] sm:text-[28px] font-semibold text-[var(--crm-text)] tabular-nums">
                 {counts.naoSoube}
               </p>
             </div>
 
-            <FintechCard className="space-y-1">
-              <p className="text-[12px] text-[var(--crm-text-muted)]">Resolvidos</p>
-              <p className="text-[28px] font-semibold text-[#40C4AA] tabular-nums">
+            <FintechCard className="p-4 sm:p-5 space-y-1">
+              <p className="text-[12px] font-medium text-[var(--crm-text-muted)]">Resolvidos</p>
+              <p className="text-[24px] sm:text-[28px] font-semibold text-[var(--crm-success-text)] tabular-nums">
                 {counts.resolvidos}
               </p>
             </FintechCard>
           </div>
 
-          <FintechCard padding="p-4" className="flex flex-wrap items-center justify-between gap-3">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
+          <FintechCard padding="p-3.5 sm:p-4" className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div className="relative w-full md:flex-1 md:max-w-sm">
               <Search className="w-4 h-4 text-[var(--crm-text-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar por lead, dúvida ou motivo..."
-                className="w-full h-9 pl-9 pr-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                className="w-full h-9 pl-9 pr-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-accent)]"
               />
             </div>
 
-            <SegmentedControl
-              options={[
-                { value: 'pendentes' as const, label: `Pendentes (${counts.pendentes})` },
-                { value: 'ajuda' as const, label: `Ajuda (${counts.ajuda})` },
-                { value: 'nao_soube' as const, label: `Dúvidas (${counts.naoSoube})` },
-                { value: 'resolvidos' as const, label: `Resolvidos (${counts.resolvidos})` },
-              ]}
-              value={tab}
-              onChange={setTab}
-            />
+            <div className="w-full md:w-auto overflow-x-auto pb-0.5 md:pb-0">
+              <div className="inline-flex min-w-max">
+                <SegmentedControl
+                  options={[
+                    { value: 'pendentes' as const, label: `Pendentes (${counts.pendentes})` },
+                    { value: 'ajuda' as const, label: `Ajuda (${counts.ajuda})` },
+                    { value: 'nao_soube' as const, label: `Dúvidas (${counts.naoSoube})` },
+                    { value: 'resolvidos' as const, label: `Resolvidos (${counts.resolvidos})` },
+                  ]}
+                  value={tab}
+                  onChange={setTab}
+                />
+              </div>
+            </div>
           </FintechCard>
 
           {filtered.length === 0 ? (
@@ -374,33 +369,39 @@ export function ActivitiesPage() {
               }
             />
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               {filtered.map((item) => {
                 const kind = getHandoffKind(item)
                 const cardStyle =
                   kind === 'nao_soube_responder'
-                    ? 'border-[rgba(168,85,247,0.45)] border-l-4 border-l-[#A855F7] bg-[rgba(168,85,247,0.08)]'
+                    ? 'border-[var(--crm-purple-border)] border-l-4 border-l-[var(--crm-purple)] bg-[var(--crm-purple-soft)]'
                     : kind === 'ajuda'
-                      ? 'border-[rgba(217,130,24,0.45)] border-l-4 border-l-[#F59E0B] bg-[rgba(217,130,24,0.08)]'
+                      ? 'border-[var(--crm-warning-border)] border-l-4 border-l-[var(--crm-warning)] bg-[var(--crm-warning-soft)]'
                       : 'border-[var(--crm-border)] bg-[var(--crm-surface)]'
+                const quoteAccent =
+                  kind === 'nao_soube_responder'
+                    ? 'border-l-[var(--crm-purple)]'
+                    : kind === 'ajuda'
+                      ? 'border-l-[var(--crm-warning)]'
+                      : 'border-l-[var(--crm-border-strong)]'
 
                 return (
                   <div
                     key={item.id}
-                    className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${cardStyle}`}
+                    className={`rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors ${cardStyle}`}
                   >
-                    <div className="space-y-2.5">
+                    <div className="space-y-2.5 min-w-0">
                       <div className="flex items-start justify-between gap-3">
-                        <div className="space-y-1 min-w-0">
+                        <div className="space-y-1.5 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             {kind === 'nao_soube_responder' ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[rgba(168,85,247,0.2)] text-[#E9D5FF] border border-[rgba(168,85,247,0.4)]">
-                                <HelpCircle className="w-3 h-3" />
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--crm-surface)] text-[var(--crm-purple-text)] border border-[var(--crm-purple-border)]">
+                                <HelpCircle className="w-3 h-3 shrink-0" />
                                 IA não soube responder
                               </span>
                             ) : kind === 'ajuda' ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[rgba(217,130,24,0.2)] text-[#FDE68A] border border-[rgba(217,130,24,0.4)]">
-                                <AlertTriangle className="w-3 h-3" />
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--crm-surface)] text-[var(--crm-warning-text)] border border-[var(--crm-warning-border)]">
+                                <AlertTriangle className="w-3 h-3 shrink-0" />
                                 IA precisa de ajuda
                               </span>
                             ) : (
@@ -408,7 +409,7 @@ export function ActivitiesPage() {
                             )}
                             {item.completed && <StatusBadge tone="success">Resolvido</StatusBadge>}
                           </div>
-                          <h3 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                          <h3 className="text-[15px] leading-[22px] font-semibold text-[var(--crm-text)] break-words">
                             {item.title || 'Atendimento pendente'}
                           </h3>
                         </div>
@@ -418,7 +419,7 @@ export function ActivitiesPage() {
                             type="button"
                             onClick={() => void handleDelete(item.id)}
                             aria-label="Excluir card"
-                            className="p-1.5 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-danger-text)] hover:bg-[var(--crm-danger-soft)] cursor-pointer shrink-0"
+                            className="p-1.5 rounded-lg text-[var(--crm-text-muted)] hover:text-[var(--crm-danger-text)] hover:bg-[var(--crm-danger-soft)] cursor-pointer shrink-0 transition-colors"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -426,9 +427,9 @@ export function ActivitiesPage() {
                       </div>
 
                       {item.contact && (
-                        <div className="flex items-center gap-1.5 text-[12px] text-[var(--crm-text-muted)]">
-                          <User className="w-3.5 h-3.5" />
-                          <span className="font-medium text-[var(--crm-text)]">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[var(--crm-text-muted)]">
+                          <User className="w-3.5 h-3.5 shrink-0" />
+                          <span className="font-semibold text-[var(--crm-text)]">
                             {item.contact.nome || item.contact.telefone || 'Contato'}
                           </span>
                           {item.contact.telefone && (
@@ -438,21 +439,23 @@ export function ActivitiesPage() {
                       )}
 
                       {item.pergunta_lead && (
-                        <div className="rounded-xl bg-black/20 border border-[var(--crm-border)] p-3 space-y-1">
-                          <p className="text-[11px] font-medium text-[var(--crm-text-subtle)]">
+                        <div
+                          className={`rounded-xl bg-[var(--crm-surface)] border border-[var(--crm-border)] border-l-[3px] ${quoteAccent} p-3 space-y-1`}
+                        >
+                          <p className="text-[11px] font-semibold text-[var(--crm-text-muted)]">
                             Pergunta do lead:
                           </p>
-                          <p className="text-[13px] text-[var(--crm-text)] whitespace-pre-wrap">
+                          <p className="text-[13px] leading-[19px] text-[var(--crm-text)] whitespace-pre-wrap break-words">
                             {item.pergunta_lead}
                           </p>
                         </div>
                       )}
 
-                      <p className="text-[13px] leading-[19px] text-[var(--crm-text-muted)]">
+                      <p className="text-[13px] leading-[20px] text-[var(--crm-text-muted)] break-words">
                         {item.motivo_ia || item.description}
                       </p>
 
-                      <p className="text-[11px] text-[var(--crm-text-subtle)] tabular-nums">
+                      <p className="text-[11px] font-medium text-[var(--crm-text-subtle)] tabular-nums">
                         {format(new Date(item.created_at), "dd 'de' MMM 'às' HH:mm", { locale: ptBR })}
                       </p>
                     </div>
@@ -462,6 +465,7 @@ export function ActivitiesPage() {
                         <FintechButton
                           variant="contrast"
                           size="sm"
+                          className="flex-1 sm:flex-none justify-center"
                           onClick={() => navigate(`/inbox?contato=${item.contact_id}`)}
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
@@ -474,6 +478,7 @@ export function ActivitiesPage() {
                             <FintechButton
                               variant="secondary"
                               size="sm"
+                              className="flex-1 sm:flex-none justify-center"
                               onClick={() => void handleResolve(item, true)}
                             >
                               <Bot className="w-3.5 h-3.5" />
@@ -483,6 +488,7 @@ export function ActivitiesPage() {
                           <FintechButton
                             variant="ghost"
                             size="sm"
+                            className="w-full sm:w-auto justify-center"
                             onClick={() => void handleResolve(item, false)}
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />

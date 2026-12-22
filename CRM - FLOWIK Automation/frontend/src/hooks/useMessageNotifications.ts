@@ -10,12 +10,16 @@ import {
 } from '@/lib/notificationSound'
 
 type MessageRow = Tables<'messages'>
+type ActivityRow = Tables<'activities'>
 
 export type BrowserNotifPermission = 'default' | 'granted' | 'denied' | 'unsupported'
 
 export interface MessageNotificationItem {
   id: string
-  contactId: string
+  kind: 'message' | 'activity'
+  contactId: string | null
+  activityId?: string
+  transbordoTipo?: 'ajuda' | 'nao_soube_responder' | null
   senderName: string
   preview: string
   createdAt: string
@@ -38,14 +42,35 @@ function formatMessagePreview(msg: Pick<MessageRow, 'tipo' | 'conteudo'>): strin
   return clean.length > 90 ? `${clean.slice(0, 90)}...` : clean
 }
 
+function resolveActivityHandoffTipo(
+  row: Pick<ActivityRow, 'transbordo_tipo' | 'activity_type'>
+): 'ajuda' | 'nao_soube_responder' | null {
+  if (row.transbordo_tipo === 'nao_soube_responder' || row.activity_type === 'transbordo_duvida') {
+    return 'nao_soube_responder'
+  }
+  if (row.transbordo_tipo === 'ajuda' || row.activity_type === 'transbordo_ajuda') {
+    return 'ajuda'
+  }
+  return null
+}
+
+function formatActivityPreview(row: ActivityRow): string {
+  const clean = (row.pergunta_lead || row.motivo_ia || row.description || row.title || '').trim()
+  if (!clean) return 'Novo card aguardando revisão humana em Activities.'
+  return clean.length > 100 ? `${clean.slice(0, 100)}...` : clean
+}
+
 export function useMessageNotifications({
   tenantId,
   onOpenContact,
+  onOpenActivities,
 }: {
   tenantId: string | null | undefined
   onOpenContact: (contactId: string) => void
+  onOpenActivities?: () => void
 }) {
   const [items, setItems] = useState<MessageNotificationItem[]>([])
+  const [pendingActivitiesCount, setPendingActivitiesCount] = useState<number>(0)
   const [browserPermission, setBrowserPermission] = useState<BrowserNotifPermission>(
     getInitialBrowserPermission
   )
@@ -53,10 +78,15 @@ export function useMessageNotifications({
   const seenIdsRef = useRef<Set<string>>(new Set())
   const contactNameCacheRef = useRef<Map<string, string>>(new Map())
   const onOpenContactRef = useRef(onOpenContact)
+  const onOpenActivitiesRef = useRef(onOpenActivities)
 
   useEffect(() => {
     onOpenContactRef.current = onOpenContact
   }, [onOpenContact])
+
+  useEffect(() => {
+    onOpenActivitiesRef.current = onOpenActivities
+  }, [onOpenActivities])
 
   useEffect(() => {
     unlockNotificationAudio()
@@ -111,13 +141,14 @@ export function useMessageNotifications({
             setItems((prev) => [
               {
                 id: msg.id,
+                kind: 'message',
                 contactId: msg.contact_id,
                 senderName,
                 preview,
                 createdAt,
                 read: false,
               },
-              ...prev.slice(0, 24),
+              ...prev.slice(0, 29),
             ])
 
             // Audible chime
@@ -165,6 +196,133 @@ export function useMessageNotifications({
       void supabase.removeChannel(channel)
     }
   }, [resolveSenderName, tenantId])
+
+  const refreshPendingActivitiesCount = useCallback(async () => {
+    if (!tenantId) {
+      setPendingActivitiesCount(0)
+      return
+    }
+    try {
+      const { count } = await supabase
+        .from('activities')
+        .select('id', { count: 'exact', head: true })
+        .eq('tenant_id', tenantId)
+        .eq('completed', false)
+      setPendingActivitiesCount(count ?? 0)
+    } catch {
+      // ignore non-critical badge refresh errors
+    }
+  }, [tenantId])
+
+  useEffect(() => {
+    if (!tenantId) {
+      setPendingActivitiesCount(0)
+      return
+    }
+
+    void refreshPendingActivitiesCount()
+
+    const channel = supabase
+      .channel(`global-activities-notif-${tenantId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'activities',
+          filter: `tenant_id=eq.${tenantId}`,
+        },
+        (payload) => {
+          void refreshPendingActivitiesCount()
+          if (payload.eventType !== 'INSERT') return
+          const row = payload.new as ActivityRow
+          if (!row || row.completed === true) return
+          const dedupeKey = `activity:${row.id}`
+          if (seenIdsRef.current.has(dedupeKey)) return
+          seenIdsRef.current.add(dedupeKey)
+
+          void (async () => {
+            const handoffTipo = resolveActivityHandoffTipo(row)
+            const contactName = row.contact_id ? await resolveSenderName(row.contact_id) : null
+            const baseLabel =
+              handoffTipo === 'nao_soube_responder'
+                ? 'IA não soube responder'
+                : handoffTipo === 'ajuda'
+                  ? 'IA precisa de ajuda'
+                  : 'Novo card em Activities'
+            const title = contactName ? `${baseLabel} · ${contactName}` : baseLabel
+            const preview = formatActivityPreview(row)
+            const createdAt = row.created_at || new Date().toISOString()
+
+            setItems((prev) => [
+              {
+                id: dedupeKey,
+                kind: 'activity',
+                contactId: row.contact_id ?? null,
+                activityId: row.id,
+                transbordoTipo: handoffTipo,
+                senderName: title,
+                preview,
+                createdAt,
+                read: false,
+              },
+              ...prev.slice(0, 29),
+            ])
+
+            playNotificationSound(false)
+
+            const openFn = () => {
+              if (onOpenActivitiesRef.current) {
+                onOpenActivitiesRef.current()
+              } else if (row.contact_id) {
+                onOpenContactRef.current(row.contact_id)
+              }
+            }
+
+            if (handoffTipo === 'ajuda') {
+              toast.warning(title, {
+                description: preview,
+                duration: 8000,
+                action: { label: 'Revisar', onClick: openFn },
+              })
+            } else {
+              toast.info(title, {
+                description: preview,
+                duration: 8000,
+                action: { label: 'Revisar', onClick: openFn },
+              })
+            }
+
+            if (
+              typeof window !== 'undefined' &&
+              'Notification' in window &&
+              Notification.permission === 'granted'
+            ) {
+              try {
+                const n = new Notification(title, {
+                  body: preview,
+                  icon: '/icon.png',
+                  badge: '/icon.png',
+                  tag: `flowik-activity-${row.id}`,
+                })
+                n.onclick = () => {
+                  window.focus()
+                  openFn()
+                  n.close()
+                }
+              } catch {
+                // ignore notification constructor errors in restricted environments
+              }
+            }
+          })()
+        }
+      )
+      .subscribe()
+
+    return () => {
+      void supabase.removeChannel(channel)
+    }
+  }, [refreshPendingActivitiesCount, resolveSenderName, tenantId])
 
   const requestBrowserPermission = useCallback(async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -216,6 +374,7 @@ export function useMessageNotifications({
   return {
     items,
     unreadCount,
+    pendingActivitiesCount,
     browserPermission,
     requestBrowserPermission,
     soundMuted,
