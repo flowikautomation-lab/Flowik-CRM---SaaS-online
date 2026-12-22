@@ -1,0 +1,108 @@
+import crypto from "crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import {
+  buildMaskedSecrets,
+  encryptChannelSecrets,
+  CHANNEL_CATALOG,
+} from "@/lib/integrations/channels";
+import {
+  exchangeGoogleCodeForTokens,
+  fetchGoogleUserEmail,
+  verifyGoogleOAuthState,
+} from "@/lib/integrations/google-oauth";
+
+/**
+ * GET /api/integrations/google/callback
+ * Exchanges the Google authorization code for access + refresh tokens, stores them
+ * encrypted in `channel_integrations`, and redirects back to `/crm/integracoes`.
+ */
+export async function GET(req: NextRequest) {
+  const origin = req.nextUrl.origin;
+  const code = req.nextUrl.searchParams.get("code");
+  const rawState = req.nextUrl.searchParams.get("state");
+  const oauthError = req.nextUrl.searchParams.get("error");
+
+  if (oauthError) {
+    return NextResponse.redirect(`${origin}/crm/integracoes?google_oauth=cancelled`);
+  }
+  if (!code || !rawState) {
+    return NextResponse.redirect(`${origin}/crm/integracoes?google_oauth=invalid_state`);
+  }
+
+  const state = verifyGoogleOAuthState(rawState);
+  if (!state) {
+    return NextResponse.redirect(`${origin}/crm/integracoes?google_oauth=invalid_state`);
+  }
+
+  const admin = createSupabaseAdminClient();
+  if (!admin) {
+    return NextResponse.redirect(
+      `${origin}/crm/integracoes?google_oauth=error&app=${encodeURIComponent(state.app)}`
+    );
+  }
+
+  try {
+    const tokens = await exchangeGoogleCodeForTokens(code, origin);
+    const connectedEmail = await fetchGoogleUserEmail(tokens.accessToken);
+    const nowIso = new Date().toISOString();
+
+    const { data: existing } = await admin
+      .from("channel_integrations")
+      .select("id, public_config, webhook_token")
+      .eq("organization_id", state.organizationId)
+      .eq("channel", state.app)
+      .maybeSingle();
+
+    const existingPublic =
+      (existing?.public_config as Record<string, unknown> | undefined) || {};
+    const nextPublicConfig: Record<string, unknown> = {
+      ...existingPublic,
+      authMethod: "oauth",
+      connectedEmail: connectedEmail || existingPublic.connectedEmail || null,
+      ...(state.app === "google_calendar"
+        ? { calendarId: String(existingPublic.calendarId || "primary") }
+        : {}),
+    };
+
+    const secretMap: Record<string, string> = {
+      accessToken: tokens.accessToken,
+      expiresAt: String(tokens.expiresAt),
+      ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
+    };
+
+    const encrypted = encryptChannelSecrets(state.organizationId, state.app, secretMap);
+    const masked = buildMaskedSecrets(secretMap);
+    const webhookToken =
+      existing?.webhook_token || crypto.randomBytes(24).toString("base64url");
+
+    await admin.from("channel_integrations").upsert(
+      {
+        organization_id: state.organizationId,
+        tenant_id: state.tenantId,
+        channel: state.app,
+        display_name: CHANNEL_CATALOG[state.app].label,
+        status: "connected",
+        public_config: nextPublicConfig,
+        secrets_encrypted: encrypted,
+        secrets_masked: masked,
+        webhook_token: webhookToken,
+        sync_enabled: true,
+        last_tested_at: nowIso,
+        last_error: null,
+        updated_by: state.userId,
+        updated_at: nowIso,
+        ...(existing ? {} : { created_by: state.userId }),
+      },
+      { onConflict: "organization_id,channel" }
+    );
+
+    return NextResponse.redirect(
+      `${origin}/crm/integracoes?google_oauth=connected&app=${encodeURIComponent(state.app)}`
+    );
+  } catch {
+    return NextResponse.redirect(
+      `${origin}/crm/integracoes?google_oauth=error&app=${encodeURIComponent(state.app)}`
+    );
+  }
+}

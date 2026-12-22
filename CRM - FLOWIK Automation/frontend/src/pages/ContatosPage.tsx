@@ -411,6 +411,18 @@ export function ContatosPage() {
     if (!currentTenant || !editingContact) return
     setSaving(true)
     try {
+      const rawTags = (editingContact.tags || []).map((t) => t.trim()).filter(Boolean)
+      const isPurchased = Boolean(editingContact.comprou)
+      const effectiveTemp = isPurchased
+        ? 'quente'
+        : editingContact.lead_temperature || null
+      const cleanedTags = effectiveTemp
+        ? [
+            ...rawTags.filter((t) => !/^temp:/i.test(t)),
+            `temp:${effectiveTemp}`,
+          ]
+        : rawTags
+
       const payload = {
         tenant_id: currentTenant.id,
         nome: editingContact.nome || null,
@@ -428,7 +440,9 @@ export function ContatosPage() {
             : null,
         empresa: editingContact.empresa || null,
         notas: editingContact.notas || null,
-        tags: (editingContact.tags || []).map((t) => t.trim()).filter(Boolean),
+        tags: cleanedTags,
+        comprou: isPurchased,
+        lead_temperature: effectiveTemp,
       }
 
       if (editingContact.id) {
@@ -1096,6 +1110,56 @@ export function ContatosPage() {
                 <h3 className="text-[13px] font-semibold text-[var(--crm-text)] border-b border-[var(--crm-border)] pb-2">
                   Segmentação e notas
                 </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                  <div className="space-y-1.5">
+                    <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                      Temperatura do lead
+                    </label>
+                    <select
+                      value={
+                        editingContact.comprou
+                          ? 'quente'
+                          : editingContact.lead_temperature ||
+                            (editingContact.id
+                              ? tempByContactId.get(editingContact.id) || ''
+                              : '')
+                      }
+                      disabled={Boolean(editingContact.comprou)}
+                      onChange={(e) =>
+                        setEditingContact({
+                          ...editingContact,
+                          lead_temperature: e.target.value || null,
+                        })
+                      }
+                      className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] disabled:opacity-60"
+                    >
+                      <option value="">Automática</option>
+                      <option value="quente">Quente</option>
+                      <option value="morno">Morno</option>
+                      <option value="frio">Frio</option>
+                    </select>
+                  </div>
+                  <label className="flex items-center gap-2.5 h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingContact.comprou)}
+                      onChange={(e) =>
+                        setEditingContact({
+                          ...editingContact,
+                          comprou: e.target.checked,
+                          lead_temperature: e.target.checked
+                            ? 'quente'
+                            : editingContact.lead_temperature,
+                        })
+                      }
+                      className="w-4 h-4 accent-[var(--crm-success)] cursor-pointer"
+                    />
+                    <span className="text-[13px] font-medium text-[var(--crm-text)]">
+                      Comprou / Cliente fechado
+                    </span>
+                  </label>
+                </div>
+
                 <div className="space-y-1.5">
                   <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
                     Tags (separadas por vírgula)

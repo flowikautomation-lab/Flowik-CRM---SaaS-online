@@ -71,9 +71,13 @@ export type Database = {
           due_at: string | null
           id: string
           lead_id: string | null
+          motivo_ia: string | null
           organization_id: string
+          pergunta_lead: string | null
+          resolvido_em: string | null
           tenant_id: string | null
           title: string | null
+          transbordo_tipo: string | null
           user_id: string | null
         }
         ComputedFields: never
@@ -87,9 +91,13 @@ export type Database = {
           due_at?: string | null
           id?: string
           lead_id?: string | null
+          motivo_ia?: string | null
           organization_id: string
+          pergunta_lead?: string | null
+          resolvido_em?: string | null
           tenant_id?: string | null
           title?: string | null
+          transbordo_tipo?: string | null
           user_id?: string | null
         }
         Update: {
@@ -102,9 +110,13 @@ export type Database = {
           due_at?: string | null
           id?: string
           lead_id?: string | null
+          motivo_ia?: string | null
           organization_id?: string
+          pergunta_lead?: string | null
+          resolvido_em?: string | null
           tenant_id?: string | null
           title?: string | null
+          transbordo_tipo?: string | null
           user_id?: string | null
         }
         Relationships: [
@@ -239,10 +251,16 @@ export type Database = {
           ativo: boolean
           atualizado_em: string
           criado_em: string
+          delay_resposta_segundos: number
+          empresa_info: Json
+          faq: Json
           horarios: NonNullable<Json>
           id: string
+          integracoes_config: Json
           nome: string
+          objecoes: Json
           personalidade: string
+          planilhas_conhecimento: Json
           prompt: string
           tenant_id: string
           tipo: string
@@ -253,10 +271,16 @@ export type Database = {
           ativo?: boolean
           atualizado_em?: string
           criado_em?: string
+          delay_resposta_segundos?: number
+          empresa_info?: Json
+          faq?: Json
           horarios?: NonNullable<Json>
           id?: string
+          integracoes_config?: Json
           nome?: string
+          objecoes?: Json
           personalidade?: string
+          planilhas_conhecimento?: Json
           prompt?: string
           tenant_id: string
           tipo: string
@@ -266,10 +290,16 @@ export type Database = {
           ativo?: boolean
           atualizado_em?: string
           criado_em?: string
+          delay_resposta_segundos?: number
+          empresa_info?: Json
+          faq?: Json
           horarios?: NonNullable<Json>
           id?: string
+          integracoes_config?: Json
           nome?: string
+          objecoes?: Json
           personalidade?: string
+          planilhas_conhecimento?: Json
           prompt?: string
           tenant_id?: string
           tipo?: string
@@ -944,6 +974,7 @@ export type Database = {
           avatar_url: string | null
           canal: string | null
           chat_id: string
+          comprou: boolean
           criado_em: string
           custo: number | null
           empresa: string | null
@@ -969,6 +1000,7 @@ export type Database = {
           avatar_url?: string | null
           canal?: string | null
           chat_id: string
+          comprou?: boolean
           criado_em?: string
           custo?: number | null
           empresa?: string | null
@@ -993,6 +1025,7 @@ export type Database = {
           avatar_url?: string | null
           canal?: string | null
           chat_id?: string
+          comprou?: boolean
           criado_em?: string
           custo?: number | null
           empresa?: string | null
@@ -1879,29 +1912,44 @@ export type Database = {
       pipeline_stages: {
         Row: {
           cor: string
+          criterio_avanco: string | null
+          dias_esfriar: number
           id: string
           is_inicial: boolean
           nome: string
+          objetivo: string | null
           ordem: number
+          regras_ia: string | null
+          temperatura_padrao: string
           tenant_id: string
           tipo: string
         }
         ComputedFields: never
         Insert: {
           cor?: string
+          criterio_avanco?: string | null
+          dias_esfriar?: number
           id?: string
           is_inicial?: boolean
           nome: string
+          objetivo?: string | null
           ordem?: number
+          regras_ia?: string | null
+          temperatura_padrao?: string
           tenant_id: string
           tipo?: string
         }
         Update: {
           cor?: string
+          criterio_avanco?: string | null
+          dias_esfriar?: number
           id?: string
           is_inicial?: boolean
           nome?: string
+          objetivo?: string | null
           ordem?: number
+          regras_ia?: string | null
+          temperatura_padrao?: string
           tenant_id?: string
           tipo?: string
         }

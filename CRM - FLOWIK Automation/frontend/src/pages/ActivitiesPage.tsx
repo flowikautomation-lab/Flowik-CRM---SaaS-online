@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { format, isPast } from 'date-fns'
+import { useNavigate } from 'react-router-dom'
+import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
@@ -15,13 +16,13 @@ import {
   SegmentedControl,
   SkeletonBlock,
   StatusBadge,
-  type BadgeTone,
 } from '@/components/ui/fintech'
 import {
-  Activity,
+  AlertTriangle,
+  Bot,
   CheckCircle2,
-  Circle,
-  Clock,
+  HelpCircle,
+  MessageSquare,
   Plus,
   Search,
   Trash2,
@@ -33,52 +34,64 @@ type ActivityRow = Tables<'activities'> & {
   contact?: { id: string; nome: string | null; telefone: string | null } | null
 }
 type ContactLite = { id: string; nome: string | null; telefone: string | null }
-type StatusTab = 'todas' | 'pendentes' | 'concluidas'
-
-const TYPE_META: Record<string, { label: string; tone: BadgeTone }> = {
-  tarefa: { label: 'Tarefa', tone: 'info' },
-  follow_up: { label: 'Follow-up', tone: 'warning' },
-  whatsapp: { label: 'WhatsApp', tone: 'success' },
-  reuniao: { label: 'Reunião', tone: 'info' },
-  ligacao: { label: 'Contato', tone: 'neutral' },
-  nota: { label: 'Nota', tone: 'neutral' },
-}
+type FilterTab = 'pendentes' | 'ajuda' | 'nao_soube' | 'resolvidos'
 
 function ActivitiesSkeleton() {
   return (
-    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5" aria-busy="true" aria-label="Carregando atividades">
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5" aria-busy="true" aria-label="Carregando transbordos">
       <div className="flex items-center justify-between gap-4">
         <div className="space-y-2">
-          <SkeletonBlock className="h-[31px] w-36" />
-          <SkeletonBlock className="h-[20px] w-80" />
+          <SkeletonBlock className="h-[31px] w-40" />
+          <SkeletonBlock className="h-[20px] w-96" />
         </div>
-        <SkeletonBlock className="h-10 w-36 rounded-lg" />
+        <SkeletonBlock className="h-10 w-40 rounded-lg" />
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[1, 2, 3, 4].map((i) => (
+          <SkeletonBlock key={i} className="h-24 rounded-2xl" />
+        ))}
       </div>
       <SkeletonBlock className="h-16 rounded-2xl" />
-      <SkeletonBlock className="h-72 rounded-2xl" />
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {[1, 2, 3, 4].map((i) => (
+          <SkeletonBlock key={i} className="h-44 rounded-2xl" />
+        ))}
+      </div>
     </div>
   )
+}
+
+function getHandoffKind(item: ActivityRow): 'ajuda' | 'nao_soube_responder' | 'manual' {
+  if (
+    item.transbordo_tipo === 'nao_soube_responder' ||
+    item.activity_type === 'transbordo_duvida'
+  ) {
+    return 'nao_soube_responder'
+  }
+  if (item.transbordo_tipo === 'ajuda' || item.activity_type === 'transbordo_ajuda') {
+    return 'ajuda'
+  }
+  return 'manual'
 }
 
 export function ActivitiesPage() {
   const { user } = useAuth()
   const { currentTenant, canManageWorkspace } = useTenant()
+  const navigate = useNavigate()
 
   const [items, setItems] = useState<ActivityRow[]>([])
   const [contacts, setContacts] = useState<ContactLite[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const [tab, setTab] = useState<StatusTab>('todas')
-  const [typeFilter, setTypeFilter] = useState('all')
+  const [tab, setTab] = useState<FilterTab>('pendentes')
   const [search, setSearch] = useState('')
 
   const [modalOpen, setModalOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [activityType, setActivityType] = useState('tarefa')
+  const [handoffType, setHandoffType] = useState<'ajuda' | 'nao_soube_responder'>('ajuda')
   const [contactId, setContactId] = useState('')
-  const [dueAt, setDueAt] = useState('')
   const [saving, setSaving] = useState(false)
 
   const loadData = useCallback(async () => {
@@ -104,7 +117,7 @@ export function ActivitiesPage() {
       setItems((aRes.data || []) as unknown as ActivityRow[])
       setContacts(cRes.data || [])
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar atividades.')
+      setError(err instanceof Error ? err.message : 'Erro ao carregar transbordos.')
     } finally {
       setLoading(false)
     }
@@ -114,38 +127,101 @@ export function ActivitiesPage() {
     void loadData()
   }, [loadData])
 
+  // Realtime updates when AI triggers a new handoff card
+  useEffect(() => {
+    if (!currentTenant) return
+    const channel = supabase
+      .channel(`activities-handoff-${currentTenant.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'activities',
+          filter: `tenant_id=eq.${currentTenant.id}`,
+        },
+        (payload) => {
+          void loadData()
+          if (payload.eventType === 'INSERT') {
+            const row = payload.new as ActivityRow
+            const kind = getHandoffKind(row)
+            if (kind === 'nao_soube_responder') {
+              toast.warning(row.title || 'A IA não soube responder uma dúvida.')
+            } else if (kind === 'ajuda') {
+              toast.info(row.title || 'A IA solicitou ajuda humana.')
+            }
+          }
+        }
+      )
+      .subscribe()
+
+    return () => {
+      void supabase.removeChannel(channel)
+    }
+  }, [currentTenant?.id, loadData])
+
+  const counts = useMemo(() => {
+    const pending = items.filter((i) => !i.completed)
+    return {
+      pendentes: pending.length,
+      ajuda: pending.filter((i) => getHandoffKind(i) === 'ajuda').length,
+      naoSoube: pending.filter((i) => getHandoffKind(i) === 'nao_soube_responder').length,
+      resolvidos: items.filter((i) => i.completed).length,
+    }
+  }, [items])
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     return items.filter((item) => {
+      const kind = getHandoffKind(item)
       if (tab === 'pendentes' && item.completed) return false
-      if (tab === 'concluidas' && !item.completed) return false
-      if (typeFilter !== 'all' && item.activity_type !== typeFilter) return false
+      if (tab === 'ajuda' && (item.completed || kind !== 'ajuda')) return false
+      if (tab === 'nao_soube' && (item.completed || kind !== 'nao_soube_responder')) return false
+      if (tab === 'resolvidos' && !item.completed) return false
       if (!q) return true
       return (
         (item.title || '').toLowerCase().includes(q) ||
         item.description.toLowerCase().includes(q) ||
+        (item.pergunta_lead || '').toLowerCase().includes(q) ||
         (item.contact?.nome || '').toLowerCase().includes(q)
       )
     })
-  }, [items, tab, typeFilter, search])
+  }, [items, tab, search])
 
-  const handleToggleComplete = async (item: ActivityRow) => {
+  const handleResolve = async (item: ActivityRow, resumeAi: boolean) => {
     if (!currentTenant) return
-    const next = !item.completed
-    setItems((prev) =>
-      prev.map((a) => (a.id === item.id ? { ...a, completed: next } : a))
-    )
+    const nowIso = new Date().toISOString()
     const { error: uErr } = await supabase
       .from('activities')
-      .update({ completed: next, completed_at: next ? new Date().toISOString() : null })
+      .update({ completed: true, completed_at: nowIso, resolvido_em: nowIso })
       .eq('id', item.id)
       .eq('tenant_id', currentTenant.id)
+
     if (uErr) {
-      setItems((prev) =>
-        prev.map((a) => (a.id === item.id ? { ...a, completed: !next } : a))
-      )
-      toast.error('Erro ao atualizar atividade.')
+      toast.error('Erro ao marcar transbordo como resolvido.')
+      return
     }
+
+    if (resumeAi && item.contact_id) {
+      await supabase
+        .from('contacts')
+        .update({ ia_pausada: false })
+        .eq('id', item.contact_id)
+        .eq('tenant_id', currentTenant.id)
+    }
+
+    setItems((prev) =>
+      prev.map((a) =>
+        a.id === item.id
+          ? { ...a, completed: true, completed_at: nowIso, resolvido_em: nowIso }
+          : a
+      )
+    )
+    toast.success(
+      resumeAi
+        ? 'Transbordo resolvido e IA retomada para este contato.'
+        : 'Transbordo marcado como resolvido.'
+    )
   }
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -157,27 +233,34 @@ export function ActivitiesPage() {
     }
     setSaving(true)
     try {
+      const activityType =
+        handoffType === 'nao_soube_responder' ? 'transbordo_duvida' : 'transbordo_ajuda'
       const { error: insErr } = await supabase.from('activities').insert({
         tenant_id: currentTenant.id,
         organization_id: currentTenant.organization_id,
         user_id: user?.id ?? null,
         contact_id: contactId || null,
         activity_type: activityType,
-        title: title.trim() || null,
+        transbordo_tipo: handoffType,
+        title:
+          title.trim() ||
+          (handoffType === 'nao_soube_responder'
+            ? 'IA não soube responder'
+            : 'IA precisa de ajuda humana'),
         description: description.trim(),
-        due_at: dueAt ? new Date(dueAt).toISOString() : null,
+        pergunta_lead: handoffType === 'nao_soube_responder' ? description.trim() : null,
+        completed: false,
       })
       if (insErr) throw insErr
-      toast.success('Atividade registrada.')
+      toast.success('Card de transbordo criado.')
       setTitle('')
       setDescription('')
-      setActivityType('tarefa')
+      setHandoffType('ajuda')
       setContactId('')
-      setDueAt('')
       setModalOpen(false)
       await loadData()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Erro ao criar atividade.')
+      toast.error(err instanceof Error ? err.message : 'Erro ao criar card.')
     } finally {
       setSaving(false)
     }
@@ -191,11 +274,11 @@ export function ActivitiesPage() {
       .eq('id', id)
       .eq('tenant_id', currentTenant.id)
     if (dErr) {
-      toast.error('Erro ao excluir atividade.')
+      toast.error('Erro ao excluir card.')
       return
     }
     setItems((prev) => prev.filter((a) => a.id !== id))
-    toast.success('Atividade removida.')
+    toast.success('Card removido.')
   }
 
   if (loading) return <ActivitiesSkeleton />
@@ -204,11 +287,11 @@ export function ActivitiesPage() {
     <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5">
       <PageHeader
         title="Activities"
-        subtitle="Linha do tempo de tarefas, follow-ups e interações com seus leads"
+        subtitle="Central de transbordo humano — leads em que a IA precisa de ajuda ou não soube responder"
         actions={
           <FintechButton variant="contrast" onClick={() => setModalOpen(true)}>
             <Plus className="w-4 h-4" />
-            <span>Nova atividade</span>
+            <span>Novo transbordo</span>
           </FintechButton>
         }
       />
@@ -217,37 +300,61 @@ export function ActivitiesPage() {
         <ErrorStateCard description={error} onRetry={() => void loadData()} />
       ) : (
         <>
-          <FintechCard padding="p-4" className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
-              <div className="relative flex-1 min-w-[200px] max-w-xs">
-                <Search className="w-4 h-4 text-[var(--crm-text-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar atividade ou lead..."
-                  className="w-full h-9 pl-9 pr-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
-                />
+          {/* KPIs + legenda de cores */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <FintechCard className="space-y-1">
+              <p className="text-[12px] text-[var(--crm-text-muted)]">Aguardando humano</p>
+              <p className="text-[28px] font-semibold text-[var(--crm-text)] tabular-nums">
+                {counts.pendentes}
+              </p>
+            </FintechCard>
+
+            <div className="rounded-2xl border border-[rgba(217,130,24,0.45)] bg-[rgba(217,130,24,0.08)] p-5 space-y-1">
+              <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#F59E0B]">
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>IA precisa de ajuda</span>
               </div>
-              <select
-                value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
-              >
-                <option value="all">Todos os tipos</option>
-                {Object.entries(TYPE_META).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v.label}
-                  </option>
-                ))}
-              </select>
+              <p className="text-[28px] font-semibold text-[var(--crm-text)] tabular-nums">
+                {counts.ajuda}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[rgba(168,85,247,0.45)] bg-[rgba(168,85,247,0.08)] p-5 space-y-1">
+              <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#C084FC]">
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>IA não soube responder</span>
+              </div>
+              <p className="text-[28px] font-semibold text-[var(--crm-text)] tabular-nums">
+                {counts.naoSoube}
+              </p>
+            </div>
+
+            <FintechCard className="space-y-1">
+              <p className="text-[12px] text-[var(--crm-text-muted)]">Resolvidos</p>
+              <p className="text-[28px] font-semibold text-[#40C4AA] tabular-nums">
+                {counts.resolvidos}
+              </p>
+            </FintechCard>
+          </div>
+
+          <FintechCard padding="p-4" className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
+              <Search className="w-4 h-4 text-[var(--crm-text-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar por lead, dúvida ou motivo..."
+                className="w-full h-9 pl-9 pr-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+              />
             </div>
 
             <SegmentedControl
               options={[
-                { value: 'todas' as const, label: 'Todas' },
-                { value: 'pendentes' as const, label: 'Pendentes' },
-                { value: 'concluidas' as const, label: 'Concluídas' },
+                { value: 'pendentes' as const, label: `Pendentes (${counts.pendentes})` },
+                { value: 'ajuda' as const, label: `Ajuda (${counts.ajuda})` },
+                { value: 'nao_soube' as const, label: `Dúvidas (${counts.naoSoube})` },
+                { value: 'resolvidos' as const, label: `Resolvidos (${counts.resolvidos})` },
               ]}
               value={tab}
               onChange={setTab}
@@ -256,96 +363,138 @@ export function ActivitiesPage() {
 
           {filtered.length === 0 ? (
             <EmptyStateCard
-              icon={Activity}
-              title="Nenhuma atividade encontrada"
-              description="Crie uma tarefa ou registre um follow-up vinculado a um lead para não perder nenhuma oportunidade."
+              icon={CheckCircle2}
+              title="Nenhum transbordo nesta fila"
+              description="Quando o agente de IA precisar de apoio humano ou não souber responder uma pergunta de um lead, o card aparecerá automaticamente aqui colorido por tipo."
               action={
-                <FintechButton variant="contrast" onClick={() => setModalOpen(true)}>
+                <FintechButton variant="secondary" onClick={() => setModalOpen(true)}>
                   <Plus className="w-4 h-4" />
-                  <span>Registrar atividade</span>
+                  <span>Registrar transbordo manual</span>
                 </FintechButton>
               }
             />
           ) : (
-            <FintechCard padding="p-0 overflow-hidden">
-              <div className="divide-y divide-[var(--crm-border)]">
-                {filtered.map((item) => {
-                  const meta = TYPE_META[item.activity_type] || {
-                    label: item.activity_type,
-                    tone: 'neutral' as BadgeTone,
-                  }
-                  const overdue = Boolean(item.due_at && !item.completed && isPast(new Date(item.due_at)))
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {filtered.map((item) => {
+                const kind = getHandoffKind(item)
+                const cardStyle =
+                  kind === 'nao_soube_responder'
+                    ? 'border-[rgba(168,85,247,0.45)] border-l-4 border-l-[#A855F7] bg-[rgba(168,85,247,0.08)]'
+                    : kind === 'ajuda'
+                      ? 'border-[rgba(217,130,24,0.45)] border-l-4 border-l-[#F59E0B] bg-[rgba(217,130,24,0.08)]'
+                      : 'border-[var(--crm-border)] bg-[var(--crm-surface)]'
 
-                  return (
-                    <div
-                      key={item.id}
-                      className="px-5 py-4 flex items-start justify-between gap-4 hover:bg-[var(--crm-surface-2)]/50 transition-colors"
-                    >
-                      <div className="flex items-start gap-3 min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleComplete(item)}
-                          aria-label={item.completed ? 'Marcar como pendente' : 'Marcar como concluída'}
-                          className="mt-0.5 text-[var(--crm-text-subtle)] hover:text-[#40C4AA] cursor-pointer transition-colors"
-                        >
-                          {item.completed ? (
-                            <CheckCircle2 className="w-5 h-5 text-[#40C4AA]" />
-                          ) : (
-                            <Circle className="w-5 h-5" />
-                          )}
-                        </button>
+                return (
+                  <div
+                    key={item.id}
+                    className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${cardStyle}`}
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-3">
                         <div className="space-y-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <p
-                              className={`text-[14px] font-semibold ${
-                                item.completed
-                                  ? 'line-through text-[var(--crm-text-subtle)]'
-                                  : 'text-[var(--crm-text)]'
-                              }`}
-                            >
-                              {item.title || meta.label}
-                            </p>
-                            <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
-                            {overdue && <StatusBadge tone="danger">Atrasada</StatusBadge>}
-                          </div>
-                          <p className="text-[13px] text-[var(--crm-text-muted)]">
-                            {item.description}
-                          </p>
-                          <div className="flex flex-wrap items-center gap-3 text-[12px] text-[var(--crm-text-subtle)]">
-                            {item.contact && (
-                              <span className="inline-flex items-center gap-1">
-                                <User className="w-3.5 h-3.5" />
-                                {item.contact.nome || item.contact.telefone || 'Lead'}
+                            {kind === 'nao_soube_responder' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[rgba(168,85,247,0.2)] text-[#E9D5FF] border border-[rgba(168,85,247,0.4)]">
+                                <HelpCircle className="w-3 h-3" />
+                                IA não soube responder
                               </span>
-                            )}
-                            {item.due_at && (
-                              <span className={`inline-flex items-center gap-1 tabular-nums ${overdue ? 'text-[var(--crm-danger-text)]' : ''}`}>
-                                <Clock className="w-3.5 h-3.5" />
-                                Prazo: {format(new Date(item.due_at), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
+                            ) : kind === 'ajuda' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[rgba(217,130,24,0.2)] text-[#FDE68A] border border-[rgba(217,130,24,0.4)]">
+                                <AlertTriangle className="w-3 h-3" />
+                                IA precisa de ajuda
                               </span>
+                            ) : (
+                              <StatusBadge tone="neutral">Atividade</StatusBadge>
                             )}
-                            <span className="tabular-nums">
-                              Criada em {format(new Date(item.created_at), "dd 'de' MMM, HH:mm", { locale: ptBR })}
-                            </span>
+                            {item.completed && <StatusBadge tone="success">Resolvido</StatusBadge>}
                           </div>
+                          <h3 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                            {item.title || 'Atendimento pendente'}
+                          </h3>
                         </div>
+
+                        {canManageWorkspace && (
+                          <button
+                            type="button"
+                            onClick={() => void handleDelete(item.id)}
+                            aria-label="Excluir card"
+                            className="p-1.5 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-danger-text)] hover:bg-[var(--crm-danger-soft)] cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
 
-                      {canManageWorkspace && (
-                        <button
-                          type="button"
-                          onClick={() => void handleDelete(item.id)}
-                          aria-label="Excluir atividade"
-                          className="p-1.5 rounded-lg text-[var(--crm-danger-text)] hover:bg-[var(--crm-danger-soft)] cursor-pointer shrink-0"
+                      {item.contact && (
+                        <div className="flex items-center gap-1.5 text-[12px] text-[var(--crm-text-muted)]">
+                          <User className="w-3.5 h-3.5" />
+                          <span className="font-medium text-[var(--crm-text)]">
+                            {item.contact.nome || item.contact.telefone || 'Contato'}
+                          </span>
+                          {item.contact.telefone && (
+                            <span className="tabular-nums">· {item.contact.telefone}</span>
+                          )}
+                        </div>
+                      )}
+
+                      {item.pergunta_lead && (
+                        <div className="rounded-xl bg-black/20 border border-[var(--crm-border)] p-3 space-y-1">
+                          <p className="text-[11px] font-medium text-[var(--crm-text-subtle)]">
+                            Pergunta do lead:
+                          </p>
+                          <p className="text-[13px] text-[var(--crm-text)] whitespace-pre-wrap">
+                            {item.pergunta_lead}
+                          </p>
+                        </div>
+                      )}
+
+                      <p className="text-[13px] leading-[19px] text-[var(--crm-text-muted)]">
+                        {item.motivo_ia || item.description}
+                      </p>
+
+                      <p className="text-[11px] text-[var(--crm-text-subtle)] tabular-nums">
+                        {format(new Date(item.created_at), "dd 'de' MMM 'às' HH:mm", { locale: ptBR })}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[var(--crm-border)]">
+                      {item.contact_id && (
+                        <FintechButton
+                          variant="contrast"
+                          size="sm"
+                          onClick={() => navigate(`/inbox?contato=${item.contact_id}`)}
                         >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>Assumir no Inbox</span>
+                        </FintechButton>
+                      )}
+                      {!item.completed && (
+                        <>
+                          {item.contact_id && (
+                            <FintechButton
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => void handleResolve(item, true)}
+                            >
+                              <Bot className="w-3.5 h-3.5" />
+                              <span>Resolver e retomar IA</span>
+                            </FintechButton>
+                          )}
+                          <FintechButton
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void handleResolve(item, false)}
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Marcar resolvido</span>
+                          </FintechButton>
+                        </>
                       )}
                     </div>
-                  )
-                })}
-              </div>
-            </FintechCard>
+                  </div>
+                )
+              })}
+            </div>
           )}
         </>
       )}
@@ -356,12 +505,14 @@ export function ActivitiesPage() {
           onClick={() => setModalOpen(false)}
         >
           <form
-            onSubmit={handleCreate}
+            onSubmit={(e) => void handleCreate(e)}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-[460px] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-[18px] font-semibold text-[var(--crm-text)]">Nova atividade</h2>
+              <h2 className="text-[18px] font-semibold text-[var(--crm-text)]">
+                Novo card de transbordo
+              </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
@@ -372,48 +523,31 @@ export function ActivitiesPage() {
               </button>
             </div>
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[13px] font-medium text-[var(--crm-text)]">Tipo</label>
-                  <select
-                    value={activityType}
-                    onChange={(e) => setActivityType(e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
-                  >
-                    {Object.entries(TYPE_META).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[13px] font-medium text-[var(--crm-text)]">Prazo</label>
-                  <input
-                    type="datetime-local"
-                    value={dueAt}
-                    onChange={(e) => setDueAt(e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
-                  />
-                </div>
-              </div>
               <div className="space-y-1">
-                <label className="text-[13px] font-medium text-[var(--crm-text)]">Título</label>
-                <input
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Ex.: Retornar proposta comercial"
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Tipo de transbordo
+                </label>
+                <select
+                  value={handoffType}
+                  onChange={(e) =>
+                    setHandoffType(e.target.value as 'ajuda' | 'nao_soube_responder')
+                  }
                   className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
-                />
+                >
+                  <option value="ajuda">IA precisa de ajuda (âmbar)</option>
+                  <option value="nao_soube_responder">IA não soube responder (roxo)</option>
+                </select>
               </div>
               <div className="space-y-1">
-                <label className="text-[13px] font-medium text-[var(--crm-text)]">Lead vinculado</label>
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Lead vinculado (opcional)
+                </label>
                 <select
                   value={contactId}
                   onChange={(e) => setContactId(e.target.value)}
                   className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
                 >
-                  <option value="">Nenhum</option>
+                  <option value="">Sem vínculo</option>
                   {contacts.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.nome || c.telefone || c.id}
@@ -422,14 +556,25 @@ export function ActivitiesPage() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-[13px] font-medium text-[var(--crm-text)]">Descrição</label>
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">Título</label>
+                <input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Ex.: Cliente pediu desconto especial"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Descrição / pergunta do lead
+                </label>
                 <textarea
                   required
                   rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Detalhes da tarefa ou interação..."
-                  className="w-full p-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                  placeholder="Descreva o motivo do transbordo..."
+                  className="w-full p-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] resize-none"
                 />
               </div>
             </div>
@@ -438,7 +583,7 @@ export function ActivitiesPage() {
                 Cancelar
               </FintechButton>
               <FintechButton type="submit" variant="contrast" loading={saving}>
-                Salvar
+                Criar card
               </FintechButton>
             </div>
           </form>

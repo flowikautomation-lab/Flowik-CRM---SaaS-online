@@ -203,7 +203,7 @@ describe("Phase 3 — Usuário, Integrações, Configurações & Official Suppor
       "Equipe",
       "Notificações",
       "Privacidade e Segurança",
-      "Plano e Cobrança",
+      "Billing",
       "Localização",
       "Uso do ciclo",
       "Método de notificação",

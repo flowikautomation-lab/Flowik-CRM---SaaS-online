@@ -16,22 +16,21 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
     expect(spaNav).toBe(nextNav);
   });
 
-  it("includes all required Part C pages (with standalone horarios removed) plus /admin marked superAdminOnly", () => {
+  it("includes all required Part C pages (with standalone horarios, produtos, and billing moved/removed) plus funil and /admin marked superAdminOnly", () => {
     const slugs = new Set(NAVIGATION_ITEMS.map((i) => i.slug));
     const required = [
       "dashboard",
       "inbox",
       "leads",
       "pipeline",
+      "funil",
       "agenda",
       "fluxos",
       "activities",
       "assistente",
-      "produtos",
       "integracoes",
       "equipe",
       "auditoria",
-      "billing",
       "seguranca",
       "configuracoes",
       "admin",
@@ -40,6 +39,8 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       expect(slugs.has(slug), `Missing navigation slug "${slug}"`).toBe(true);
     }
     expect(slugs.has("horarios")).toBe(false);
+    expect(slugs.has("produtos")).toBe(false);
+    expect(slugs.has("billing")).toBe(false);
 
     const adminItem = NAVIGATION_ITEMS.find((i) => i.slug === "admin");
     expect(adminItem?.superAdminOnly).toBe(true);
@@ -58,21 +59,26 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
     expect(superSlugs.filter((s) => s !== "admin")).toEqual(standardSlugs);
   });
 
-  it("maps every non-admin navigation slug to a seeded app_pages row in Migration #3", () => {
+  it("maps every non-admin navigation slug to a seeded app_pages row in Migration #3 or #7", () => {
     const mig3 = fs.readFileSync(
       path.resolve("supabase/migrations/202612210003_trial_plans_app_pages_and_rls.sql"),
       "utf8"
     );
+    const mig7 = fs.readFileSync(
+      path.resolve("supabase/migrations/202612220001_handoff_funnel_agent_sections_and_google_oauth.sql"),
+      "utf8"
+    );
+    const combined = `${mig3}\n${mig7}`;
     for (const item of NAVIGATION_ITEMS) {
       if (item.superAdminOnly) continue;
       expect(
-        mig3.includes(`('${item.slug}',`),
+        combined.includes(`('${item.slug}',`) || combined.includes(`'${item.slug}'`),
         `Slug "${item.slug}" not found in app_pages seed`
       ).toBe(true);
     }
   });
 
-  it("wires CRM SPA routes behind RequirePage in App.tsx and redirects /horarios to /roteadores", () => {
+  it("wires CRM SPA routes behind RequirePage in App.tsx and redirects /horarios, /produtos, and /billing", () => {
     const appTsx = fs.readFileSync(
       path.resolve("CRM - FLOWIK Automation/frontend/src/App.tsx"),
       "utf8"
@@ -80,11 +86,11 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
     const expected: Array<[string, string]> = [
       ["/leads", 'slug="leads"'],
       ["/pipeline", 'slug="pipeline"'],
+      ["/funil", 'slug="funil"'],
       ["/fluxos", 'slug="fluxos"'],
       ["/activities", 'slug="activities"'],
       ["/equipe", 'slug="equipe"'],
       ["/auditoria", 'slug="auditoria"'],
-      ["/billing", 'slug="billing"'],
       ["/seguranca", 'slug="seguranca"'],
     ];
     for (const [route, guard] of expected) {
@@ -93,6 +99,12 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
     }
     expect(appTsx).toContain(
       '<Route path="/horarios" element={<Navigate to="/roteadores" replace />} />'
+    );
+    expect(appTsx).toContain(
+      '<Route path="/produtos" element={<Navigate to="/roteadores?tab=produtos" replace />} />'
+    );
+    expect(appTsx).toContain(
+      '<Route path="/billing" element={<Navigate to="/configuracoes?tab=billing" replace />} />'
     );
   });
 

@@ -1,7 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useTenant } from '@/contexts/TenantContext'
-import type { Tables, TablesInsert } from '@/types/database'
+import type { Json, Tables, TablesInsert } from '@/types/database'
+import {
+  AgentEmpresaSection,
+  AgentFaqSection,
+  AgentIntegracoesSection,
+  AgentObjecoesSection,
+  AgentProdutosSection,
+  parseEmpresaInfo,
+  parseFaqList,
+  parseIntegracoesConfig,
+  parseObjecoesList,
+  parsePlanilhas,
+  type FaqEntry,
+  type ObjecaoEntry,
+} from '@/components/agents/AgentSubsections'
 import {
   EmptyStateCard,
   ErrorStateCard,
@@ -125,10 +140,20 @@ function AgentesSkeleton() {
   )
 }
 
-type AgentModalTab = 'identidade' | 'horarios' | 'rag' | 'skills'
+type AgentModalTab =
+  | 'identidade'
+  | 'empresa'
+  | 'horarios'
+  | 'rag'
+  | 'faq'
+  | 'objecoes'
+  | 'skills'
+  | 'produtos'
+  | 'integracoes'
 
 function AgentConfigModal({
   agent,
+  organizationId,
   initialTab = 'identidade',
   onChange,
   onClose,
@@ -136,6 +161,7 @@ function AgentConfigModal({
   saving,
 }: {
   agent: Agent
+  organizationId: string | null | undefined
   initialTab?: AgentModalTab
   onChange: (a: Agent) => void
   onClose: () => void
@@ -145,6 +171,8 @@ function AgentConfigModal({
   const [tab, setTab] = useState<AgentModalTab>(initialTab)
   const [newKnow, setNewKnow] = useState({ titulo: '', conteudo: '' })
   const [newSkill, setNewSkill] = useState({ nome: '', descricao: '', webhook_url: '' })
+  const [newFaq, setNewFaq] = useState({ pergunta: '', resposta: '' })
+  const [newObjecao, setNewObjecao] = useState({ objecao: '', resposta: '' })
 
   useEffect(() => {
     setTab(initialTab)
@@ -152,6 +180,41 @@ function AgentConfigModal({
 
   const update = (patch: Partial<Agent>) => onChange({ ...agent, ...patch })
   const horarios = (agent.horarios as unknown as Horario[]) || []
+  const empresaInfo = useMemo(() => parseEmpresaInfo(agent.empresa_info), [agent.empresa_info])
+  const faqList = useMemo(() => parseFaqList(agent.faq), [agent.faq])
+  const objecoesList = useMemo(() => parseObjecoesList(agent.objecoes), [agent.objecoes])
+  const planilhasList = useMemo(
+    () => parsePlanilhas(agent.planilhas_conhecimento),
+    [agent.planilhas_conhecimento]
+  )
+  const integracoesCfg = useMemo(
+    () => parseIntegracoesConfig(agent.integracoes_config),
+    [agent.integracoes_config]
+  )
+
+  const addFaq = () => {
+    const pergunta = newFaq.pergunta.trim()
+    const resposta = newFaq.resposta.trim()
+    if (!pergunta && !resposta) return
+    const entry: FaqEntry = { id: crypto.randomUUID(), pergunta, resposta }
+    update({ faq: [...faqList, entry] as unknown as Json })
+    setNewFaq({ pergunta: '', resposta: '' })
+  }
+
+  const removeFaq = (id: string) =>
+    update({ faq: faqList.filter((f) => f.id !== id) as unknown as Json })
+
+  const addObjecao = () => {
+    const objecao = newObjecao.objecao.trim()
+    const resposta = newObjecao.resposta.trim()
+    if (!objecao && !resposta) return
+    const entry: ObjecaoEntry = { id: crypto.randomUUID(), objecao, resposta }
+    update({ objecoes: [...objecoesList, entry] as unknown as Json })
+    setNewObjecao({ objecao: '', resposta: '' })
+  }
+
+  const removeObjecao = (id: string) =>
+    update({ objecoes: objecoesList.filter((o) => o.id !== id) as unknown as Json })
 
   const addKnow = () => {
     const titulo = newKnow.titulo.trim() || newKnow.conteudo.trim().slice(0, 50)
@@ -226,10 +289,38 @@ function AgentConfigModal({
       setNewSkill({ nome: '', descricao: '', webhook_url: '' })
     }
 
+    let flushedFaq = faqList
+    if (newFaq.pergunta.trim() || newFaq.resposta.trim()) {
+      flushedFaq = [
+        ...flushedFaq,
+        {
+          id: crypto.randomUUID(),
+          pergunta: newFaq.pergunta.trim(),
+          resposta: newFaq.resposta.trim(),
+        },
+      ]
+      setNewFaq({ pergunta: '', resposta: '' })
+    }
+
+    let flushedObjecoes = objecoesList
+    if (newObjecao.objecao.trim() || newObjecao.resposta.trim()) {
+      flushedObjecoes = [
+        ...flushedObjecoes,
+        {
+          id: crypto.randomUUID(),
+          objecao: newObjecao.objecao.trim(),
+          resposta: newObjecao.resposta.trim(),
+        },
+      ]
+      setNewObjecao({ objecao: '', resposta: '' })
+    }
+
     const flushedAgent: Agent = {
       ...agent,
       conhecimentos: flushedKnow,
       skills: flushedSkills,
+      faq: flushedFaq as unknown as Json,
+      objecoes: flushedObjecoes as unknown as Json,
     }
     onChange(flushedAgent)
     onSave(flushedAgent)
@@ -255,7 +346,7 @@ function AgentConfigModal({
         role="dialog"
         aria-modal="true"
         aria-label={`Configurar ${agent.nome}`}
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-[var(--crm-surface)] border border-[var(--crm-border)] overflow-hidden"
+        className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl bg-[var(--crm-surface)] border border-[var(--crm-border)] overflow-hidden"
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--crm-border)] shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -281,13 +372,18 @@ function AgentConfigModal({
           </button>
         </div>
 
-        <div className="px-6 pt-3 shrink-0">
+        <div className="px-6 pt-3 shrink-0 overflow-x-auto">
           <UnderlineTabs
             tabs={[
-              { id: 'identidade' as const, label: 'Identidade e prompt' },
+              { id: 'identidade' as const, label: 'Identidade' },
+              { id: 'empresa' as const, label: 'Empresa' },
               { id: 'horarios' as const, label: 'Horários' },
               { id: 'rag' as const, label: 'Conhecimento', count: agent.conhecimentos.length },
+              { id: 'faq' as const, label: 'FAQ', count: faqList.length },
+              { id: 'objecoes' as const, label: 'Objeções', count: objecoesList.length },
               { id: 'skills' as const, label: 'Skills', count: agent.skills.length },
+              { id: 'produtos' as const, label: 'Produtos' },
+              { id: 'integracoes' as const, label: 'Integrações' },
             ]}
             activeId={tab}
             onChange={setTab}
@@ -297,7 +393,7 @@ function AgentConfigModal({
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {tab === 'identidade' && (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
                     Nome do agente
@@ -307,6 +403,26 @@ function AgentConfigModal({
                     value={agent.nome}
                     onChange={(e) => update({ nome: e.target.value })}
                     className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                    Espera para responder (seg)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={agent.delay_resposta_segundos ?? 4}
+                    onChange={(e) =>
+                      update({
+                        delay_resposta_segundos: Math.max(
+                          0,
+                          Math.min(120, parseInt(e.target.value, 10) || 0)
+                        ),
+                      })
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] tabular-nums"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -537,6 +653,47 @@ function AgentConfigModal({
               </div>
             </div>
           )}
+
+          {tab === 'empresa' && (
+            <AgentEmpresaSection
+              value={empresaInfo}
+              onChange={(next) => update({ empresa_info: next as unknown as Json })}
+            />
+          )}
+
+          {tab === 'faq' && (
+            <AgentFaqSection
+              items={faqList}
+              draft={newFaq}
+              onDraftChange={setNewFaq}
+              onAdd={addFaq}
+              onRemove={removeFaq}
+            />
+          )}
+
+          {tab === 'objecoes' && (
+            <AgentObjecoesSection
+              items={objecoesList}
+              draft={newObjecao}
+              onDraftChange={setNewObjecao}
+              onAdd={addObjecao}
+              onRemove={removeObjecao}
+            />
+          )}
+
+          {tab === 'produtos' && <AgentProdutosSection tenantId={agent.tenant_id} />}
+
+          {tab === 'integracoes' && (
+            <AgentIntegracoesSection
+              organizationId={organizationId}
+              integracoesConfig={integracoesCfg}
+              planilhas={planilhasList}
+              onChangeConfig={(next) => update({ integracoes_config: next as unknown as Json })}
+              onChangePlanilhas={(next) =>
+                update({ planilhas_conhecimento: next as unknown as Json })
+              }
+            />
+          )}
         </div>
 
         <div className="px-6 py-4 border-t border-[var(--crm-border)] flex justify-end gap-2 shrink-0">
@@ -555,6 +712,8 @@ function AgentConfigModal({
 
 export function RoteadoresPage() {
   const { currentTenant } = useTenant()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const autoOpenedRef = useRef(false)
 
   const [agents, setAgents] = useState<Agent[]>([])
   const [rules, setRules] = useState<RuleRow[]>([])
@@ -614,6 +773,30 @@ export function RoteadoresPage() {
   useEffect(() => {
     void loadData()
   }, [loadData])
+
+  useEffect(() => {
+    if (autoOpenedRef.current || loading || agents.length === 0) return
+    const tabParam = searchParams.get('tab')
+    const allowedTabs: AgentModalTab[] = [
+      'identidade',
+      'empresa',
+      'horarios',
+      'rag',
+      'faq',
+      'objecoes',
+      'skills',
+      'produtos',
+      'integracoes',
+    ]
+    if (tabParam && allowedTabs.includes(tabParam as AgentModalTab)) {
+      autoOpenedRef.current = true
+      setEditingTab(tabParam as AgentModalTab)
+      setEditingAgent({ ...agents[0] })
+      const next = new URLSearchParams(searchParams)
+      next.delete('tab')
+      setSearchParams(next, { replace: true })
+    }
+  }, [agents, loading, searchParams, setSearchParams])
 
   useEffect(() => {
     if (!filterOpen) return
@@ -709,6 +892,12 @@ export function RoteadoresPage() {
           prompt: agentToSave.prompt,
           horarios: agentToSave.horarios,
           transferir_apos_minutos: agentToSave.transferir_apos_minutos,
+          delay_resposta_segundos: agentToSave.delay_resposta_segundos ?? 4,
+          empresa_info: agentToSave.empresa_info ?? {},
+          faq: agentToSave.faq ?? [],
+          objecoes: agentToSave.objecoes ?? [],
+          integracoes_config: agentToSave.integracoes_config ?? {},
+          planilhas_conhecimento: agentToSave.planilhas_conhecimento ?? [],
         })
         .eq('id', agentToSave.id)
         .eq('tenant_id', currentTenant.id)
@@ -1199,6 +1388,7 @@ export function RoteadoresPage() {
       {editingAgent && (
         <AgentConfigModal
           agent={editingAgent}
+          organizationId={currentTenant?.organization_id}
           initialTab={editingTab}
           onChange={setEditingAgent}
           onClose={() => setEditingAgent(null)}

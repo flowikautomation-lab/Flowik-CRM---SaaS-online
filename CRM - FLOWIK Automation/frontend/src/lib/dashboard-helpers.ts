@@ -23,16 +23,32 @@ export interface DashboardContact {
   ultima_msg_em: string | null
   ultima_msg_preview: string | null
   criado_em: string | null
+  comprou?: boolean | null
+  lead_temperature?: string | null
 }
 
-const HOT_TAGS = new Set(['quente', 'hot', 'sql', 'fechamento', 'prioridade'])
-const WARM_TAGS = new Set(['morno', 'warm', 'mql', 'qualificando', 'em qualificacao'])
-const COLD_TAGS = new Set(['frio', 'cold', 'inativo', 'sem interesse'])
+const HOT_TAGS = new Set(['quente', 'hot', 'sql', 'fechamento', 'prioridade', 'temp:quente', 'temp:hot'])
+const WARM_TAGS = new Set(['morno', 'warm', 'mql', 'qualificando', 'em qualificacao', 'temp:morno', 'temp:warm'])
+const COLD_TAGS = new Set(['frio', 'cold', 'inativo', 'sem interesse', 'temp:frio', 'temp:cold'])
 
 export function classifyLeadQualification(
-  contact: Pick<DashboardContact, 'tags' | 'valor_estimado' | 'stage_id' | 'ultima_msg_em'>,
+  contact: Pick<
+    DashboardContact,
+    'tags' | 'valor_estimado' | 'stage_id' | 'ultima_msg_em' | 'comprou' | 'lead_temperature'
+  >,
   stageMap: Map<string, Pick<StageMeta, 'nome' | 'tipo' | 'is_inicial'>>
 ): LeadTemperature {
+  if (contact.comprou === true) return 'quente'
+
+  const explicitTemp = (contact.lead_temperature || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+  if (explicitTemp === 'quente' || explicitTemp === 'hot') return 'quente'
+  if (explicitTemp === 'morno' || explicitTemp === 'warm') return 'morno'
+  if (explicitTemp === 'frio' || explicitTemp === 'cold') return 'frio'
+
   const tags = (contact.tags || []).map((t) =>
     t
       .trim()
@@ -42,8 +58,8 @@ export function classifyLeadQualification(
   )
 
   if (tags.some((t) => HOT_TAGS.has(t))) return 'quente'
-  if (tags.some((t) => WARM_TAGS.has(t))) return 'morno'
   if (tags.some((t) => COLD_TAGS.has(t))) return 'frio'
+  if (tags.some((t) => WARM_TAGS.has(t))) return 'morno'
 
   const stage = contact.stage_id ? stageMap.get(contact.stage_id) : undefined
   if (stage) {
@@ -51,6 +67,13 @@ export function classifyLeadQualification(
     if (stage.tipo === 'perdido') return 'frio'
     if (/qualific|propost|agendad|negocia|fech/i.test(stage.nome)) return 'quente'
     if (stage.is_inicial && !contact.ultima_msg_em) return 'frio'
+  }
+
+  if (contact.ultima_msg_em) {
+    const lastMs = new Date(contact.ultima_msg_em).getTime()
+    if (!Number.isNaN(lastMs) && Date.now() - lastMs > 14 * 24 * 60 * 60 * 1000) {
+      return 'frio'
+    }
   }
 
   if (Number(contact.valor_estimado || 0) > 0) return 'quente'

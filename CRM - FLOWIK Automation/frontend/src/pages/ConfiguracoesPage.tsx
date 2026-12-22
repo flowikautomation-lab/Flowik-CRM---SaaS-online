@@ -2,8 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { supabase, LANDING_URL } from '@/lib/supabase'
+import { useAccess } from '@/contexts/AccessContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useTheme } from '@/contexts/ThemeContext'
+import { format } from 'date-fns'
+import { ptBR } from 'date-fns/locale'
 import type { Tables } from '@/types/database'
 import {
   FintechButton,
@@ -16,16 +19,41 @@ import {
   UnderlineTabs,
 } from '@/components/ui/fintech'
 import {
+  AlertTriangle,
   ArrowRight,
   Check,
   CreditCard,
   Download,
   ExternalLink,
+  Eye,
   Plus,
   ShieldCheck,
   Trash2,
   UserPlus,
 } from 'lucide-react'
+
+interface BillingPlanItem {
+  id: string
+  slug: string
+  name: string
+  description: string | null
+  monthly_price: number | null
+  currency: string
+  ordem: number
+  limits: Record<string, unknown> | null
+}
+
+type BillingInterval = 'monthly' | 'annual' | 'biennial'
+
+function formatBillingPrice(centsOrUnits: number | null | undefined): string {
+  if (typeof centsOrUnits !== 'number' || !Number.isFinite(centsOrUnits)) return 'Sob consulta'
+  const value = centsOrUnits > 5000 ? centsOrUnits / 100 : centsOrUnits
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    maximumFractionDigits: 0,
+  }).format(value)
+}
 
 type Stage = Tables<'pipeline_stages'>
 type Member = Tables<'tenant_members'>
@@ -35,8 +63,8 @@ type SettingsTab =
   | 'equipe'
   | 'notificacoes'
   | 'seguranca'
-  | 'plano'
   | 'localizacao'
+  | 'billing'
 
 const PLAN_LIMITS_BY_SLUG: Record<
   'start' | 'professional' | 'business',
@@ -152,18 +180,20 @@ function CheckboxRow({
 }
 
 export function ConfiguracoesPage() {
-  const { currentTenant, tenants, subscription, switchTenant, refreshTenants } = useTenant()
+  const { currentTenant, tenants, subscription, canManageWorkspace, switchTenant, refreshTenants } =
+    useTenant()
+  const { access } = useAccess()
   const { theme, setTheme } = useTheme()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const initialTab = useMemo<SettingsTab>(() => {
     const t = searchParams.get('tab')
+    if (t === 'plano' || t === 'billing') return 'billing'
     if (
       t === 'conta' ||
       t === 'equipe' ||
       t === 'notificacoes' ||
       t === 'seguranca' ||
-      t === 'plano' ||
       t === 'localizacao'
     ) {
       return t
@@ -191,11 +221,14 @@ export function ConfiguracoesPage() {
   const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(DEFAULT_NOTIFICATIONS)
   const [locPrefs, setLocPrefs] = useState<LocalizationPrefs>(DEFAULT_LOCALIZATION)
 
-  // Uso / Plano
+  // Uso / Plano / Billing
   const [contactsCount, setContactsCount] = useState(0)
   const [aiCreditsUsed, setAiCreditsUsed] = useState(0)
   const [openingPortal, setOpeningPortal] = useState(false)
   const [exportingLgpd, setExportingLgpd] = useState(false)
+  const [plans, setPlans] = useState<BillingPlanItem[]>([])
+  const [billingInterval, setBillingInterval] = useState<BillingInterval>('annual')
+  const [checkoutPlan, setCheckoutPlan] = useState<string | null>(null)
 
   useEffect(() => {
     setTab(initialTab)
@@ -235,7 +268,7 @@ export function ConfiguracoesPage() {
         })
       }
 
-      const [sRes, mRes, cRes] = await Promise.all([
+      const [sRes, mRes, cRes, pRes] = await Promise.all([
         supabase
           .from('pipeline_stages')
           .select('*')
@@ -249,11 +282,17 @@ export function ConfiguracoesPage() {
           .from('contacts')
           .select('id', { count: 'exact', head: true })
           .eq('tenant_id', currentTenant.id),
+        supabase
+          .from('plans')
+          .select('id, slug, name, description, monthly_price, currency, ordem, limits')
+          .eq('is_active', true)
+          .order('ordem', { ascending: true }),
       ])
 
       if (sRes.data) setStages(sRes.data)
       if (mRes.data) setMembers(mRes.data)
       setContactsCount(cRes.count || 0)
+      if (pRes.data) setPlans(pRes.data as unknown as BillingPlanItem[])
 
       if (currentTenant.organization_id) {
         const aiRes = await (
@@ -386,6 +425,29 @@ export function ConfiguracoesPage() {
     }
   }
 
+  const handleCheckoutPlan = async (planSlugTarget: string) => {
+    if (!currentTenant || !canManageWorkspace) return
+    setCheckoutPlan(planSlugTarget)
+    try {
+      const { data, error } = await supabase.functions.invoke('billing-checkout', {
+        body: {
+          tenant_id: currentTenant.id,
+          plan_slug: planSlugTarget,
+          billing_interval: billingInterval,
+        },
+      })
+      if (error) throw error
+      const res = data as { checkoutUrl?: string; error?: string } | null
+      if (res?.error) throw new Error(res.error)
+      if (!res?.checkoutUrl) throw new Error('URL de checkout indisponível.')
+      window.location.assign(res.checkoutUrl)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao iniciar checkout.')
+    } finally {
+      setCheckoutPlan(null)
+    }
+  }
+
   const handleOpenBillingPortal = async () => {
     setOpeningPortal(true)
     try {
@@ -465,8 +527,8 @@ export function ConfiguracoesPage() {
           { id: 'equipe', label: 'Equipe' },
           { id: 'notificacoes', label: 'Notificações' },
           { id: 'seguranca', label: 'Privacidade e Segurança' },
-          { id: 'plano', label: 'Plano e Cobrança' },
           { id: 'localizacao', label: 'Localização' },
+          { id: 'billing', label: 'Billing' },
         ]}
       />
 
@@ -609,7 +671,7 @@ export function ConfiguracoesPage() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => handleChangeTab('plano')}
+                  onClick={() => handleChangeTab('billing')}
                   className="font-semibold underline underline-offset-2 cursor-pointer"
                 >
                   Ver plano
@@ -809,99 +871,234 @@ export function ConfiguracoesPage() {
         </div>
       )}
 
-      {/* Tab 5: Plano e Cobrança (migrado do card removido da sidebar) */}
-      {tab === 'plano' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-8 space-y-5">
-            {/* Uso do ciclo */}
-            <FintechCard className="space-y-5">
-              <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">Uso do ciclo</h2>
-              <div className="space-y-4">
-                {usageRows.map((row) => {
-                  const pct = Math.min(100, Math.round((row.used / Math.max(row.limit, 1)) * 100))
-                  const isHigh = pct >= 80
-                  return (
-                    <div key={row.label} className="space-y-2">
-                      <div className="flex items-center justify-between gap-2 text-[13px]">
-                        <span className="font-medium text-[var(--crm-text)]">{row.label}</span>
-                        <span className="tabular-nums text-[var(--crm-text-muted)]">
-                          <strong className="text-[var(--crm-text)]">
-                            {row.used.toLocaleString('pt-BR')}
-                          </strong>{' '}
-                          / {row.limit.toLocaleString('pt-BR')} ({pct}%)
-                        </span>
+      {/* Tab 6: Billing (ao lado de Localização) */}
+      {tab === 'billing' && (() => {
+        const isTrial = access?.acesso === 'trial'
+        const isPaid = access?.acesso === 'pago'
+        const isBlocked = access?.acesso === 'bloqueado'
+        const daysLeft = access?.dias_restantes ?? 0
+        return (
+          <div className="space-y-5">
+            {!canManageWorkspace && (
+              <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-4 py-3 flex items-center gap-2.5 text-[13px] text-[var(--crm-text-muted)]">
+                <Eye className="w-4 h-4 shrink-0" />
+                <span>
+                  Modo visualização — apenas Owner e Admin podem assinar ou alterar o plano.
+                </span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div className="lg:col-span-8 space-y-5">
+                {/* Status + ciclo */}
+                <FintechCard className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-[var(--crm-surface-2)] border border-[var(--crm-border)] flex items-center justify-center text-[var(--crm-text)]">
+                        <CreditCard className="w-5 h-5" />
                       </div>
-                      <div className="h-2 w-full rounded-full bg-[var(--crm-surface-2)] overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            isHigh ? 'bg-[var(--crm-warning)]' : 'bg-[var(--crm-accent)]'
-                          }`}
-                          style={{ width: `${Math.max(pct, row.used > 0 ? 2 : 0)}%` }}
-                        />
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                            {isTrial
+                              ? 'Período de teste gratuito'
+                              : isPaid
+                              ? `Plano ${access?.plano || planLimits.name}`
+                              : isBlocked
+                              ? 'Assinatura encerrada'
+                              : `Plano ${planLimits.name}`}
+                          </h2>
+                          <StatusBadge
+                            tone={isPaid ? 'success' : isTrial ? 'warning' : isBlocked ? 'danger' : 'neutral'}
+                          >
+                            {isPaid ? 'Ativo' : isTrial ? 'Trial' : isBlocked ? 'Expirado' : 'Ativo'}
+                          </StatusBadge>
+                        </div>
+                        <p className="text-[13px] text-[var(--crm-text-muted)]">
+                          {isTrial && access?.trial_fim
+                            ? `Termina em ${daysLeft <= 1 ? 'menos de 1 dia' : `${daysLeft} dias`} (${format(new Date(access.trial_fim), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}).`
+                            : isPaid && access?.valido_ate
+                            ? `Próxima renovação em ${format(new Date(access.valido_ate), 'dd/MM/yyyy', { locale: ptBR })}.`
+                            : isBlocked
+                            ? 'Seus dados estão preservados. Assine um plano para reativar todos os recursos.'
+                            : 'Gerencie sua assinatura, ciclo e faturas pelo portal seguro Stripe.'}
+                        </p>
                       </div>
                     </div>
+
+                    <SegmentedControl
+                      options={[
+                        { value: 'monthly' as const, label: 'Mensal' },
+                        { value: 'annual' as const, label: 'Anual' },
+                        { value: 'biennial' as const, label: '24 meses' },
+                      ]}
+                      value={billingInterval}
+                      onChange={setBillingInterval}
+                    />
+                  </div>
+
+                  {access?.cancelar_no_fim && access?.valido_ate && (
+                    <div className="rounded-xl border border-[rgba(255,189,76,0.3)] bg-[var(--crm-warning-soft)] px-4 py-3 flex items-center gap-2.5 text-[13px] text-[var(--crm-warning)]">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>
+                        Cancelamento agendado para{' '}
+                        {format(new Date(access.valido_ate), 'dd/MM/yyyy', { locale: ptBR })}. Você mantém acesso total até lá.
+                      </span>
+                    </div>
+                  )}
+                </FintechCard>
+
+                {/* Uso do ciclo */}
+                <FintechCard className="space-y-5">
+                  <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">Uso do ciclo</h2>
+                  <div className="space-y-4">
+                    {usageRows.map((row) => {
+                      const pct = Math.min(100, Math.round((row.used / Math.max(row.limit, 1)) * 100))
+                      const isHigh = pct >= 80
+                      return (
+                        <div key={row.label} className="space-y-2">
+                          <div className="flex items-center justify-between gap-2 text-[13px]">
+                            <span className="font-medium text-[var(--crm-text)]">{row.label}</span>
+                            <span className="tabular-nums text-[var(--crm-text-muted)]">
+                              <strong className="text-[var(--crm-text)]">
+                                {row.used.toLocaleString('pt-BR')}
+                              </strong>{' '}
+                              / {row.limit.toLocaleString('pt-BR')} ({pct}%)
+                            </span>
+                          </div>
+                          <div className="h-2 w-full rounded-full bg-[var(--crm-surface-2)] overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                isHigh ? 'bg-[var(--crm-warning)]' : 'bg-[var(--crm-accent)]'
+                              }`}
+                              style={{ width: `${Math.max(pct, row.used > 0 ? 2 : 0)}%` }}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </FintechCard>
+              </div>
+
+              {/* Account Status Card */}
+              <FintechCard className="lg:col-span-4 space-y-4">
+                <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">Status da conta</h2>
+                <div className="space-y-3 text-[13px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--crm-text-muted)]">Plano atual</span>
+                    <span className="font-semibold text-[var(--crm-text)]">{planLimits.name}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--crm-text-muted)]">Status</span>
+                    <StatusBadge tone={subscription?.status === 'past_due' ? 'warning' : 'success'}>
+                      {subscription?.status === 'trialing'
+                        ? 'Teste'
+                        : subscription?.status === 'past_due'
+                        ? 'Pendente'
+                        : 'Ativo'}
+                    </StatusBadge>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--crm-text-muted)]">Renovação</span>
+                    <span className="font-semibold text-[var(--crm-text)] tabular-nums">
+                      {subscription?.current_period_end
+                        ? new Date(subscription.current_period_end).toLocaleDateString('pt-BR')
+                        : '—'}
+                    </span>
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-[var(--crm-border)] space-y-2">
+                  <FintechButton
+                    variant="contrast"
+                    loading={openingPortal}
+                    disabled={!canManageWorkspace}
+                    onClick={() => void handleOpenBillingPortal()}
+                    className="w-full"
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    <span>Gerenciar faturas</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </FintechButton>
+                </div>
+              </FintechCard>
+            </div>
+
+            {plans.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {plans.map((plan) => {
+                  const isCurrent =
+                    isPaid && (access?.plano || '').toLowerCase() === plan.slug.toLowerCase()
+                  const baseMonthly = typeof plan.monthly_price === 'number' ? plan.monthly_price : null
+                  const price =
+                    baseMonthly == null
+                      ? null
+                      : billingInterval === 'annual'
+                      ? Math.round(baseMonthly * 0.85)
+                      : billingInterval === 'biennial'
+                      ? Math.round(baseMonthly * 0.75)
+                      : baseMonthly
+                  const maxLeads = Number(plan.limits?.maxLeads ?? 0)
+                  const maxUsers = Number(plan.limits?.maxUsers ?? 0)
+
+                  return (
+                    <FintechCard key={plan.id} className="flex flex-col justify-between gap-5">
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-[18px] font-semibold text-[var(--crm-text)]">
+                            {plan.name}
+                          </h3>
+                          {isCurrent && <StatusBadge tone="success">Atual</StatusBadge>}
+                        </div>
+                        <p className="text-[28px] font-semibold text-[var(--crm-text)] tabular-nums">
+                          {formatBillingPrice(price)}
+                          <span className="text-[13px] font-normal text-[var(--crm-text-muted)]">
+                            {' '}
+                            /mês
+                          </span>
+                        </p>
+                        {plan.description && (
+                          <p className="text-[13px] text-[var(--crm-text-muted)]">
+                            {plan.description}
+                          </p>
+                        )}
+                        <ul className="space-y-2 pt-2 text-[13px] text-[var(--crm-text)]">
+                          <li className="flex items-center gap-2">
+                            <Check className="w-4 h-4 text-[#40C4AA] shrink-0" />
+                            <span>Todas as páginas do CRM desbloqueadas</span>
+                          </li>
+                          {maxLeads > 0 && (
+                            <li className="flex items-center gap-2">
+                              <Check className="w-4 h-4 text-[#40C4AA] shrink-0" />
+                              <span>Até {maxLeads.toLocaleString('pt-BR')} leads/mês</span>
+                            </li>
+                          )}
+                          {maxUsers > 0 && (
+                            <li className="flex items-center gap-2">
+                              <Check className="w-4 h-4 text-[#40C4AA] shrink-0" />
+                              <span>Até {maxUsers} usuários</span>
+                            </li>
+                          )}
+                        </ul>
+                      </div>
+
+                      <FintechButton
+                        variant={plan.slug === 'professional' ? 'primary' : 'contrast'}
+                        disabled={!canManageWorkspace || isCurrent}
+                        loading={checkoutPlan === plan.slug}
+                        onClick={() => void handleCheckoutPlan(plan.slug)}
+                        className="w-full"
+                      >
+                        {isCurrent ? 'Plano ativo' : isPaid ? 'Mudar plano' : 'Assinar'}
+                      </FintechButton>
+                    </FintechCard>
                   )
                 })}
               </div>
-            </FintechCard>
-
-            {/* Faturas e pagamento */}
-            <FintechCard className="space-y-4">
-              <div className="space-y-1">
-                <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
-                  Faturas e forma de pagamento
-                </h2>
-                <p className="text-[13px] text-[var(--crm-text-muted)]">
-                  Consulte faturas anteriores, atualize o cartão de crédito ou altere seu ciclo de cobrança pelo portal Stripe.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <FintechButton
-                  variant="contrast"
-                  loading={openingPortal}
-                  onClick={() => void handleOpenBillingPortal()}
-                >
-                  <CreditCard className="w-4 h-4" />
-                  <span>Gerenciar plano / Faturas</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </FintechButton>
-                <a href={`${LANDING_URL}/billing`}>
-                  <FintechButton variant="secondary">Fazer upgrade</FintechButton>
-                </a>
-              </div>
-            </FintechCard>
+            )}
           </div>
-
-          {/* Account Status Card matching Settings Account */}
-          <FintechCard className="lg:col-span-4 space-y-4">
-            <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">Status da conta</h2>
-            <div className="space-y-3 text-[13px]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[var(--crm-text-muted)]">Plano atual</span>
-                <span className="font-semibold text-[var(--crm-text)]">{planLimits.name}</span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[var(--crm-text-muted)]">Status</span>
-                <StatusBadge tone={subscription?.status === 'past_due' ? 'warning' : 'success'}>
-                  {subscription?.status === 'trialing'
-                    ? 'Teste'
-                    : subscription?.status === 'past_due'
-                    ? 'Pendente'
-                    : 'Ativo'}
-                </StatusBadge>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[var(--crm-text-muted)]">Renovação</span>
-                <span className="font-semibold text-[var(--crm-text)] tabular-nums">
-                  {subscription?.current_period_end
-                    ? new Date(subscription.current_period_end).toLocaleDateString('pt-BR')
-                    : '—'}
-                </span>
-              </div>
-            </div>
-          </FintechCard>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Tab 6: Localização */}
       {tab === 'localizacao' && (

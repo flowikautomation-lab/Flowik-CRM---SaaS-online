@@ -5,6 +5,7 @@ export type NavigationIconName =
   | 'MessageSquare'
   | 'Users'
   | 'Kanban'
+  | 'SlidersHorizontal'
   | 'Calendar'
   | 'Bot'
   | 'GitMerge'
@@ -75,6 +76,14 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     group: 'PRINCIPAL',
   },
   {
+    slug: 'funil',
+    label: 'Funil',
+    crmPath: '/funil',
+    nextPath: '/crm/funil',
+    icon: 'SlidersHorizontal',
+    group: 'PRINCIPAL',
+  },
+  {
     slug: 'agenda',
     label: 'Agenda',
     crmPath: '/agenda',
@@ -135,14 +144,6 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     group: 'OUTROS',
   },
   {
-    slug: 'produtos',
-    label: 'Produtos',
-    crmPath: '/produtos',
-    nextPath: '/crm/produtos',
-    icon: 'Package',
-    group: 'OUTROS',
-  },
-  {
     slug: 'equipe',
     label: 'Equipe',
     crmPath: '/equipe',
@@ -172,14 +173,6 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     crmPath: '/auditoria',
     nextPath: '/crm/auditoria',
     icon: 'FileSearch',
-    group: 'OUTROS',
-  },
-  {
-    slug: 'billing',
-    label: 'Billing',
-    crmPath: '/billing',
-    nextPath: '/crm/billing',
-    icon: 'CreditCard',
     group: 'OUTROS',
   },
   {

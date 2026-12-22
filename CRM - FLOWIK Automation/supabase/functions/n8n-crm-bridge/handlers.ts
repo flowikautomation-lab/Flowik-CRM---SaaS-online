@@ -83,6 +83,75 @@ interface FlowDefinition {
   };
 }
 
+interface EmpresaInfo {
+  localizacao?: string;
+  historia?: string;
+  missao?: string;
+  diferenciais?: string;
+  formas_pagamento?: string;
+}
+
+interface FaqItem {
+  pergunta?: string;
+  resposta?: string;
+}
+
+interface ObjecaoItem {
+  objecao?: string;
+  resposta?: string;
+}
+
+interface PlanilhaConhecimento {
+  nome?: string;
+  colunas?: string[];
+  linhas?: Record<string, string>[];
+}
+
+type IntegracoesConfig = Record<string, { ler?: boolean; enviar?: boolean }>;
+
+function getAppBaseUrl(): string {
+  return (
+    Deno.env.get("FLOWIK_APP_URL") ||
+    Deno.env.get("NEXT_PUBLIC_APP_URL") ||
+    "https://flowik.online"
+  )
+    .trim()
+    .replace(/\/+$/, "");
+}
+
+function getBridgeSecret(): string {
+  return (
+    Deno.env.get("N8N_BRIDGE_SECRET") ||
+    Deno.env.get("FLOWIK_INTERNAL_DISPATCH_SECRET") ||
+    Deno.env.get("N8N_WEBHOOK_SECRET") ||
+    ""
+  ).trim();
+}
+
+async function callAgentContextApi(payload: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  const secret = getBridgeSecret();
+  if (!secret) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(`${getAppBaseUrl()}/api/integrations/agent-context`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-flowik-bridge-secret": secret,
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as Record<string, unknown>;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function evaluateAgentHours(rawHorarios: unknown, timezone: string): {
   isOutside: boolean;
   summary: string;
@@ -159,6 +228,14 @@ function isValidUuid(v: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 }
 
+function getEnabledChannels(cfg: unknown, mode: "ler" | "enviar"): string[] {
+  if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return [];
+  const obj = cfg as IntegracoesConfig;
+  return Object.entries(obj)
+    .filter(([, flags]) => Boolean(flags && flags[mode]))
+    .map(([key]) => key);
+}
+
 export async function handleIngest(admin: AdminClient, b: Record<string, unknown>) {
   const session = str(b.session, 128);
   const chatId = str(b.chatId, 160);
@@ -194,6 +271,13 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
 
   if (!tenant) {
     return json({ ok: true, shouldReply: false, skipReason: "tenant_not_found", handoverMessage: "" });
+  }
+
+  // Auto-cool inactive leads (best effort)
+  try {
+    await admin.rpc("refresh_cold_leads", { p_tenant_id: tenant.id });
+  } catch {
+    // Non-fatal
   }
 
   const { data: idemRaw, error: idemErr } = await admin.rpc("reserve_automation_idempotency", {
@@ -323,7 +407,9 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
       .order("ordem", { ascending: true }),
     admin
       .from("ai_agents")
-      .select("id, nome, personalidade, prompt, horarios, transferir_apos_minutos, atualizado_em")
+      .select(
+        "id, nome, personalidade, prompt, horarios, transferir_apos_minutos, delay_resposta_segundos, empresa_info, faq, objecoes, integracoes_config, planilhas_conhecimento, atualizado_em"
+      )
       .eq("tenant_id", tenant.id)
       .eq("ativo", true)
       .order("criado_em", { ascending: true }),
@@ -365,6 +451,10 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     (selectedAgentId ? (activeAgents || []).find((a) => a.id === selectedAgentId) : null) ||
     defaultAgent;
   const hoursEval = evaluateAgentHours(agent?.horarios, tz);
+  const replyDelaySeconds = Math.max(
+    0,
+    Math.min(120, Number(agent?.delay_resposta_segundos ?? 2))
+  );
 
   let kq = admin
     .from("agent_knowledge")
@@ -379,28 +469,39 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     sq = sq.eq("agent_id", agent.id);
   }
 
-  const [{ data: kn }, { data: sk }, { data: prods }, { data: fc }, { data: activeFlows }] =
-    await Promise.all([
-      kq.limit(25),
-      sq.limit(25),
-      admin
-        .from("products")
-        .select("nome, categoria, preco, descricao")
-        .eq("tenant_id", tenant.id)
-        .eq("ativo", true)
-        .limit(20),
-      admin
-        .from("contacts")
-        .select("nome, empresa, telefone, notas, tags, stage_id, lead_temperature")
-        .eq("id", contactId)
-        .eq("tenant_id", tenant.id)
-        .maybeSingle(),
-      admin
-        .from("automation_flows")
-        .select("id, nome, gatilho, descricao, definicao, execucoes_total")
-        .eq("tenant_id", tenant.id)
-        .eq("ativo", true),
-    ]);
+  const [
+    { data: kn },
+    { data: sk },
+    { data: prods },
+    { data: fc },
+    { data: activeFlows },
+    { data: stages },
+  ] = await Promise.all([
+    kq.limit(25),
+    sq.limit(25),
+    admin
+      .from("products")
+      .select("nome, categoria, preco, estoque, descricao")
+      .eq("tenant_id", tenant.id)
+      .eq("ativo", true)
+      .limit(30),
+    admin
+      .from("contacts")
+      .select("nome, empresa, telefone, notas, tags, stage_id, lead_temperature, comprou, ultima_msg_em")
+      .eq("id", contactId)
+      .eq("tenant_id", tenant.id)
+      .maybeSingle(),
+    admin
+      .from("automation_flows")
+      .select("id, nome, gatilho, descricao, definicao, execucoes_total")
+      .eq("tenant_id", tenant.id)
+      .eq("ativo", true),
+    admin
+      .from("pipeline_stages")
+      .select("id, nome, ordem, tipo, objetivo, regras_ia, criterio_avanco, dias_esfriar, temperatura_padrao")
+      .eq("tenant_id", tenant.id)
+      .order("ordem", { ascending: true }),
+  ]);
 
   // Execute matching active automation flows
   const flowDirectives: string[] = [];
@@ -436,16 +537,13 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
       }
     }
 
-    if (acoes.mover_stage_id && typeof acoes.mover_stage_id === "string" && isValidUuid(acoes.mover_stage_id)) {
-      const { data: stageRow } = await admin
-        .from("pipeline_stages")
-        .select("id")
-        .eq("id", acoes.mover_stage_id)
-        .eq("tenant_id", tenant.id)
-        .maybeSingle();
-      if (stageRow?.id) {
-        nextStageId = String(stageRow.id);
-      }
+    if (
+      acoes.mover_stage_id &&
+      typeof acoes.mover_stage_id === "string" &&
+      isValidUuid(acoes.mover_stage_id)
+    ) {
+      const matched = (stages || []).find((st) => st.id === acoes.mover_stage_id);
+      if (matched) nextStageId = String(matched.id);
     }
 
     if (acoes.pausar_ia) {
@@ -479,6 +577,22 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     return await skip("automation_flow_paused_ai", flowPauseMessage);
   }
 
+  // Optional live read from connected integrations (Google Sheets / Notion)
+  let integrationContextText = "";
+  const readChannels = getEnabledChannels(agent?.integracoes_config, "ler").filter(
+    (ch) => ch === "google_sheets" || ch === "notion"
+  );
+  if (tenant.organization_id && readChannels.length > 0) {
+    const ctxRes = await callAgentContextApi({
+      action: "read_context",
+      organizationId: tenant.organization_id,
+      enabledChannels: readChannels,
+    });
+    if (typeof ctxRes?.contextText === "string" && ctxRes.contextText.trim()) {
+      integrationContextText = ctxRes.contextText.trim();
+    }
+  }
+
   // Build strict white-label multi-tenant context
   const parts: string[] = [
     "[IDENTIDADE OBRIGATÓRIA DO AGENTE — OBEDEÇA COM PRIORIDADE MÁXIMA]",
@@ -497,7 +611,47 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     );
   }
 
+  // [SOBRE A EMPRESA]
+  const emp = (agent?.empresa_info && typeof agent.empresa_info === "object"
+    ? agent.empresa_info
+    : {}) as EmpresaInfo;
+  const empLines: string[] = [];
+  if (emp.localizacao?.trim()) empLines.push(`- Localização / Endereço: ${str(emp.localizacao, 400)}`);
+  if (emp.historia?.trim()) empLines.push(`- História resumida: ${str(emp.historia, 1000)}`);
+  if (emp.missao?.trim()) empLines.push(`- Missão: ${str(emp.missao, 500)}`);
+  if (emp.diferenciais?.trim()) empLines.push(`- Diferenciais competitivos: ${str(emp.diferenciais, 800)}`);
+  if (emp.formas_pagamento?.trim()) empLines.push(`- Formas de pagamento: ${str(emp.formas_pagamento, 500)}`);
+  if (empLines.length > 0) {
+    parts.push(`[SOBRE A EMPRESA]\n${empLines.join("\n")}`);
+  }
+
   parts.push(`[HORÁRIOS DE ATENDIMENTO DO AGENTE]\n${hoursEval.summary}`);
+
+  // [FAQ OFICIAL]
+  const faqList = Array.isArray(agent?.faq) ? (agent.faq as FaqItem[]) : [];
+  const validFaq = faqList.filter((f) => f?.pergunta?.trim() && f?.resposta?.trim());
+  if (validFaq.length > 0) {
+    parts.push(
+      "[FAQ OFICIAL]\n" +
+        validFaq
+          .slice(0, 30)
+          .map((f) => `P: ${str(f.pergunta, 300)}\nR: ${str(f.resposta, 700)}`)
+          .join("\n\n")
+    );
+  }
+
+  // [OBJEÇÕES COMUNS E CONTORNOS]
+  const objList = Array.isArray(agent?.objecoes) ? (agent.objecoes as ObjecaoItem[]) : [];
+  const validObj = objList.filter((o) => o?.objecao?.trim() && o?.resposta?.trim());
+  if (validObj.length > 0) {
+    parts.push(
+      "[OBJEÇÕES COMUNS E CONTORNOS]\n" +
+        validObj
+          .slice(0, 25)
+          .map((o) => `- Objeção: "${str(o.objecao, 300)}"\n  Como responder: ${str(o.resposta, 700)}`)
+          .join("\n")
+    );
+  }
 
   if (kn?.length) {
     parts.push(
@@ -524,15 +678,60 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
         prods
           .map(
             (p) =>
-              `- ${p.nome}${p.categoria ? ` (${p.categoria})` : ""}${p.preco != null ? ` - R$ ${p.preco}` : ""}${p.descricao ? `: ${str(p.descricao, 240)}` : ""}`
+              `- ${p.nome}${p.categoria ? ` (${p.categoria})` : ""}${p.preco != null ? ` - R$ ${p.preco}` : ""}${p.estoque != null ? ` | estoque: ${p.estoque}` : ""}${p.descricao ? `: ${str(p.descricao, 240)}` : ""}`
           )
           .join("\n")
     );
   }
 
+  // [PLANILHAS / TABELAS DO AGENTE]
+  const sheetList = Array.isArray(agent?.planilhas_conhecimento)
+    ? (agent.planilhas_conhecimento as PlanilhaConhecimento[])
+    : [];
+  const validSheets = sheetList.filter((sh) => sh && Array.isArray(sh.linhas) && sh.linhas.length > 0);
+  if (validSheets.length > 0) {
+    const sheetTexts = validSheets.slice(0, 5).map((sh) => {
+      const cols = Array.isArray(sh.colunas) && sh.colunas.length > 0
+        ? sh.colunas
+        : Object.keys(sh.linhas![0] || {});
+      const header = cols.join(" | ");
+      const rows = (sh.linhas || [])
+        .slice(0, 40)
+        .map((r) => cols.map((c) => String(r[c] ?? "")).join(" | "));
+      return `Planilha "${sh.nome || "Tabela"}":\n${header}\n${rows.join("\n")}`;
+    });
+    parts.push(`[PLANILHAS / TABELAS DO AGENTE]\n${sheetTexts.join("\n\n").slice(0, 3500)}`);
+  }
+
+  if (integrationContextText) {
+    parts.push(`[DADOS DE INTEGRAÇÕES CONECTADAS]\n${integrationContextText}`);
+  }
+
+  // [FUNIL DE VENDAS E REGRAS DA ETAPA ATUAL]
+  if (stages && stages.length > 0) {
+    const activeStageId = nextStageId || fc?.stage_id || stages[0].id;
+    const currentStage = stages.find((s) => s.id === activeStageId) || stages[0];
+    const funnelLines = stages.map((st) => {
+      const marker = st.id === currentStage.id ? ">> [ETAPA ATUAL] " : "   ";
+      const details = [
+        st.objetivo ? `Objetivo: ${str(st.objetivo, 220)}` : "",
+        st.regras_ia ? `Regras IA: ${str(st.regras_ia, 300)}` : "",
+        st.criterio_avanco ? `Critério de avanço: ${str(st.criterio_avanco, 220)}` : "",
+        `Temperatura padrão: ${st.temperatura_padrao || "morno"} | Esfria em ${st.dias_esfriar ?? 7} dias sem resposta`,
+      ]
+        .filter(Boolean)
+        .join(" | ");
+      return `${marker}${st.ordem + 1}. "${st.nome}" (${st.tipo}) — ${details}`;
+    });
+    parts.push(`[FUNIL DE VENDAS E REGRAS DA ETAPA ATUAL]\n${funnelLines.join("\n")}`);
+  }
+
   if (fc) {
+    const daysSinceLast = fc.ultima_msg_em
+      ? Math.max(0, Math.floor((Date.now() - new Date(fc.ultima_msg_em).getTime()) / 86400_000))
+      : 0;
     parts.push(
-      `[DADOS DO CONTATO ATUAL]\nnome="${fc.nome || pushName || "não informado"}", empresa="${fc.empresa || "não informado"}", telefone="${fc.telefone || phone || "não informado"}", temperatura_anterior="${fc.lead_temperature || "nao_classificado"}"${fc.notas ? `\nNotas internas: ${str(fc.notas, 600)}` : ""}`
+      `[DADOS DO CONTATO ATUAL]\nnome="${fc.nome || pushName || "não informado"}", empresa="${fc.empresa || "não informado"}", telefone="${fc.telefone || phone || "não informado"}", temperatura_anterior="${fc.lead_temperature || "nao_classificado"}", comprou=${Boolean(fc.comprou)}, dias_desde_ultima_msg=${daysSinceLast}${fc.notas ? `\nNotas internas: ${str(fc.notas, 600)}` : ""}`
     );
   }
 
@@ -541,7 +740,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   }
 
   const identityFingerprint = fnv1aHex(
-    `${agent?.id || "none"}|${agent?.nome || ""}|${agent?.personalidade || ""}|${effectivePrompt}|${(kn || []).length}|${(sk || []).length}`
+    `${agent?.id || "none"}|${agent?.nome || ""}|${agent?.personalidade || ""}|${effectivePrompt}|${empLines.length}|${validFaq.length}|${validObj.length}|${(kn || []).length}|${(sk || []).length}|${(stages || []).length}`
   );
   const sessionKey = `flwk-${String(tenant.id).replace(/-/g, "").slice(0, 8)}-${contactId.replace(/-/g, "").slice(0, 16)}-${identityFingerprint}`;
 
@@ -556,6 +755,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     idempotencyRecordId,
     timezone: tz,
     planSlug,
+    replyDelaySeconds,
     sessionKey,
     systemContext: parts.join("\n\n"),
     handoverMessage: "",
@@ -572,13 +772,30 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
   const company = str(b.company, 160);
   const intentSummary = str(b.intentSummary, 1000);
   const handoffReason = str(b.handoffReason, 500);
+  const handoffCategoryRaw = str(b.handoffCategory, 64).toLowerCase();
+  const originalQuestion = str(b.originalQuestion, 2000);
+  const nextStageName = str(b.nextStageName, 120);
+  const purchased = Boolean(b.purchased);
+  const appointmentRaw =
+    b.appointment && typeof b.appointment === "object"
+      ? (b.appointment as {
+          shouldBook?: boolean;
+          title?: string;
+          startIso?: string;
+          durationMinutes?: number;
+          notes?: string;
+        })
+      : null;
+
   const rawT = str(b.temperature, 32).toLowerCase();
-  const temp = VALID_TEMPS.has(rawT) ? rawT : "nao_classificado";
+  const temp = purchased ? "quente" : VALID_TEMPS.has(rawT) ? rawT : "nao_classificado";
   const handoff = Boolean(b.shouldHandoffHuman);
 
   if (!tenantId || !contactId) {
     return json({ ok: false, error: "tenantId and contactId are required" }, 400);
   }
+
+  const nowIso = new Date().toISOString();
 
   if (replyText) {
     await admin.from("messages").insert({
@@ -588,21 +805,57 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
       remetente: "ia",
       tipo: "texto",
       conteudo: replyText,
-      enviada_em: new Date().toISOString(),
+      enviada_em: nowIso,
     });
   }
 
-  const { data: cc } = await admin
-    .from("contacts")
-    .select("nome, empresa, telefone, tags, notas, ia_pausada")
-    .eq("id", contactId)
-    .eq("tenant_id", tenantId)
-    .maybeSingle();
+  const [{ data: cc }, { data: tenant }, { data: stages }, { data: activeAgent }] =
+    await Promise.all([
+      admin
+        .from("contacts")
+        .select("nome, empresa, telefone, tags, notas, stage_id, comprou, ia_pausada")
+        .eq("id", contactId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle(),
+      admin
+        .from("tenants")
+        .select("timezone")
+        .eq("id", tenantId)
+        .maybeSingle(),
+      admin
+        .from("pipeline_stages")
+        .select("id, nome, tipo")
+        .eq("tenant_id", tenantId)
+        .order("ordem", { ascending: true }),
+      admin
+        .from("ai_agents")
+        .select("integracoes_config")
+        .eq("tenant_id", tenantId)
+        .eq("ativo", true)
+        .order("criado_em", { ascending: true })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+  // Resolve next stage from nextStageName or purchased -> 'ganho'
+  let resolvedStageId = cc?.stage_id || null;
+  if (stages && stages.length > 0) {
+    if (purchased) {
+      const wonStage = stages.find((st) => st.tipo === "ganho");
+      if (wonStage) resolvedStageId = wonStage.id;
+    } else if (nextStageName) {
+      const norm = (s: string) =>
+        s.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const target = norm(nextStageName);
+      const matched = stages.find((st) => norm(st.nome) === target);
+      if (matched) resolvedStageId = matched.id;
+    }
+  }
 
   const tags = (Array.isArray(cc?.tags) ? cc.tags : []).filter((t) => !String(t).startsWith("temp:"));
   if (temp !== "nao_classificado") tags.push(`temp:${temp}`);
   const notas = handoffReason
-    ? [cc?.notas || "", `[IA Handoff ${new Date().toISOString()}] ${handoffReason}`]
+    ? [cc?.notas || "", `[IA Transbordo ${nowIso}] ${handoffReason}`]
         .filter(Boolean)
         .join("\n")
     : cc?.notas ?? null;
@@ -614,6 +867,8 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
       empresa: company || cc?.empresa || null,
       lead_temperature: temp,
       intent_summary: intentSummary || null,
+      stage_id: resolvedStageId,
+      comprou: purchased ? true : Boolean(cc?.comprou),
       tags,
       notas,
       ia_pausada: handoff ? true : Boolean(cc?.ia_pausada),
@@ -621,7 +876,81 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
     .eq("id", contactId)
     .eq("tenant_id", tenantId);
 
+  // Create handoff card inside public.activities (Central de Transbordo)
+  if (handoff && orgId) {
+    const isUnknown = handoffCategoryRaw === "nao_soube_responder";
+    const transbordoTipo = isUnknown ? "nao_soube_responder" : "ajuda";
+    const activityType = isUnknown ? "transbordo_duvida" : "transbordo_ajuda";
+    const contactDisplay = cc?.nome || leadName || cc?.telefone || "Lead WhatsApp";
+
+    await admin.from("activities").insert({
+      organization_id: orgId,
+      tenant_id: tenantId,
+      contact_id: contactId,
+      activity_type: activityType,
+      transbordo_tipo: transbordoTipo,
+      title: isUnknown
+        ? `IA não soube responder — ${contactDisplay}`
+        : `IA precisa de ajuda — ${contactDisplay}`,
+      description:
+        handoffReason ||
+        intentSummary ||
+        "O agente solicitou intervenção humana para dar continuidade.",
+      pergunta_lead: originalQuestion || null,
+      motivo_ia: handoffReason || null,
+      completed: false,
+    });
+  }
+
+  // Create appointment inside public.appointments if confirmed by the lead
+  let createdAppointmentId: string | undefined;
+  if (appointmentRaw?.shouldBook && appointmentRaw.startIso) {
+    const startMs = new Date(appointmentRaw.startIso).getTime();
+    if (!Number.isNaN(startMs)) {
+      const durationMs =
+        Math.max(15, Math.min(240, Number(appointmentRaw.durationMinutes || 60))) * 60_000;
+      const { data: apt } = await admin
+        .from("appointments")
+        .insert({
+          tenant_id: tenantId,
+          contact_id: contactId,
+          titulo: str(appointmentRaw.title, 200) || `Reunião — ${cc?.nome || leadName || "Lead"}`,
+          descricao: str(appointmentRaw.notes, 1000) || intentSummary || null,
+          inicio: new Date(startMs).toISOString(),
+          fim: new Date(startMs + durationMs).toISOString(),
+          status: "agendado",
+          origem: "ia",
+        })
+        .select("id")
+        .single();
+      if (apt?.id) createdAppointmentId = String(apt.id);
+    }
+  }
+
+  // Sync outbound to Google Calendar / Google Sheets / Notion if connected & enabled
   if (orgId) {
+    const sendChannels = getEnabledChannels(activeAgent?.integracoes_config, "enviar");
+    const shouldSyncGcal =
+      Boolean(appointmentRaw?.shouldBook && appointmentRaw.startIso) &&
+      (sendChannels.includes("google_calendar") || sendChannels.length === 0);
+    if (shouldSyncGcal || sendChannels.includes("google_sheets") || sendChannels.includes("notion")) {
+      await callAgentContextApi({
+        action: "sync_outbound",
+        organizationId: orgId,
+        tenantId,
+        contactId,
+        appointmentId: createdAppointmentId,
+        leadName: cc?.nome || leadName || "Lead WhatsApp",
+        phone: cc?.telefone || "",
+        company: company || cc?.empresa || "",
+        temperature: temp,
+        intentSummary,
+        timeZone: tenant?.timezone || "America/Sao_Paulo",
+        enabledChannels: sendChannels,
+        appointment: shouldSyncGcal ? appointmentRaw : undefined,
+      });
+    }
+
     const phone = cc?.telefone || "";
     const score = TEMP_SCORE[temp] ?? 40;
     const status = handoff || temp === "quente" ? "qualified" : "contacted";
@@ -681,7 +1010,7 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
       p_error_message: null,
     });
   }
-  return json({ ok: true, recorded: true });
+  return json({ ok: true, recorded: true, appointmentId: createdAppointmentId ?? null });
 }
 
 export async function handleErrorLog(admin: AdminClient, b: Record<string, unknown>) {

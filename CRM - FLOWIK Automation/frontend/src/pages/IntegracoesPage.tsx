@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
@@ -468,6 +468,7 @@ function normalizePlanSlug(raw: string | null | undefined): 'start' | 'professio
 export function IntegracoesPage() {
   const { profile } = useAuth()
   const { currentTenant, subscription } = useTenant()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [serverChannels, setServerChannels] = useState<Map<ChannelKey, ServerChannelDTO>>(new Map())
   const [whatsappConnected, setWhatsappConnected] = useState(false)
   const [whatsappModalOpen, setWhatsappModalOpen] = useState(false)
@@ -595,6 +596,31 @@ export function IntegracoesPage() {
     void loadIntegrations()
   }, [loadIntegrations])
 
+  useEffect(() => {
+    const oauthState = searchParams.get('google_oauth')
+    if (!oauthState) return
+    if (oauthState === 'connected') {
+      toast.success('Conta Google conectada com sucesso!')
+      void loadIntegrations({ silent: true })
+    } else if (oauthState === 'not_configured') {
+      toast.error(
+        'OAuth do Google ainda não foi configurado no servidor (GOOGLE_OAUTH_CLIENT_ID / SECRET).'
+      )
+    } else if (oauthState === 'cancelled') {
+      toast.info('Conexão com a conta Google cancelada.')
+    } else if (oauthState === 'forbidden') {
+      toast.error('Somente Owner e Admin podem conectar integrações Google.')
+    } else if (oauthState === 'invalid_state') {
+      toast.error('Sessão de autorização expirada. Tente novamente.')
+    } else {
+      toast.error('Não foi possível concluir a conexão com o Google.')
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('google_oauth')
+    next.delete('app')
+    setSearchParams(next, { replace: true })
+  }, [loadIntegrations, searchParams, setSearchParams])
+
   const getAppState = useCallback(
     (app: CatalogApp) => {
       const primaryDto =
@@ -608,8 +634,11 @@ export function IntegracoesPage() {
           : primaryDto?.status === 'connected'
       const syncEnabled =
         app.id === 'whatsapp'
-          ? connected && (primaryDto ? Boolean(primaryDto.syncEnabled) : true)
-          : Boolean(primaryDto?.syncEnabled)
+          ? connected &&
+            (primaryDto?.status === 'connected' ? Boolean(primaryDto.syncEnabled) : true)
+          : connected
+          ? primaryDto?.syncEnabled !== false
+          : false
       const isAllowed =
         app.availability === 'active' &&
         (app.minimumPlan === 'start' || planSlug === 'professional' || planSlug === 'business')
@@ -1189,33 +1218,110 @@ export function IntegracoesPage() {
               </div>
             )}
 
-            <div className="space-y-3.5">
-              {activeFields.map((field) => (
-                <div key={field.name} className="space-y-1.5">
-                  <label className="block text-[13px] font-medium text-[var(--crm-text)]">
-                    {field.label}
-                  </label>
-                  <input
-                    type={field.type}
-                    required={field.required && !activeChannelDto?.secretsMasked?.[field.name]}
-                    value={draftConfig[field.name] || ''}
-                    placeholder={
-                      field.type === 'password' && activeChannelDto?.secretsMasked?.[field.name]
-                        ? `Salvo (${activeChannelDto.secretsMasked[field.name]}) — deixe em branco para manter`
-                        : field.placeholder
-                    }
-                    disabled={!canManage}
-                    onChange={(e) =>
-                      setDraftConfig((prev) => ({ ...prev, [field.name]: e.target.value }))
-                    }
-                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-accent)] disabled:opacity-60"
-                  />
-                  {field.helper && (
-                    <p className="text-[12px] text-[var(--crm-text-muted)]">{field.helper}</p>
-                  )}
+            {(selectedChannel === 'google_calendar' || selectedChannel === 'google_sheets') && (
+              <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 space-y-3">
+                <div className="space-y-1">
+                  <p className="text-[14px] font-semibold text-[var(--crm-text)]">
+                    Conectar com sua conta Google
+                  </p>
+                  <p className="text-[12px] text-[var(--crm-text-muted)]">
+                    Escolha apenas seu e-mail Google para autorizar o acesso — sem copiar ou colar tokens.
+                  </p>
                 </div>
-              ))}
-            </div>
+                {typeof activeChannelDto?.publicConfig?.connectedEmail === 'string' &&
+                  activeChannelDto.publicConfig.connectedEmail && (
+                    <div className="flex items-center gap-2 text-[12px] text-[var(--crm-success-text)]">
+                      <Check className="w-4 h-4 shrink-0" />
+                      <span>
+                        Conectado como <strong>{activeChannelDto.publicConfig.connectedEmail}</strong>
+                      </span>
+                    </div>
+                  )}
+                <FintechButton
+                  type="button"
+                  variant="contrast"
+                  disabled={!canManage}
+                  onClick={() => {
+                    const params = new URLSearchParams({
+                      app: selectedChannel,
+                      tenant_id: currentTenant?.id || '',
+                    })
+                    window.location.assign(`/api/integrations/google/start?${params.toString()}`)
+                  }}
+                  className="w-full"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>
+                    {activeChannelDto?.status === 'connected'
+                      ? 'Reconectar com Google'
+                      : 'Continuar com Google'}
+                  </span>
+                </FintechButton>
+              </div>
+            )}
+
+            {selectedChannel === 'google_calendar' || selectedChannel === 'google_sheets' ? (
+              <details className="rounded-xl border border-[var(--crm-border)] px-4 py-3 space-y-3">
+                <summary className="text-[13px] font-medium text-[var(--crm-text-muted)] cursor-pointer select-none">
+                  Configurações da {selectedChannel === 'google_sheets' ? 'planilha' : 'agenda'} e token manual (opcional)
+                </summary>
+                <div className="space-y-3.5 pt-3">
+                  {activeFields.map((field) => (
+                    <div key={field.name} className="space-y-1.5">
+                      <label className="block text-[13px] font-medium text-[var(--crm-text)]">
+                        {field.label}
+                      </label>
+                      <input
+                        type={field.type}
+                        required={false}
+                        value={draftConfig[field.name] || ''}
+                        placeholder={
+                          field.type === 'password' && activeChannelDto?.secretsMasked?.[field.name]
+                            ? `Salvo (${activeChannelDto.secretsMasked[field.name]}) — deixe em branco para manter`
+                            : field.placeholder
+                        }
+                        disabled={!canManage}
+                        onChange={(e) =>
+                          setDraftConfig((prev) => ({ ...prev, [field.name]: e.target.value }))
+                        }
+                        className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-accent)] disabled:opacity-60"
+                      />
+                      {field.helper && (
+                        <p className="text-[12px] text-[var(--crm-text-muted)]">{field.helper}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </details>
+            ) : (
+              <div className="space-y-3.5">
+                {activeFields.map((field) => (
+                  <div key={field.name} className="space-y-1.5">
+                    <label className="block text-[13px] font-medium text-[var(--crm-text)]">
+                      {field.label}
+                    </label>
+                    <input
+                      type={field.type}
+                      required={field.required && !activeChannelDto?.secretsMasked?.[field.name]}
+                      value={draftConfig[field.name] || ''}
+                      placeholder={
+                        field.type === 'password' && activeChannelDto?.secretsMasked?.[field.name]
+                          ? `Salvo (${activeChannelDto.secretsMasked[field.name]}) — deixe em branco para manter`
+                          : field.placeholder
+                      }
+                      disabled={!canManage}
+                      onChange={(e) =>
+                        setDraftConfig((prev) => ({ ...prev, [field.name]: e.target.value }))
+                      }
+                      className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-accent)] disabled:opacity-60"
+                    />
+                    {field.helper && (
+                      <p className="text-[12px] text-[var(--crm-text-muted)]">{field.helper}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
 
             {activeChannelDto?.webhookUrl && (
               <div className="space-y-1.5 pt-1">

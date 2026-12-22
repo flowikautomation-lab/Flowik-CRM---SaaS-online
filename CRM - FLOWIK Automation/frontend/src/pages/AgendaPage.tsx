@@ -243,9 +243,29 @@ export function AgendaPage() {
         if (error) throw error
         toast.success('Agendamento atualizado.')
       } else {
-        const { error } = await supabase.from('appointments').insert(payload)
-        if (error) throw error
-        toast.success('Agendamento criado.')
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+        if (currentTenant.organization_id) {
+          headers['x-organization-id'] = currentTenant.organization_id
+        }
+        const res = await fetch('/api/agenda/appointments', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers,
+          body: JSON.stringify(payload),
+        })
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string
+          googleSynced?: boolean
+          syncedToGoogle?: boolean
+        }
+        if (!res.ok) {
+          throw new Error(data.error || 'Erro ao criar agendamento.')
+        }
+        toast.success(
+          data.googleSynced || data.syncedToGoogle
+            ? 'Agendamento criado e sincronizado com o Google Calendar.'
+            : 'Agendamento criado na agenda do CRM.'
+        )
       }
       setEditing(null)
       await loadData()
@@ -443,6 +463,9 @@ export function AgendaPage() {
                             <StatusBadge tone={apt.origem === 'ia' ? 'info' : 'neutral'}>
                               {apt.origem === 'ia' ? 'IA' : 'Humano'}
                             </StatusBadge>
+                            {apt.google_event_id && (
+                              <StatusBadge tone="success">Google Calendar</StatusBadge>
+                            )}
                           </div>
                           <p className="text-[13px] text-[var(--crm-text-muted)] tabular-nums">
                             {format(new Date(apt.inicio), "dd/MM/yyyy 'às' HH:mm", {

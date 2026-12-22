@@ -90,7 +90,8 @@ describe("Fase 4 — Multi-gateway billing Edge Functions & realtime trial gates
       "utf-8"
     );
     expect(app).toContain("<AccessProvider>");
-    expect(app).toContain('<RequirePage slug="produtos">');
+    expect(app).toContain('<RequirePage slug="funil">');
+    expect(app).toContain('<Route path="/produtos" element={<Navigate to="/roteadores?tab=produtos" replace />} />');
     expect(app).toContain('<RequirePage slug="agenda">');
   });
 });

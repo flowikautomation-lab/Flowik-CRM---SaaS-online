@@ -25,9 +25,6 @@ const AgendaPage = lazy(() =>
 const ConexoesPage = lazy(() =>
   import('@/pages/ConexoesPage').then((m) => ({ default: m.ConexoesPage }))
 )
-const ProdutosPage = lazy(() =>
-  import('@/pages/ProdutosPage').then((m) => ({ default: m.ProdutosPage }))
-)
 const RoteadoresPage = lazy(() =>
   import('@/pages/RoteadoresPage').then((m) => ({ default: m.RoteadoresPage }))
 )
@@ -55,6 +52,9 @@ const IntegracoesPage = lazy(() =>
 const PipelinePage = lazy(() =>
   import('@/pages/PipelinePage').then((m) => ({ default: m.PipelinePage }))
 )
+const FunilPage = lazy(() =>
+  import('@/pages/FunilPage').then((m) => ({ default: m.FunilPage }))
+)
 const FluxosPage = lazy(() =>
   import('@/pages/FluxosPage').then((m) => ({ default: m.FluxosPage }))
 )
@@ -66,9 +66,6 @@ const EquipePage = lazy(() =>
 )
 const AuditoriaPage = lazy(() =>
   import('@/pages/AuditoriaPage').then((m) => ({ default: m.AuditoriaPage }))
-)
-const BillingPage = lazy(() =>
-  import('@/pages/BillingPage').then((m) => ({ default: m.BillingPage }))
 )
 const SegurancaPage = lazy(() =>
   import('@/pages/SegurancaPage').then((m) => ({ default: m.SegurancaPage }))
@@ -206,17 +203,18 @@ export function App() {
                     <Route path="/leads" element={<RequirePage slug="leads"><ContatosPage /></RequirePage>} />
                     <Route path="/contatos" element={<RequirePage slug="leads"><ContatosPage /></RequirePage>} />
                     <Route path="/pipeline" element={<RequirePage slug="pipeline"><PipelinePage /></RequirePage>} />
+                    <Route path="/funil" element={<RequirePage slug="funil"><FunilPage /></RequirePage>} />
                     <Route path="/agenda" element={<RequirePage slug="agenda"><AgendaPage /></RequirePage>} />
                     <Route path="/fluxos" element={<RequirePage slug="fluxos"><FluxosPage /></RequirePage>} />
                     <Route path="/horarios" element={<Navigate to="/roteadores" replace />} />
                     <Route path="/activities" element={<RequirePage slug="activities"><ActivitiesPage /></RequirePage>} />
                     <Route path="/conexoes" element={<RequirePage slug="conexoes"><ConexoesPage /></RequirePage>} />
-                    <Route path="/produtos" element={<RequirePage slug="produtos"><ProdutosPage /></RequirePage>} />
+                    <Route path="/produtos" element={<Navigate to="/roteadores?tab=produtos" replace />} />
                     <Route path="/roteadores" element={<RequirePage slug="agentes"><RoteadoresPage /></RequirePage>} />
                     <Route path="/equipe" element={<RequirePage slug="equipe"><EquipePage /></RequirePage>} />
                     <Route path="/relatorios" element={<RequirePage slug="relatorios"><RelatoriosPage /></RequirePage>} />
                     <Route path="/auditoria" element={<RequirePage slug="auditoria"><AuditoriaPage /></RequirePage>} />
-                    <Route path="/billing" element={<RequirePage slug="billing"><BillingPage /></RequirePage>} />
+                    <Route path="/billing" element={<Navigate to="/configuracoes?tab=billing" replace />} />
                     <Route path="/seguranca" element={<RequirePage slug="seguranca"><SegurancaPage /></RequirePage>} />
                     <Route path="/integracoes" element={<RequirePage slug="integracoes"><IntegracoesPage /></RequirePage>} />
                     <Route path="/usuario" element={<RequirePage slug="usuario"><UsuarioPage /></RequirePage>} />
