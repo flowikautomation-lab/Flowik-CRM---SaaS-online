@@ -151,18 +151,15 @@ export async function POST(req: NextRequest) {
       const exactCurrencyMatch = lookedUp.data.find(
         (p) => p.lookup_key === currencyLookupKey || p.currency?.toUpperCase() === normalizedCurrency
       );
-      stripePriceId =
-        exactCurrencyMatch?.id ||
-        lookedUp.data[0]?.id ||
-        PLAN_PRICING_MATRIX[planSlug].stripePrices[billingInterval] ||
-        plan.stripe_price_id;
+      // Never fall back to a different interval/currency price (would charge the wrong amount).
+      stripePriceId = exactCurrencyMatch?.id || lookedUp.data[0]?.id || null;
     }
 
     if (!stripePriceId || stripePriceId.includes("placeholder")) {
       return NextResponse.json(
         {
           error:
-            "Stripe Price ID is not configured for this plan. Configure STRIPE_PRICE_* or the plans table.",
+            "Este plano ainda não está disponível para a moeda e o período escolhidos. Escolha outra opção.",
           code: "stripe_price_not_configured",
         },
         { status: 422 }

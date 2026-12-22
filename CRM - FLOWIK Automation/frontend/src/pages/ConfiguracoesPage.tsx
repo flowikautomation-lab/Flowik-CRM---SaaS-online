@@ -798,7 +798,6 @@ export function ConfiguracoesPage() {
                       options={[
                         { value: 'monthly' as const, label: 'Mensal' },
                         { value: 'annual' as const, label: 'Anual' },
-                        { value: 'biennial' as const, label: '24 meses' },
                       ]}
                       value={billingInterval}
                       onChange={setBillingInterval}
