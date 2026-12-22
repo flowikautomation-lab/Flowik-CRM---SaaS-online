@@ -31,6 +31,8 @@ describe("Mensagens picadas & Tour guiado pós-onboarding", () => {
     expect(handlersTs).toContain("reserve_and_debit_ai_credits");
     expect(handlersTs).toContain("ESTILO DE ENVIO — MENSAGENS PICADAS: SIM");
     expect(handlersTs).toContain("ESTILO DE ENVIO — MENSAGENS PICADAS: NÃO");
+    expect(handlersTs).not.toMatch(/admin\.rpc\([^)]*\)\.catch\(/);
+    expect(handlersTs).toContain('p_status: "failed"');
   });
 
   it("expõe a seção Mensagens picadas (Sim / Não) e persiste no Agente de IA", () => {

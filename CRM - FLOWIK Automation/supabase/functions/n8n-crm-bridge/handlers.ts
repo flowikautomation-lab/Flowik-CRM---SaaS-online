@@ -313,8 +313,11 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   }
   const idempotencyRecordId = idem.record_id ?? null;
 
-  // Auto-cool inactive leads without blocking response latency
-  void admin.rpc("refresh_cold_leads", { p_tenant_id: tenant.id }).catch(() => undefined);
+  try {
+    // Auto-cool inactive leads without blocking response latency
+    void Promise.resolve(
+      admin.rpc("refresh_cold_leads", { p_tenant_id: tenant.id })
+    ).then(() => undefined, () => undefined);
 
   const [{ data: existingC }, entResult] = await Promise.all([
     admin
@@ -905,6 +908,19 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     systemContext: parts.join("\n\n"),
     handoverMessage: "",
   });
+  } catch (err) {
+    if (idempotencyRecordId) {
+      await Promise.resolve(
+        admin.rpc("complete_automation_idempotency", {
+          p_record_id: idempotencyRecordId,
+          p_status: "failed",
+          p_external_ref: null,
+          p_error_message: err instanceof Error ? err.message.slice(0, 500) : "ingest_error",
+        })
+      ).then(() => undefined, () => undefined);
+    }
+    throw err;
+  }
 }
 
 export async function handleConsolidateInbound(admin: AdminClient, b: Record<string, unknown>) {
