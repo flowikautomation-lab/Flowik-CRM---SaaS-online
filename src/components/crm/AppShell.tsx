@@ -106,7 +106,6 @@ const SLUG_TO_RESOURCE: Partial<Record<string, ResourceKey>> = {
   pipeline: "route:/pipeline",
   assistente: "route:/assistant",
   fluxos: "route:/flows",
-  horarios: "route:/hours",
   activities: "route:/activities",
   integracoes: "route:/settings/integrations",
   equipe: "route:/team",

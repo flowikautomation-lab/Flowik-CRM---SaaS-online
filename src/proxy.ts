@@ -10,7 +10,6 @@ const PROTECTED_PREFIXES = [
   "/pipeline",
   "/activities",
   "/flows",
-  "/hours",
   "/assistant",
   "/team",
   "/reports",
@@ -51,6 +50,7 @@ function buildCspHeader(nonce: string): string {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data: https://fonts.gstatic.com",
+    "media-src 'self' blob: data:",
     `connect-src 'self' ${supabaseOrigin} ${supabaseWs} https://api.stripe.com https://challenges.cloudflare.com https://*.ingest.sentry.io`,
     "frame-src https://js.stripe.com https://hooks.stripe.com https://challenges.cloudflare.com",
     "frame-ancestors 'none'",
@@ -73,7 +73,7 @@ function applySecurityHeaders(
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set(
     "Permissions-Policy",
-    "camera=(), microphone=(), geolocation=(), payment=(self), usb=()"
+    "camera=(), microphone=(self), geolocation=(), payment=(self), usb=()"
   );
   response.headers.set("x-request-id", requestId);
 

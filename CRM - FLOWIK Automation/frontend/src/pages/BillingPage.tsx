@@ -20,9 +20,8 @@ interface PlanItem {
   slug: string
   name: string
   description: string | null
-  price_monthly: number | null
-  price_annual: number | null
-  price_biennial: number | null
+  monthly_price: number | null
+  currency: string
   ordem: number
   limits: Record<string, unknown> | null
 }
@@ -71,7 +70,7 @@ export function BillingPage() {
       try {
         const { data } = await supabase
           .from('plans')
-          .select('id, slug, name, description, price_monthly, price_annual, price_biennial, ordem, limits')
+          .select('id, slug, name, description, monthly_price, currency, ordem, limits')
           .eq('is_active', true)
           .order('ordem', { ascending: true })
         if (active) setPlans((data || []) as unknown as PlanItem[])
@@ -228,12 +227,15 @@ export function BillingPage() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {plans.map((plan) => {
           const isCurrent = isPaid && (access?.plano || '').toLowerCase() === plan.slug.toLowerCase()
+          const baseMonthly = typeof plan.monthly_price === 'number' ? plan.monthly_price : null
           const price =
-            interval === 'annual'
-              ? plan.price_annual
+            baseMonthly == null
+              ? null
+              : interval === 'annual'
+              ? Math.round(baseMonthly * 0.85)
               : interval === 'biennial'
-              ? plan.price_biennial
-              : plan.price_monthly
+              ? Math.round(baseMonthly * 0.75)
+              : baseMonthly
           const maxLeads = Number(plan.limits?.maxLeads ?? 0)
           const maxUsers = Number(plan.limits?.maxUsers ?? 0)
 

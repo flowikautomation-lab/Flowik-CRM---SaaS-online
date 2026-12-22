@@ -1,0 +1,333 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { assertPinnedWahaUrl, buildCfAccessHeaders, getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
+
+const MAX_MEDIA_BYTES = 16 * 1024 * 1024; // 16 MB
+const WAHA_SEND_TIMEOUT_MS = 20_000;
+
+function isValidUuid(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+}
+
+function classifyMedia(mime: string, fileName: string): {
+  tipo: "imagem" | "audio" | "pdf";
+  ext: string;
+  normalizedMime: string;
+} | null {
+  const cleanMime = (mime || "").split(";")[0].trim().toLowerCase();
+  const extMatch = (fileName || "").match(/\.([a-z0-9]+)$/i);
+  const rawExt = extMatch ? extMatch[1].toLowerCase() : "";
+
+  if (cleanMime.startsWith("image/")) {
+    const ext =
+      rawExt ||
+      (cleanMime === "image/png"
+        ? "png"
+        : cleanMime === "image/webp"
+          ? "webp"
+          : cleanMime === "image/gif"
+            ? "gif"
+            : "jpg");
+    return { tipo: "imagem", ext, normalizedMime: cleanMime };
+  }
+
+  if (cleanMime.startsWith("audio/")) {
+    const ext =
+      rawExt ||
+      (cleanMime.includes("ogg")
+        ? "ogg"
+        : cleanMime.includes("mpeg")
+          ? "mp3"
+          : cleanMime.includes("mp4")
+            ? "m4a"
+            : cleanMime.includes("wav")
+              ? "wav"
+              : cleanMime.includes("webm")
+                ? "webm"
+                : "ogg");
+    return { tipo: "audio", ext, normalizedMime: cleanMime };
+  }
+
+  if (cleanMime === "application/pdf" || rawExt === "pdf") {
+    return { tipo: "pdf", ext: "pdf", normalizedMime: "application/pdf" };
+  }
+
+  return null;
+}
+
+async function postToWaha(
+  endpointPath: string,
+  body: Record<string, unknown>,
+  baseUrl: string,
+  apiKey: string | null,
+  cfHeaders: Record<string, string>
+): Promise<Response> {
+  const pinnedUrl = assertPinnedWahaUrl(`${baseUrl}${endpointPath}`, baseUrl);
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (apiKey) headers.set("X-Api-Key", apiKey);
+  for (const [k, v] of Object.entries(cfHeaders)) headers.set(k, v);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), WAHA_SEND_TIMEOUT_MS);
+  try {
+    const res = await fetch(pinnedUrl.toString(), {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      cache: "no-store",
+      redirect: "manual",
+      signal: controller.signal,
+    });
+    if (res.status >= 300 && res.status < 400) {
+      throw new Error("WAHA unexpected redirect");
+    }
+    return res;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * POST /api/inbox/send-media
+ * Uploads an image, audio recording, or PDF to private Supabase Storage (`inbox-media`),
+ * sends it through the tenant's connected WAHA session, and inserts the message in `public.messages`.
+ */
+export async function POST(req: NextRequest) {
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) {
+    return NextResponse.json({ error: "Supabase não configurado." }, { status: 503 });
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+  }
+
+  const admin = createSupabaseAdminClient();
+  if (!admin) {
+    return NextResponse.json({ error: "Serviço de banco indisponível." }, { status: 503 });
+  }
+
+  let formData: FormData;
+  try {
+    formData = await req.formData();
+  } catch {
+    return NextResponse.json({ error: "Envio multipart inválido." }, { status: 400 });
+  }
+
+  const tenantId = String(formData.get("tenant_id") || "").trim();
+  const contactId = String(formData.get("contact_id") || "").trim();
+  const caption = String(formData.get("caption") || "").trim().slice(0, 2000);
+  const file = formData.get("file");
+
+  if (!isValidUuid(tenantId) || !isValidUuid(contactId) || !(file instanceof File)) {
+    return NextResponse.json(
+      { error: "Parâmetros obrigatórios ausentes (tenant_id, contact_id, file)." },
+      { status: 400 }
+    );
+  }
+
+  if (file.size <= 0 || file.size > MAX_MEDIA_BYTES) {
+    return NextResponse.json(
+      { error: "O arquivo deve ter entre 1 byte e 16 MB." },
+      { status: 400 }
+    );
+  }
+
+  const classified = classifyMedia(file.type, file.name);
+  if (!classified) {
+    return NextResponse.json(
+      { error: "Formato não suportado. Envie imagem (JPG/PNG/WEBP/GIF), áudio ou PDF." },
+      { status: 400 }
+    );
+  }
+
+  const [{ data: member }, { data: profile }] = await Promise.all([
+    admin
+      .from("tenant_members")
+      .select("role")
+      .eq("tenant_id", tenantId)
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    admin.from("profiles").select("is_super_admin").eq("id", user.id).maybeSingle(),
+  ]);
+
+  if (!member && !profile?.is_super_admin) {
+    return NextResponse.json({ error: "Sem permissão neste workspace." }, { status: 403 });
+  }
+
+  const { data: accessLevel } = await admin.rpc("tenant_access", { t: tenantId });
+  if (accessLevel === "bloqueado" && !profile?.is_super_admin) {
+    return NextResponse.json(
+      {
+        error: "Período de teste expirado ou assinatura inativa. Regularize seu plano em Billing.",
+        code: "subscription_blocked",
+      },
+      { status: 403 }
+    );
+  }
+
+  const [{ data: contact }, { data: session }] = await Promise.all([
+    admin
+      .from("contacts")
+      .select("id, chat_id")
+      .eq("id", contactId)
+      .eq("tenant_id", tenantId)
+      .maybeSingle(),
+    admin
+      .from("whatsapp_sessions")
+      .select("id, waha_session_name, session_name")
+      .eq("tenant_id", tenantId)
+      .eq("connection_status", "connected")
+      .order("connected_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  if (!contact) {
+    return NextResponse.json({ error: "Contato não encontrado." }, { status: 404 });
+  }
+  if (!session) {
+    return NextResponse.json(
+      { error: "Nenhuma sessão de WhatsApp conectada neste workspace." },
+      { status: 409 }
+    );
+  }
+
+  const arrayBuffer = await file.arrayBuffer();
+  const buffer = Buffer.from(arrayBuffer);
+  const objectPath = `${tenantId}/${crypto.randomUUID()}.${classified.ext}`;
+  const storageUri = `storage://inbox-media/${objectPath}`;
+  const safeFileName = (file.name || `media.${classified.ext}`).replace(/[^a-zA-Z0-9._-]/g, "_");
+
+  const { error: uploadErr } = await admin.storage
+    .from("inbox-media")
+    .upload(objectPath, buffer, {
+      contentType: classified.normalizedMime,
+      upsert: false,
+    });
+
+  if (uploadErr) {
+    return NextResponse.json({ error: "Falha ao salvar mídia no storage." }, { status: 500 });
+  }
+
+  let wahaConfig;
+  try {
+    wahaConfig = getWahaRuntimeConfig();
+  } catch {
+    return NextResponse.json({ error: "Servidor WAHA não configurado." }, { status: 503 });
+  }
+
+  const wahaSessionName = session.waha_session_name || session.session_name;
+  const cfHeaders = buildCfAccessHeaders(wahaConfig);
+  const base64Data = buffer.toString("base64");
+  const fileObj = {
+    mimetype: classified.normalizedMime,
+    filename: safeFileName,
+    data: base64Data,
+  };
+
+  let sendRes: Response;
+  try {
+    if (classified.tipo === "imagem") {
+      sendRes = await postToWaha(
+        "/api/sendImage",
+        {
+          session: wahaSessionName,
+          chatId: contact.chat_id,
+          file: fileObj,
+          ...(caption ? { caption } : {}),
+        },
+        wahaConfig.baseUrl,
+        wahaConfig.apiKey,
+        cfHeaders
+      );
+    } else if (classified.tipo === "audio") {
+      sendRes = await postToWaha(
+        "/api/sendVoice",
+        {
+          session: wahaSessionName,
+          chatId: contact.chat_id,
+          file: fileObj,
+        },
+        wahaConfig.baseUrl,
+        wahaConfig.apiKey,
+        cfHeaders
+      );
+      if (sendRes.status === 400 || sendRes.status === 422 || sendRes.status === 404) {
+        sendRes = await postToWaha(
+          "/api/sendFile",
+          {
+            session: wahaSessionName,
+            chatId: contact.chat_id,
+            file: fileObj,
+            ...(caption ? { caption } : {}),
+          },
+          wahaConfig.baseUrl,
+          wahaConfig.apiKey,
+          cfHeaders
+        );
+      }
+    } else {
+      sendRes = await postToWaha(
+        "/api/sendFile",
+        {
+          session: wahaSessionName,
+          chatId: contact.chat_id,
+          file: fileObj,
+          ...(caption ? { caption } : {}),
+        },
+        wahaConfig.baseUrl,
+        wahaConfig.apiKey,
+        cfHeaders
+      );
+    }
+  } catch {
+    return NextResponse.json(
+      { error: "Falha ao conectar ao servidor WAHA para enviar a mídia." },
+      { status: 502 }
+    );
+  }
+
+  if (!sendRes.ok) {
+    return NextResponse.json(
+      { error: "Não foi possível enviar a mídia pelo WhatsApp. Verifique se a sessão está conectada." },
+      { status: 502 }
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  const contentText =
+    caption || (classified.tipo === "imagem" ? "[imagem]" : classified.tipo === "audio" ? "[audio]" : "[pdf]");
+
+  const { data: msg, error: insertErr } = await admin
+    .from("messages")
+    .insert({
+      tenant_id: tenantId,
+      contact_id: contactId,
+      direcao: "out",
+      remetente: "humano",
+      tipo: classified.tipo,
+      conteudo: contentText,
+      media_url: storageUri,
+      media_mimetype: classified.normalizedMime,
+      enviada_em: nowIso,
+    })
+    .select()
+    .single();
+
+  if (insertErr) {
+    return NextResponse.json({ error: "Mídia enviada, mas falhou ao registrar no chat." }, { status: 500 });
+  }
+
+  await admin
+    .from("contacts")
+    .update({ ia_pausada: true })
+    .eq("id", contactId)
+    .eq("tenant_id", tenantId);
+
+  return NextResponse.json({ message: msg }, { status: 201 });
+}

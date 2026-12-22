@@ -16,7 +16,7 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
     expect(spaNav).toBe(nextNav);
   });
 
-  it("includes all 16 required Part C pages plus /admin marked superAdminOnly", () => {
+  it("includes all required Part C pages (with standalone horarios removed) plus /admin marked superAdminOnly", () => {
     const slugs = new Set(NAVIGATION_ITEMS.map((i) => i.slug));
     const required = [
       "dashboard",
@@ -25,7 +25,6 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       "pipeline",
       "agenda",
       "fluxos",
-      "horarios",
       "activities",
       "assistente",
       "produtos",
@@ -40,6 +39,7 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
     for (const slug of required) {
       expect(slugs.has(slug), `Missing navigation slug "${slug}"`).toBe(true);
     }
+    expect(slugs.has("horarios")).toBe(false);
 
     const adminItem = NAVIGATION_ITEMS.find((i) => i.slug === "admin");
     expect(adminItem?.superAdminOnly).toBe(true);
@@ -72,7 +72,7 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
     }
   });
 
-  it("wires all 8 new CRM SPA routes behind RequirePage in App.tsx", () => {
+  it("wires CRM SPA routes behind RequirePage in App.tsx and redirects /horarios to /roteadores", () => {
     const appTsx = fs.readFileSync(
       path.resolve("CRM - FLOWIK Automation/frontend/src/App.tsx"),
       "utf8"
@@ -81,7 +81,6 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       ["/leads", 'slug="leads"'],
       ["/pipeline", 'slug="pipeline"'],
       ["/fluxos", 'slug="fluxos"'],
-      ["/horarios", 'slug="horarios"'],
       ["/activities", 'slug="activities"'],
       ["/equipe", 'slug="equipe"'],
       ["/auditoria", 'slug="auditoria"'],
@@ -92,14 +91,16 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       expect(appTsx).toContain(`path="${route}"`);
       expect(appTsx).toContain(guard);
     }
+    expect(appTsx).toContain(
+      '<Route path="/horarios" element={<Navigate to="/roteadores" replace />} />'
+    );
   });
 
-  it("enforces read-only role UX inside Equipe, Auditoria, Billing, Horarios, and Fluxos", () => {
+  it("enforces read-only role UX inside Equipe, Auditoria, Billing, Fluxos, and Seguranca", () => {
     const pages = [
       "EquipePage.tsx",
       "AuditoriaPage.tsx",
       "BillingPage.tsx",
-      "HorariosPage.tsx",
       "FluxosPage.tsx",
       "SegurancaPage.tsx",
     ];

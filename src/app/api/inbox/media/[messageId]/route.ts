@@ -1,0 +1,204 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { assertPinnedWahaUrl, buildCfAccessHeaders, getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
+
+const MEDIA_FETCH_TIMEOUT_MS = 15_000;
+
+const EXT_TO_MIME: Record<string, string> = {
+  oga: "audio/ogg",
+  ogg: "audio/ogg",
+  opus: "audio/ogg",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  wav: "audio/wav",
+  webm: "audio/webm",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  pdf: "application/pdf",
+};
+
+function resolveMimeType(
+  explicitMime: string | null | undefined,
+  mediaUrl: string,
+  tipo: string,
+  upstreamContentType?: string | null
+): string {
+  const cleanExplicit = (explicitMime || "").split(";")[0].trim().toLowerCase();
+  if (cleanExplicit && cleanExplicit !== "application/octet-stream") {
+    return cleanExplicit;
+  }
+  const cleanUpstream = (upstreamContentType || "").split(";")[0].trim().toLowerCase();
+  if (cleanUpstream && cleanUpstream !== "application/octet-stream") {
+    return cleanUpstream;
+  }
+  const pathPart = mediaUrl.split("?")[0].split("#")[0];
+  const extMatch = pathPart.match(/\.([a-z0-9]+)$/i);
+  if (extMatch) {
+    const mapped = EXT_TO_MIME[extMatch[1].toLowerCase()];
+    if (mapped) return mapped;
+  }
+  if (tipo === "imagem") return "image/jpeg";
+  if (tipo === "audio") return "audio/ogg";
+  if (tipo === "pdf") return "application/pdf";
+  return "application/octet-stream";
+}
+
+function isValidUuid(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+}
+
+/**
+ * GET /api/inbox/media/[messageId]
+ * Authenticated multi-tenant proxy for viewing inbound/outbound images, audio, and PDFs
+ * stored either in Supabase Storage (`storage://inbox-media/...`) or on the pinned WAHA server.
+ */
+export async function GET(
+  _req: NextRequest,
+  context: { params: Promise<{ messageId: string }> }
+) {
+  const { messageId } = await context.params;
+  if (!messageId || !isValidUuid(messageId)) {
+    return NextResponse.json({ error: "Identificador de mídia inválido." }, { status: 400 });
+  }
+
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) {
+    return NextResponse.json({ error: "Supabase não configurado." }, { status: 503 });
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+  }
+
+  const admin = createSupabaseAdminClient();
+  if (!admin) {
+    return NextResponse.json({ error: "Serviço de banco indisponível." }, { status: 503 });
+  }
+
+  const { data: msg, error: msgErr } = await admin
+    .from("messages")
+    .select("id, tenant_id, tipo, media_url, media_mimetype")
+    .eq("id", messageId)
+    .maybeSingle();
+
+  if (msgErr || !msg || !msg.media_url) {
+    return NextResponse.json({ error: "Mídia não encontrada." }, { status: 404 });
+  }
+
+  const [{ data: member }, { data: profile }] = await Promise.all([
+    admin
+      .from("tenant_members")
+      .select("role")
+      .eq("tenant_id", msg.tenant_id)
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    admin.from("profiles").select("is_super_admin").eq("id", user.id).maybeSingle(),
+  ]);
+
+  if (!member && !profile?.is_super_admin) {
+    return NextResponse.json({ error: "Sem permissão para acessar esta mídia." }, { status: 403 });
+  }
+
+  // Case 1: Stored in private Supabase Storage bucket `inbox-media`
+  if (msg.media_url.startsWith("storage://inbox-media/")) {
+    const objectPath = msg.media_url.slice("storage://inbox-media/".length);
+    if (!objectPath.startsWith(`${msg.tenant_id}/`) || objectPath.includes("..")) {
+      return NextResponse.json({ error: "Caminho de mídia inválido." }, { status: 403 });
+    }
+
+    const { data: blob, error: dlErr } = await admin.storage
+      .from("inbox-media")
+      .download(objectPath);
+
+    if (dlErr || !blob) {
+      return NextResponse.json({ error: "Arquivo não encontrado no storage." }, { status: 404 });
+    }
+
+    const buffer = await blob.arrayBuffer();
+    const mime = resolveMimeType(msg.media_mimetype, objectPath, msg.tipo, blob.type);
+    return new Response(buffer, {
+      status: 200,
+      headers: {
+        "Content-Type": mime,
+        "Cache-Control": "private, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+        "Accept-Ranges": "bytes",
+      },
+    });
+  }
+
+  // Case 2: Pinned WAHA file URL fetched strictly server-side
+  let config;
+  try {
+    config = getWahaRuntimeConfig();
+  } catch {
+    return NextResponse.json({ error: "Servidor WAHA mal configurado." }, { status: 503 });
+  }
+
+  let pinnedUrl: URL;
+  try {
+    pinnedUrl = assertPinnedWahaUrl(msg.media_url, config.baseUrl);
+  } catch {
+    return NextResponse.json({ error: "Origem de mídia não autorizada." }, { status: 403 });
+  }
+
+  const headers = new Headers();
+  if (config.apiKey) headers.set("X-Api-Key", config.apiKey);
+  for (const [k, v] of Object.entries(buildCfAccessHeaders(config))) {
+    headers.set(k, v);
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), MEDIA_FETCH_TIMEOUT_MS);
+
+  try {
+    const upstream = await fetch(pinnedUrl.toString(), {
+      method: "GET",
+      headers,
+      cache: "no-store",
+      redirect: "manual",
+      signal: controller.signal,
+    });
+
+    if (upstream.status >= 300 && upstream.status < 400) {
+      return NextResponse.json({ error: "Redirecionamento inesperado da mídia." }, { status: 502 });
+    }
+
+    if (!upstream.ok) {
+      return NextResponse.json(
+        { error: "Não foi possível obter a mídia no WhatsApp." },
+        { status: upstream.status === 404 ? 404 : 502 }
+      );
+    }
+
+    const buffer = await upstream.arrayBuffer();
+    const mime = resolveMimeType(
+      msg.media_mimetype,
+      pinnedUrl.pathname,
+      msg.tipo,
+      upstream.headers.get("content-type")
+    );
+
+    return new Response(buffer, {
+      status: 200,
+      headers: {
+        "Content-Type": mime,
+        "Cache-Control": "private, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+        "Accept-Ranges": "bytes",
+      },
+    });
+  } catch {
+    return NextResponse.json({ error: "Falha ao carregar mídia." }, { status: 502 });
+  } finally {
+    clearTimeout(timer);
+  }
+}

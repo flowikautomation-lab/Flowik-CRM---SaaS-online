@@ -27,8 +27,10 @@ import {
   Phone,
   Search,
   Send,
+  Square,
   Tag,
   UserCheck,
+  X,
 } from 'lucide-react'
 
 type Contact = Tables<'contacts'>
@@ -105,6 +107,17 @@ export function InboxPage() {
 
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [sendingMedia, setSendingMedia] = useState(false)
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
+  const [brokenMediaIds, setBrokenMediaIds] = useState<Record<string, boolean>>({})
+  const [isRecording, setIsRecording] = useState(false)
+  const [recordingSeconds, setRecordingSeconds] = useState(0)
+
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const audioChunksRef = useRef<Blob[]>([])
+  const recordingTimerRef = useRef<number | null>(null)
+  const cancelRecordingRef = useRef(false)
 
   const [notesDraft, setNotesDraft] = useState('')
   const [valorDraft, setValorDraft] = useState('')
@@ -376,6 +389,129 @@ export function InboxPage() {
       setSending(false)
     }
   }
+
+  const handleSendMedia = async (file: File, caption?: string) => {
+    if (!currentTenant || !selectedContact || sendingMedia) return
+    setSendingMedia(true)
+    try {
+      const formData = new FormData()
+      formData.append('tenant_id', currentTenant.id)
+      formData.append('contact_id', selectedContact.id)
+      if (caption?.trim()) formData.append('caption', caption.trim())
+      formData.append('file', file)
+
+      const res = await fetch('/api/inbox/send-media', {
+        method: 'POST',
+        body: formData,
+        credentials: 'same-origin',
+      })
+      const payload = (await res.json().catch(() => ({}))) as {
+        message?: Message
+        error?: string
+      }
+      if (!res.ok || !payload.message) {
+        throw new Error(payload.error || 'Erro ao enviar mídia.')
+      }
+
+      const savedMsg = payload.message
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === savedMsg.id)) return prev
+        return [...prev, savedMsg]
+      })
+      if (caption?.trim()) setDraft('')
+      scrollToBottom()
+      toast.success('Mídia enviada pelo WhatsApp.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao enviar mídia.')
+    } finally {
+      setSendingMedia(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    void handleSendMedia(file, draft)
+  }
+
+  const stopRecordingTimer = () => {
+    if (recordingTimerRef.current != null) {
+      window.clearInterval(recordingTimerRef.current)
+      recordingTimerRef.current = null
+    }
+    setRecordingSeconds(0)
+  }
+
+  const handleStartRecording = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      toast.error('Gravação de áudio não suportada neste navegador.')
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const preferredMime = MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')
+        ? 'audio/ogg;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : ''
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream)
+
+      audioChunksRef.current = []
+      cancelRecordingRef.current = false
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data)
+      }
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop())
+        stopRecordingTimer()
+        setIsRecording(false)
+        if (cancelRecordingRef.current) return
+        const mime = recorder.mimeType || 'audio/webm'
+        const ext = mime.includes('ogg') ? 'ogg' : mime.includes('mp4') ? 'm4a' : 'webm'
+        const blob = new Blob(audioChunksRef.current, { type: mime })
+        if (blob.size > 0) {
+          const audioFile = new File([blob], `audio-${Date.now()}.${ext}`, { type: mime })
+          void handleSendMedia(audioFile)
+        }
+      }
+
+      mediaRecorderRef.current = recorder
+      recorder.start()
+      setIsRecording(true)
+      setRecordingSeconds(0)
+      recordingTimerRef.current = window.setInterval(() => {
+        setRecordingSeconds((s) => s + 1)
+      }, 1000)
+    } catch {
+      toast.error('Permissão de microfone negada ou indisponível.')
+    }
+  }
+
+  const handleStopRecording = (cancel = false) => {
+    cancelRecordingRef.current = cancel
+    const rec = mediaRecorderRef.current
+    if (rec && rec.state !== 'inactive') {
+      rec.stop()
+    } else {
+      stopRecordingTimer()
+      setIsRecording(false)
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      if (recordingTimerRef.current != null) {
+        window.clearInterval(recordingTimerRef.current)
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        cancelRecordingRef.current = true
+        mediaRecorderRef.current.stop()
+      }
+    }
+  }, [])
 
   const handleUpdateContactField = async (patch: Partial<Contact>) => {
     if (!currentTenant || !selectedContact) return
@@ -654,18 +790,69 @@ export function InboxPage() {
                                   <span className="capitalize">{msg.tipo}</span>
                                 </div>
                                 {msg.tipo === 'imagem' && msg.media_url && (
-                                  <img
-                                    src={msg.media_url}
-                                    alt="Mídia enviada"
-                                    className="max-h-56 rounded-xl object-cover"
-                                  />
+                                  brokenMediaIds[msg.id] ? (
+                                    <div className="px-3 py-2 rounded-xl bg-black/20 text-[12px] opacity-80">
+                                      Não foi possível carregar a imagem.
+                                    </div>
+                                  ) : (
+                                    <img
+                                      src={`/api/inbox/media/${msg.id}`}
+                                      alt={msg.conteudo && msg.conteudo !== '[imagem]' ? msg.conteudo : 'Imagem enviada'}
+                                      loading="lazy"
+                                      onClick={() => setLightboxUrl(`/api/inbox/media/${msg.id}`)}
+                                      onError={() =>
+                                        setBrokenMediaIds((prev) => ({ ...prev, [msg.id]: true }))
+                                      }
+                                      className="max-h-64 w-auto rounded-xl object-cover cursor-pointer border border-white/10"
+                                    />
+                                  )
+                                )}
+                                {msg.tipo === 'audio' && msg.media_url && (
+                                  brokenMediaIds[msg.id] ? (
+                                    <div className="px-3 py-2 rounded-xl bg-black/20 text-[12px] opacity-80">
+                                      Não foi possível reproduzir o áudio.
+                                    </div>
+                                  ) : (
+                                    <audio
+                                      controls
+                                      preload="metadata"
+                                      src={`/api/inbox/media/${msg.id}`}
+                                      onError={() =>
+                                        setBrokenMediaIds((prev) => ({ ...prev, [msg.id]: true }))
+                                      }
+                                      className="w-[240px] sm:w-[270px] h-10"
+                                    />
+                                  )
+                                )}
+                                {msg.tipo === 'pdf' && msg.media_url && (
+                                  <a
+                                    href={`/api/inbox/media/${msg.id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-black/20 hover:bg-black/30 text-[13px] font-medium underline underline-offset-2"
+                                  >
+                                    <FileText className="w-4 h-4 shrink-0" />
+                                    <span>Abrir PDF</span>
+                                  </a>
                                 )}
                               </div>
                             )}
 
-                            <p className="text-[14px] leading-[21px] whitespace-pre-wrap break-words">
-                              {msg.conteudo || 'Mensagem sem conteúdo'}
-                            </p>
+                            {(() => {
+                              const rawText = (msg.conteudo || '').trim()
+                              const isPlaceholder =
+                                Boolean(msg.media_url) &&
+                                (rawText === '[imagem]' ||
+                                  rawText === '[audio]' ||
+                                  rawText === '[pdf]' ||
+                                  rawText === '[outro]')
+                              if (isPlaceholder) return null
+                              return (
+                                <p className="text-[14px] leading-[21px] whitespace-pre-wrap break-words">
+                                  {rawText || 'Mensagem sem conteúdo'}
+                                </p>
+                              )
+                            })()}
 
                             <div className="text-right text-[11px] opacity-65 tabular-nums">
                               {msg.enviada_em ? format(new Date(msg.enviada_em), 'HH:mm') : ''}
@@ -734,24 +921,88 @@ export function InboxPage() {
                 </div>
               )}
 
-              <div className="flex items-center gap-2.5">
-                <input
-                  type="text"
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Digite uma mensagem ou / para respostas rápidas..."
-                  className="flex-1 h-10 px-3.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-border-strong)]"
-                />
-                <FintechButton
-                  type="submit"
-                  variant="contrast"
-                  disabled={!draft.trim() || sending}
-                  loading={sending}
-                  className="h-10"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>Enviar</span>
-                </FintechButton>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*,audio/*,application/pdf"
+                className="hidden"
+                onChange={handleFileChange}
+              />
+
+              <div className="flex items-center gap-2">
+                {isRecording ? (
+                  <div className="flex-1 h-10 px-3.5 rounded-lg border border-[var(--crm-danger-text)]/40 bg-[var(--crm-danger-soft)] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--crm-danger-text)] tabular-nums">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[var(--crm-danger-text)] animate-pulse" />
+                      <span>
+                        Gravando áudio {String(Math.floor(recordingSeconds / 60)).padStart(2, '0')}:
+                        {String(recordingSeconds % 60).padStart(2, '0')}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleStopRecording(true)}
+                        className="text-[12px] font-medium text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <FintechButton
+                        type="button"
+                        variant="contrast"
+                        size="sm"
+                        onClick={() => handleStopRecording(false)}
+                      >
+                        <Square className="w-3.5 h-3.5 fill-current" />
+                        <span>Enviar áudio</span>
+                      </FintechButton>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={sendingMedia || sending}
+                      aria-label="Anexar imagem, áudio ou PDF"
+                      title="Anexar imagem, áudio ou PDF"
+                      className="w-10 h-10 shrink-0 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] disabled:opacity-50 inline-flex items-center justify-center cursor-pointer transition-colors"
+                    >
+                      <Paperclip className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleStartRecording()}
+                      disabled={sendingMedia || sending}
+                      aria-label="Gravar áudio"
+                      title="Gravar áudio"
+                      className="w-10 h-10 shrink-0 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] disabled:opacity-50 inline-flex items-center justify-center cursor-pointer transition-colors"
+                    >
+                      <Mic className="w-4 h-4" />
+                    </button>
+                    <input
+                      type="text"
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      placeholder={
+                        sendingMedia
+                          ? 'Enviando mídia...'
+                          : 'Digite uma mensagem ou / para respostas rápidas...'
+                      }
+                      className="flex-1 h-10 px-3.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-border-strong)]"
+                    />
+                    <FintechButton
+                      type="submit"
+                      variant="contrast"
+                      disabled={!draft.trim() || sending || sendingMedia}
+                      loading={sending || sendingMedia}
+                      className="h-10"
+                    >
+                      <Send className="w-4 h-4" />
+                      <span>Enviar</span>
+                    </FintechButton>
+                  </>
+                )}
               </div>
               <p className="text-[12px] text-[var(--crm-text-subtle)]">
                 Ao responder manualmente, a IA é pausada neste contato.
@@ -954,6 +1205,31 @@ export function InboxPage() {
             )}
           </div>
         </aside>
+      )}
+
+      {lightboxUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Visualização da imagem"
+          onClick={() => setLightboxUrl(null)}
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxUrl(null)}
+            aria-label="Fechar visualização"
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 border border-white/20 text-white inline-flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={lightboxUrl}
+            alt="Visualização ampliada"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[90vh] rounded-xl object-contain"
+          />
+        </div>
       )}
     </div>
   )

@@ -16,7 +16,6 @@ export type ResourceKey =
   | "route:/pipeline"
   | "route:/activities"
   | "route:/flows"
-  | "route:/hours"
   | "route:/assistant"
   | "route:/team"
   | "route:/reports"
@@ -142,15 +141,6 @@ export const ACCESS_MATRIX: Record<ResourceKey, ResourceRule> = {
     resource: "route:/flows",
     minimumPlan: "professional",
     requiredFeature: "qualification_flows",
-    allowedRoles: MANAGER_AND_ABOVE,
-    isMutation: false,
-    requiresMfaForAdmins: true,
-    allowDuringReadOnly: true,
-  },
-  "route:/hours": {
-    resource: "route:/hours",
-    minimumPlan: "professional",
-    requiredFeature: "business_hours_rules",
     allowedRoles: MANAGER_AND_ABOVE,
     isMutation: false,
     requiresMfaForAdmins: true,

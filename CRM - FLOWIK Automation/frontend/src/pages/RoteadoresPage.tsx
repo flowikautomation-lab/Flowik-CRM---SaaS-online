@@ -15,6 +15,7 @@ import {
 import {
   Bot,
   ChevronRight,
+  Clock,
   MessageSquare,
   Pencil,
   Plus,
@@ -124,33 +125,42 @@ function AgentesSkeleton() {
   )
 }
 
+type AgentModalTab = 'identidade' | 'horarios' | 'rag' | 'skills'
+
 function AgentConfigModal({
   agent,
+  initialTab = 'identidade',
   onChange,
   onClose,
   onSave,
   saving,
 }: {
   agent: Agent
+  initialTab?: AgentModalTab
   onChange: (a: Agent) => void
   onClose: () => void
-  onSave: () => void
+  onSave: (agentToSave: Agent) => void
   saving: boolean
 }) {
-  const [tab, setTab] = useState<'identidade' | 'horarios' | 'rag' | 'skills'>('identidade')
+  const [tab, setTab] = useState<AgentModalTab>(initialTab)
   const [newKnow, setNewKnow] = useState({ titulo: '', conteudo: '' })
-  const [newSkill, setNewSkill] = useState({ nome: '', descricao: '' })
+  const [newSkill, setNewSkill] = useState({ nome: '', descricao: '', webhook_url: '' })
+
+  useEffect(() => {
+    setTab(initialTab)
+  }, [initialTab, agent.id])
 
   const update = (patch: Partial<Agent>) => onChange({ ...agent, ...patch })
   const horarios = (agent.horarios as unknown as Horario[]) || []
 
   const addKnow = () => {
-    if (!newKnow.titulo.trim()) return
+    const titulo = newKnow.titulo.trim() || newKnow.conteudo.trim().slice(0, 50)
+    if (!titulo) return
     const entry: KnowledgeRow = {
       id: crypto.randomUUID(),
       agent_id: agent.id,
       tenant_id: agent.tenant_id,
-      titulo: newKnow.titulo.trim(),
+      titulo,
       conteudo: newKnow.conteudo.trim(),
       criado_em: new Date().toISOString(),
     }
@@ -162,22 +172,68 @@ function AgentConfigModal({
     update({ conhecimentos: agent.conhecimentos.filter((k) => k.id !== id) })
 
   const addSkill = () => {
-    if (!newSkill.nome.trim()) return
+    const nome = newSkill.nome.trim() || newSkill.descricao.trim().slice(0, 40)
+    if (!nome) return
     const entry: SkillRow = {
       id: crypto.randomUUID(),
       agent_id: agent.id,
       tenant_id: agent.tenant_id,
-      nome: newSkill.nome.trim(),
+      nome,
       descricao: newSkill.descricao.trim(),
-      webhook_url: null,
+      webhook_url: newSkill.webhook_url.trim() || null,
       criado_em: new Date().toISOString(),
     }
     update({ skills: [...agent.skills, entry] })
-    setNewSkill({ nome: '', descricao: '' })
+    setNewSkill({ nome: '', descricao: '', webhook_url: '' })
   }
 
   const removeSkill = (id: string) =>
     update({ skills: agent.skills.filter((s) => s.id !== id) })
+
+  const handleConfirmSave = () => {
+    let flushedKnow = agent.conhecimentos
+    if (newKnow.titulo.trim() || newKnow.conteudo.trim()) {
+      const titulo = newKnow.titulo.trim() || newKnow.conteudo.trim().slice(0, 50)
+      flushedKnow = [
+        ...flushedKnow,
+        {
+          id: crypto.randomUUID(),
+          agent_id: agent.id,
+          tenant_id: agent.tenant_id,
+          titulo,
+          conteudo: newKnow.conteudo.trim(),
+          criado_em: new Date().toISOString(),
+        },
+      ]
+      setNewKnow({ titulo: '', conteudo: '' })
+    }
+
+    let flushedSkills = agent.skills
+    if (newSkill.nome.trim() || newSkill.descricao.trim()) {
+      const nome = newSkill.nome.trim() || newSkill.descricao.trim().slice(0, 40)
+      flushedSkills = [
+        ...flushedSkills,
+        {
+          id: crypto.randomUUID(),
+          agent_id: agent.id,
+          tenant_id: agent.tenant_id,
+          nome,
+          descricao: newSkill.descricao.trim(),
+          webhook_url: newSkill.webhook_url.trim() || null,
+          criado_em: new Date().toISOString(),
+        },
+      ]
+      setNewSkill({ nome: '', descricao: '', webhook_url: '' })
+    }
+
+    const flushedAgent: Agent = {
+      ...agent,
+      conhecimentos: flushedKnow,
+      skills: flushedSkills,
+    }
+    onChange(flushedAgent)
+    onSave(flushedAgent)
+  }
 
   const toggleHorario = (idx: number) => {
     const h = [...horarios]
@@ -286,7 +342,7 @@ function AgentConfigModal({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
-                    Prompt e instruções
+                    Prompt de introdução e identidade do agente
                   </label>
                   <span className="text-[12px] text-[var(--crm-text-subtle)] tabular-nums">
                     {(agent.prompt || '').length} caracteres
@@ -296,9 +352,12 @@ function AgentConfigModal({
                   rows={6}
                   value={agent.prompt || ''}
                   onChange={(e) => update({ prompt: e.target.value })}
-                  placeholder="Descreva regras, tom de voz e objetivos do agente..."
+                  placeholder="Ex: Você é o consultor comercial da Minha Empresa. Explique nossos produtos, tire dúvidas e conduza para agendamento..."
                   className="w-full px-3 py-2.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] resize-none"
                 />
+                <p className="text-[12px] text-[var(--crm-text-subtle)]">
+                  Este prompt define quem o agente é, qual empresa ele representa e como deve responder no WhatsApp.
+                </p>
               </div>
             </>
           )}
@@ -399,7 +458,7 @@ function AgentConfigModal({
                   variant="secondary"
                   type="button"
                   onClick={addKnow}
-                  disabled={!newKnow.titulo.trim()}
+                  disabled={!newKnow.titulo.trim() && !newKnow.conteudo.trim()}
                 >
                   <Plus className="w-4 h-4" />
                   <span>Adicionar conhecimento</span>
@@ -459,11 +518,18 @@ function AgentConfigModal({
                     className="h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
                   />
                 </div>
+                <input
+                  type="url"
+                  placeholder="URL de webhook opcional (ex: https://...)"
+                  value={newSkill.webhook_url}
+                  onChange={(e) => setNewSkill((n) => ({ ...n, webhook_url: e.target.value }))}
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                />
                 <FintechButton
                   variant="secondary"
                   type="button"
                   onClick={addSkill}
-                  disabled={!newSkill.nome.trim()}
+                  disabled={!newSkill.nome.trim() && !newSkill.descricao.trim()}
                 >
                   <Plus className="w-4 h-4" />
                   <span>Adicionar skill</span>
@@ -477,7 +543,7 @@ function AgentConfigModal({
           <FintechButton variant="secondary" type="button" onClick={onClose}>
             Cancelar
           </FintechButton>
-          <FintechButton variant="contrast" type="button" onClick={onSave} loading={saving}>
+          <FintechButton variant="contrast" type="button" onClick={handleConfirmSave} loading={saving}>
             <Save className="w-4 h-4" />
             <span>Salvar agente</span>
           </FintechButton>
@@ -500,6 +566,7 @@ export function RoteadoresPage() {
   const [saving, setSaving] = useState(false)
   const [savingAgent, setSavingAgent] = useState(false)
   const [editingAgent, setEditingAgent] = useState<Agent | null>(null)
+  const [editingTab, setEditingTab] = useState<AgentModalTab>('identidade')
 
   const [statusFilter, setStatusFilter] = useState<'all' | 'ativo' | 'pausa'>('all')
   const [typeFilter, setTypeFilter] = useState<'all' | AgentType>('all')
@@ -580,6 +647,7 @@ export function RoteadoresPage() {
     }
     const newAgent: Agent = { ...data, conhecimentos: [], skills: [] }
     setAgents((prev) => [...prev, newAgent])
+    setEditingTab('identidade')
     setEditingAgent(newAgent)
     toast.success('Agente criado.')
   }
@@ -604,8 +672,16 @@ export function RoteadoresPage() {
       return
     }
     setAgents((prev) => prev.filter((a) => a.id !== agent.id))
-    await supabase.from('agent_knowledge').delete().eq('agent_id', agent.id)
-    await supabase.from('agent_skills').delete().eq('agent_id', agent.id)
+    await supabase
+      .from('agent_knowledge')
+      .delete()
+      .eq('agent_id', agent.id)
+      .eq('tenant_id', agent.tenant_id)
+    await supabase
+      .from('agent_skills')
+      .delete()
+      .eq('agent_id', agent.id)
+      .eq('tenant_id', agent.tenant_id)
     const { error } = await supabase
       .from('ai_agents')
       .delete()
@@ -619,57 +695,74 @@ export function RoteadoresPage() {
     }
   }
 
-  const saveAgent = async () => {
-    if (!editingAgent || !currentTenant) return
+  const saveAgent = async (agentToSave: Agent) => {
+    if (!currentTenant) return
     setSavingAgent(true)
 
-    const { error: agErr } = await supabase
-      .from('ai_agents')
-      .update({
-        nome: editingAgent.nome,
-        ativo: editingAgent.ativo,
-        personalidade: editingAgent.personalidade,
-        prompt: editingAgent.prompt,
-        horarios: editingAgent.horarios,
-        transferir_apos_minutos: editingAgent.transferir_apos_minutos,
-      })
-      .eq('id', editingAgent.id)
+    try {
+      const { error: agErr } = await supabase
+        .from('ai_agents')
+        .update({
+          nome: agentToSave.nome,
+          ativo: agentToSave.ativo,
+          personalidade: agentToSave.personalidade,
+          prompt: agentToSave.prompt,
+          horarios: agentToSave.horarios,
+          transferir_apos_minutos: agentToSave.transferir_apos_minutos,
+        })
+        .eq('id', agentToSave.id)
+        .eq('tenant_id', currentTenant.id)
 
-    if (agErr) {
-      toast.error('Erro ao salvar agente.')
+      if (agErr) throw agErr
+
+      const { error: delKnowErr } = await supabase
+        .from('agent_knowledge')
+        .delete()
+        .eq('agent_id', agentToSave.id)
+        .eq('tenant_id', currentTenant.id)
+      if (delKnowErr) throw delKnowErr
+
+      if (agentToSave.conhecimentos.length > 0) {
+        const { error: insKnowErr } = await supabase.from('agent_knowledge').insert(
+          agentToSave.conhecimentos.map((k) => ({
+            agent_id: agentToSave.id,
+            tenant_id: currentTenant.id,
+            titulo: k.titulo,
+            conteudo: k.conteudo,
+          }))
+        )
+        if (insKnowErr) throw insKnowErr
+      }
+
+      const { error: delSkillErr } = await supabase
+        .from('agent_skills')
+        .delete()
+        .eq('agent_id', agentToSave.id)
+        .eq('tenant_id', currentTenant.id)
+      if (delSkillErr) throw delSkillErr
+
+      if (agentToSave.skills.length > 0) {
+        const { error: insSkillErr } = await supabase.from('agent_skills').insert(
+          agentToSave.skills.map((s) => ({
+            agent_id: agentToSave.id,
+            tenant_id: currentTenant.id,
+            nome: s.nome,
+            descricao: s.descricao,
+            webhook_url: s.webhook_url,
+          }))
+        )
+        if (insSkillErr) throw insSkillErr
+      }
+
+      await loadData()
+      setEditingAgent(null)
+      toast.success('Agente, horários, conhecimento e skills salvos com sucesso.')
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao salvar agente.'
+      toast.error(`Erro ao salvar: ${msg}`)
+    } finally {
       setSavingAgent(false)
-      return
     }
-
-    await supabase.from('agent_knowledge').delete().eq('agent_id', editingAgent.id)
-    if (editingAgent.conhecimentos.length > 0) {
-      await supabase.from('agent_knowledge').insert(
-        editingAgent.conhecimentos.map((k) => ({
-          agent_id: editingAgent.id,
-          tenant_id: currentTenant.id,
-          titulo: k.titulo,
-          conteudo: k.conteudo,
-        }))
-      )
-    }
-
-    await supabase.from('agent_skills').delete().eq('agent_id', editingAgent.id)
-    if (editingAgent.skills.length > 0) {
-      await supabase.from('agent_skills').insert(
-        editingAgent.skills.map((s) => ({
-          agent_id: editingAgent.id,
-          tenant_id: currentTenant.id,
-          nome: s.nome,
-          descricao: s.descricao,
-          webhook_url: s.webhook_url,
-        }))
-      )
-    }
-
-    setAgents((prev) => prev.map((a) => (a.id === editingAgent.id ? editingAgent : a)))
-    setSavingAgent(false)
-    setEditingAgent(null)
-    toast.success('Agente salvo com sucesso.')
   }
 
   const handleSave = async () => {
@@ -934,9 +1027,24 @@ export function RoteadoresPage() {
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0 ml-auto">
+                        <FintechButton
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setEditingTab('horarios')
+                            setEditingAgent({ ...agent })
+                          }}
+                          title="Configurar horários deste agente"
+                        >
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>Horários</span>
+                        </FintechButton>
                         <button
                           type="button"
-                          onClick={() => setEditingAgent({ ...agent })}
+                          onClick={() => {
+                            setEditingTab('identidade')
+                            setEditingAgent({ ...agent })
+                          }}
                           aria-label={`Editar ${agent.nome}`}
                           title="Editar agente"
                           className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-pointer transition-colors"
@@ -956,7 +1064,10 @@ export function RoteadoresPage() {
                         )}
                         <button
                           type="button"
-                          onClick={() => setEditingAgent({ ...agent })}
+                          onClick={() => {
+                            setEditingTab('identidade')
+                            setEditingAgent({ ...agent })
+                          }}
                           aria-label={`Abrir ${agent.nome}`}
                           title="Configurar agente"
                           className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-pointer transition-colors"
@@ -1088,9 +1199,10 @@ export function RoteadoresPage() {
       {editingAgent && (
         <AgentConfigModal
           agent={editingAgent}
+          initialTab={editingTab}
           onChange={setEditingAgent}
           onClose={() => setEditingAgent(null)}
-          onSave={() => void saveAgent()}
+          onSave={(flushed) => void saveAgent(flushed)}
           saving={savingAgent}
         />
       )}

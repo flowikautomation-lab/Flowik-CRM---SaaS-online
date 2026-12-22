@@ -109,14 +109,6 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     group: 'OPERAÇÃO',
   },
   {
-    slug: 'horarios',
-    label: 'Horários',
-    crmPath: '/horarios',
-    nextPath: '/crm/horarios',
-    icon: 'Clock',
-    group: 'OPERAÇÃO',
-  },
-  {
     slug: 'activities',
     label: 'Activities',
     crmPath: '/activities',
