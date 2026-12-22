@@ -775,7 +775,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     tenantId: tenant.id,
     organizationId: tenant.organization_id ?? null,
     contactId,
-    messageId: ing.message_id ?? null,
+    messageId: resolvedMessageId,
     idempotencyRecordId,
     timezone: tz,
     planSlug,
@@ -1058,4 +1058,98 @@ export async function handleErrorLog(admin: AdminClient, b: Record<string, unkno
     payload: b.details && typeof b.details === "object" ? b.details : {},
   });
   return json({ ok: true, logged: true });
+}
+
+function isDisallowedRelayHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().trim();
+  if (!host) return true;
+  if (
+    host === "localhost" ||
+    host === "[::1]" ||
+    host === "::1" ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return true;
+  }
+  if (
+    host.startsWith("127.") ||
+    host.startsWith("10.") ||
+    host.startsWith("169.254.") ||
+    host.startsWith("192.168.") ||
+    host.startsWith("0.")
+  ) {
+    return true;
+  }
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) {
+    return true;
+  }
+  return false;
+}
+
+export async function handleForwardWahaToN8n(b: Record<string, unknown>) {
+  const bridgeSecret = getBridgeSecret();
+  if (!bridgeSecret) {
+    return json({ ok: false, error: "bridge_secret_missing" }, 503);
+  }
+
+  const rawTarget =
+    str(b.targetUrl, 1000) || (Deno.env.get("N8N_WEBHOOK_URL") || "").trim();
+  if (!rawTarget) {
+    return json({ ok: false, error: "missing_target_url" }, 400);
+  }
+
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(rawTarget);
+  } catch {
+    return json({ ok: false, error: "invalid_target_url" }, 400);
+  }
+
+  if (
+    parsedUrl.protocol !== "https:" ||
+    isDisallowedRelayHost(parsedUrl.hostname) ||
+    !parsedUrl.pathname.startsWith("/webhook/")
+  ) {
+    return json({ ok: false, error: "disallowed_target_url" }, 400);
+  }
+
+  const payload =
+    b.payload && typeof b.payload === "object" && !Array.isArray(b.payload)
+      ? (b.payload as Record<string, unknown>)
+      : {};
+  const requestId = str(b.requestId, 128);
+  const signature = str(b.signature, 256);
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "x-flowik-bridge-secret": bridgeSecret,
+    senha: bridgeSecret,
+  };
+  if (requestId) headers["x-flowik-request-id"] = requestId;
+  if (signature) headers["x-flowik-signature"] = signature;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(parsedUrl.toString(), {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+      redirect: "manual",
+      signal: controller.signal,
+    });
+
+    if (res.status >= 300 && res.status < 400) {
+      return json({ ok: false, status: res.status, error: "upstream_redirect" }, 502);
+    }
+    if (!res.ok) {
+      return json({ ok: false, status: res.status }, 502);
+    }
+    return json({ ok: true, status: res.status }, 200);
+  } catch {
+    return json({ ok: false, error: "upstream_fetch_failed" }, 502);
+  } finally {
+    clearTimeout(timer);
+  }
 }

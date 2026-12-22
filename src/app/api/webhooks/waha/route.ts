@@ -7,7 +7,7 @@ import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limi
 import { emitSecurityEvent } from "@/lib/security/audit";
 import { extractClientIp } from "@/lib/security/session";
 import { mapWahaStatusToManagedStatus } from "@/lib/whatsapp/types";
-import { forwardWahaMessageToN8n } from "@/lib/whatsapp/webhook-forwarder";
+import { forwardWahaMessageToN8nDetailed } from "@/lib/whatsapp/webhook-forwarder";
 import { ingestWahaInboundMessage } from "@/lib/whatsapp/inbound-ingest";
 import {
   computeTimeToConnectMs,
@@ -393,13 +393,34 @@ export async function POST(req: NextRequest) {
         // Non-blocking
       }
 
-      await Promise.allSettled([
-        forwardWahaMessageToN8n(parsed.data as Record<string, unknown>, forwardMeta),
+      const [fwdSettled] = await Promise.allSettled([
+        forwardWahaMessageToN8nDetailed(parsed.data as Record<string, unknown>, forwardMeta),
         repo.recordFirstRealLeadMilestone({
           workspaceId: waSession.workspace_id!,
           tenantId: waSession.tenant_id,
         }),
       ]);
+
+      if (fwdSettled.status === "fulfilled") {
+        const fwdResult = fwdSettled.value;
+        if (!fwdResult.ok && fwdResult.reason !== "test_env") {
+          await emitSecurityEvent({
+            organizationId: waSession.workspace_id,
+            requestId,
+            actorType: "webhook",
+            eventType: "waha_n8n_forward_failed",
+            resource: "api:webhooks:waha",
+            severity: "warning",
+            ipAddress,
+            metadata: {
+              sessionId: waSession.id,
+              status: fwdResult.status ?? null,
+              via: fwdResult.via,
+              reason: fwdResult.reason ?? null,
+            },
+          });
+        }
+      }
     };
 
     try {

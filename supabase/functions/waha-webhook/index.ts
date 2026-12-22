@@ -153,7 +153,11 @@ Deno.serve(async (req: Request) => {
       if (n8nWebhookUrl && bridgeSecret) {
         const fwd = await fetch(n8nWebhookUrl, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', senha: bridgeSecret },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-flowik-bridge-secret': bridgeSecret,
+            senha: bridgeSecret,
+          },
           body: rawBody,
         })
         if (!fwd.ok) return jsonResponse({ ok: false, forwarded: false, status: fwd.status }, 502)
