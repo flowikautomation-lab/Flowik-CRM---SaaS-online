@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import { useTenant } from '@/contexts/TenantContext'
+import { useAccess } from '@/contexts/AccessContext'
 import { supabase } from '@/lib/supabase'
 import {
   FintechCard,
@@ -77,6 +78,7 @@ function ConsumoSkeleton() {
 
 export function ConsumoPage() {
   const { currentTenant, subscription } = useTenant()
+  const { access } = useAccess()
   const prefersReducedMotion = useReducedMotion()
   const [loading, setLoading] = useState(true)
   const [contactsCount, setContactsCount] = useState(0)
@@ -157,15 +159,22 @@ export function ConsumoPage() {
     return <ConsumoSkeleton />
   }
 
-  const slug = (subscription?.plan_slug || currentTenant?.plano || 'professional').toLowerCase()
-  const maxLeads = slug === 'business' ? 50000 : slug === 'starter' || slug === 'start' ? 1000 : 10000
-  const maxAi = slug === 'business' ? 15000 : slug === 'starter' || slug === 'start' ? 500 : 3000
+  const isTrial =
+    (access?.acesso === 'trial' ||
+      subscription?.status === 'trialing' ||
+      subscription?.status === 'trial') &&
+    !access?.is_super_admin
+  const rawSlug = (access?.plano || subscription?.plan_slug || currentTenant?.plano || 'start').toLowerCase()
+  const slug = rawSlug === 'business' ? 'business' : rawSlug === 'professional' ? 'professional' : 'start'
+  const maxLeads = isTrial ? 50 : slug === 'business' ? 6000 : slug === 'professional' ? 2000 : 500
+  const maxAi = isTrial ? 50 : slug === 'business' ? 15000 : slug === 'professional' ? 3000 : 500
+  const maxWhatsapp = isTrial ? 50 : slug === 'business' ? 15000 : slug === 'professional' ? 5000 : 1000
 
   const meters = [
     {
       id: 'leads',
       label: 'Leads processados',
-      subtitle: 'Últimos 14 dias',
+      subtitle: isTrial ? 'Limite do período de teste (3 dias)' : 'Últimos 14 dias',
       used: contactsCount,
       limit: maxLeads,
       color: '#2563EB',
@@ -185,17 +194,30 @@ export function ConsumoPage() {
     {
       id: 'whatsapp',
       label: 'Mensagens WhatsApp',
-      subtitle: 'Envios registrados nos últimos 14 dias',
+      subtitle: isTrial ? 'Limite do período de teste (3 dias)' : 'Envios registrados nos últimos 14 dias',
       used: whatsappSentCount,
-      limit: 5000,
+      limit: maxWhatsapp,
       color: '#3B82F6',
       series: whatsappSeries,
       wide: true,
     },
   ]
 
-  const planName = subscription?.plan_name || currentTenant?.plano || 'Professional'
-  const statusLabel = subscription?.status === 'active' || !subscription?.status ? 'Ativo' : subscription.status
+  const planName = isTrial
+    ? 'Trial Gratuito (3 dias)'
+    : subscription?.plan_name || (slug === 'business' ? 'Business' : slug === 'professional' ? 'Professional' : 'Start')
+  const statusLabel = isTrial
+    ? typeof access?.dias_restantes === 'number'
+      ? `Trial (${access.dias_restantes}d restantes)`
+      : 'Em teste (3 dias)'
+    : subscription?.status === 'active' || !subscription?.status
+    ? 'Ativo'
+    : subscription.status
+  const statusTone = isTrial ? 'warning' : 'success'
+  const periodEndIso = isTrial
+    ? access?.trial_fim || subscription?.trial_ends_at || subscription?.current_period_end
+    : subscription?.current_period_end
+  const periodEndLabel = isTrial ? 'Término do teste' : 'Renovação'
   const ease = [0.22, 1, 0.36, 1] as const
 
   return (
@@ -342,13 +364,13 @@ export function ConsumoPage() {
               </div>
               <div className="py-2.5 flex items-center justify-between gap-3">
                 <span className="text-[var(--crm-text-muted)]">Status</span>
-                <StatusBadge tone="success">{statusLabel}</StatusBadge>
+                <StatusBadge tone={statusTone}>{statusLabel}</StatusBadge>
               </div>
-              {subscription?.current_period_end && (
+              {periodEndIso && (
                 <div className="py-2.5 flex items-center justify-between gap-3">
-                  <span className="text-[var(--crm-text-muted)]">Renovação</span>
+                  <span className="text-[var(--crm-text-muted)]">{periodEndLabel}</span>
                   <span className="font-semibold text-[var(--crm-text)] tabular-nums">
-                    {new Date(subscription.current_period_end).toLocaleDateString('pt-BR')}
+                    {new Date(periodEndIso).toLocaleDateString('pt-BR')}
                   </span>
                 </div>
               )}

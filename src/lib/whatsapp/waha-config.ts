@@ -69,7 +69,10 @@ export function getWahaRuntimeConfig(requestOrigin?: string): WahaRuntimeConfig 
       : DEFAULT_MAX_WAHA_SESSIONS;
 
   const fallbackOrigin =
-    requestOrigin?.trim() || readServerEnv("NEXT_PUBLIC_APP_URL") || "https://flowik.online";
+    requestOrigin?.trim() ||
+    readServerEnv("NEXT_PUBLIC_APP_URL") ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    "https://flowik.online";
   const appOrigin = resolvePublicAppOrigin(fallbackOrigin).replace(/\/+$/, "");
 
   return {

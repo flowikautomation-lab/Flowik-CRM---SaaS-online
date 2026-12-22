@@ -59,7 +59,7 @@ export function TrialBanner() {
       <div className="flex items-center gap-2 shrink-0">
         <button
           type="button"
-          onClick={() => navigate('/billing')}
+          onClick={() => navigate('/configuracoes?tab=billing')}
           className={`inline-flex items-center justify-center rounded-lg px-3 py-1 text-[12px] font-semibold transition-colors cursor-pointer ${
             isLastDay
               ? 'bg-[#FFBD4C] text-[#0D0D12] hover:opacity-90'

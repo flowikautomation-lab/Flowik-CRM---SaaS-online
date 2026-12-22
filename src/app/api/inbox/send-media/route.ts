@@ -181,6 +181,23 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  if (accessLevel === "trial" && !profile?.is_super_admin) {
+    const { count: outboundCount } = await admin
+      .from("messages")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .eq("direcao", "out");
+    if ((outboundCount ?? 0) >= 50) {
+      return NextResponse.json(
+        {
+          error: "Limite de 50 mensagens do período de teste atingido. Assine um plano em Configurações > Billing.",
+          code: "trial_quota_exceeded",
+        },
+        { status: 402 }
+      );
+    }
+  }
+
   const [{ data: contact }, { data: session }] = await Promise.all([
     admin
       .from("contacts")
@@ -192,7 +209,7 @@ export async function POST(req: NextRequest) {
       .from("whatsapp_sessions")
       .select("id, waha_session_name, session_name")
       .eq("tenant_id", tenantId)
-      .eq("connection_status", "connected")
+      .or("connection_status.eq.connected,status.eq.WORKING,status.eq.connected")
       .order("connected_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -263,12 +280,18 @@ export async function POST(req: NextRequest) {
           session: wahaSessionName,
           chatId: contact.chat_id,
           file: fileObj,
+          convert: true,
         },
         wahaConfig.baseUrl,
         wahaConfig.apiKey,
         cfHeaders
       );
-      if (sendRes.status === 400 || sendRes.status === 422 || sendRes.status === 404) {
+      if (
+        sendRes.status === 400 ||
+        sendRes.status === 404 ||
+        sendRes.status === 422 ||
+        sendRes.status === 500
+      ) {
         sendRes = await postToWaha(
           "/api/sendFile",
           {

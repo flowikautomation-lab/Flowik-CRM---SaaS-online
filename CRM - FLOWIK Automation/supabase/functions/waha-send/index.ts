@@ -42,6 +42,23 @@ Deno.serve(async (req) => {
       )
     }
 
+    if (accessLevel === 'trial') {
+      const { count: outboundCount } = await admin
+        .from('messages')
+        .select('id', { count: 'exact', head: true })
+        .eq('tenant_id', tenant_id)
+        .eq('direcao', 'out')
+      if ((outboundCount ?? 0) >= 50) {
+        return jsonResponse(
+          {
+            error: 'Limite de 50 mensagens do período de teste atingido. Assine um plano em Configurações > Billing.',
+            code: 'trial_quota_exceeded',
+          },
+          402
+        )
+      }
+    }
+
     const { data: contact } = await admin
       .from('contacts')
       .select('id, chat_id, session_id')
@@ -55,7 +72,7 @@ Deno.serve(async (req) => {
       .from('whatsapp_sessions')
       .select('id, waha_session_name, session_name, connection_status, status')
       .eq('tenant_id', tenant_id)
-      .eq('connection_status', 'connected')
+      .or('connection_status.eq.connected,status.eq.WORKING,status.eq.connected')
       .order('connected_at', { ascending: false })
       .limit(1)
       .maybeSingle()

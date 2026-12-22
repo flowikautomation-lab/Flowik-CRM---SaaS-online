@@ -34,23 +34,38 @@ export function TrialExpiredScreen() {
   }, [])
 
   const handleSubscribe = async (planSlug: string) => {
-    if (!currentTenant?.id) {
-      window.location.href = `${LANDING_URL}/billing?checkout_plan=${encodeURIComponent(planSlug)}`
+    const fallbackUrl = `${LANDING_URL}/crm/configuracoes?tab=billing`
+    if (!currentTenant?.organization_id) {
+      navigate('/configuracoes?tab=billing')
       return
     }
     setSubscribingSlug(planSlug)
     try {
-      const { data, error } = await supabase.functions.invoke('billing-checkout', {
-        body: { tenant_id: currentTenant.id, plan_slug: planSlug },
+      const normalized =
+        planSlug === 'starter' || planSlug === 'start' ? 'start' : planSlug
+      const res = await fetch('/api/billing/checkout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-organization-id': currentTenant.organization_id,
+        },
+        body: JSON.stringify({
+          planSlug: normalized,
+          billingInterval: 'monthly',
+          currency: 'BRL',
+        }),
       })
-      if (error || !data?.checkoutUrl) {
-        window.location.href = `${LANDING_URL}/billing?checkout_plan=${encodeURIComponent(planSlug)}`
+      const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string }
+      if (!res.ok || !data?.url) {
+        toast.error(data?.error || 'Não foi possível abrir o checkout agora.')
+        navigate('/configuracoes?tab=billing')
         return
       }
-      window.location.href = String(data.checkoutUrl)
+      window.location.href = String(data.url)
     } catch {
       toast.error('Não foi possível abrir o checkout agora. Redirecionando...')
-      window.location.href = `${LANDING_URL}/billing?checkout_plan=${encodeURIComponent(planSlug)}`
+      window.location.href = fallbackUrl
     } finally {
       setSubscribingSlug(null)
     }
@@ -72,10 +87,10 @@ export function TrialExpiredScreen() {
         <div className="pt-1">
           <button
             type="button"
-            onClick={() => navigate('/configuracoes')}
+            onClick={() => navigate('/configuracoes?tab=billing')}
             className="text-[13px] font-medium text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] underline underline-offset-4 cursor-pointer"
           >
-            Acessar Configurações da conta
+            Gerenciar plano nas Configurações
           </button>
         </div>
       </div>

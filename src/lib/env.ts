@@ -33,7 +33,13 @@ function isLocalhostHostname(hostname: string): boolean {
  */
 export function resolvePublicAppOrigin(requestOrigin: string): string {
   const cleanRequestOrigin = requestOrigin.trim().replace(/\/+$/, "");
-  const configured = (readServerEnv("NEXT_PUBLIC_APP_URL") || "").trim().replace(/\/+$/, "");
+  const configured = (
+    readServerEnv("NEXT_PUBLIC_APP_URL") ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
 
   if (!configured) {
     return cleanRequestOrigin;

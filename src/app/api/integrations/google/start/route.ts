@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getServerWorkspaceEntitlements } from "@/lib/security/authorize";
 import {
   buildGoogleAuthUrl,
   isGoogleOAuthConfigured,
@@ -97,6 +98,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(
       `${origin}/crm/integracoes?google_oauth=forbidden&app=${encodeURIComponent(app)}`
     );
+  }
+
+  if (!profile?.is_super_admin) {
+    const entitlements = await getServerWorkspaceEntitlements(organizationId);
+    if (entitlements.isTrial || entitlements.readOnly) {
+      return NextResponse.redirect(
+        `${origin}/crm/integracoes?google_oauth=trial_locked&app=${encodeURIComponent(app)}`
+      );
+    }
   }
 
   if (!tenantId) {

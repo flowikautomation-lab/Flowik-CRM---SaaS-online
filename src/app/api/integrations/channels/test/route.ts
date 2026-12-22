@@ -45,6 +45,7 @@ export async function POST(req: NextRequest) {
     role: auth.ctx.role,
     channel,
     isMutation: true,
+    isTrial: auth.ctx.entitlements.isTrial,
   });
   if (!planDecision.allowed) {
     return NextResponse.json(

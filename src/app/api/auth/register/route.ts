@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
+import { emitSecurityEvent } from "@/lib/security/audit";
 import { isValidPlanSlug } from "@/lib/billing/plan-catalog";
 import {
   extractClientIp,
@@ -163,7 +164,23 @@ export async function POST(request: NextRequest) {
       },
       { status: 201, headers: NO_STORE_HEADERS }
     );
-  } catch {
+  } catch (err) {
+    const rawReason = err instanceof Error ? err.message : "unknown_error";
+    const safeReason =
+      rawReason.startsWith("RESEND_NOT_CONFIGURED") ||
+      rawReason.startsWith("OTP_SECRET_NOT_CONFIGURED") ||
+      rawReason.startsWith("RESEND_DELIVERY_FAILED_") ||
+      rawReason.startsWith("OTP_STORAGE_FAILED")
+        ? rawReason
+        : "otp_issue_failed";
+    await emitSecurityEvent({
+      actorUserId: userId,
+      eventType: "auth:otp_delivery_failed",
+      resource: "api:auth:register",
+      severity: "warning",
+      ipAddress: clientIp,
+      metadata: { reason: safeReason },
+    });
     return NextResponse.json(
       {
         error:

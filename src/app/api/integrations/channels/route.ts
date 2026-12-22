@@ -82,6 +82,7 @@ export async function GET(req: NextRequest) {
       role: auth.ctx.role,
       channel: key,
       isMutation: false,
+      isTrial: auth.ctx.entitlements.isTrial,
     });
     return {
       channel: key,
@@ -109,6 +110,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     channels,
     planSlug: auth.ctx.entitlements.planSlug,
+    isTrial: auth.ctx.entitlements.isTrial,
     recentEvents: events ?? [],
     billing: org
       ? {
@@ -159,6 +161,7 @@ export async function POST(req: NextRequest) {
     role: auth.ctx.role,
     channel,
     isMutation: true,
+    isTrial: auth.ctx.entitlements.isTrial,
   });
   if (!planDecision.allowed) {
     return NextResponse.json(
@@ -334,6 +337,7 @@ export async function PATCH(req: NextRequest) {
     role: auth.ctx.role,
     channel,
     isMutation: true,
+    isTrial: auth.ctx.entitlements.isTrial,
   });
   if (!planDecision.allowed) {
     return NextResponse.json(

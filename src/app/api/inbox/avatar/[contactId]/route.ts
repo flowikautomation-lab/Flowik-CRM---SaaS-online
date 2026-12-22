@@ -96,9 +96,10 @@ export async function GET(
     if (cfg) {
       const { data: sess } = await admin
         .from("whatsapp_sessions")
-        .select("waha_session_name, session_name, status")
+        .select("waha_session_name, session_name, status, connection_status")
         .eq("tenant_id", contact.tenant_id)
-        .eq("status", "connected")
+        .or("connection_status.eq.connected,status.eq.WORKING,status.eq.connected")
+        .order("connected_at", { ascending: false })
         .limit(1)
         .maybeSingle();
 

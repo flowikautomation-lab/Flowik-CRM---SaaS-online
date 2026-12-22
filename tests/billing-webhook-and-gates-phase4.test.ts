@@ -68,7 +68,7 @@ describe("Fase 4 — Multi-gateway billing Edge Functions & realtime trial gates
     expect(gate).toContain("framer-motion");
     expect(gate).toContain("useReducedMotion");
     expect(gate).toContain("blur-[3px]");
-    expect(gate).toContain("Ver planos");
+    expect(gate).toContain("Assinar plano e desbloquear");
     expect(gate).toContain("Voltar ao Dashboard");
 
     const banner = readFileSync(
@@ -83,7 +83,7 @@ describe("Fase 4 — Multi-gateway billing Edge Functions & realtime trial gates
       "utf-8"
     );
     expect(expired).toContain("Seu período de teste terminou");
-    expect(expired).toContain("billing-checkout");
+    expect(expired).toContain("/api/billing/checkout");
 
     const app = readFileSync(
       path.resolve("CRM - FLOWIK Automation/frontend/src/App.tsx"),

@@ -671,6 +671,7 @@ export function evaluateIntegrationAccess(input: {
   role: OrganizationRole | null | undefined;
   channel: IntegrationAppKey;
   isMutation: boolean;
+  isTrial?: boolean;
 }): WorkspaceAccessDecision {
   const rule = INTEGRATION_PLAN_ACCESS[input.channel];
   if (!rule) {
@@ -689,6 +690,17 @@ export function evaluateIntegrationAccess(input: {
       code: "feature_coming_soon",
       minimumPlan: rule.minimumPlan,
       reason: "Esta integração ainda está em desenvolvimento (em breve).",
+    };
+  }
+
+  if (input.isTrial === true && input.channel !== "whatsapp_waha" && input.channel !== "whatsapp_meta") {
+    return {
+      allowed: false,
+      httpStatus: 403,
+      code: "plan_required",
+      minimumPlan: rule.minimumPlan,
+      reason:
+        "Durante o período de teste gratuito, apenas o WhatsApp está liberado. Assine um plano para conectar esta integração.",
     };
   }
 

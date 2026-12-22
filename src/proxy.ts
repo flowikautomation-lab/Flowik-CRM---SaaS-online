@@ -31,7 +31,10 @@ function getAllowedOrigins(request: NextRequest): string[] {
 function buildCspHeader(nonce: string): string {
   const isDev = process.env.NODE_ENV !== "production";
   const supabaseUrl =
-    readServerEnv("NEXT_PUBLIC_SUPABASE_URL") || readServerEnv("SUPABASE_URL") || "";
+    readServerEnv("NEXT_PUBLIC_SUPABASE_URL") ||
+    readServerEnv("SUPABASE_URL") ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    "";
   let supabaseOrigin = "https://*.supabase.co";
   let supabaseWs = "wss://*.supabase.co";
   if (supabaseUrl) {
@@ -156,9 +159,13 @@ export async function proxy(request: NextRequest) {
   }
 
   const supabaseUrl =
-    readServerEnv("NEXT_PUBLIC_SUPABASE_URL") || readServerEnv("SUPABASE_URL");
+    readServerEnv("NEXT_PUBLIC_SUPABASE_URL") ||
+    readServerEnv("SUPABASE_URL") ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey =
-    readServerEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY") || readServerEnv("SUPABASE_ANON_KEY");
+    readServerEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY") ||
+    readServerEnv("SUPABASE_ANON_KEY") ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
     if (isProtected) {

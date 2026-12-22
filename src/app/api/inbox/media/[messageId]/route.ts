@@ -128,6 +128,7 @@ export async function GET(
       status: 200,
       headers: {
         "Content-Type": mime,
+        "Content-Length": String(buffer.byteLength),
         "Cache-Control": "private, max-age=3600",
         "X-Content-Type-Options": "nosniff",
         "Accept-Ranges": "bytes",
@@ -191,6 +192,7 @@ export async function GET(
       status: 200,
       headers: {
         "Content-Type": mime,
+        "Content-Length": String(buffer.byteLength),
         "Cache-Control": "private, max-age=3600",
         "X-Content-Type-Options": "nosniff",
         "Accept-Ranges": "bytes",

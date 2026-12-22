@@ -135,22 +135,32 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
       }
       setRolesByTenant(roleMap)
       const ownTenantIds = new Set(memberRows.map((m) => m.tenant_id))
-      setTenants(tenantList)
+      const roleRank = (id: string) => {
+        const r = roleMap.get(id)
+        return r === 'owner' ? 0 : r === 'admin' ? 1 : 2
+      }
+      const prioritizedTenants = [...tenantList].sort((a, b) => {
+        const aOwn = ownTenantIds.has(a.id) ? 0 : 1
+        const bOwn = ownTenantIds.has(b.id) ? 0 : 1
+        if (aOwn !== bOwn) return aOwn - bOwn
+        return roleRank(a.id) - roleRank(b.id)
+      })
+      setTenants(prioritizedTenants)
 
       const savedTenantId = localStorage.getItem('tenant-id')
       let active: Tenant | null = null
       if (
         savedTenantId &&
-        tenantList.some((t) => t.id === savedTenantId) &&
-        (ownTenantIds.size === 0 || ownTenantIds.has(savedTenantId))
+        prioritizedTenants.some((t) => t.id === savedTenantId) &&
+        (profile?.is_super_admin || ownTenantIds.has(savedTenantId))
       ) {
-        active = tenantList.find((t) => t.id === savedTenantId) || null
+        active = prioritizedTenants.find((t) => t.id === savedTenantId) || null
       } else if (ownTenantIds.size > 0) {
-        active = tenantList.find((t) => ownTenantIds.has(t.id)) || tenantList[0] || null
+        active = prioritizedTenants.find((t) => ownTenantIds.has(t.id)) || null
         if (active) localStorage.setItem('tenant-id', active.id)
-      } else if (tenantList.length > 0) {
-        active = tenantList[0]
-        localStorage.setItem('tenant-id', tenantList[0].id)
+      } else if (profile?.is_super_admin && prioritizedTenants.length > 0) {
+        active = prioritizedTenants[0]
+        localStorage.setItem('tenant-id', prioritizedTenants[0].id)
       }
       setCurrentTenant(active)
       await loadSubscriptionForTenant(active)

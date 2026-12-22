@@ -257,6 +257,40 @@ export async function authorizeWorkspaceRequest(
     ? (membership.role as OrganizationRole)
     : null;
 
+  // Fallback sync check against tenant_members (active members only) when organization_members is lagging
+  if (!organizationId || !role) {
+    const { data: tmRows } = await admin
+      .from("tenant_members")
+      .select("role, ativo, tenant:tenants!inner(id, organization_id)")
+      .eq("user_id", user.id)
+      .eq("ativo", true);
+
+    if (Array.isArray(tmRows) && tmRows.length > 0) {
+      const normalizedRows = tmRows
+        .map((row) => {
+          const tObj = Array.isArray(row.tenant) ? row.tenant[0] : row.tenant;
+          const orgId = tObj && typeof tObj.organization_id === "string" ? tObj.organization_id : null;
+          const rawRole = String(row.role || "agente");
+          const mappedRole: OrganizationRole =
+            rawRole === "owner" ? "owner" : rawRole === "admin" ? "admin" : "agent";
+          return { orgId, role: mappedRole };
+        })
+        .filter((r): r is { orgId: string; role: "owner" | "admin" | "agent" } => Boolean(r.orgId));
+
+      const matched = requestedOrgId
+        ? normalizedRows.find((r) => r.orgId === requestedOrgId)
+        : normalizedRows.sort((a, b) => {
+            const rank = (r: OrganizationRole) => (r === "owner" ? 0 : r === "admin" ? 1 : 2);
+            return rank(a.role) - rank(b.role);
+          })[0];
+
+      if (matched) {
+        organizationId = matched.orgId;
+        role = matched.role;
+      }
+    }
+  }
+
   if (!organizationId || !role) {
     const { data: profile } = await admin
       .from("profiles")

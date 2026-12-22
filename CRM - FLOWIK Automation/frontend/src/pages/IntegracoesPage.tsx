@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
+import { useAccess } from '@/contexts/AccessContext'
 import { supabase } from '@/lib/supabase'
 import { WhatsAppQrModal } from '@/components/integrations/WhatsAppQrModal'
 import { ExtensionsSection } from '@/components/integrations/ExtensionsSection'
@@ -469,13 +470,19 @@ function normalizePlanSlug(raw: string | null | undefined): 'start' | 'professio
 export function IntegracoesPage() {
   const { profile } = useAuth()
   const { currentTenant, subscription } = useTenant()
+  const { access } = useAccess()
   const [searchParams, setSearchParams] = useSearchParams()
   const [serverChannels, setServerChannels] = useState<Map<ChannelKey, ServerChannelDTO>>(new Map())
   const [whatsappConnected, setWhatsappConnected] = useState(false)
   const [whatsappModalOpen, setWhatsappModalOpen] = useState(false)
+  const [serverIsTrial, setServerIsTrial] = useState(false)
   const [planSlug, setPlanSlug] = useState<'start' | 'professional' | 'business'>(() =>
     normalizePlanSlug(subscription?.plan_slug || currentTenant?.plano)
   )
+  const isTrial =
+    (access?.acesso === 'trial' || serverIsTrial || subscription?.status === 'trialing') &&
+    !access?.is_super_admin &&
+    !profile?.is_super_admin
   const [canManage, setCanManage] = useState(true)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -557,8 +564,10 @@ export function IntegracoesPage() {
       const data = (await res.json()) as {
         channels?: ServerChannelDTO[]
         planSlug?: 'start' | 'professional' | 'business'
+        isTrial?: boolean
         permissions?: { canManage?: boolean }
       }
+      setServerIsTrial(Boolean(data.isTrial))
       const map = new Map<ChannelKey, ServerChannelDTO>()
       for (const ch of data.channels || []) {
         map.set(ch.channel, ch)
@@ -612,6 +621,8 @@ export function IntegracoesPage() {
       toast.info('Conexão com a conta Google cancelada.')
     } else if (oauthState === 'forbidden') {
       toast.error('Somente Owner e Admin podem conectar integrações Google.')
+    } else if (oauthState === 'trial_locked') {
+      toast.error('No período de teste gratuito, apenas o WhatsApp está liberado. Assine um plano para conectar o Google.')
     } else if (oauthState === 'invalid_state') {
       toast.error('Sessão de autorização expirada. Tente novamente.')
     } else if (oauthReason === 'db_save_failed') {
@@ -659,7 +670,9 @@ export function IntegracoesPage() {
           : false
       const isAllowed =
         app.availability === 'active' &&
-        (app.minimumPlan === 'start' || planSlug === 'professional' || planSlug === 'business')
+        (isTrial
+          ? app.id === 'whatsapp'
+          : app.minimumPlan === 'start' || planSlug === 'professional' || planSlug === 'business')
       return {
         connected,
         syncEnabled,
@@ -667,7 +680,7 @@ export function IntegracoesPage() {
         isAllowed,
       }
     },
-    [planSlug, serverChannels, whatsappConnected]
+    [isTrial, planSlug, serverChannels, whatsappConnected]
   )
 
   const counts = useMemo(() => {
@@ -971,14 +984,34 @@ export function IntegracoesPage() {
         actions={
           <FintechButton
             variant="contrast"
-            onClick={() => openAppModal(CATALOG_APPS[0])}
+            onClick={() => openAppModal(isTrial ? CATALOG_APPS.find((a) => a.id === 'whatsapp') || CATALOG_APPS[0] : CATALOG_APPS[0])}
             disabled={!canManage}
           >
             <Plus className="w-4 h-4" />
-            <span>Nova integração</span>
+            <span>{isTrial ? 'Conectar WhatsApp' : 'Nova integração'}</span>
           </FintechButton>
         }
       />
+
+      {isTrial && (
+        <div
+          role="status"
+          className="rounded-xl border border-[rgba(255,189,76,0.35)] bg-[var(--crm-warning-soft)] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[13px] text-[var(--crm-warning)]"
+        >
+          <div className="flex items-center gap-2.5">
+            <Lock className="w-4 h-4 shrink-0" />
+            <span>
+              Durante o período de teste gratuito (3 dias), apenas o <strong>WhatsApp</strong> está liberado. Assine um plano para conectar Google Calendar, Sheets, Notion e demais apps.
+            </span>
+          </div>
+          <Link
+            to="/configuracoes?tab=billing"
+            className="shrink-0 inline-flex items-center justify-center rounded-lg bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] px-3.5 py-1.5 text-[12px] font-semibold hover:opacity-90 transition-opacity"
+          >
+            Ver planos
+          </Link>
+        </div>
+      )}
 
       <UnderlineTabs<FilterTab>
         activeId={tab}
@@ -1171,17 +1204,21 @@ export function IntegracoesPage() {
                   ) : !state.isAllowed ? (
                     <>
                       <Link
-                        to="/configuracoes?tab=plano"
+                        to="/configuracoes?tab=billing"
                         className="h-8 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] hover:border-[var(--crm-border-strong)] text-[12px] font-semibold text-[var(--crm-text)] inline-flex items-center gap-1.5 transition-colors"
                       >
                         <Lock className="w-3.5 h-3.5 text-[var(--crm-text-subtle)]" />
-                        <span>Plano Professional</span>
+                        <span>{isTrial ? 'Disponível no plano pago' : 'Plano Professional'}</span>
                       </Link>
                       <ToggleSwitch
                         checked={false}
                         disabled
                         onChange={() => undefined}
-                        label={`${app.name} requer plano Professional`}
+                        label={
+                          isTrial
+                            ? `${app.name} está disponível nos planos pagos`
+                            : `${app.name} requer plano Professional`
+                        }
                       />
                     </>
                   ) : (

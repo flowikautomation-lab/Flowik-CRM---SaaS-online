@@ -53,7 +53,11 @@ async function relayViaBridgeFunction(params: {
   signature: string;
   meta: ForwardMeta;
 }): Promise<ForwardResult> {
-  const supabaseUrl = readServerEnv("NEXT_PUBLIC_SUPABASE_URL")?.trim().replace(/\/+$/, "");
+  const supabaseUrl = (
+    readServerEnv("NEXT_PUBLIC_SUPABASE_URL") || process.env.NEXT_PUBLIC_SUPABASE_URL
+  )
+    ?.trim()
+    .replace(/\/+$/, "");
   const serviceRoleKey = readServerEnv("SUPABASE_SERVICE_ROLE_KEY")?.trim();
   if (!supabaseUrl || !serviceRoleKey) {
     return {
