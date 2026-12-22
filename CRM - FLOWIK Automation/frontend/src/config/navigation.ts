@@ -168,14 +168,6 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     group: 'OUTROS',
   },
   {
-    slug: 'auditoria',
-    label: 'Auditoria',
-    crmPath: '/auditoria',
-    nextPath: '/crm/auditoria',
-    icon: 'FileSearch',
-    group: 'OUTROS',
-  },
-  {
     slug: 'configuracoes',
     label: 'Configurações',
     crmPath: '/configuracoes',

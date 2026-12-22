@@ -64,9 +64,6 @@ const ActivitiesPage = lazy(() =>
 const EquipePage = lazy(() =>
   import('@/pages/EquipePage').then((m) => ({ default: m.EquipePage }))
 )
-const AuditoriaPage = lazy(() =>
-  import('@/pages/AuditoriaPage').then((m) => ({ default: m.AuditoriaPage }))
-)
 
 const queryClient = new QueryClient()
 
@@ -210,7 +207,7 @@ export function App() {
                     <Route path="/roteadores" element={<RequirePage slug="agentes"><RoteadoresPage /></RequirePage>} />
                     <Route path="/equipe" element={<RequirePage slug="equipe"><EquipePage /></RequirePage>} />
                     <Route path="/relatorios" element={<RequirePage slug="relatorios"><RelatoriosPage /></RequirePage>} />
-                    <Route path="/auditoria" element={<RequirePage slug="auditoria"><AuditoriaPage /></RequirePage>} />
+                    <Route path="/auditoria" element={<Navigate to="/configuracoes?tab=auditoria" replace />} />
                     <Route path="/billing" element={<Navigate to="/configuracoes?tab=billing" replace />} />
                     <Route path="/seguranca" element={<Navigate to="/configuracoes?tab=seguranca" replace />} />
                     <Route path="/integracoes" element={<RequirePage slug="integracoes"><IntegracoesPage /></RequirePage>} />

@@ -16,7 +16,7 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
     expect(spaNav).toBe(nextNav);
   });
 
-  it("includes all required Part C pages (with standalone horarios, produtos, billing, and seguranca moved/removed) plus funil and /admin marked superAdminOnly", () => {
+  it("includes all required Part C pages (with standalone horarios, produtos, billing, seguranca, and auditoria moved/removed) plus funil and /admin marked superAdminOnly", () => {
     const slugs = new Set(NAVIGATION_ITEMS.map((i) => i.slug));
     const required = [
       "dashboard",
@@ -30,7 +30,6 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       "assistente",
       "integracoes",
       "equipe",
-      "auditoria",
       "configuracoes",
       "admin",
     ];
@@ -41,6 +40,7 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
     expect(slugs.has("produtos")).toBe(false);
     expect(slugs.has("billing")).toBe(false);
     expect(slugs.has("seguranca")).toBe(false);
+    expect(slugs.has("auditoria")).toBe(false);
 
     const adminItem = NAVIGATION_ITEMS.find((i) => i.slug === "admin");
     expect(adminItem?.superAdminOnly).toBe(true);
@@ -78,7 +78,7 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
     }
   });
 
-  it("wires CRM SPA routes behind RequirePage in App.tsx and redirects /horarios, /produtos, /billing, and /seguranca", () => {
+  it("wires CRM SPA routes behind RequirePage in App.tsx and redirects /horarios, /produtos, /billing, /seguranca, and /auditoria", () => {
     const appTsx = fs.readFileSync(
       path.resolve("CRM - FLOWIK Automation/frontend/src/App.tsx"),
       "utf8"
@@ -90,7 +90,6 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       ["/fluxos", 'slug="fluxos"'],
       ["/activities", 'slug="activities"'],
       ["/equipe", 'slug="equipe"'],
-      ["/auditoria", 'slug="auditoria"'],
     ];
     for (const [route, guard] of expected) {
       expect(appTsx).toContain(`path="${route}"`);
@@ -107,6 +106,9 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
     );
     expect(appTsx).toContain(
       '<Route path="/seguranca" element={<Navigate to="/configuracoes?tab=seguranca" replace />} />'
+    );
+    expect(appTsx).toContain(
+      '<Route path="/auditoria" element={<Navigate to="/configuracoes?tab=auditoria" replace />} />'
     );
   });
 

@@ -6,6 +6,7 @@ import { useAccess } from '@/contexts/AccessContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { SegurancaSection } from '@/pages/SegurancaPage'
+import { AuditoriaSection } from '@/pages/AuditoriaPage'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import type { Tables } from '@/types/database'
@@ -61,6 +62,7 @@ type SettingsTab =
   | 'equipe'
   | 'notificacoes'
   | 'seguranca'
+  | 'auditoria'
   | 'localizacao'
   | 'billing'
 
@@ -192,6 +194,7 @@ export function ConfiguracoesPage() {
       t === 'equipe' ||
       t === 'notificacoes' ||
       t === 'seguranca' ||
+      t === 'auditoria' ||
       t === 'localizacao'
     ) {
       return t
@@ -485,7 +488,7 @@ export function ConfiguracoesPage() {
     <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
       <PageHeader
         title="Configurações"
-        subtitle="Gerencie workspace, equipe, notificações, segurança e assinatura"
+        subtitle="Gerencie workspace, equipe, notificações, segurança, auditoria e assinatura"
         actions={
           <FintechButton variant="contrast" loading={saving} onClick={() => void handleSaveChanges()}>
             Salvar alterações
@@ -501,6 +504,7 @@ export function ConfiguracoesPage() {
           { id: 'equipe', label: 'Equipe' },
           { id: 'notificacoes', label: 'Notificações' },
           { id: 'seguranca', label: 'Privacidade e Segurança' },
+          { id: 'auditoria', label: 'Auditoria' },
           { id: 'localizacao', label: 'Localização' },
           { id: 'billing', label: 'Billing' },
         ]}
@@ -799,6 +803,9 @@ export function ConfiguracoesPage() {
 
       {/* Tab 4: Segurança (2FA, sessões, chaves de API e LGPD) */}
       {tab === 'seguranca' && <SegurancaSection embedded />}
+
+      {/* Tab 5: Auditoria (trilha imutável do workspace) */}
+      {tab === 'auditoria' && <AuditoriaSection embedded />}
 
       {/* Tab 6: Billing (ao lado de Localização) */}
       {tab === 'billing' && (() => {

@@ -263,21 +263,35 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     return json({ ok: true, shouldReply: false, skipReason: "session_not_registered", handoverMessage: "" });
   }
 
-  const { data: tenant } = await admin
-    .from("tenants")
-    .select("id, organization_id, nome, plano, timezone, ia_ativa, ia_prompt")
-    .eq("id", sess.tenant_id)
-    .single();
+  const [{ data: tenant }, { data: hc }, { data: rules }, { data: activeAgents }] =
+    await Promise.all([
+      admin
+        .from("tenants")
+        .select("id, organization_id, nome, plano, timezone, ia_ativa, ia_prompt")
+        .eq("id", sess.tenant_id)
+        .single(),
+      admin
+        .from("human_takeover_config")
+        .select("mensagem")
+        .eq("tenant_id", sess.tenant_id)
+        .maybeSingle(),
+      admin
+        .from("routing_rules")
+        .select("condicao, valor, destino, agente_id")
+        .eq("tenant_id", sess.tenant_id)
+        .order("ordem", { ascending: true }),
+      admin
+        .from("ai_agents")
+        .select(
+          "id, nome, personalidade, prompt, horarios, transferir_apos_minutos, delay_resposta_segundos, empresa_info, faq, objecoes, integracoes_config, planilhas_conhecimento, atualizado_em"
+        )
+        .eq("tenant_id", sess.tenant_id)
+        .eq("ativo", true)
+        .order("criado_em", { ascending: true }),
+    ]);
 
   if (!tenant) {
     return json({ ok: true, shouldReply: false, skipReason: "tenant_not_found", handoverMessage: "" });
-  }
-
-  // Auto-cool inactive leads (best effort)
-  try {
-    await admin.rpc("refresh_cold_leads", { p_tenant_id: tenant.id });
-  } catch {
-    // Non-fatal
   }
 
   const { data: idemRaw, error: idemErr } = await admin.rpc("reserve_automation_idempotency", {
@@ -299,12 +313,20 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   }
   const idempotencyRecordId = idem.record_id ?? null;
 
-  const { data: existingC } = await admin
-    .from("contacts")
-    .select("id")
-    .eq("tenant_id", tenant.id)
-    .eq("chat_id", chatId)
-    .maybeSingle();
+  // Auto-cool inactive leads without blocking response latency
+  void admin.rpc("refresh_cold_leads", { p_tenant_id: tenant.id }).catch(() => undefined);
+
+  const [{ data: existingC }, entResult] = await Promise.all([
+    admin
+      .from("contacts")
+      .select("id")
+      .eq("tenant_id", tenant.id)
+      .eq("chat_id", chatId)
+      .maybeSingle(),
+    tenant.organization_id
+      ? admin.rpc("refresh_workspace_entitlements", { p_organization_id: tenant.organization_id })
+      : Promise.resolve({ data: null }),
+  ]);
   const isNewLead = !existingC?.id;
   const phone = phoneOf(senderAlt, chatId);
 
@@ -379,39 +401,33 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   }
   if (!tenant.ia_ativa || ing.ia_pausada) return await skip("ai_paused");
 
-  const { data: hc } = await admin
-    .from("human_takeover_config")
-    .select("mensagem")
-    .eq("tenant_id", tenant.id)
-    .maybeSingle();
   const handoverMsg =
     hc?.mensagem || "Estou transferindo você para um atendente humano. Aguarde um momento.";
 
   let planSlug = String(tenant.plano || "start");
   if (tenant.organization_id) {
-    const { data: ent } = await admin.rpc("refresh_workspace_entitlements", {
-      p_organization_id: tenant.organization_id,
-    });
+    const ent = entResult?.data as { plan_slug?: string; read_only?: boolean; ai_paused?: boolean } | null;
     if (ent?.plan_slug) planSlug = String(ent.plan_slug);
     if (ent?.read_only || ent?.ai_paused) return await skip("workspace_read_only_or_ai_paused");
 
-    const { data: qRaw } = await admin.rpc("consume_tenant_automation_quota", {
-      p_tenant_id: tenant.id,
-      p_count_lead: isNewLead,
-    });
+    const creditAction =
+      tipo === "audio" ? "audio" : tipo === "imagem" ? "image" : tipo === "pdf" ? "pdf" : "text";
+    const [{ data: qRaw }, { data: cRaw }] = await Promise.all([
+      admin.rpc("consume_tenant_automation_quota", {
+        p_tenant_id: tenant.id,
+        p_count_lead: isNewLead,
+      }),
+      admin.rpc("reserve_and_debit_ai_credits", {
+        p_organization_id: tenant.organization_id,
+        p_action_type: creditAction,
+        p_idempotency_key: `ai:${idemKey}`,
+        p_actor_user_id: null,
+        p_metadata: { session, tipo, contactId },
+      }),
+    ]);
     if ((qRaw as { allowed?: boolean })?.allowed === false) {
       return await skip(String((qRaw as { reason?: string })?.reason || "quota_exceeded"));
     }
-
-    const creditAction =
-      tipo === "audio" ? "audio" : tipo === "imagem" ? "image" : tipo === "pdf" ? "pdf" : "text";
-    const { data: cRaw } = await admin.rpc("reserve_and_debit_ai_credits", {
-      p_organization_id: tenant.organization_id,
-      p_action_type: creditAction,
-      p_idempotency_key: `ai:${idemKey}`,
-      p_actor_user_id: null,
-      p_metadata: { session, tipo, contactId },
-    });
     if ((cRaw as { allowed?: boolean })?.allowed === false) {
       await admin
         .from("contacts")
@@ -421,23 +437,6 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
       return await skip("ai_credits_exhausted", handoverMsg);
     }
   }
-
-  // Load tenant agents & routing rules
-  const [{ data: rules }, { data: activeAgents }] = await Promise.all([
-    admin
-      .from("routing_rules")
-      .select("condicao, valor, destino, agente_id")
-      .eq("tenant_id", tenant.id)
-      .order("ordem", { ascending: true }),
-    admin
-      .from("ai_agents")
-      .select(
-        "id, nome, personalidade, prompt, horarios, transferir_apos_minutos, delay_resposta_segundos, empresa_info, faq, objecoes, integracoes_config, planilhas_conhecimento, atualizado_em"
-      )
-      .eq("tenant_id", tenant.id)
-      .eq("ativo", true)
-      .order("criado_em", { ascending: true }),
-  ]);
 
   const defaultAgent = activeAgents?.[0] ?? null;
   const tz = tenant.timezone || "America/Sao_Paulo";
@@ -500,6 +499,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     { data: fc },
     { data: activeFlows },
     { data: stages },
+    { data: recentMsgs },
   ] = await Promise.all([
     kq.limit(25),
     sq.limit(25),
@@ -525,6 +525,13 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
       .select("id, nome, ordem, tipo, objetivo, regras_ia, criterio_avanco, dias_esfriar, temperatura_padrao")
       .eq("tenant_id", tenant.id)
       .order("ordem", { ascending: true }),
+    admin
+      .from("messages")
+      .select("direcao, remetente, conteudo, enviada_em")
+      .eq("tenant_id", tenant.id)
+      .eq("contact_id", contactId)
+      .order("enviada_em", { ascending: false })
+      .limit(12),
   ]);
 
   // Execute matching active automation flows
@@ -757,6 +764,31 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     parts.push(
       `[DADOS DO CONTATO ATUAL]\nnome="${fc.nome || pushName || "não informado"}", empresa="${fc.empresa || "não informado"}", telefone="${fc.telefone || phone || "não informado"}", temperatura_anterior="${fc.lead_temperature || "nao_classificado"}", comprou=${Boolean(fc.comprou)}, dias_desde_ultima_msg=${daysSinceLast}${fc.notas ? `\nNotas internas: ${str(fc.notas, 600)}` : ""}`
     );
+  }
+
+  if (recentMsgs && recentMsgs.length > 0) {
+    const chronological = [...recentMsgs].reverse();
+    const last = chronological[chronological.length - 1];
+    const currentText = rawBody.trim();
+    const filtered =
+      last &&
+      last.direcao === "in" &&
+      currentText &&
+      String(last.conteudo || "").trim() === currentText
+        ? chronological.slice(0, -1)
+        : chronological;
+    if (filtered.length > 0) {
+      const historyLines = filtered.map((m) => {
+        const speaker =
+          m.direcao === "in"
+            ? "Lead"
+            : m.remetente === "ia"
+              ? "Atendente (IA)"
+              : "Atendente (Humano)";
+        return `${speaker}: ${str(String(m.conteudo || ""), 350).replace(/\s+/g, " ")}`;
+      });
+      parts.push(`[HISTÓRICO RECENTE DA CONVERSA]\n${historyLines.join("\n")}`);
+    }
   }
 
   if (flowDirectives.length > 0) {

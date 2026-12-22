@@ -27,23 +27,29 @@ const ACTION_TONES: Record<string, BadgeTone> = {
   INVITE: 'warning',
 }
 
-function AuditoriaSkeleton() {
+function AuditoriaSkeleton({ embedded = false }: { embedded?: boolean }) {
   return (
-    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5" aria-busy="true" aria-label="Carregando auditoria">
-      <div className="flex items-center justify-between gap-4">
-        <div className="space-y-2">
-          <SkeletonBlock className="h-[31px] w-36" />
-          <SkeletonBlock className="h-[20px] w-80" />
+    <div
+      className={embedded ? 'space-y-5' : 'p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5'}
+      aria-busy="true"
+      aria-label="Carregando auditoria"
+    >
+      {!embedded && (
+        <div className="flex items-center justify-between gap-4">
+          <div className="space-y-2">
+            <SkeletonBlock className="h-[31px] w-36" />
+            <SkeletonBlock className="h-[20px] w-80" />
+          </div>
+          <SkeletonBlock className="h-9 w-36 rounded-lg" />
         </div>
-        <SkeletonBlock className="h-9 w-36 rounded-lg" />
-      </div>
+      )}
       <SkeletonBlock className="h-16 rounded-2xl" />
       <SkeletonBlock className="h-80 rounded-2xl" />
     </div>
   )
 }
 
-export function AuditoriaPage() {
+export function AuditoriaSection({ embedded = false }: { embedded?: boolean }) {
   const { currentTenant, canManageWorkspace } = useTenant()
   const [logs, setLogs] = useState<AuditRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -139,15 +145,21 @@ export function AuditoriaPage() {
     toast.success('Logs exportados em CSV.')
   }
 
-  if (loading) return <AuditoriaSkeleton />
+  if (loading) return <AuditoriaSkeleton embedded={embedded} />
 
   return (
-    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5">
-      <PageHeader
-        title="Auditoria"
-        subtitle="Histórico imutável de quem alterou o quê e quando no seu workspace"
-        actions={
-          canManageWorkspace ? (
+    <div className="space-y-5">
+      {embedded && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+              Trilha de auditoria
+            </h2>
+            <p className="text-[13px] text-[var(--crm-text-muted)]">
+              Histórico imutável de quem alterou o quê e quando no seu workspace.
+            </p>
+          </div>
+          {canManageWorkspace && (
             <FintechButton
               variant="secondary"
               disabled={filtered.length === 0}
@@ -156,9 +168,9 @@ export function AuditoriaPage() {
               <Download className="w-4 h-4" />
               <span>Exportar CSV</span>
             </FintechButton>
-          ) : undefined
-        }
-      />
+          )}
+        </div>
+      )}
 
       {!canManageWorkspace && (
         <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-4 py-3 flex items-center gap-2.5 text-[13px] text-[var(--crm-text-muted)]">
@@ -286,6 +298,18 @@ export function AuditoriaPage() {
           )}
         </>
       )}
+    </div>
+  )
+}
+
+export function AuditoriaPage() {
+  return (
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5">
+      <PageHeader
+        title="Auditoria"
+        subtitle="Histórico imutável de quem alterou o quê e quando no seu workspace"
+      />
+      <AuditoriaSection />
     </div>
   )
 }
