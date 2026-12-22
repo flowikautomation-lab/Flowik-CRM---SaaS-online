@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import {
   handleIngest,
+  handleConsolidateInbound,
   handleOutbound,
   handleErrorLog,
   handleForwardWahaToN8n,
@@ -92,6 +93,7 @@ Deno.serve(async (req: Request) => {
 
     const admin = createClient(url, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
     if (action === "ingest_inbound") return await handleIngest(admin, b);
+    if (action === "consolidate_inbound") return await handleConsolidateInbound(admin, b);
     if (action === "record_outbound") return await handleOutbound(admin, b);
     if (action === "record_error" || action === "log_workflow_error") return await handleErrorLog(admin, b);
     return json({ ok: false, error: `unsupported_action:${action}` }, 400);

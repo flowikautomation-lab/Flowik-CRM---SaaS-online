@@ -11,6 +11,8 @@ interface AuthContextType {
   profile: Profile | null
   loading: boolean
   signOut: () => Promise<void>
+  refreshProfile: () => Promise<void>
+  markTourCompletedLocal: (completedAt: string) => void
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -83,6 +85,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem('tenant-id')
   }
 
+  const refreshProfile = async () => {
+    const userId = session?.user?.id
+    if (userId) {
+      await loadProfile(userId)
+    }
+  }
+
+  const markTourCompletedLocal = (completedAt: string) => {
+    setProfile((prev) => (prev ? { ...prev, crm_tour_completed_at: completedAt } : prev))
+  }
+
   return (
     <AuthContext.Provider
       value={{
@@ -91,6 +104,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profile,
         loading,
         signOut,
+        refreshProfile,
+        markTourCompletedLocal,
       }}
     >
       {children}

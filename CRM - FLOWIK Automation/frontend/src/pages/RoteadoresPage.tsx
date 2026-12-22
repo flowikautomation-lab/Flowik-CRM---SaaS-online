@@ -23,6 +23,7 @@ import {
   FintechButton,
   FintechCard,
   PageHeader,
+  SegmentedControl,
   SkeletonBlock,
   StatusBadge,
   UnderlineTabs,
@@ -88,6 +89,7 @@ function buildDefaultAgent(tipo: AgentType, tenantId: string): TablesInsert<'ai_
         : 'Você é um atendente virtual. Sempre cumprimente o cliente pelo nome e confirme o interesse antes de agir.',
     horarios: defaultHorarios() as unknown as NonNullable<import('@/types/database').Json>,
     transferir_apos_minutos: 10,
+    mensagens_picadas: true,
   }
 }
 
@@ -440,6 +442,30 @@ function AgentConfigModal({
                     className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] tabular-nums"
                   />
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <p className="text-[14px] font-semibold text-[var(--crm-text)]">
+                    Mensagens picadas
+                  </p>
+                  <p className="text-[12px] leading-[18px] text-[var(--crm-text-muted)]">
+                    Quando ativado (Sim), o agente aguarda alguns segundos caso o lead envie mensagens seguidas (ex.: &ldquo;Bom dia&rdquo; + dúvida) e responde em balões curtos separados. Em Não, envia uma única resposta completa.
+                  </p>
+                  <p className="text-[12px] text-[var(--crm-text-subtle)]">
+                    {agent.mensagens_picadas !== false
+                      ? 'Aguarda ~5s por mensagens seguidas e envia em balões curtos'
+                      : 'Responde imediatamente em uma única mensagem'}
+                  </p>
+                </div>
+                <SegmentedControl
+                  value={agent.mensagens_picadas !== false ? 'sim' : 'nao'}
+                  onChange={(value) => update({ mensagens_picadas: value === 'sim' })}
+                  options={[
+                    { value: 'sim', label: 'Sim' },
+                    { value: 'nao', label: 'Não' },
+                  ]}
+                />
               </div>
 
               <div className="space-y-1.5">
@@ -893,6 +919,7 @@ export function RoteadoresPage() {
           horarios: agentToSave.horarios,
           transferir_apos_minutos: agentToSave.transferir_apos_minutos,
           delay_resposta_segundos: agentToSave.delay_resposta_segundos ?? 4,
+          mensagens_picadas: agentToSave.mensagens_picadas !== false,
           empresa_info: agentToSave.empresa_info ?? {},
           faq: agentToSave.faq ?? [],
           objecoes: agentToSave.objecoes ?? [],
@@ -1231,7 +1258,8 @@ export function RoteadoresPage() {
                             {isSuporte ? 'Suporte' : 'Atendimento'} · {scheduleSummary} ·{' '}
                             {agent.conhecimentos.length}{' '}
                             {agent.conhecimentos.length === 1 ? 'doc' : 'docs'} ·{' '}
-                            {agent.skills.length} {agent.skills.length === 1 ? 'skill' : 'skills'}
+                            {agent.skills.length} {agent.skills.length === 1 ? 'skill' : 'skills'} ·{' '}
+                            {agent.mensagens_picadas !== false ? 'Mensagens picadas' : 'Mensagem única'}
                           </p>
                           <div>
                             <button

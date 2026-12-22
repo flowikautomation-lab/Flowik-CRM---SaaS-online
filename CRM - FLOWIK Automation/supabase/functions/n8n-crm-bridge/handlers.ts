@@ -283,7 +283,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
       admin
         .from("ai_agents")
         .select(
-          "id, nome, personalidade, prompt, horarios, transferir_apos_minutos, delay_resposta_segundos, empresa_info, faq, objecoes, integracoes_config, planilhas_conhecimento, atualizado_em"
+          "id, nome, personalidade, prompt, horarios, transferir_apos_minutos, delay_resposta_segundos, mensagens_picadas, empresa_info, faq, objecoes, integracoes_config, planilhas_conhecimento, atualizado_em"
         )
         .eq("tenant_id", sess.tenant_id)
         .eq("ativo", true)
@@ -404,40 +404,6 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   const handoverMsg =
     hc?.mensagem || "Estou transferindo você para um atendente humano. Aguarde um momento.";
 
-  let planSlug = String(tenant.plano || "start");
-  if (tenant.organization_id) {
-    const ent = entResult?.data as { plan_slug?: string; read_only?: boolean; ai_paused?: boolean } | null;
-    if (ent?.plan_slug) planSlug = String(ent.plan_slug);
-    if (ent?.read_only || ent?.ai_paused) return await skip("workspace_read_only_or_ai_paused");
-
-    const creditAction =
-      tipo === "audio" ? "audio" : tipo === "imagem" ? "image" : tipo === "pdf" ? "pdf" : "text";
-    const [{ data: qRaw }, { data: cRaw }] = await Promise.all([
-      admin.rpc("consume_tenant_automation_quota", {
-        p_tenant_id: tenant.id,
-        p_count_lead: isNewLead,
-      }),
-      admin.rpc("reserve_and_debit_ai_credits", {
-        p_organization_id: tenant.organization_id,
-        p_action_type: creditAction,
-        p_idempotency_key: `ai:${idemKey}`,
-        p_actor_user_id: null,
-        p_metadata: { session, tipo, contactId },
-      }),
-    ]);
-    if ((qRaw as { allowed?: boolean })?.allowed === false) {
-      return await skip(String((qRaw as { reason?: string })?.reason || "quota_exceeded"));
-    }
-    if ((cRaw as { allowed?: boolean })?.allowed === false) {
-      await admin
-        .from("contacts")
-        .update({ ia_pausada: true })
-        .eq("id", contactId)
-        .eq("tenant_id", tenant.id);
-      return await skip("ai_credits_exhausted", handoverMsg);
-    }
-  }
-
   const defaultAgent = activeAgents?.[0] ?? null;
   const tz = tenant.timezone || "America/Sao_Paulo";
   const defaultHoursEval = evaluateAgentHours(defaultAgent?.horarios, tz);
@@ -473,6 +439,56 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   const agent =
     (selectedAgentId ? (activeAgents || []).find((a) => a.id === selectedAgentId) : null) ||
     defaultAgent;
+  const mensagensPicadas = agent?.mensagens_picadas !== false;
+  const debounceSeconds = mensagensPicadas ? 5 : 0;
+
+  let planSlug = String(tenant.plano || "start");
+  if (tenant.organization_id) {
+    const ent = entResult?.data as { plan_slug?: string; read_only?: boolean; ai_paused?: boolean } | null;
+    if (ent?.plan_slug) planSlug = String(ent.plan_slug);
+    if (ent?.read_only || ent?.ai_paused) return await skip("workspace_read_only_or_ai_paused");
+
+    const creditAction =
+      tipo === "audio" ? "audio" : tipo === "imagem" ? "image" : tipo === "pdf" ? "pdf" : "text";
+
+    // When split messages (debounce) is enabled, check automation quota now and defer AI credit
+    // debit to consolidate_inbound so superseded consecutive messages never consume credits.
+    if (mensagensPicadas) {
+      const { data: qRaw } = await admin.rpc("consume_tenant_automation_quota", {
+        p_tenant_id: tenant.id,
+        p_count_lead: isNewLead,
+      });
+      if ((qRaw as { allowed?: boolean })?.allowed === false) {
+        return await skip(String((qRaw as { reason?: string })?.reason || "quota_exceeded"));
+      }
+    } else {
+      const [{ data: qRaw }, { data: cRaw }] = await Promise.all([
+        admin.rpc("consume_tenant_automation_quota", {
+          p_tenant_id: tenant.id,
+          p_count_lead: isNewLead,
+        }),
+        admin.rpc("reserve_and_debit_ai_credits", {
+          p_organization_id: tenant.organization_id,
+          p_action_type: creditAction,
+          p_idempotency_key: `ai:${idemKey}`,
+          p_actor_user_id: null,
+          p_metadata: { session, tipo, contactId },
+        }),
+      ]);
+      if ((qRaw as { allowed?: boolean })?.allowed === false) {
+        return await skip(String((qRaw as { reason?: string })?.reason || "quota_exceeded"));
+      }
+      if ((cRaw as { allowed?: boolean })?.allowed === false) {
+        await admin
+          .from("contacts")
+          .update({ ia_pausada: true })
+          .eq("id", contactId)
+          .eq("tenant_id", tenant.id);
+        return await skip("ai_credits_exhausted", handoverMsg);
+      }
+    }
+  }
+
   const hoursEval = evaluateAgentHours(agent?.horarios, tz);
   const replyDelaySeconds = Math.max(
     0,
@@ -795,6 +811,16 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     parts.push(`[FLUXOS ATIVOS ACIONADOS]\n${flowDirectives.join("\n")}`);
   }
 
+  if (mensagensPicadas) {
+    parts.push(
+      "[ESTILO DE ENVIO — MENSAGENS PICADAS: SIM] Quando natural (por exemplo, saudação + dúvida ou resposta com mais de um ponto), divida sua resposta em 2 a 4 balões curtos e diretos separados por uma linha em branco (\\n\\n), como um atendente humano no WhatsApp."
+    );
+  } else {
+    parts.push(
+      "[ESTILO DE ENVIO — MENSAGENS PICADAS: NÃO] Responda em uma única mensagem coesa e completa, sem dividir em múltiplos balões."
+    );
+  }
+
   const identityFingerprint = fnv1aHex(
     `${agent?.id || "none"}|${agent?.nome || ""}|${agent?.personalidade || ""}|${effectivePrompt}|${empLines.length}|${validFaq.length}|${validObj.length}|${(kn || []).length}|${(sk || []).length}|${(stages || []).length}`
   );
@@ -809,11 +835,145 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     contactId,
     messageId: resolvedMessageId,
     idempotencyRecordId,
+    idempotencyKey: idemKey,
+    tipo,
+    session,
     timezone: tz,
     planSlug,
     replyDelaySeconds,
+    mensagensPicadas,
+    debounceSeconds,
     sessionKey,
     systemContext: parts.join("\n\n"),
+    handoverMessage: "",
+  });
+}
+
+export async function handleConsolidateInbound(admin: AdminClient, b: Record<string, unknown>) {
+  const tenantId = str(b.tenantId, 64);
+  const organizationId = str(b.organizationId, 64) || null;
+  const contactId = str(b.contactId, 64);
+  const messageId = str(b.messageId, 64) || null;
+  const currentText = str(b.currentText, 8000);
+  const idempotencyRecordId = str(b.idempotencyRecordId, 64) || null;
+  const idempotencyKey = str(b.idempotencyKey, 200);
+  const tipo = normType(b.tipo);
+  const session = str(b.session, 128);
+
+  if (!tenantId || !contactId) {
+    return json({ ok: false, error: "tenantId and contactId are required" }, 400);
+  }
+
+  const { data: recentRows, error: recentErr } = await admin
+    .from("messages")
+    .select("id, direcao, conteudo, criado_em")
+    .eq("tenant_id", tenantId)
+    .eq("contact_id", contactId)
+    .order("criado_em", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(12);
+
+  if (recentErr) throw recentErr;
+
+  const rows = (recentRows || []) as Array<{
+    id: string;
+    direcao: string;
+    conteudo: string | null;
+    criado_em: string | null;
+  }>;
+
+  const leadingInbound: typeof rows = [];
+  let newestMs: number | null = null;
+  for (const row of rows) {
+    if (row.direcao !== "in") break;
+    const rowMs = row.criado_em ? new Date(row.criado_em).getTime() : NaN;
+    if (newestMs === null && !Number.isNaN(rowMs)) {
+      newestMs = rowMs;
+    } else if (newestMs !== null && !Number.isNaN(rowMs) && newestMs - rowMs > 120_000) {
+      break;
+    }
+    leadingInbound.push(row);
+  }
+
+  const markDispatched = async () => {
+    if (!idempotencyRecordId) return;
+    await admin.rpc("complete_automation_idempotency", {
+      p_record_id: idempotencyRecordId,
+      p_status: "dispatched",
+      p_external_ref: messageId,
+      p_error_message: null,
+    });
+  };
+
+  // If a newer inbound message arrived during the debounce window, let that newer execution reply
+  if (messageId && leadingInbound.length > 0 && leadingInbound[0].id !== messageId) {
+    await markDispatched();
+    return json({
+      ok: true,
+      shouldProceed: false,
+      skipReason: "merged_into_newer_message",
+      latestMessageId: leadingInbound[0].id,
+      handoverMessage: "",
+    });
+  }
+
+  // Charge AI credit only for the winning consolidated turn
+  if (organizationId) {
+    const creditAction =
+      tipo === "audio" ? "audio" : tipo === "imagem" ? "image" : tipo === "pdf" ? "pdf" : "text";
+    const { data: cRaw } = await admin.rpc("reserve_and_debit_ai_credits", {
+      p_organization_id: organizationId,
+      p_action_type: creditAction,
+      p_idempotency_key: `ai:${idempotencyKey || messageId || crypto.randomUUID()}`,
+      p_actor_user_id: null,
+      p_metadata: { session, tipo, contactId, consolidatedCount: leadingInbound.length || 1 },
+    });
+    if ((cRaw as { allowed?: boolean })?.allowed === false) {
+      const { data: hc } = await admin
+        .from("human_takeover_config")
+        .select("mensagem")
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      const handoverMsg =
+        hc?.mensagem || "Estou transferindo você para um atendente humano. Aguarde um momento.";
+      await admin
+        .from("contacts")
+        .update({ ia_pausada: true })
+        .eq("id", contactId)
+        .eq("tenant_id", tenantId);
+      await markDispatched();
+      return json({
+        ok: true,
+        shouldProceed: false,
+        skipReason: "ai_credits_exhausted",
+        handoverMessage: handoverMsg,
+      });
+    }
+  }
+
+  const chronological = [...leadingInbound].reverse();
+  const msgParts: string[] = [];
+  let matchedCurrent = false;
+  for (const row of chronological) {
+    if (messageId && row.id === messageId && currentText) {
+      msgParts.push(currentText);
+      matchedCurrent = true;
+    } else {
+      const text = String(row.conteudo || "").trim();
+      if (text) msgParts.push(text);
+    }
+  }
+  if (!matchedCurrent && currentText && msgParts.length === 0) {
+    msgParts.push(currentText);
+  }
+
+  const combinedMessage = msgParts.join("\n").trim() || currentText;
+
+  return json({
+    ok: true,
+    shouldProceed: true,
+    combinedMessage,
+    messageCount: msgParts.length || (combinedMessage ? 1 : 0),
     handoverMessage: "",
   });
 }

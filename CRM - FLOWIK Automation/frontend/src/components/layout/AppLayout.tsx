@@ -1,12 +1,14 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react'
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useAccess } from '@/contexts/AccessContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useMessageNotifications } from '@/hooks/useMessageNotifications'
+import { supabase } from '@/lib/supabase'
 import { BrandLogo } from '@/components/BrandLogo'
 import { TrialBanner } from '@/components/access/TrialBanner'
+import { CrmGuidedTour } from '@/components/onboarding/CrmGuidedTour'
 import {
   getRouteSlug,
   getRouteTitle,
@@ -23,6 +25,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Compass,
   CreditCard,
   FileSearch,
   Gauge,
@@ -86,7 +89,7 @@ const SUPPORT_WHATSAPP_URL =
   'https://wa.me/554198850821?text=Ol%C3%A1%2C%20preciso%20de%20suporte%20no%20Flowik%20CRM'
 
 export function AppLayout() {
-  const { profile, user, loading: authLoading, signOut } = useAuth()
+  const { profile, user, loading: authLoading, signOut, markTourCompletedLocal } = useAuth()
   const { currentTenant } = useTenant()
   const { access, isPageUnlocked, isRestrictedByAdmin } = useAccess()
   const { theme, toggleTheme } = useTheme()
@@ -106,6 +109,8 @@ export function AppLayout() {
   const [searchQuery, setSearchQuery] = useState('')
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [supportModalOpen, setSupportModalOpen] = useState(false)
+  const [tourOpen, setTourOpen] = useState(false)
+  const tourStorageKey = `flowik:crm-tour-completed:${user?.id || 'anonymous'}`
   const notifPromptDismissKey = `flowik:notif-prompt-dismissed:${user?.id || 'anonymous'}`
   const [notifPromptDismissed, setNotifPromptDismissed] = useState(() => {
     try {
@@ -156,6 +161,52 @@ export function AppLayout() {
       setNotifPromptDismissed(false)
     }
   }, [notifPromptDismissKey])
+
+  // Auto-open the spotlight guided tour once on the user's first CRM access after onboarding
+  useEffect(() => {
+    if (authLoading || !user?.id || !profile) return
+    const onboardingDone = Boolean(
+      profile.onboarding_concluido_em || currentTenant?.onboarding_completed
+    )
+    if (!onboardingDone || profile.crm_tour_completed_at) return
+    try {
+      if (localStorage.getItem(tourStorageKey)) return
+    } catch {
+      // ignore storage errors
+    }
+    const timer = window.setTimeout(() => {
+      setCollapsed(false)
+      setTourOpen(true)
+    }, 650)
+    return () => window.clearTimeout(timer)
+  }, [
+    authLoading,
+    user?.id,
+    profile,
+    currentTenant?.onboarding_completed,
+    tourStorageKey,
+  ])
+
+  const handleEnsureSidebarExpanded = useCallback(() => {
+    setCollapsed(false)
+  }, [])
+
+  const handleCompleteTour = useCallback(() => {
+    setTourOpen(false)
+    if (!user?.id) return
+    const nowIso = new Date().toISOString()
+    try {
+      localStorage.setItem(tourStorageKey, nowIso)
+    } catch {
+      // ignore storage errors
+    }
+    markTourCompletedLocal(nowIso)
+    void supabase
+      .from('profiles')
+      .update({ crm_tour_completed_at: nowIso })
+      .eq('id', user.id)
+      .then(() => undefined, () => undefined)
+  }, [user?.id, tourStorageKey, markTourCompletedLocal])
 
   useEffect(() => {
     setMobileOpen(false)
@@ -339,6 +390,7 @@ export function AppLayout() {
                     <NavLink
                       key={item.path}
                       to={item.path}
+                      data-tour={item.slug}
                       title={
                         isCompact
                           ? locked
@@ -562,6 +614,19 @@ export function AppLayout() {
                 >
                   <Settings className="w-4 h-4 text-[var(--crm-text-muted)]" />
                   <span>Configurações</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUserMenuOpen(false)
+                    setCollapsed(false)
+                    setTourOpen(true)
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] transition-colors cursor-pointer"
+                >
+                  <Compass className="w-4 h-4 text-[var(--crm-text-muted)]" />
+                  <span>Tour guiado</span>
                 </button>
                 <button
                   type="button"
@@ -994,6 +1059,11 @@ export function AppLayout() {
           </main>
         </div>
       </div>
+      <CrmGuidedTour
+        open={tourOpen}
+        onClose={handleCompleteTour}
+        onEnsureSidebarExpanded={handleEnsureSidebarExpanded}
+      />
     </ShellHeaderContext.Provider>
   )
 }

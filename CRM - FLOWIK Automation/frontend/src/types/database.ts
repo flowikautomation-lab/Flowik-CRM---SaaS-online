@@ -257,6 +257,7 @@ export type Database = {
           horarios: NonNullable<Json>
           id: string
           integracoes_config: NonNullable<Json>
+          mensagens_picadas: boolean
           nome: string
           objecoes: NonNullable<Json>
           personalidade: string
@@ -277,6 +278,7 @@ export type Database = {
           horarios?: NonNullable<Json>
           id?: string
           integracoes_config?: NonNullable<Json>
+          mensagens_picadas?: boolean
           nome?: string
           objecoes?: NonNullable<Json>
           personalidade?: string
@@ -296,6 +298,7 @@ export type Database = {
           horarios?: NonNullable<Json>
           id?: string
           integracoes_config?: NonNullable<Json>
+          mensagens_picadas?: boolean
           nome?: string
           objecoes?: NonNullable<Json>
           personalidade?: string
@@ -2705,6 +2708,7 @@ export type Database = {
           avatar_url: string | null
           created_at: string
           criado_em: string
+          crm_tour_completed_at: string | null
           email: string
           full_name: string | null
           id: string
@@ -2723,6 +2727,7 @@ export type Database = {
           avatar_url?: string | null
           created_at?: string
           criado_em?: string
+          crm_tour_completed_at?: string | null
           email: string
           full_name?: string | null
           id: string
@@ -2740,6 +2745,7 @@ export type Database = {
           avatar_url?: string | null
           created_at?: string
           criado_em?: string
+          crm_tour_completed_at?: string | null
           email?: string
           full_name?: string | null
           id?: string
