@@ -208,11 +208,39 @@ export function useMessageNotifications({
         .select('id', { count: 'exact', head: true })
         .eq('tenant_id', tenantId)
         .eq('completed', false)
-      setPendingActivitiesCount(count ?? 0)
+      const nextCount = count ?? 0
+      setPendingActivitiesCount(nextCount)
+      if (nextCount === 0) {
+        setItems((prev) =>
+          prev.some((it) => it.kind === 'activity' && !it.read)
+            ? prev.map((it) => (it.kind === 'activity' ? { ...it, read: true } : it))
+            : prev
+        )
+      }
     } catch {
       // ignore non-critical badge refresh errors
     }
   }, [tenantId])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const handleActivitiesChanged = (event: Event) => {
+      const custom = event as CustomEvent<{ resolvedId?: string } | undefined>
+      const resolvedId = custom.detail?.resolvedId
+      if (resolvedId) {
+        setItems((prev) =>
+          prev.map((it) =>
+            it.kind === 'activity' && it.activityId === resolvedId ? { ...it, read: true } : it
+          )
+        )
+      }
+      void refreshPendingActivitiesCount()
+    }
+    window.addEventListener('flowik:activities-changed', handleActivitiesChanged)
+    return () => {
+      window.removeEventListener('flowik:activities-changed', handleActivitiesChanged)
+    }
+  }, [refreshPendingActivitiesCount])
 
   useEffect(() => {
     if (!tenantId) {

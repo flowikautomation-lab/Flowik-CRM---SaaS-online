@@ -14,12 +14,281 @@ interface IntegrationProposal {
   authType: 'google_oauth' | 'modal'
 }
 
+interface PendingActionRecord {
+  id: string
+  tool: string
+  title: string
+  summary: string
+  changes: string[]
+  args: Record<string, unknown>
+  route?: string
+  status: 'pending' | 'approved' | 'rejected'
+  executed_detail?: string
+  resolved_at?: string
+}
+
 interface ActionRecord {
   tool: string
   label: string
   detail: string
   route?: string
   integration_proposals?: IntegrationProposal[]
+  pending_action?: PendingActionRecord
+}
+
+const WRITE_TOOLS = new Set([
+  'atualizar_lead',
+  'criar_lead',
+  'criar_agendamento',
+  'editar_agente_ia',
+  'gerenciar_fluxo',
+  'atualizar_configuracoes_crm',
+])
+
+function formatPendingActionSummary(
+  toolName: string,
+  args: Record<string, unknown>,
+  stages: StageRow[],
+  canManageWorkspace: boolean
+): { error: string } | PendingActionRecord {
+  const id = crypto.randomUUID()
+
+  const restricted = toolName === 'editar_agente_ia' || toolName === 'gerenciar_fluxo' || toolName === 'atualizar_configuracoes_crm'
+  if (restricted && !canManageWorkspace) {
+    return { error: 'Somente Owner, Admin ou Gestor do workspace podem realizar esta alteração.' }
+  }
+
+  const findStageName = (raw?: unknown) => {
+    if (typeof raw !== 'string' || !raw.trim()) return null
+    const target = raw.trim().toLowerCase()
+    return (
+      stages.find((s) => s.nome.toLowerCase() === target)?.nome ||
+      stages.find((s) => s.nome.toLowerCase().includes(target))?.nome ||
+      raw.trim()
+    )
+  }
+
+  if (toolName === 'atualizar_lead') {
+    const changes: string[] = []
+    if (typeof args.stage_nome === 'string' && args.stage_nome.trim()) {
+      changes.push(`Mover estágio para: ${findStageName(args.stage_nome)}`)
+    }
+    if (typeof args.valor_estimado === 'number' && Number.isFinite(args.valor_estimado)) {
+      changes.push(`Definir valor estimado: R$ ${args.valor_estimado}`)
+    }
+    if (typeof args.custo === 'number' && Number.isFinite(args.custo)) {
+      changes.push(`Definir custo de aquisição: R$ ${args.custo}`)
+    }
+    if (typeof args.canal === 'string') changes.push(`Alterar canal para: ${args.canal.trim() || 'vazio'}`)
+    if (typeof args.empresa === 'string') changes.push(`Alterar empresa para: ${args.empresa.trim() || 'vazio'}`)
+    if (Array.isArray(args.tags)) changes.push(`Atualizar tags: ${args.tags.map(String).join(', ') || 'nenhuma'}`)
+    if (typeof args.adicionar_nota === 'string' && args.adicionar_nota.trim()) {
+      changes.push(`Adicionar nota: "${args.adicionar_nota.trim().slice(0, 120)}"`)
+    }
+    if (changes.length === 0) {
+      return { error: 'Nenhum campo válido informado para atualização do lead.' }
+    }
+    const target = typeof args.lead_busca === 'string' && args.lead_busca.trim()
+      ? args.lead_busca.trim()
+      : typeof args.contact_id === 'string' && args.contact_id.trim()
+        ? 'lead selecionado'
+        : 'lead'
+    return {
+      id,
+      tool: toolName,
+      title: `Atualizar lead (${target})`,
+      summary: `Proposta de alteração nos dados do lead ${target}.`,
+      changes,
+      args,
+      route: '/leads',
+      status: 'pending',
+    }
+  }
+
+  if (toolName === 'criar_lead') {
+    const nome = typeof args.nome === 'string' ? args.nome.trim() : ''
+    const telefone = typeof args.telefone === 'string' ? args.telefone.trim() : ''
+    if (!nome || !telefone) {
+      return { error: 'Nome e telefone são obrigatórios para criar um lead.' }
+    }
+    const changes = [`Nome: ${nome}`, `Telefone: ${telefone}`]
+    if (typeof args.empresa === 'string' && args.empresa.trim()) changes.push(`Empresa: ${args.empresa.trim()}`)
+    if (typeof args.canal === 'string' && args.canal.trim()) changes.push(`Canal: ${args.canal.trim()}`)
+    if (typeof args.valor_estimado === 'number') changes.push(`Valor estimado: R$ ${args.valor_estimado}`)
+    if (typeof args.stage_nome === 'string' && args.stage_nome.trim()) {
+      changes.push(`Estágio inicial: ${findStageName(args.stage_nome)}`)
+    }
+    return {
+      id,
+      tool: toolName,
+      title: `Criar novo lead: ${nome}`,
+      summary: `Cadastrar ${nome} (${telefone}) no pipeline do workspace.`,
+      changes,
+      args,
+      route: '/leads',
+      status: 'pending',
+    }
+  }
+
+  if (toolName === 'criar_agendamento') {
+    const titulo = typeof args.titulo === 'string' ? args.titulo.trim() : ''
+    const inicioRaw = typeof args.inicio_iso === 'string' ? args.inicio_iso.trim() : ''
+    if (!titulo || !inicioRaw) {
+      return { error: 'Título e data/hora de início são obrigatórios para agendar.' }
+    }
+    const d = new Date(inicioRaw)
+    if (Number.isNaN(d.getTime())) {
+      return { error: 'Formato de data/hora inválido. Use ISO-8601 válido.' }
+    }
+    const changes = [
+      `Título: ${titulo}`,
+      `Início: ${d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`,
+    ]
+    if (typeof args.lead_nome === 'string' && args.lead_nome.trim()) {
+      changes.push(`Contato vinculado: ${args.lead_nome.trim()}`)
+    }
+    if (typeof args.descricao === 'string' && args.descricao.trim()) {
+      changes.push(`Pauta: ${args.descricao.trim().slice(0, 120)}`)
+    }
+    return {
+      id,
+      tool: toolName,
+      title: `Criar agendamento: ${titulo}`,
+      summary: 'Adicionar compromisso na Agenda do CRM (e sincronizar com Google Calendar se conectado).',
+      changes,
+      args,
+      route: '/agenda',
+      status: 'pending',
+    }
+  }
+
+  if (toolName === 'editar_agente_ia') {
+    const changes: string[] = []
+    if (typeof args.nome === 'string' && args.nome.trim()) changes.push(`Nome: ${args.nome.trim()}`)
+    if (typeof args.ativo === 'boolean') changes.push(`Status: ${args.ativo ? 'Ativo' : 'Pausado'}`)
+    if (typeof args.personalidade === 'string' && args.personalidade.trim()) {
+      changes.push(`Personalidade: ${args.personalidade.trim()}`)
+    }
+    if (typeof args.prompt === 'string' && args.prompt.trim()) {
+      const preview = args.prompt.trim().replace(/\s+/g, ' ').slice(0, 140)
+      changes.push(`Prompt atualizado: "${preview}${args.prompt.trim().length > 140 ? '...' : ''}"`)
+    }
+    if (typeof args.delay_resposta_segundos === 'number' && Number.isFinite(args.delay_resposta_segundos)) {
+      changes.push(`Tempo de espera: ${Math.max(0, Math.min(120, Math.round(args.delay_resposta_segundos)))}s`)
+    }
+    if (typeof args.mensagens_picadas === 'boolean') {
+      changes.push(`Mensagens picadas: ${args.mensagens_picadas ? 'Ativadas' : 'Desativadas'}`)
+    }
+    if (typeof args.transferir_apos_minutos === 'number') {
+      changes.push(`Transbordo automático: ${Math.round(args.transferir_apos_minutos)} min`)
+    }
+    if (args.empresa_info && typeof args.empresa_info === 'object') {
+      changes.push('Atualizar informações da empresa')
+    }
+    if (Array.isArray(args.faq)) changes.push(`Atualizar FAQ (${args.faq.length} item(ns))`)
+    if (Array.isArray(args.objecoes)) changes.push(`Atualizar objeções (${args.objecoes.length} item(ns))`)
+    if (Array.isArray(args.horarios)) changes.push('Atualizar grade de horários')
+    if (args.adicionar_conhecimento && typeof args.adicionar_conhecimento === 'object') {
+      const k = args.adicionar_conhecimento as Record<string, unknown>
+      if (typeof k.titulo === 'string' && k.titulo.trim()) {
+        changes.push(`Adicionar conhecimento: "${k.titulo.trim()}"`)
+      }
+    }
+    if (args.adicionar_skill && typeof args.adicionar_skill === 'object') {
+      const s = args.adicionar_skill as Record<string, unknown>
+      if (typeof s.nome === 'string' && s.nome.trim()) {
+        changes.push(`Adicionar skill: "${s.nome.trim()}"`)
+      }
+    }
+    if (changes.length === 0) {
+      return { error: 'Nenhuma alteração válida foi informada para o agente de IA.' }
+    }
+    const targetName = typeof args.agent_nome === 'string' && args.agent_nome.trim()
+      ? args.agent_nome.trim()
+      : 'Agente de IA'
+    return {
+      id,
+      tool: toolName,
+      title: `Editar agente: ${targetName}`,
+      summary: 'Revisar e atualizar configurações do Agente de IA no workspace.',
+      changes,
+      args,
+      route: '/agentes',
+      status: 'pending',
+    }
+  }
+
+  if (toolName === 'gerenciar_fluxo') {
+    const acao = String(args.acao || '').trim()
+    const nome = typeof args.nome === 'string' && args.nome.trim() ? args.nome.trim() : 'fluxo'
+    const labels: Record<string, string> = {
+      criar: `Criar fluxo: ${nome}`,
+      editar: `Editar fluxo: ${nome}`,
+      alternar_status: `${args.ativo === false ? 'Pausar' : 'Alterar status do'} fluxo: ${nome}`,
+      excluir: `Excluir fluxo: ${nome}`,
+    }
+    const changes: string[] = [`Ação: ${acao}`]
+    if (typeof args.gatilho === 'string' && args.gatilho.trim()) changes.push(`Gatilho: ${args.gatilho.trim()}`)
+    if (typeof args.palavra_chave === 'string' && args.palavra_chave.trim()) {
+      changes.push(`Palavra-chave: "${args.palavra_chave.trim()}"`)
+    }
+    if (typeof args.mensagem === 'string' && args.mensagem.trim()) {
+      changes.push(`Mensagem: "${args.mensagem.trim().slice(0, 120)}"`)
+    }
+    if (typeof args.adicionar_tag === 'string' && args.adicionar_tag.trim()) {
+      changes.push(`Aplicar tag: ${args.adicionar_tag.trim()}`)
+    }
+    if (typeof args.mover_stage_nome === 'string' && args.mover_stage_nome.trim()) {
+      changes.push(`Mover para estágio: ${findStageName(args.mover_stage_nome)}`)
+    }
+    if (typeof args.pausar_ia === 'boolean') {
+      changes.push(`Pausar IA: ${args.pausar_ia ? 'Sim' : 'Não'}`)
+    }
+    return {
+      id,
+      tool: toolName,
+      title: labels[acao] || `Alterar fluxo: ${nome}`,
+      summary: 'Aplicar alteração na página de Fluxos de automação.',
+      changes,
+      args,
+      route: '/fluxos',
+      status: 'pending',
+    }
+  }
+
+  // atualizar_configuracoes_crm
+  const changes: string[] = []
+  if (typeof args.ia_ativa === 'boolean') changes.push(`IA global: ${args.ia_ativa ? 'Ativada' : 'Pausada'}`)
+  if (typeof args.timezone === 'string' && args.timezone.trim()) changes.push(`Fuso horário: ${args.timezone.trim()}`)
+  if (typeof args.business_segment === 'string' && args.business_segment.trim()) {
+    changes.push(`Segmento: ${args.business_segment.trim()}`)
+  }
+  if (typeof args.human_takeover_mensagem === 'string' && args.human_takeover_mensagem.trim()) {
+    changes.push(`Mensagem de transbordo: "${args.human_takeover_mensagem.trim().slice(0, 120)}"`)
+  }
+  if (typeof args.stage_nome === 'string' && args.stage_nome.trim()) {
+    changes.push(`Atualizar estágio "${findStageName(args.stage_nome)}"`)
+    if (typeof args.nova_descricao === 'string' && args.nova_descricao.trim()) {
+      changes.push(`Objetivo: "${args.nova_descricao.trim().slice(0, 100)}"`)
+    }
+    if (typeof args.regras_ia === 'string' && args.regras_ia.trim()) {
+      changes.push(`Regras da IA: "${args.regras_ia.trim().slice(0, 100)}"`)
+    }
+    if (typeof args.dias_esfriar === 'number') changes.push(`Dias para esfriar: ${Math.round(args.dias_esfriar)}`)
+  }
+  if (changes.length === 0) {
+    return { error: 'Nenhuma configuração válida foi informada.' }
+  }
+  return {
+    id,
+    tool: toolName,
+    title: typeof args.stage_nome === 'string' ? `Atualizar estágio do funil` : 'Atualizar configurações do CRM',
+    summary: 'Alteração nas configurações do workspace atual.',
+    changes,
+    args,
+    route: typeof args.stage_nome === 'string' ? '/funil' : '/configuracoes',
+    status: 'pending',
+  }
 }
 
 interface ToolDef {
@@ -551,6 +820,7 @@ async function executeCrmTool(params: {
   stages: StageRow[]
   integrationStatusMap: Map<string, { status: string; syncEnabled: boolean }>
   actionsTaken: ActionRecord[]
+  mode?: 'propose' | 'execute'
 }): Promise<unknown> {
   const {
     toolName,
@@ -563,7 +833,31 @@ async function executeCrmTool(params: {
     stages,
     integrationStatusMap,
     actionsTaken,
+    mode = 'execute',
   } = params
+
+  // Require explicit user approval ("Permitir" / "Não quero") before any CRM mutation
+  if (mode === 'propose' && WRITE_TOOLS.has(toolName)) {
+    const proposal = formatPendingActionSummary(toolName, args, stages, canManageWorkspace)
+    if ('error' in proposal) {
+      return proposal
+    }
+    actionsTaken.push({
+      tool: toolName,
+      label: proposal.title,
+      detail: proposal.summary,
+      route: proposal.route,
+      pending_action: proposal,
+    })
+    return {
+      status: 'pending_approval',
+      title: proposal.title,
+      summary: proposal.summary,
+      changes: proposal.changes,
+      instruction:
+        'A alteração NÃO foi aplicada ainda. Explique claramente ao usuário o que será alterado e peça para clicar no botão "Permitir" para confirmar ou "Não quero" para cancelar.',
+    }
+  }
 
   const stageById = new Map(stages.map((s) => [s.id, s.nome]))
 
@@ -1741,19 +2035,10 @@ Deno.serve(async (req) => {
     const userId = userData.user.id
 
     const body = await req.json().catch(() => ({}))
+    const actionType = typeof body.action === 'string' ? body.action.trim() : ''
     const tenantId = String(body.tenant_id || '').trim()
-    const incomingThreadId = typeof body.thread_id === 'string' ? body.thread_id.trim() : ''
-    const rawMessage = typeof body.message === 'string' ? body.message.trim() : ''
-    const charCount = [...rawMessage].length
 
     if (!tenantId) return jsonResponse({ error: 'tenant_id é obrigatório' }, 400)
-    if (charCount === 0) return jsonResponse({ error: 'Digite uma mensagem antes de enviar' }, 400)
-    if (charCount > 1000) {
-      return jsonResponse(
-        { error: `Mensagem excede o limite de 1.000 caracteres (${charCount} enviados).` },
-        400
-      )
-    }
 
     const { data: isMember } = await userClient.rpc('is_member', { t: tenantId })
     if (!isMember) {
@@ -1761,6 +2046,177 @@ Deno.serve(async (req) => {
     }
 
     const admin = createClient(supabaseUrl, serviceKey)
+
+    // Handle explicit user approval or rejection of a pending CRM change
+    if (actionType === 'approve_action' || actionType === 'reject_action') {
+      const messageId = String(body.message_id || '').trim()
+      const pendingActionId = String(body.pending_action_id || '').trim()
+      if (!messageId || !pendingActionId) {
+        return jsonResponse({ error: 'message_id e pending_action_id são obrigatórios' }, 400)
+      }
+
+      const { data: msgRow, error: msgFetchErr } = await userClient
+        .from('ai_chat_messages')
+        .select('id, thread_id, tenant_id, user_id, role, actions_taken')
+        .eq('id', messageId)
+        .eq('tenant_id', tenantId)
+        .eq('user_id', userId)
+        .eq('role', 'assistant')
+        .maybeSingle()
+
+      if (msgFetchErr || !msgRow) {
+        return jsonResponse({ error: 'Mensagem não encontrada neste workspace' }, 404)
+      }
+
+      const currentActions = Array.isArray(msgRow.actions_taken)
+        ? ([...(msgRow.actions_taken as ActionRecord[])])
+        : []
+      const targetIdx = currentActions.findIndex(
+        (a) => a.pending_action && a.pending_action.id === pendingActionId
+      )
+      if (targetIdx === -1 || !currentActions[targetIdx].pending_action) {
+        return jsonResponse({ error: 'Ação pendente não encontrada' }, 404)
+      }
+
+      const pending = currentActions[targetIdx].pending_action!
+      if (pending.status !== 'pending') {
+        return jsonResponse({
+          ok: true,
+          status: pending.status,
+          actions_taken: currentActions,
+        })
+      }
+
+      const nowIso = new Date().toISOString()
+
+      if (actionType === 'reject_action') {
+        currentActions[targetIdx] = {
+          ...currentActions[targetIdx],
+          pending_action: {
+            ...pending,
+            status: 'rejected',
+            resolved_at: nowIso,
+          },
+        }
+        await admin
+          .from('ai_chat_messages')
+          .update({ actions_taken: currentActions })
+          .eq('id', messageId)
+          .eq('tenant_id', tenantId)
+          .eq('user_id', userId)
+
+        return jsonResponse({
+          ok: true,
+          status: 'rejected',
+          actions_taken: currentActions,
+        })
+      }
+
+      // approve_action: load fresh workspace context and execute via userClient (RLS enforced)
+      const [profileRes, memberRes, tenantRes, stagesRes] = await Promise.all([
+        userClient.from('profiles').select('is_super_admin').eq('id', userId).maybeSingle(),
+        userClient
+          .from('tenant_members')
+          .select('role')
+          .eq('tenant_id', tenantId)
+          .eq('user_id', userId)
+          .maybeSingle(),
+        userClient
+          .from('tenants')
+          .select('organization_id, timezone')
+          .eq('id', tenantId)
+          .single(),
+        userClient
+          .from('pipeline_stages')
+          .select('id, nome, ordem, tipo, objetivo, regras_ia, criterio_avanco, dias_esfriar, temperatura_padrao')
+          .eq('tenant_id', tenantId)
+          .order('ordem', { ascending: true }),
+      ])
+
+      const organizationId = (tenantRes.data?.organization_id as string | null) ?? null
+      const timeZone = String(tenantRes.data?.timezone || 'America/Sao_Paulo')
+      const memberRole = String(memberRes.data?.role || 'agente')
+      const canManageWorkspace =
+        Boolean(profileRes.data?.is_super_admin) ||
+        ['owner', 'admin', 'gestor'].includes(memberRole)
+
+      const integrationStatusMap = new Map<string, { status: string; syncEnabled: boolean }>()
+      if (organizationId) {
+        const { data: intRows } = await admin
+          .from('channel_integrations')
+          .select('channel, status, sync_enabled')
+          .eq('organization_id', organizationId)
+        for (const r of intRows || []) {
+          integrationStatusMap.set(String(r.channel), {
+            status: String(r.status || 'disconnected'),
+            syncEnabled: Boolean(r.sync_enabled),
+          })
+        }
+      }
+
+      const execActions: ActionRecord[] = []
+      const execResult = (await executeCrmTool({
+        toolName: pending.tool,
+        args: pending.args || {},
+        userClient,
+        tenantId,
+        organizationId,
+        timeZone,
+        canManageWorkspace,
+        stages: (stagesRes.data || []) as StageRow[],
+        integrationStatusMap,
+        actionsTaken: execActions,
+        mode: 'execute',
+      })) as { error?: string }
+
+      if (execResult && typeof execResult === 'object' && execResult.error) {
+        return jsonResponse({ error: execResult.error }, 400)
+      }
+
+      const executedDetail = execActions[0]?.detail || 'Alteração aplicada com sucesso.'
+      const executedLabel = execActions[0]?.label || currentActions[targetIdx].label
+      const executedRoute = execActions[0]?.route || currentActions[targetIdx].route
+
+      currentActions[targetIdx] = {
+        ...currentActions[targetIdx],
+        label: executedLabel,
+        detail: executedDetail,
+        route: executedRoute,
+        pending_action: {
+          ...pending,
+          status: 'approved',
+          executed_detail: executedDetail,
+          resolved_at: nowIso,
+        },
+      }
+
+      await admin
+        .from('ai_chat_messages')
+        .update({ actions_taken: currentActions })
+        .eq('id', messageId)
+        .eq('tenant_id', tenantId)
+        .eq('user_id', userId)
+
+      return jsonResponse({
+        ok: true,
+        status: 'approved',
+        detail: executedDetail,
+        actions_taken: currentActions,
+      })
+    }
+
+    const incomingThreadId = typeof body.thread_id === 'string' ? body.thread_id.trim() : ''
+    const rawMessage = typeof body.message === 'string' ? body.message.trim() : ''
+    const charCount = [...rawMessage].length
+
+    if (charCount === 0) return jsonResponse({ error: 'Digite uma mensagem antes de enviar' }, 400)
+    if (charCount > 4000) {
+      return jsonResponse(
+        { error: `Mensagem excede o limite técnico de 4.000 caracteres (${charCount} enviados).` },
+        400
+      )
+    }
+
     const llmConfig = await resolveLlmConfig(admin)
 
     if (!llmConfig) {
@@ -1805,19 +2261,28 @@ Deno.serve(async (req) => {
       const { data: quotaRes, error: quotaErr } = await admin.rpc('consume_ai_weekly_quota', {
         p_user_id: userId,
         p_chars: charCount,
+        p_tenant_id: tenantId,
       })
       if (quotaErr) throw quotaErr
 
       if (!quotaRes?.allowed) {
         const remaining = Number(quotaRes?.chars_remaining ?? 0)
+        const limit = Number(quotaRes?.chars_limit ?? 0)
+        const maxMsg = Number(quotaRes?.max_message_chars ?? limit)
+        const planName = String(quotaRes?.plan_name || 'atual')
+        let errMsg = `Limite semanal do plano ${planName} atingido (${limit.toLocaleString('pt-BR')} caracteres).`
+        if (limit <= 0) {
+          errMsg = 'Seu plano atual está inativo. Ative ou atualize o plano em Configurações > Plano para usar o Assistente Flowik.'
+        } else if (charCount > maxMsg) {
+          errMsg = `Sua mensagem tem ${charCount} caracteres, mas o plano ${planName} permite até ${maxMsg.toLocaleString('pt-BR')} por envio.`
+        } else if (remaining > 0) {
+          errMsg = `Sua mensagem tem ${charCount} caracteres, mas restam apenas ${remaining.toLocaleString('pt-BR')} na cota semanal do plano ${planName}.`
+        }
         return jsonResponse(
           {
             code: 'QUOTA_EXCEEDED',
             usage: quotaRes,
-            error:
-              remaining === 0
-                ? 'Você atingiu sua cota semanal de 1.000 caracteres no Assistente Flowik.'
-                : `Sua mensagem tem ${charCount} caracteres, mas restam apenas ${remaining} na sua cota semanal.`,
+            error: errMsg,
           },
           429
         )
@@ -2032,7 +2497,7 @@ Rotas oficiais do CRM:
 Regras de resposta:
 - Responda sempre em Português do Brasil, de forma objetiva, prática e cordial.
 - Formate valores em R$ e datas em DD/MM/AAAA HH:mm.
-- Ao executar uma alteração, confirme exatamente o que foi atualizado.
+- REGRA CRÍTICA DE APROVAÇÃO: Toda ferramenta que ALTERA dados do CRM (\`atualizar_lead\`, \`criar_lead\`, \`criar_agendamento\`, \`editar_agente_ia\`, \`gerenciar_fluxo\`, \`atualizar_configuracoes_crm\`) retorna \`status: "pending_approval"\` e NÃO executa a mudança sozinha. Quando isso acontecer, NUNCA diga "já alterei/criei/atualizei"! Diga exatamente o que foi preparado e peça ao usuário para clicar no botão **Permitir** para aplicar ou **Não quero** para cancelar.
 - Nunca exponha chaves, tokens, URLs internas ou dados de outros workspaces.
 
 Contexto atual do Workspace (somente este tenant):
@@ -2070,6 +2535,7 @@ ${JSON.stringify(compactContext)}`
               stages,
               integrationStatusMap,
               actionsTaken,
+              mode: 'propose',
             }),
         })
       } catch (llmErr) {
@@ -2145,6 +2611,15 @@ ${JSON.stringify(compactContext)}`
 
       if (msgInsertErr) throw msgInsertErr
 
+      const userRow = (insertedMsgs || []).find((m) => m.role === 'user') || {
+        id: crypto.randomUUID(),
+        role: 'user',
+        conteudo: rawMessage,
+        char_count: charCount,
+        actions_taken: [],
+        criado_em: new Date().toISOString(),
+      }
+
       const assistantRow = (insertedMsgs || []).find((m) => m.role === 'assistant') || {
         id: crypto.randomUUID(),
         role: 'assistant',
@@ -2157,6 +2632,7 @@ ${JSON.stringify(compactContext)}`
       return jsonResponse({
         thread_id: threadId,
         thread_title: threadTitle,
+        user_message: userRow,
         assistant_message: assistantRow,
         actions_taken: actionsTaken,
         usage: quotaRes,

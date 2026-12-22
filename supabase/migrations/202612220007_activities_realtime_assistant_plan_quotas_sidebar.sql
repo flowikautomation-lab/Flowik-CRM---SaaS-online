@@ -1,0 +1,306 @@
+-- Migration: Realtime on public.activities, per-plan weekly quotas for Assistente Flowik, and profiles.sidebar_order
+
+-- 1. Enable Realtime on public.activities so sidebar badge and alerts update instantly across sessions
+ALTER TABLE public.activities REPLICA IDENTITY FULL;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public'
+      AND tablename = 'activities'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.activities;
+  END IF;
+END $$;
+
+-- 2. Persist custom sidebar navigation order per user
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS sidebar_order jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+-- 3. Resolve Assistente Flowik weekly character quota strictly from the workspace plan & access state
+CREATE OR REPLACE FUNCTION public.resolve_assistant_plan_quota(
+  p_tenant_id uuid,
+  p_user_id uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $function$
+DECLARE
+  v_tenant_id uuid := p_tenant_id;
+  v_org_id uuid := NULL;
+  v_tenant_plano text := NULL;
+  v_is_super_admin boolean := false;
+  v_access text := NULL;
+  v_plan_slug text := NULL;
+  v_plan_name text := NULL;
+  v_plan_limits jsonb := NULL;
+  v_override_chars int := NULL;
+  v_chars_limit int := 1000;
+  v_max_msg_chars int := 1000;
+BEGIN
+  IF p_user_id IS NOT NULL THEN
+    SELECT COALESCE(is_super_admin, false)
+    INTO v_is_super_admin
+    FROM public.profiles
+    WHERE id = p_user_id;
+  END IF;
+
+  IF v_tenant_id IS NULL AND p_user_id IS NOT NULL THEN
+    SELECT tm.tenant_id
+    INTO v_tenant_id
+    FROM public.tenant_members tm
+    WHERE tm.user_id = p_user_id
+    ORDER BY tm.criado_em ASC
+    LIMIT 1;
+  END IF;
+
+  IF v_tenant_id IS NOT NULL THEN
+    SELECT t.organization_id, lower(COALESCE(t.plano, ''))
+    INTO v_org_id, v_tenant_plano
+    FROM public.tenants t
+    WHERE t.id = v_tenant_id;
+
+    BEGIN
+      v_access := public.tenant_access(v_tenant_id);
+    EXCEPTION WHEN undefined_function THEN
+      v_access := NULL;
+    END;
+
+    SELECT lower(COALESCE(p.slug, '')), p.name, p.limits
+    INTO v_plan_slug, v_plan_name, v_plan_limits
+    FROM public.subscriptions s
+    JOIN public.plans p ON p.id = s.plan_id
+    WHERE (
+      s.tenant_id = v_tenant_id
+      OR (v_org_id IS NOT NULL AND s.organization_id = v_org_id)
+    )
+      AND lower(COALESCE(s.status, '')) IN ('active', 'trialing', 'past_due')
+    ORDER BY
+      CASE WHEN s.tenant_id = v_tenant_id THEN 0 ELSE 1 END,
+      s.updated_at DESC NULLS LAST
+    LIMIT 1;
+  END IF;
+
+  -- Determine canonical quota
+  IF v_is_super_admin AND (v_plan_slug IS NULL OR v_plan_slug = '' OR v_access = 'bloqueado') THEN
+    v_plan_slug := 'business';
+    v_plan_name := 'Business';
+    v_access := 'pago';
+    v_chars_limit := 100000;
+    v_max_msg_chars := 4000;
+  ELSIF v_access = 'bloqueado' AND NOT v_is_super_admin THEN
+    v_plan_slug := 'blocked';
+    v_plan_name := 'Plano inativo';
+    v_chars_limit := 0;
+    v_max_msg_chars := 0;
+  ELSIF v_access = 'trial' THEN
+    v_plan_slug := 'trial';
+    v_plan_name := 'Trial';
+    v_chars_limit := 1000;
+    v_max_msg_chars := 1000;
+  ELSE
+    -- Paid / fallback to tenant plan
+    IF v_plan_slug IS NULL OR v_plan_slug = '' THEN
+      v_plan_slug := v_tenant_plano;
+    END IF;
+
+    IF v_plan_slug = 'business' THEN
+      v_plan_slug := 'business';
+      v_plan_name := COALESCE(NULLIF(v_plan_name, ''), 'Business');
+      v_chars_limit := 100000;
+      v_max_msg_chars := 4000;
+    ELSIF v_plan_slug = 'professional' THEN
+      v_plan_slug := 'professional';
+      v_plan_name := COALESCE(NULLIF(v_plan_name, ''), 'Professional');
+      v_chars_limit := 25000;
+      v_max_msg_chars := 2500;
+    ELSIF v_plan_slug IN ('starter', 'start') THEN
+      v_plan_slug := 'start';
+      v_plan_name := COALESCE(NULLIF(v_plan_name, ''), 'Start');
+      v_chars_limit := 5000;
+      v_max_msg_chars := 1500;
+    ELSE
+      v_plan_slug := 'trial';
+      v_plan_name := 'Trial';
+      v_chars_limit := 1000;
+      v_max_msg_chars := 1000;
+    END IF;
+
+    -- Optional explicit override configured in public.plans.limits
+    IF v_plan_limits IS NOT NULL AND (v_plan_limits ? 'assistant_chars_weekly') THEN
+      BEGIN
+        v_override_chars := (v_plan_limits->>'assistant_chars_weekly')::int;
+        IF v_override_chars >= 0 THEN
+          v_chars_limit := v_override_chars;
+        END IF;
+      EXCEPTION WHEN invalid_text_representation THEN
+        NULL;
+      END;
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'plan_slug', v_plan_slug,
+    'plan_name', COALESCE(v_plan_name, 'Trial'),
+    'chars_limit', v_chars_limit,
+    'max_message_chars', LEAST(v_max_msg_chars, GREATEST(0, v_chars_limit)),
+    'access_status', COALESCE(v_access, 'trial')
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.resolve_assistant_plan_quota(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.resolve_assistant_plan_quota(uuid, uuid) TO service_role;
+
+-- 4. Update get_ai_weekly_usage to accept optional p_tenant_id and return plan-aware quota
+DROP FUNCTION IF EXISTS public.get_ai_weekly_usage();
+
+CREATE OR REPLACE FUNCTION public.get_ai_weekly_usage(p_tenant_id uuid DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $function$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_week_start date := date_trunc('week', now() AT TIME ZONE 'America/Sao_Paulo')::date;
+  v_resets_at timestamptz := ((v_week_start + interval '7 days')::timestamp AT TIME ZONE 'America/Sao_Paulo');
+  v_chars int := 0;
+  v_reqs int := 0;
+  v_quota jsonb;
+  v_limit int;
+  v_max_msg int;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Não autenticado';
+  END IF;
+
+  IF p_tenant_id IS NOT NULL AND NOT public.is_member(p_tenant_id) THEN
+    RAISE EXCEPTION 'Sem permissão neste workspace';
+  END IF;
+
+  v_quota := public.resolve_assistant_plan_quota(p_tenant_id, v_uid);
+  v_limit := COALESCE((v_quota->>'chars_limit')::int, 1000);
+  v_max_msg := COALESCE((v_quota->>'max_message_chars')::int, 1000);
+
+  SELECT COALESCE(chars_used, 0), COALESCE(requests_count, 0)
+  INTO v_chars, v_reqs
+  FROM public.ai_usage_weekly
+  WHERE user_id = v_uid AND week_start = v_week_start;
+
+  v_chars := COALESCE(v_chars, 0);
+  v_reqs := COALESCE(v_reqs, 0);
+
+  RETURN jsonb_build_object(
+    'chars_used', v_chars,
+    'chars_limit', v_limit,
+    'chars_remaining', GREATEST(0, v_limit - v_chars),
+    'max_message_chars', v_max_msg,
+    'plan_slug', v_quota->>'plan_slug',
+    'plan_name', v_quota->>'plan_name',
+    'requests_count', v_reqs,
+    'week_start', v_week_start,
+    'resets_at', v_resets_at
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.get_ai_weekly_usage(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_ai_weekly_usage(uuid) TO authenticated, service_role;
+
+-- 5. Update consume_ai_weekly_quota to enforce plan quota atomically with row lock
+DROP FUNCTION IF EXISTS public.consume_ai_weekly_quota(uuid, integer);
+
+CREATE OR REPLACE FUNCTION public.consume_ai_weekly_quota(
+  p_user_id uuid,
+  p_chars integer,
+  p_tenant_id uuid DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $function$
+DECLARE
+  v_week_start date := date_trunc('week', now() AT TIME ZONE 'America/Sao_Paulo')::date;
+  v_resets_at timestamptz := ((v_week_start + interval '7 days')::timestamp AT TIME ZONE 'America/Sao_Paulo');
+  v_current_chars int := 0;
+  v_current_reqs int := 0;
+  v_quota jsonb;
+  v_limit int;
+  v_max_msg int;
+BEGIN
+  v_quota := public.resolve_assistant_plan_quota(p_tenant_id, p_user_id);
+  v_limit := COALESCE((v_quota->>'chars_limit')::int, 1000);
+  v_max_msg := COALESCE((v_quota->>'max_message_chars')::int, 1000);
+
+  IF p_user_id IS NULL OR p_chars IS NULL OR p_chars <= 0 THEN
+    RETURN jsonb_build_object(
+      'allowed', false,
+      'error', 'Quantidade de caracteres inválida',
+      'chars_used', 0,
+      'chars_limit', v_limit,
+      'chars_remaining', v_limit,
+      'max_message_chars', v_max_msg,
+      'plan_slug', v_quota->>'plan_slug',
+      'plan_name', v_quota->>'plan_name',
+      'requests_count', 0,
+      'week_start', v_week_start,
+      'resets_at', v_resets_at
+    );
+  END IF;
+
+  INSERT INTO public.ai_usage_weekly (user_id, week_start, chars_used, requests_count)
+  VALUES (p_user_id, v_week_start, 0, 0)
+  ON CONFLICT (user_id, week_start) DO NOTHING;
+
+  SELECT chars_used, requests_count
+  INTO v_current_chars, v_current_reqs
+  FROM public.ai_usage_weekly
+  WHERE user_id = p_user_id AND week_start = v_week_start
+  FOR UPDATE;
+
+  IF v_limit <= 0 OR p_chars > v_max_msg OR (v_current_chars + p_chars) > v_limit THEN
+    RETURN jsonb_build_object(
+      'allowed', false,
+      'chars_used', v_current_chars,
+      'chars_limit', v_limit,
+      'chars_remaining', GREATEST(0, v_limit - v_current_chars),
+      'max_message_chars', v_max_msg,
+      'plan_slug', v_quota->>'plan_slug',
+      'plan_name', v_quota->>'plan_name',
+      'requests_count', v_current_reqs,
+      'week_start', v_week_start,
+      'resets_at', v_resets_at
+    );
+  END IF;
+
+  UPDATE public.ai_usage_weekly
+  SET
+    chars_used = v_current_chars + p_chars,
+    requests_count = v_current_reqs + 1,
+    atualizado_em = timezone('utc', now())
+  WHERE user_id = p_user_id AND week_start = v_week_start;
+
+  RETURN jsonb_build_object(
+    'allowed', true,
+    'chars_used', v_current_chars + p_chars,
+    'chars_limit', v_limit,
+    'chars_remaining', GREATEST(0, v_limit - (v_current_chars + p_chars)),
+    'max_message_chars', v_max_msg,
+    'plan_slug', v_quota->>'plan_slug',
+    'plan_name', v_quota->>'plan_name',
+    'requests_count', v_current_reqs + 1,
+    'week_start', v_week_start,
+    'resets_at', v_resets_at
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.consume_ai_weekly_quota(uuid, integer, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_ai_weekly_quota(uuid, integer, uuid) TO service_role;

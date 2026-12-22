@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { toast } from 'sonner'
 import { FintechButton, FintechCard, SkeletonBlock, StatusBadge } from '@/components/ui/fintech'
 import {
+  AnimatedAssistantMessage,
+  AssistantThinkingIndicator,
+} from '@/components/assistant/AssistantMotion'
+import {
   AlertTriangle,
   ArrowUpRight,
   Calendar,
   Camera,
+  Check,
   CheckCircle2,
   FileText,
   Gauge,
@@ -19,6 +25,7 @@ import {
   Plug,
   Plus,
   Send,
+  ShieldCheck,
   Table2,
   Trash2,
   Webhook,
@@ -35,12 +42,26 @@ interface IntegrationProposal {
   authType: 'google_oauth' | 'modal'
 }
 
+interface PendingActionRecord {
+  id: string
+  tool: string
+  title: string
+  summary: string
+  changes: string[]
+  args: Record<string, unknown>
+  route?: string
+  status: 'pending' | 'approved' | 'rejected'
+  executed_detail?: string
+  resolved_at?: string
+}
+
 interface ActionRecord {
   tool: string
   label: string
   detail: string
   route?: string
   integration_proposals?: IntegrationProposal[]
+  pending_action?: PendingActionRecord
 }
 
 const INTEGRATION_STYLE_MAP: Record<
@@ -77,6 +98,9 @@ interface WeeklyUsage {
   chars_used: number
   chars_limit: number
   chars_remaining: number
+  max_message_chars: number
+  plan_slug: string
+  plan_name: string
   requests_count: number
   week_start: string
   resets_at: string
@@ -159,7 +183,14 @@ export function OSIntelligencePage() {
   const { currentTenant } = useTenant()
   const navigate = useNavigate()
   const [connectingProvider, setConnectingProvider] = useState<string | null>(null)
+  const [resolvingActionKey, setResolvingActionKey] = useState<string | null>(null)
+  const [animatedMessageIds, setAnimatedMessageIds] = useState<Set<string>>(() => new Set())
   const [aiDisabledError, setAiDisabledError] = useState(false)
+  const restoredThreadKeyRef = useRef<string | null>(null)
+  const lastThreadStorageKey =
+    user?.id && currentTenant?.id
+      ? `flowik:assistant-last-thread:${user.id}:${currentTenant.id}`
+      : null
 
   const [threads, setThreads] = useState<ChatThread[]>([])
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
@@ -176,6 +207,9 @@ export function OSIntelligencePage() {
     chars_used: 0,
     chars_limit: 1000,
     chars_remaining: 1000,
+    max_message_chars: 1000,
+    plan_slug: 'trial',
+    plan_name: 'Trial',
     requests_count: 0,
     week_start: '',
     resets_at: '',
@@ -185,22 +219,32 @@ export function OSIntelligencePage() {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const loadUsage = useCallback(async () => {
-    const { data, error } = await supabase.rpc('get_ai_weekly_usage')
+    const rpcArgs = currentTenant?.id ? { p_tenant_id: currentTenant.id } : undefined
+    const { data, error } = await (
+      supabase.rpc as unknown as (
+        fn: string,
+        args?: Record<string, unknown>
+      ) => Promise<{ data: unknown; error: unknown }>
+    )('get_ai_weekly_usage', rpcArgs)
     if (!error && data && typeof data === 'object') {
       const u = data as unknown as WeeklyUsage
+      const limit = Number(u.chars_limit ?? 1000)
       setUsage({
         chars_used: Number(u.chars_used ?? 0),
-        chars_limit: Number(u.chars_limit ?? 1000),
-        chars_remaining: Number(u.chars_remaining ?? 1000),
+        chars_limit: limit,
+        chars_remaining: Number(u.chars_remaining ?? limit),
+        max_message_chars: Number(u.max_message_chars ?? Math.min(limit, 1000)),
+        plan_slug: String(u.plan_slug || 'trial'),
+        plan_name: String(u.plan_name || 'Trial'),
         requests_count: Number(u.requests_count ?? 0),
         week_start: String(u.week_start ?? ''),
         resets_at: String(u.resets_at ?? ''),
       })
     }
-  }, [])
+  }, [currentTenant?.id])
 
   const loadThreads = useCallback(async () => {
-    if (!currentTenant || !user) return
+    if (!currentTenant || !user) return [] as ChatThread[]
     setLoadingThreads(true)
     const { data, error } = await supabase
       .from('ai_chat_threads')
@@ -210,10 +254,12 @@ export function OSIntelligencePage() {
       .order('atualizado_em', { ascending: false })
       .limit(30)
 
+    const loaded = !error && data ? data : []
     if (!error && data) {
-      setThreads(data)
+      setThreads(loaded)
     }
     setLoadingThreads(false)
+    return loaded
   }, [currentTenant?.id, user?.id])
 
   const loadMessages = useCallback(
@@ -251,12 +297,33 @@ export function OSIntelligencePage() {
   )
 
   useEffect(() => {
-    setActiveThreadId(null)
-    setMessages([])
+    let cancelled = false
     setErrorBanner(null)
-    void loadThreads()
+    setAnimatedMessageIds(new Set())
     void loadUsage()
-  }, [loadThreads, loadUsage])
+    void (async () => {
+      const loadedThreads = await loadThreads()
+      if (cancelled || !lastThreadStorageKey) return
+      if (restoredThreadKeyRef.current === lastThreadStorageKey) return
+      restoredThreadKeyRef.current = lastThreadStorageKey
+      let savedThreadId: string | null = null
+      try {
+        savedThreadId = window.localStorage.getItem(lastThreadStorageKey)
+      } catch {
+        savedThreadId = null
+      }
+      if (savedThreadId && loadedThreads.some((t) => t.id === savedThreadId)) {
+        setActiveThreadId(savedThreadId)
+        await loadMessages(savedThreadId)
+      } else {
+        setActiveThreadId(null)
+        setMessages([])
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [lastThreadStorageKey, loadMessages, loadThreads, loadUsage])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -274,9 +341,24 @@ export function OSIntelligencePage() {
     el.style.height = `${Math.min(el.scrollHeight, 128)}px`
   }, [draft])
 
+  const persistActiveThread = (threadId: string | null) => {
+    if (!lastThreadStorageKey) return
+    try {
+      if (threadId) {
+        window.localStorage.setItem(lastThreadStorageKey, threadId)
+      } else {
+        window.localStorage.removeItem(lastThreadStorageKey)
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   const handleNewChat = () => {
     setActiveThreadId(null)
+    persistActiveThread(null)
     setMessages([])
+    setAnimatedMessageIds(new Set())
     setErrorBanner(null)
     setMobileHistoryOpen(false)
     textareaRef.current?.focus()
@@ -284,6 +366,8 @@ export function OSIntelligencePage() {
 
   const handleSelectThread = async (threadId: string) => {
     setActiveThreadId(threadId)
+    persistActiveThread(threadId)
+    setAnimatedMessageIds(new Set())
     setErrorBanner(null)
     setMobileHistoryOpen(false)
     await loadMessages(threadId)
@@ -306,25 +390,40 @@ export function OSIntelligencePage() {
     setThreads((prev) => prev.filter((t) => t.id !== threadId))
     if (activeThreadId === threadId) {
       setActiveThreadId(null)
+      persistActiveThread(null)
       setMessages([])
     }
   }
 
   const trimmedDraft = draft.trim()
   const draftChars = [...trimmedDraft].length
-  const exceedsQuota = draftChars > usage.chars_remaining
-  const quotaDepleted = usage.chars_remaining <= 0
+  const maxAllowedNow = Math.min(usage.chars_remaining, usage.max_message_chars || usage.chars_remaining)
+  const exceedsPerMessage = usage.max_message_chars > 0 && draftChars > usage.max_message_chars
+  const exceedsQuota = draftChars > usage.chars_remaining || exceedsPerMessage
+  const quotaDepleted = usage.chars_limit <= 0 || usage.chars_remaining <= 0
 
   const sendMessage = async (textOverride?: string) => {
     const textToSend = (textOverride ?? draft).trim()
     const chars = [...textToSend].length
     if (!currentTenant || !textToSend || sending) return
 
+    if (usage.chars_limit <= 0) {
+      const msg = 'Seu plano atual está inativo. Atualize seu plano para usar o Assistente Flowik.'
+      setErrorBanner(msg)
+      toast.error(msg)
+      return
+    }
+    if (exceedsPerMessage) {
+      const msg = `Sua mensagem tem ${chars} caracteres, mas o plano ${usage.plan_name} permite até ${usage.max_message_chars} por envio.`
+      setErrorBanner(msg)
+      toast.error(msg)
+      return
+    }
     if (chars > usage.chars_remaining) {
       const msg =
         usage.chars_remaining <= 0
-          ? 'Você atingiu o limite semanal de caracteres na Assistente.'
-          : `Sua mensagem tem ${chars} caracteres, mas restam apenas ${usage.chars_remaining} nesta semana.`
+          ? `Você atingiu o limite semanal do plano ${usage.plan_name}.`
+          : `Sua mensagem tem ${chars} caracteres, mas restam apenas ${usage.chars_remaining} nesta semana no plano ${usage.plan_name}.`
       setErrorBanner(msg)
       toast.error(msg)
       return
@@ -363,7 +462,10 @@ export function OSIntelligencePage() {
             const errJson = await error.context.json()
             if (errJson?.error) serverMessage = errJson.error
             if (errJson?.code) errorCode = String(errJson.code)
-            if (errJson?.usage) setUsage(errJson.usage as WeeklyUsage)
+            if (errJson?.usage) {
+              const u = errJson.usage as WeeklyUsage
+              setUsage((prev) => ({ ...prev, ...u }))
+            }
           } catch {
             // fallback para mensagem padrão
           }
@@ -378,29 +480,49 @@ export function OSIntelligencePage() {
       }
 
       if (data?.usage) {
-        setUsage(data.usage as WeeklyUsage)
+        const u = data.usage as WeeklyUsage
+        setUsage((prev) => ({
+          ...prev,
+          ...u,
+          max_message_chars: Number(u.max_message_chars ?? prev.max_message_chars),
+          plan_slug: String(u.plan_slug || prev.plan_slug),
+          plan_name: String(u.plan_name || prev.plan_name),
+        }))
       } else {
         void loadUsage()
       }
 
       const returnedThreadId = String(data.thread_id)
       const returnedTitle = String(data.thread_title || textToSend.slice(0, 56))
+      const savedUserMsg = data.user_message as ChatMessage | undefined
       const assistantMsg = data.assistant_message as ChatMessage
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: assistantMsg.id,
-          role: 'assistant',
-          conteudo: assistantMsg.conteudo,
-          char_count: 0,
-          actions_taken: Array.isArray(assistantMsg.actions_taken)
-            ? assistantMsg.actions_taken
-            : [],
-          criado_em: assistantMsg.criado_em,
-        },
-      ])
+      setAnimatedMessageIds((prev) => {
+        const next = new Set(prev)
+        next.add(assistantMsg.id)
+        return next
+      })
 
+      setMessages((prev) => {
+        const replaced = savedUserMsg
+          ? prev.map((m) => (m.id === tempUserId ? savedUserMsg : m))
+          : prev
+        return [
+          ...replaced,
+          {
+            id: assistantMsg.id,
+            role: 'assistant',
+            conteudo: assistantMsg.conteudo,
+            char_count: 0,
+            actions_taken: Array.isArray(assistantMsg.actions_taken)
+              ? assistantMsg.actions_taken
+              : [],
+            criado_em: assistantMsg.criado_em,
+          },
+        ]
+      })
+
+      persistActiveThread(returnedThreadId)
       if (!activeThreadId) {
         setActiveThreadId(returnedThreadId)
         setThreads((prev) => [
@@ -422,6 +544,53 @@ export function OSIntelligencePage() {
       }
     } finally {
       setSending(false)
+    }
+  }
+
+  const handleResolvePendingAction = async (
+    messageId: string,
+    pendingActionId: string,
+    decision: 'approve_action' | 'reject_action'
+  ) => {
+    if (!currentTenant) return
+    const actionKey = `${messageId}:${pendingActionId}`
+    setResolvingActionKey(actionKey)
+    try {
+      const { data, error } = await supabase.functions.invoke('crm-ai-assistant', {
+        body: {
+          action: decision,
+          tenant_id: currentTenant.id,
+          message_id: messageId,
+          pending_action_id: pendingActionId,
+        },
+      })
+      if (error || data?.error) {
+        let serverMessage = data?.error || error?.message || 'Não foi possível processar sua decisão.'
+        if (error && 'context' in error && error.context instanceof Response) {
+          try {
+            const errJson = await error.context.json()
+            if (errJson?.error) serverMessage = errJson.error
+          } catch {
+            // keep fallback
+          }
+        }
+        toast.error(serverMessage)
+        return
+      }
+      if (Array.isArray(data?.actions_taken)) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === messageId ? { ...m, actions_taken: data.actions_taken as ActionRecord[] } : m
+          )
+        )
+      }
+      if (decision === 'approve_action') {
+        toast.success(data?.detail ? `Alteração aplicada: ${data.detail}` : 'Alteração permitida e aplicada no CRM.')
+      } else {
+        toast.info('Alteração recusada. Nada foi modificado no CRM.')
+      }
+    } finally {
+      setResolvingActionKey(null)
     }
   }
 
@@ -544,14 +713,16 @@ export function OSIntelligencePage() {
       </div>
 
       <div className="p-4 border-t border-[var(--crm-border)] space-y-2 shrink-0">
-        <div className="flex items-center justify-between text-[12px]">
+        <div className="flex items-center justify-between gap-2 text-[12px]">
           <span className="inline-flex items-center gap-1.5 font-medium text-[var(--crm-text)]">
             <Gauge className="w-3.5 h-3.5 text-[var(--crm-text-muted)]" />
             <span>Cota semanal</span>
           </span>
-          <span className="tabular-nums text-[var(--crm-text-muted)]">
-            {usage.chars_used}/{usage.chars_limit}
-          </span>
+          <StatusBadge tone={quotaDepleted ? 'warning' : 'neutral'}>{usage.plan_name}</StatusBadge>
+        </div>
+        <div className="flex items-center justify-between text-[12px] tabular-nums text-[var(--crm-text-muted)]">
+          <span>{usage.chars_used.toLocaleString('pt-BR')} usados</span>
+          <span>{usage.chars_limit.toLocaleString('pt-BR')} total</span>
         </div>
         <div className="h-2 w-full rounded-full bg-[var(--crm-surface-3)] overflow-hidden">
           <div
@@ -560,7 +731,7 @@ export function OSIntelligencePage() {
           />
         </div>
         <p className="text-[12px] text-[var(--crm-text-subtle)] tabular-nums">
-          Restam {usage.chars_remaining} caracteres · renova {resetLabel}
+          Restam {usage.chars_remaining.toLocaleString('pt-BR')} caracteres · renova {resetLabel}
         </p>
       </div>
     </div>
@@ -669,17 +840,146 @@ export function OSIntelligencePage() {
                       />
                     </div>
                     <div className="flex-1 min-w-0 space-y-3">
-                      <FormattedMessage text={msg.conteudo} />
+                      <AnimatedAssistantMessage
+                        text={msg.conteudo}
+                        animate={animatedMessageIds.has(msg.id)}
+                        renderFormatted={(chunk) => <FormattedMessage text={chunk} />}
+                      />
 
                       {msg.actions_taken && msg.actions_taken.length > 0 && (() => {
                         const proposals = msg.actions_taken.flatMap((a) =>
                           Array.isArray(a.integration_proposals) ? a.integration_proposals : []
                         )
+                        const pendingActions = msg.actions_taken
+                          .map((a) => a.pending_action)
+                          .filter((p): p is PendingActionRecord => Boolean(p))
                         const regularActions = msg.actions_taken.filter(
-                          (a) => !Array.isArray(a.integration_proposals) || a.integration_proposals.length === 0
+                          (a) =>
+                            !a.pending_action &&
+                            (!Array.isArray(a.integration_proposals) || a.integration_proposals.length === 0)
                         )
                         return (
                           <div className="space-y-3 pt-1">
+                            {pendingActions.length > 0 && (
+                              <div className="space-y-2.5">
+                                {pendingActions.map((pa) => {
+                                  const actionKey = `${msg.id}:${pa.id}`
+                                  const isResolving = resolvingActionKey === actionKey
+                                  return (
+                                    <motion.div
+                                      key={pa.id}
+                                      initial={{ opacity: 0, y: 8 }}
+                                      animate={{ opacity: 1, y: 0 }}
+                                      transition={{ duration: 0.24, ease: 'easeOut' }}
+                                      className={`rounded-2xl border p-4 space-y-3 ${
+                                        pa.status === 'pending'
+                                          ? 'border-[var(--crm-warning-border)] bg-[var(--crm-warning-soft)]'
+                                          : pa.status === 'approved'
+                                            ? 'border-[rgba(64,196,170,0.4)] bg-[var(--crm-success-soft)]'
+                                            : 'border-[var(--crm-border)] bg-[var(--crm-surface)]'
+                                      }`}
+                                    >
+                                      <div className="flex items-start justify-between gap-3">
+                                        <div className="flex items-start gap-2.5 min-w-0">
+                                          <ShieldCheck
+                                            className={`w-4 h-4 mt-0.5 shrink-0 ${
+                                              pa.status === 'pending'
+                                                ? 'text-[var(--crm-warning-text)]'
+                                                : pa.status === 'approved'
+                                                  ? 'text-[var(--crm-success-text)]'
+                                                  : 'text-[var(--crm-text-muted)]'
+                                            }`}
+                                          />
+                                          <div className="space-y-0.5 min-w-0">
+                                            <p className="text-[13px] font-semibold text-[var(--crm-text)]">
+                                              {pa.title}
+                                            </p>
+                                            <p className="text-[12px] text-[var(--crm-text-muted)]">
+                                              {pa.summary}
+                                            </p>
+                                          </div>
+                                        </div>
+                                        <StatusBadge
+                                          tone={
+                                            pa.status === 'approved'
+                                              ? 'success'
+                                              : pa.status === 'rejected'
+                                                ? 'neutral'
+                                                : 'warning'
+                                          }
+                                        >
+                                          {pa.status === 'approved'
+                                            ? 'Aplicada'
+                                            : pa.status === 'rejected'
+                                              ? 'Recusada'
+                                              : 'Aguardando permissão'}
+                                        </StatusBadge>
+                                      </div>
+
+                                      {pa.changes && pa.changes.length > 0 && (
+                                        <ul className="rounded-xl bg-[var(--crm-surface)] border border-[var(--crm-border)] p-3 space-y-1">
+                                          {pa.changes.map((chg, ci) => (
+                                            <li
+                                              key={ci}
+                                              className="text-[12px] text-[var(--crm-text)] flex items-start gap-2"
+                                            >
+                                              <span className="text-[var(--crm-text-subtle)] select-none">•</span>
+                                              <span className="break-words">{chg}</span>
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      )}
+
+                                      {pa.status === 'pending' ? (
+                                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                                          <FintechButton
+                                            type="button"
+                                            variant="contrast"
+                                            size="sm"
+                                            loading={isResolving}
+                                            disabled={Boolean(resolvingActionKey)}
+                                            onClick={() =>
+                                              void handleResolvePendingAction(msg.id, pa.id, 'approve_action')
+                                            }
+                                          >
+                                            <Check className="w-3.5 h-3.5" />
+                                            <span>Permitir</span>
+                                          </FintechButton>
+                                          <FintechButton
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            disabled={Boolean(resolvingActionKey)}
+                                            onClick={() =>
+                                              void handleResolvePendingAction(msg.id, pa.id, 'reject_action')
+                                            }
+                                          >
+                                            <X className="w-3.5 h-3.5" />
+                                            <span>Não quero</span>
+                                          </FintechButton>
+                                        </div>
+                                      ) : pa.status === 'approved' && pa.route ? (
+                                        <div className="flex items-center justify-between gap-2 pt-1">
+                                          <span className="text-[12px] text-[var(--crm-success-text)] truncate">
+                                            {pa.executed_detail || 'Alteração aplicada no CRM.'}
+                                          </span>
+                                          <FintechButton
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            onClick={() => navigate(pa.route!)}
+                                          >
+                                            <span>Abrir página</span>
+                                            <ArrowUpRight className="w-3.5 h-3.5" />
+                                          </FintechButton>
+                                        </div>
+                                      ) : null}
+                                    </motion.div>
+                                  )
+                                })}
+                              </div>
+                            )}
+
                             {regularActions.length > 0 && (
                               <div className="flex flex-wrap gap-2">
                                 {regularActions.map((act, idx) => (
@@ -763,23 +1063,7 @@ export function OSIntelligencePage() {
                 )
               )}
 
-              {sending && (
-                <div className="flex items-start gap-3.5">
-                  <div className="shrink-0 w-8 h-8 rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border)] flex items-center justify-center">
-                    <img
-                      src="/crm/flowik-mark.svg"
-                      alt="Flowik"
-                      width={20}
-                      height={12}
-                      className="h-3 w-auto object-contain"
-                    />
-                  </div>
-                  <div className="flex-1 space-y-2 pt-1.5">
-                    <SkeletonBlock className="h-3.5 w-3/5" />
-                    <SkeletonBlock className="h-3.5 w-2/5" />
-                  </div>
-                </div>
-              )}
+              {sending && <AssistantThinkingIndicator />}
             </div>
           )}
         </div>
@@ -794,9 +1078,21 @@ export function OSIntelligencePage() {
               <span className="flex-1">
                 {errorBanner ||
                   (quotaDepleted
-                    ? `Cota semanal esgotada. Renovação em ${resetLabel}.`
-                    : `Mensagem com ${draftChars} caracteres excede os ${usage.chars_remaining} restantes.`)}
+                    ? `Cota semanal do plano ${usage.plan_name} esgotada. Renovação em ${resetLabel}.`
+                    : exceedsPerMessage
+                      ? `Mensagem com ${draftChars} caracteres excede o limite de ${usage.max_message_chars.toLocaleString('pt-BR')} por envio no plano ${usage.plan_name}.`
+                      : `Mensagem com ${draftChars} caracteres excede os ${usage.chars_remaining.toLocaleString('pt-BR')} restantes.`)}
               </span>
+              {quotaDepleted && (
+                <FintechButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => navigate('/configuracoes?aba=plano')}
+                >
+                  Ver planos
+                </FintechButton>
+              )}
               {aiDisabledError && profile?.is_super_admin && (
                 <FintechButton
                   type="button"
@@ -846,9 +1142,9 @@ export function OSIntelligencePage() {
                     ? 'text-[var(--crm-danger-text)] font-semibold'
                     : 'text-[var(--crm-text-subtle)]'
                 }`}
-                title="Caracteres desta mensagem / restantes na semana"
+                title="Caracteres desta mensagem / limite disponível agora"
               >
-                {draftChars}/{usage.chars_remaining}
+                {draftChars}/{maxAllowedNow}
               </span>
 
               <FintechButton

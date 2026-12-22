@@ -178,6 +178,15 @@ body {
   }
 }
 
+@keyframes crm-hold-progress {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
 .crm-skeleton {
   background: linear-gradient(
     90deg,

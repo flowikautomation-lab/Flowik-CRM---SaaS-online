@@ -22,6 +22,23 @@ export const AI_CREDIT_COSTS: Record<CreditActionType, number> = {
   assistant_question: 2,
 } as const;
 
+export const ASSISTANT_WEEKLY_CHAR_LIMITS = {
+  trial: 1000,
+  start: 5000,
+  professional: 25000,
+  business: 100000,
+} as const;
+
+export function getAssistantWeeklyCharLimit(
+  planSlug: string | null | undefined,
+  isTrialing: boolean
+): number {
+  if (isTrialing) return ASSISTANT_WEEKLY_CHAR_LIMITS.trial;
+  const canonical = normalizePlanSlug(planSlug);
+  if (!canonical) return ASSISTANT_WEEKLY_CHAR_LIMITS.trial;
+  return ASSISTANT_WEEKLY_CHAR_LIMITS[canonical];
+}
+
 export const TRIAL_LIMITS = {
   durationDays: 3,
   maxAiCredits: 50,

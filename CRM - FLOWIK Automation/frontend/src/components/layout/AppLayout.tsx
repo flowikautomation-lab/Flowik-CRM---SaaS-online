@@ -15,6 +15,13 @@ import {
   getVisibleNavigationGroups,
   type NavigationIconName,
 } from '@/config/navigation'
+import {
+  SIDEBAR_HOLD_MS,
+  applySidebarOrder,
+  reorderSlugs,
+  type SidebarOrderMap,
+} from '@/lib/sidebarOrder'
+import { toast } from 'sonner'
 import { ShellHeaderContext, SkeletonBlock } from '@/components/ui/fintech'
 import {
   Activity,
@@ -41,6 +48,7 @@ import {
   Package,
   Plug,
   Radio,
+  RotateCcw,
   Search,
   Settings,
   ShieldAlert,
@@ -110,6 +118,23 @@ export function AppLayout() {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [supportModalOpen, setSupportModalOpen] = useState(false)
   const [tourOpen, setTourOpen] = useState(false)
+  const sidebarOrderStorageKey = `flowik:sidebar-order:${user?.id || 'anonymous'}`
+  const [sidebarOrder, setSidebarOrder] = useState<SidebarOrderMap>(() => {
+    try {
+      const raw = localStorage.getItem(`flowik:sidebar-order:${user?.id || 'anonymous'}`)
+      return raw ? (JSON.parse(raw) as SidebarOrderMap) : {}
+    } catch {
+      return {}
+    }
+  })
+  const [holdingItem, setHoldingItem] = useState<{ groupTitle: string; slug: string } | null>(null)
+  const [draggingItem, setDraggingItem] = useState<{ groupTitle: string; slug: string } | null>(null)
+  const holdTimerRef = useRef<number | null>(null)
+  const holdShowTimerRef = useRef<number | null>(null)
+  const holdOriginRef = useRef<{ x: number; y: number } | null>(null)
+  const suppressClickRef = useRef(false)
+  const draggingItemRef = useRef<{ groupTitle: string; slug: string } | null>(null)
+  const sidebarOrderRef = useRef<SidebarOrderMap>(sidebarOrder)
   const tourStorageKey = `flowik:crm-tour-completed:${user?.id || 'anonymous'}`
   const notifPromptDismissKey = `flowik:notif-prompt-dismissed:${user?.id || 'anonymous'}`
   const [notifPromptDismissed, setNotifPromptDismissed] = useState(() => {
@@ -250,19 +275,181 @@ export function AppLayout() {
     }
   }, [searchOpen])
 
+  useEffect(() => {
+    sidebarOrderRef.current = sidebarOrder
+  }, [sidebarOrder])
+
+  useEffect(() => {
+    draggingItemRef.current = draggingItem
+  }, [draggingItem])
+
+  useEffect(() => {
+    const remoteOrder = (profile as { sidebar_order?: SidebarOrderMap | null } | null)?.sidebar_order
+    if (remoteOrder && typeof remoteOrder === 'object' && Object.keys(remoteOrder).length > 0) {
+      setSidebarOrder(remoteOrder)
+      try {
+        localStorage.setItem(sidebarOrderStorageKey, JSON.stringify(remoteOrder))
+      } catch {
+        // ignore storage errors
+      }
+      return
+    }
+    try {
+      const raw = localStorage.getItem(sidebarOrderStorageKey)
+      if (raw) setSidebarOrder(JSON.parse(raw) as SidebarOrderMap)
+    } catch {
+      // ignore storage errors
+    }
+  }, [profile, sidebarOrderStorageKey])
+
+  const persistSidebarOrder = useCallback(
+    (nextOrder: SidebarOrderMap) => {
+      setSidebarOrder(nextOrder)
+      sidebarOrderRef.current = nextOrder
+      try {
+        localStorage.setItem(sidebarOrderStorageKey, JSON.stringify(nextOrder))
+      } catch {
+        // ignore storage errors
+      }
+      if (user?.id) {
+        void (
+          supabase as unknown as {
+            from: (t: string) => {
+              update: (v: Record<string, unknown>) => {
+                eq: (c: string, val: string) => Promise<unknown>
+              }
+            }
+          }
+        )
+          .from('profiles')
+          .update({ sidebar_order: nextOrder })
+          .eq('id', user.id)
+          .then(
+            () => undefined,
+            () => undefined
+          )
+      }
+    },
+    [sidebarOrderStorageKey, user?.id]
+  )
+
+  const clearHoldTimers = useCallback(() => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current)
+      holdTimerRef.current = null
+    }
+    if (holdShowTimerRef.current !== null) {
+      window.clearTimeout(holdShowTimerRef.current)
+      holdShowTimerRef.current = null
+    }
+    holdOriginRef.current = null
+    setHoldingItem(null)
+  }, [])
+
+  useEffect(() => {
+    return () => clearHoldTimers()
+  }, [clearHoldTimers])
+
   const navGroups = useMemo(
     () =>
-      getVisibleNavigationGroups(Boolean(profile?.is_super_admin)).map((group) => ({
-        title: group.title,
-        items: group.items.map((item) => ({
+      getVisibleNavigationGroups(Boolean(profile?.is_super_admin)).map((group) => {
+        const mappedItems = group.items.map((item) => ({
           slug: item.slug,
           label: item.label,
           path: item.crmPath,
           icon: ICON_MAP[item.icon],
-        })),
-      })),
-    [profile?.is_super_admin]
+        }))
+        const orderedItems =
+          group.title === 'ADMINISTRAÇÃO'
+            ? mappedItems
+            : applySidebarOrder(group.title, mappedItems, sidebarOrder)
+        return {
+          title: group.title,
+          items: orderedItems,
+        }
+      }),
+    [profile?.is_super_admin, sidebarOrder]
   )
+
+  useEffect(() => {
+    const onWindowPointerMove = (e: PointerEvent) => {
+      if (draggingItemRef.current) {
+        const active = draggingItemRef.current
+        const els = document.elementsFromPoint(e.clientX, e.clientY)
+        const targetEl = els.find((el) => {
+          const groupAttr = el.getAttribute('data-sidebar-group')
+          const slugAttr = el.getAttribute('data-sidebar-slug')
+          return groupAttr === active.groupTitle && Boolean(slugAttr) && slugAttr !== active.slug
+        })
+        if (!targetEl) return
+        const targetSlug = targetEl.getAttribute('data-sidebar-slug')
+        if (!targetSlug) return
+        const groupObj = navGroups.find((g) => g.title === active.groupTitle)
+        if (!groupObj) return
+        const currentSlugs = groupObj.items.map((it) => it.slug)
+        const reordered = reorderSlugs(currentSlugs, active.slug, targetSlug)
+        if (reordered.join('|') === currentSlugs.join('|')) return
+        const nextOrder = { ...sidebarOrderRef.current, [active.groupTitle]: reordered }
+        setSidebarOrder(nextOrder)
+        sidebarOrderRef.current = nextOrder
+        return
+      }
+      if (holdOriginRef.current) {
+        const dx = Math.abs(e.clientX - holdOriginRef.current.x)
+        const dy = Math.abs(e.clientY - holdOriginRef.current.y)
+        if (dx > 10 || dy > 10) {
+          clearHoldTimers()
+        }
+      }
+    }
+
+    const onWindowPointerUp = () => {
+      if (draggingItemRef.current) {
+        draggingItemRef.current = null
+        setDraggingItem(null)
+        persistSidebarOrder(sidebarOrderRef.current)
+        toast.success('Ordem do menu salva.')
+        window.setTimeout(() => {
+          suppressClickRef.current = false
+        }, 120)
+        return
+      }
+      clearHoldTimers()
+    }
+
+    window.addEventListener('pointermove', onWindowPointerMove)
+    window.addEventListener('pointerup', onWindowPointerUp)
+    window.addEventListener('pointercancel', onWindowPointerUp)
+    return () => {
+      window.removeEventListener('pointermove', onWindowPointerMove)
+      window.removeEventListener('pointerup', onWindowPointerUp)
+      window.removeEventListener('pointercancel', onWindowPointerUp)
+    }
+  }, [clearHoldTimers, navGroups, persistSidebarOrder])
+
+  const startHoldToReorder = (
+    e: React.PointerEvent,
+    groupTitle: string,
+    slug: string
+  ) => {
+    if (groupTitle === 'ADMINISTRAÇÃO' || e.button !== 0) return
+    clearHoldTimers()
+    holdOriginRef.current = { x: e.clientX, y: e.clientY }
+    holdShowTimerRef.current = window.setTimeout(() => {
+      setHoldingItem({ groupTitle, slug })
+    }, 350)
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = null
+      holdShowTimerRef.current = null
+      holdOriginRef.current = null
+      setHoldingItem(null)
+      suppressClickRef.current = true
+      const active = { groupTitle, slug }
+      draggingItemRef.current = active
+      setDraggingItem(active)
+      toast.info('Modo reordenação ativado: arraste para mover a página.')
+    }, SIDEBAR_HOLD_MS)
+  }
 
   const allNavItems = useMemo(
     () => [
@@ -389,11 +576,25 @@ export function AppLayout() {
                   )
                   const activitiesBadge =
                     item.path === '/activities' ? messageNotifs.pendingActivitiesCount : 0
+                  const isHolding =
+                    holdingItem?.groupTitle === group.title && holdingItem?.slug === item.slug
+                  const isDragging =
+                    draggingItem?.groupTitle === group.title && draggingItem?.slug === item.slug
                   return (
                     <NavLink
                       key={item.path}
                       to={item.path}
                       data-tour={item.slug}
+                      data-sidebar-group={group.title}
+                      data-sidebar-slug={item.slug}
+                      draggable={false}
+                      onPointerDown={(e) => startHoldToReorder(e, group.title, item.slug)}
+                      onClick={(e) => {
+                        if (suppressClickRef.current) {
+                          e.preventDefault()
+                          e.stopPropagation()
+                        }
+                      }}
                       title={
                         isCompact
                           ? locked
@@ -403,23 +604,36 @@ export function AppLayout() {
                               : item.label
                           : locked
                           ? 'Disponível nos planos'
-                          : undefined
+                          : group.title !== 'ADMINISTRAÇÃO'
+                            ? 'Segure por 3 segundos para reordenar'
+                            : undefined
                       }
                       aria-label={isCompact ? item.label : undefined}
-                      className={({ isActive }) =>
-                        isCompact
-                          ? `relative flex items-center justify-center h-9 w-full rounded-[10px] transition-colors ${
+                      className={({ isActive }) => {
+                        const dragStyle = isDragging
+                          ? 'ring-2 ring-[var(--crm-accent)] scale-[1.02] cursor-grabbing z-10 select-none'
+                          : isHolding
+                            ? 'ring-1 ring-[var(--crm-accent)]/60 select-none'
+                            : 'select-none'
+                        return isCompact
+                          ? `relative overflow-hidden flex items-center justify-center h-9 w-full rounded-[10px] transition-all ${dragStyle} ${
                               isActive
                                 ? 'bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)]'
                                 : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)]'
                             }`
-                          : `flex items-center justify-between gap-2 h-9 px-3 rounded-[10px] text-[14px] leading-[20px] transition-colors ${
+                          : `relative overflow-hidden flex items-center justify-between gap-2 h-9 px-3 rounded-[10px] text-[14px] leading-[20px] transition-all ${dragStyle} ${
                               isActive
                                 ? 'bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)] font-semibold'
                                 : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] font-medium'
                             }`
-                      }
+                      }}
                     >
+                      {isHolding && !isDragging && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute bottom-0 left-0 h-[2px] bg-[var(--crm-accent)] animate-[crm-hold-progress_2.65s_linear_forwards]"
+                        />
+                      )}
                       <span className="flex items-center gap-3 min-w-0">
                         <Icon className="w-[17px] h-[17px] stroke-[1.75] shrink-0" />
                         {!isCompact && <span className="truncate">{item.label}</span>}
@@ -663,6 +877,21 @@ export function AppLayout() {
                   )}
                   <span>{theme === 'light' ? 'Tema escuro' : 'Tema claro'}</span>
                 </button>
+                {Object.keys(sidebarOrder).length > 0 && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      persistSidebarOrder({})
+                      setUserMenuOpen(false)
+                      toast.info('Ordem padrão do menu restaurada.')
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4 text-[var(--crm-text-muted)]" />
+                    <span>Restaurar ordem do menu</span>
+                  </button>
+                )}
                 <div className="my-1 border-t border-[var(--crm-border)]" />
                 <button
                   type="button"

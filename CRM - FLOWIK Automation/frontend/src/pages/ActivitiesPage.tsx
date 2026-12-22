@@ -61,6 +61,15 @@ function ActivitiesSkeleton() {
   )
 }
 
+function notifyActivitiesChanged(resolvedId?: string) {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(
+    new CustomEvent('flowik:activities-changed', {
+      detail: resolvedId ? { resolvedId } : undefined,
+    })
+  )
+}
+
 function getHandoffKind(item: ActivityRow): 'ajuda' | 'nao_soube_responder' | 'manual' {
   if (
     item.transbordo_tipo === 'nao_soube_responder' ||
@@ -208,6 +217,7 @@ export function ActivitiesPage() {
           : a
       )
     )
+    notifyActivitiesChanged(item.id)
     toast.success(
       resumeAi
         ? 'Transbordo resolvido e IA retomada para este contato.'
@@ -249,6 +259,7 @@ export function ActivitiesPage() {
       setHandoffType('ajuda')
       setContactId('')
       setModalOpen(false)
+      notifyActivitiesChanged()
       await loadData()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Erro ao criar card.')
@@ -269,6 +280,7 @@ export function ActivitiesPage() {
       return
     }
     setItems((prev) => prev.filter((a) => a.id !== id))
+    notifyActivitiesChanged(id)
     toast.success('Card removido.')
   }
 
