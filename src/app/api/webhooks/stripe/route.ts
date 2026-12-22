@@ -211,6 +211,30 @@ export async function POST(req: NextRequest) {
         const period = extractPeriodTimestamps(sub);
         const isOperational = status === "active" || status === "trialing";
 
+        // Handle optional leads_500 extension addon subscription
+        if (sub.metadata?.addon === "leads_500" && sub.metadata?.tenant_id) {
+          await admin.from("subscription_addons").upsert(
+            {
+              tenant_id: sub.metadata.tenant_id,
+              addon: "leads_500",
+              status:
+                event.type === "customer.subscription.deleted"
+                  ? "expirado"
+                  : sub.cancel_at_period_end
+                    ? "cancelado"
+                    : isOperational
+                      ? "ativo"
+                      : "expirado",
+              provider_subscription_id: sub.id,
+              valido_ate:
+                period.end || new Date(Date.now() + 30 * 86_400_000).toISOString(),
+              atualizado_em: new Date().toISOString(),
+            },
+            { onConflict: "tenant_id,addon" }
+          );
+          break;
+        }
+
         let orgId = sub.metadata?.organization_id;
         if (!orgId) {
           const { data: customerRow } = await admin

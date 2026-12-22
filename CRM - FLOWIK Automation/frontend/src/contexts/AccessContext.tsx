@@ -7,6 +7,7 @@ export interface AccessPageItem {
   slug: string
   nome: string
   liberada: boolean
+  restrita_por_admin?: boolean
   titulo_bloqueio: string | null
   descricao: string | null
   beneficios: string[]
@@ -22,6 +23,9 @@ export interface AccessState {
   cancelar_no_fim: boolean
   dias_restantes: number | null
   is_super_admin: boolean
+  member_role?: string | null
+  member_ativo?: boolean
+  allowed_pages?: string[] | null
   paginas: AccessPageItem[]
 }
 
@@ -29,6 +33,7 @@ interface AccessContextValue {
   access: AccessState | null
   loading: boolean
   isPageUnlocked: (slug: string) => boolean
+  isRestrictedByAdmin: (slug: string) => boolean
   getPageMeta: (slug: string) => AccessPageItem | null
   refetchAccess: () => Promise<void>
 }
@@ -67,6 +72,9 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
         dias_restantes:
           typeof raw.dias_restantes === 'number' ? raw.dias_restantes : null,
         is_super_admin: Boolean(raw.is_super_admin),
+        member_role: raw.member_role ?? null,
+        member_ativo: raw.member_ativo ?? true,
+        allowed_pages: Array.isArray(raw.allowed_pages) ? raw.allowed_pages : null,
         paginas: Array.isArray(raw.paginas) ? raw.paginas : [],
       }
     },
@@ -107,9 +115,27 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
   }, [query.data?.paginas])
 
   const value = useMemo<AccessContextValue>(() => {
+    const isRestrictedByAdmin = (slug: string): boolean => {
+      if (!query.data) return false
+      if (query.data.is_super_admin) return false
+      if (query.data.member_role === 'owner' || query.data.member_role === 'admin') return false
+      if (slug === 'usuario') return false
+      const entry = pageMap.get(slug)
+      if (entry && typeof entry.restrita_por_admin === 'boolean') {
+        return entry.restrita_por_admin
+      }
+      if (query.data.member_ativo === false) return true
+      if (Array.isArray(query.data.allowed_pages)) {
+        return !query.data.allowed_pages.includes(slug)
+      }
+      return false
+    }
+
     const isPageUnlocked = (slug: string): boolean => {
       if (!query.data) return true
-      if (query.data.is_super_admin || query.data.acesso === 'pago') return true
+      if (query.data.is_super_admin) return true
+      if (isRestrictedByAdmin(slug)) return false
+      if (query.data.acesso === 'pago') return true
       const entry = pageMap.get(slug)
       if (entry) return Boolean(entry.liberada)
       return slug === 'billing' || slug === 'seguranca' || slug === 'configuracoes' || slug === 'usuario'
@@ -123,6 +149,7 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
       access: query.data ?? null,
       loading: Boolean(tenantId) && query.isLoading,
       isPageUnlocked,
+      isRestrictedByAdmin,
       getPageMeta,
       refetchAccess: async () => {
         await queryClient.invalidateQueries({ queryKey: ['access-state', tenantId] })

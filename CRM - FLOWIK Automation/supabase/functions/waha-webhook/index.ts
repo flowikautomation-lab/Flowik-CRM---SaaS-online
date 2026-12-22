@@ -145,9 +145,71 @@ Deno.serve(async (req: Request) => {
           .eq('organization_id', sess.workspace_id)
           .eq('channel', 'whatsapp_waha')
       }
+
+      // Auto-pause active Google Maps outreach campaigns if WhatsApp session drops
+      if (sess.tenant_id && (mappedStatus === 'failed' || mappedStatus === 'disconnected')) {
+        await admin
+          .from('outreach_campaigns')
+          .update({
+            status: 'pausada',
+            paused_reason: 'whatsapp_desconectado',
+            updated_at: new Date().toISOString(),
+          })
+          .eq('tenant_id', sess.tenant_id)
+          .eq('status', 'ativa')
+      }
     }
 
     if (payload.event === 'message') {
+      // Independent opt-out ("SAIR") & reply cancellation handling (does not depend on n8n)
+      if (sess.tenant_id && payload.payload && typeof payload.payload === 'object') {
+        const msg = payload.payload as Record<string, unknown>
+        if (!msg.fromMe) {
+          const rawFrom = String(msg.from || '').trim()
+          const digits = rawFrom.replace(/@.*$/, '').replace(/\D/g, '')
+          const e164 = digits ? `+${digits}` : ''
+          const bodyText = String(msg.body || '').trim()
+          const isOptOut =
+            /^\s*(sair|stop|parar|descadastrar|cancelar|remover)\s*[.!]?\s*$/i.test(bodyText) ||
+            /\b(n[aã]o\s+quero\s+mais\s+receber|pode\s+me\s+remover|tire\s+meu\s+n[uú]mero)\b/i.test(
+              bodyText
+            )
+
+          if (e164 && isOptOut) {
+            await admin
+              .from('opt_outs')
+              .upsert(
+                { tenant_id: sess.tenant_id, telefone: e164, motivo: bodyText.slice(0, 120) },
+                { onConflict: 'tenant_id,telefone' }
+              )
+            await admin
+              .from('outreach_queue')
+              .update({ status: 'opt_out', last_error: 'opt_out' })
+              .eq('tenant_id', sess.tenant_id)
+              .eq('telefone', e164)
+              .eq('status', 'pendente')
+            await admin
+              .from('prospects')
+              .update({ status: 'opt_out' })
+              .eq('tenant_id', sess.tenant_id)
+              .eq('telefone', e164)
+          } else if (e164) {
+            // Any reply cancels remaining auto outreach messages for that contact
+            await admin
+              .from('outreach_queue')
+              .update({ status: 'respondeu', last_error: 'lead_respondeu' })
+              .eq('tenant_id', sess.tenant_id)
+              .eq('telefone', e164)
+              .eq('status', 'pendente')
+            await admin
+              .from('prospects')
+              .update({ status: 'respondeu' })
+              .eq('tenant_id', sess.tenant_id)
+              .eq('telefone', e164)
+          }
+        }
+      }
+
       const n8nWebhookUrl = (Deno.env.get('N8N_WEBHOOK_URL') || '').trim()
       const bridgeSecret = (Deno.env.get('N8N_BRIDGE_SECRET') || '').trim()
       if (n8nWebhookUrl && bridgeSecret) {

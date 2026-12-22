@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { supabase } from '@/lib/supabase'
 import { WhatsAppQrModal } from '@/components/integrations/WhatsAppQrModal'
+import { ExtensionsSection } from '@/components/integrations/ExtensionsSection'
 import {
   FintechButton,
   FintechCard,
@@ -1398,6 +1399,8 @@ export function IntegracoesPage() {
       )}
 
       {/* Managed WhatsApp QR Modal (6 states, Realtime, skeleton, accessible) */}
+      <ExtensionsSection />
+
       <WhatsAppQrModal
         open={whatsappModalOpen}
         onClose={() => setWhatsappModalOpen(false)}

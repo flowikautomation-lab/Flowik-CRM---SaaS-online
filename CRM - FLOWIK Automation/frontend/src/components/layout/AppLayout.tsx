@@ -85,7 +85,7 @@ const SUPPORT_WHATSAPP_URL =
 export function AppLayout() {
   const { profile, user, loading: authLoading, signOut } = useAuth()
   const { currentTenant } = useTenant()
-  const { access, isPageUnlocked } = useAccess()
+  const { access, isPageUnlocked, isRestrictedByAdmin } = useAccess()
   const { theme, toggleTheme } = useTheme()
   const location = useLocation()
   const navigate = useNavigate()
@@ -305,6 +305,9 @@ export function AppLayout() {
                 {group.items.map((item) => {
                   const Icon = item.icon
                   const pageSlug = getRouteSlug(item.path)
+                  if (pageSlug && item.path !== '/admin' && isRestrictedByAdmin(pageSlug)) {
+                    return null
+                  }
                   const locked = Boolean(
                     pageSlug && item.path !== '/admin' && !isPageUnlocked(pageSlug)
                   )

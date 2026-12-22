@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Flowik — Assistente de Reuniões (Google Meet)",
+  "version": "1.0.0",
+  "description": "Transcrição ao vivo em português, sugestões de objeção e relatório editável no Flowik CRM. Nenhum áudio é armazenado.",
+  "permissions": ["sidePanel", "tabCapture", "offscreen", "storage", "activeTab"],
+  "host_permissions": [
+    "https://meet.google.com/*",
+    "https://bwcqmxqgentyrrgkpbfo.supabase.co/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "Flowik — Assistente de Reuniões"
+  }
+}

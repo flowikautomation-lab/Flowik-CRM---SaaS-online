@@ -330,6 +330,18 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   };
   const contactId = String(ing.contact_id || existingC?.id || "");
 
+  // Distribute new or unassigned WhatsApp leads across active teams/agents (round-robin)
+  if (contactId && isNewLead) {
+    try {
+      await admin.rpc("assign_lead_round_robin", {
+        p_tenant: tenant.id,
+        p_contact_id: contactId,
+      });
+    } catch {
+      // Non-blocking: conversation continues even if no team is configured
+    }
+  }
+
   const skip = async (skipReason: string, handoverMessage = "") => {
     if (idempotencyRecordId) {
       await admin.rpc("complete_automation_idempotency", {

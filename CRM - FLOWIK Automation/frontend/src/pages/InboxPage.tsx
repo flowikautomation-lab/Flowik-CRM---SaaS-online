@@ -47,6 +47,44 @@ function getInitials(name: string | null, fallback: string | null): string {
   return src.slice(0, 2).toUpperCase()
 }
 
+function ContactAvatar({
+  contact,
+  size = 'md',
+  surface = 'surface-3',
+}: {
+  contact: Pick<Contact, 'id' | 'nome' | 'telefone'>
+  size?: 'md' | 'lg'
+  surface?: 'surface-2' | 'surface-3'
+}) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    setFailed(false)
+  }, [contact.id])
+
+  const dim = size === 'lg' ? 'w-12 h-12 text-[14px]' : 'w-9 h-9 text-[12px]'
+  const bg = surface === 'surface-2' ? 'bg-[var(--crm-surface-2)]' : 'bg-[var(--crm-surface-3)]'
+
+  if (!failed) {
+    return (
+      <img
+        src={`/api/inbox/avatar/${contact.id}`}
+        alt={contact.nome || contact.telefone || 'Foto do contato'}
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className={`${dim} rounded-full object-cover border border-[var(--crm-border)] shrink-0 ${bg}`}
+      />
+    )
+  }
+
+  return (
+    <div
+      className={`${dim} rounded-full ${bg} border border-[var(--crm-border)] flex items-center justify-center font-semibold text-[var(--crm-text)] shrink-0`}
+    >
+      {getInitials(contact.nome, contact.telefone)}
+    </div>
+  )
+}
+
 function InboxListSkeleton() {
   return (
     <div className="divide-y divide-[var(--crm-border)]" aria-busy="true" aria-label="Carregando conversas">
@@ -632,9 +670,7 @@ export function InboxPage() {
                       : 'hover:bg-[var(--crm-surface-2)]/55'
                   }`}
                 >
-                  <div className="w-9 h-9 rounded-full bg-[var(--crm-surface-3)] border border-[var(--crm-border)] flex items-center justify-center font-semibold text-[12px] text-[var(--crm-text)] shrink-0">
-                    {getInitials(contact.nome, contact.telefone)}
-                  </div>
+                  <ContactAvatar contact={contact} surface="surface-3" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[14px] font-semibold text-[var(--crm-text)] truncate">
@@ -675,9 +711,7 @@ export function InboxPage() {
           <>
             <header className="shrink-0 h-16 px-5 border-b border-[var(--crm-border)] bg-[var(--crm-surface)] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-[var(--crm-surface-2)] border border-[var(--crm-border)] text-[var(--crm-text)] flex items-center justify-center font-semibold text-[12px] shrink-0">
-                  {getInitials(selectedContact.nome, selectedContact.telefone)}
-                </div>
+                <ContactAvatar contact={selectedContact} surface="surface-2" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h2 className="text-[14px] font-semibold text-[var(--crm-text)] truncate">
@@ -1025,13 +1059,16 @@ export function InboxPage() {
         <aside className="hidden xl:block h-full w-[310px] shrink-0 border-l border-[var(--crm-border)] bg-[var(--crm-surface)] overflow-y-auto divide-y divide-[var(--crm-border)]">
           <div className="p-5 space-y-3">
             <h3 className="text-[13px] font-semibold text-[var(--crm-text)]">Dados do contato</h3>
-            <div>
-              <p className="text-[14px] font-semibold text-[var(--crm-text)]">
-                {selectedContact.nome || 'Sem nome'}
-              </p>
-              <div className="flex items-center gap-2 text-[13px] text-[var(--crm-text-muted)] mt-1 tabular-nums">
-                <Phone className="w-3.5 h-3.5 shrink-0" />
-                <span>{selectedContact.telefone || selectedContact.chat_id}</span>
+            <div className="flex items-center gap-3">
+              <ContactAvatar contact={selectedContact} size="lg" surface="surface-2" />
+              <div className="min-w-0">
+                <p className="text-[14px] font-semibold text-[var(--crm-text)] truncate">
+                  {selectedContact.nome || 'Sem nome'}
+                </p>
+                <div className="flex items-center gap-2 text-[13px] text-[var(--crm-text-muted)] mt-0.5 tabular-nums truncate">
+                  <Phone className="w-3.5 h-3.5 shrink-0" />
+                  <span>{selectedContact.telefone || selectedContact.chat_id}</span>
+                </div>
               </div>
             </div>
             <div className="space-y-1.5 pt-1">

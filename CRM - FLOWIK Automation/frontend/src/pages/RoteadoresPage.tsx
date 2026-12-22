@@ -197,24 +197,24 @@ function AgentConfigModal({
     const resposta = newFaq.resposta.trim()
     if (!pergunta && !resposta) return
     const entry: FaqEntry = { id: crypto.randomUUID(), pergunta, resposta }
-    update({ faq: [...faqList, entry] as unknown as Json })
+    update({ faq: [...faqList, entry] as unknown as NonNullable<Json> })
     setNewFaq({ pergunta: '', resposta: '' })
   }
 
   const removeFaq = (id: string) =>
-    update({ faq: faqList.filter((f) => f.id !== id) as unknown as Json })
+    update({ faq: faqList.filter((f) => f.id !== id) as unknown as NonNullable<Json> })
 
   const addObjecao = () => {
     const objecao = newObjecao.objecao.trim()
     const resposta = newObjecao.resposta.trim()
     if (!objecao && !resposta) return
     const entry: ObjecaoEntry = { id: crypto.randomUUID(), objecao, resposta }
-    update({ objecoes: [...objecoesList, entry] as unknown as Json })
+    update({ objecoes: [...objecoesList, entry] as unknown as NonNullable<Json> })
     setNewObjecao({ objecao: '', resposta: '' })
   }
 
   const removeObjecao = (id: string) =>
-    update({ objecoes: objecoesList.filter((o) => o.id !== id) as unknown as Json })
+    update({ objecoes: objecoesList.filter((o) => o.id !== id) as unknown as NonNullable<Json> })
 
   const addKnow = () => {
     const titulo = newKnow.titulo.trim() || newKnow.conteudo.trim().slice(0, 50)
@@ -319,8 +319,8 @@ function AgentConfigModal({
       ...agent,
       conhecimentos: flushedKnow,
       skills: flushedSkills,
-      faq: flushedFaq as unknown as Json,
-      objecoes: flushedObjecoes as unknown as Json,
+      faq: flushedFaq as unknown as NonNullable<Json>,
+      objecoes: flushedObjecoes as unknown as NonNullable<Json>,
     }
     onChange(flushedAgent)
     onSave(flushedAgent)
@@ -657,7 +657,7 @@ function AgentConfigModal({
           {tab === 'empresa' && (
             <AgentEmpresaSection
               value={empresaInfo}
-              onChange={(next) => update({ empresa_info: next as unknown as Json })}
+              onChange={(next) => update({ empresa_info: next as unknown as NonNullable<Json> })}
             />
           )}
 
@@ -688,9 +688,9 @@ function AgentConfigModal({
               organizationId={organizationId}
               integracoesConfig={integracoesCfg}
               planilhas={planilhasList}
-              onChangeConfig={(next) => update({ integracoes_config: next as unknown as Json })}
+              onChangeConfig={(next) => update({ integracoes_config: next as unknown as NonNullable<Json> })}
               onChangePlanilhas={(next) =>
-                update({ planilhas_conhecimento: next as unknown as Json })
+                update({ planilhas_conhecimento: next as unknown as NonNullable<Json> })
               }
             />
           )}

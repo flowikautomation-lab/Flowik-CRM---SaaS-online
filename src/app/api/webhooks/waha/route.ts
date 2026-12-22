@@ -325,6 +325,58 @@ export async function POST(req: NextRequest) {
       requestId,
     };
     const asyncWork = async () => {
+      // Independent opt-out ("SAIR") & reply cancellation (does not depend on n8n)
+      try {
+        const msgPayload = (parsed.data as { payload?: Record<string, unknown> }).payload;
+        if (waSession.tenant_id && msgPayload && !msgPayload.fromMe) {
+          const rawFrom = String(msgPayload.from || "").trim();
+          const digits = rawFrom.replace(/@.*$/, "").replace(/\D/g, "");
+          const e164 = digits ? `+${digits}` : "";
+          const bodyText = String(msgPayload.body || "").trim();
+          const isOptOut =
+            /^\s*(sair|stop|parar|descadastrar|cancelar|remover)\s*[.!]?\s*$/i.test(bodyText) ||
+            /\b(n[aã]o\s+quero\s+mais\s+receber|pode\s+me\s+remover|tire\s+meu\s+n[uú]mero)\b/i.test(
+              bodyText
+            );
+          const supaAdmin = createSupabaseAdminClient();
+          if (supaAdmin && e164) {
+            if (isOptOut) {
+              await supaAdmin
+                .from("opt_outs")
+                .upsert(
+                  { tenant_id: waSession.tenant_id, telefone: e164, motivo: bodyText.slice(0, 120) },
+                  { onConflict: "tenant_id,telefone" }
+                );
+              await supaAdmin
+                .from("outreach_queue")
+                .update({ status: "opt_out", last_error: "opt_out" })
+                .eq("tenant_id", waSession.tenant_id)
+                .eq("telefone", e164)
+                .eq("status", "pendente");
+              await supaAdmin
+                .from("prospects")
+                .update({ status: "opt_out" })
+                .eq("tenant_id", waSession.tenant_id)
+                .eq("telefone", e164);
+            } else {
+              await supaAdmin
+                .from("outreach_queue")
+                .update({ status: "respondeu", last_error: "lead_respondeu" })
+                .eq("tenant_id", waSession.tenant_id)
+                .eq("telefone", e164)
+                .eq("status", "pendente");
+              await supaAdmin
+                .from("prospects")
+                .update({ status: "respondeu" })
+                .eq("tenant_id", waSession.tenant_id)
+                .eq("telefone", e164);
+            }
+          }
+        }
+      } catch {
+        // Non-blocking
+      }
+
       await Promise.allSettled([
         forwardWahaMessageToN8n(parsed.data as Record<string, unknown>, forwardMeta),
         repo.recordFirstRealLeadMilestone({

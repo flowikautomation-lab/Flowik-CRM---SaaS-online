@@ -22,6 +22,7 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}))
     const tenantId = String(body.tenant_id || '').trim()
+    const addon = String(body.addon || '').trim().toLowerCase()
     const rawSlug = String(body.plan_slug || 'starter').trim().toLowerCase()
     const planSlug = rawSlug === 'start' ? 'starter' : rawSlug
     const interval = String(body.billing_interval || 'annual').trim().toLowerCase()
@@ -43,6 +44,21 @@ Deno.serve(async (req) => {
       .eq('id', tenantId)
       .maybeSingle()
     if (!tenantRow) return jsonResponse({ error: 'Workspace não encontrado' }, 404)
+
+    // Add-on checkout: 'leads_500' (R$ 150/mês — teto de 500 números no Google Maps)
+    if (addon === 'leads_500') {
+      const addonUrl = (Deno.env.get('BILLING_CHECKOUT_URL_ADDON_LEADS_500') || '').trim()
+      if (addonUrl) {
+        const target = new URL(addonUrl)
+        target.searchParams.set('tenant_id', tenantId)
+        target.searchParams.set('addon', 'leads_500')
+        return jsonResponse({ checkoutUrl: target.toString(), provider: 'external_link', addon: 'leads_500' })
+      }
+      const fallback = new URL('/crm/configuracoes', appOrigin)
+      fallback.searchParams.set('tab', 'billing')
+      fallback.searchParams.set('addon', 'leads_500')
+      return jsonResponse({ checkoutUrl: fallback.toString(), provider: 'app_billing', addon: 'leads_500' })
+    }
 
     const { data: planRow } = await admin
       .from('plans')

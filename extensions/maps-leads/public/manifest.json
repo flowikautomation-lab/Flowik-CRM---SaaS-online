@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Flowik — Captação de Leads (Google Maps)",
+  "version": "1.0.0",
+  "description": "Extraia leads comerciais do Google Maps, valide WhatsApp e envie cadências seguras para o Flowik CRM.",
+  "permissions": ["sidePanel", "storage", "activeTab", "scripting"],
+  "host_permissions": [
+    "https://www.google.com/maps/*",
+    "https://www.google.com.br/maps/*",
+    "https://bwcqmxqgentyrrgkpbfo.supabase.co/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "Flowik — Captação de Leads"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.google.com/maps/*",
+        "https://www.google.com.br/maps/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
