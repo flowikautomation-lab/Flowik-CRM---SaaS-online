@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
     return extJson({
       ok: true,
       term,
-      accepted: auth.termAccepted,
+      accepted: auth.isSuperAdmin ? true : auth.termAccepted,
       access: auth.access,
     })
   }

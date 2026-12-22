@@ -26,7 +26,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
   }
 
-  const [{ data: member }, { data: device }] = await Promise.all([
+  const [{ data: member }, { data: device }, { data: profile }] = await Promise.all([
     admin
       .from("tenant_members")
       .select("role, ativo")
@@ -39,7 +39,19 @@ export async function DELETE(req: NextRequest) {
       .eq("id", id)
       .eq("tenant_id", tenantId)
       .maybeSingle(),
+    admin
+      .from("profiles")
+      .select("is_super_admin")
+      .eq("id", user.id)
+      .maybeSingle(),
   ]);
+
+  if (profile?.is_super_admin !== true) {
+    return NextResponse.json(
+      { error: "Extensões reservadas exclusivamente ao administrador Flowik." },
+      { status: 403 }
+    );
+  }
 
   if (!member || member.ativo === false || !device) {
     return NextResponse.json({ error: "Dispositivo não encontrado ou sem permissão." }, { status: 404 });

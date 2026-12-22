@@ -48,25 +48,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
   }
 
-  const { data: member } = await admin
-    .from("tenant_members")
-    .select("role, ativo")
-    .eq("tenant_id", parsed.data.tenant_id)
-    .eq("user_id", user.id)
-    .maybeSingle();
+  const [{ data: member }, { data: profile }] = await Promise.all([
+    admin
+      .from("tenant_members")
+      .select("role, ativo")
+      .eq("tenant_id", parsed.data.tenant_id)
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    admin
+      .from("profiles")
+      .select("is_super_admin")
+      .eq("id", user.id)
+      .maybeSingle(),
+  ]);
+
+  if (profile?.is_super_admin !== true) {
+    return NextResponse.json(
+      { error: "Extensões reservadas exclusivamente ao administrador Flowik." },
+      { status: 403 }
+    );
+  }
 
   if (!member || member.ativo === false) {
     return NextResponse.json({ error: "Sem permissão neste workspace." }, { status: 403 });
-  }
-
-  const { data: access } = await admin.rpc("tenant_access_internal", {
-    p_tenant: parsed.data.tenant_id,
-  });
-  if (String(access || "bloqueado") === "bloqueado") {
-    return NextResponse.json(
-      { error: "Assinatura ou trial expirado. Reative seu plano para conectar extensões." },
-      { status: 403 }
-    );
   }
 
   const code = generatePairingCode();

@@ -10,7 +10,9 @@ export default defineConfig({
       input: {
         sidepanel: path.resolve(__dirname, 'sidepanel.html'),
         offscreen: path.resolve(__dirname, 'offscreen.html'),
+        permissions: path.resolve(__dirname, 'permissions.html'),
         background: path.resolve(__dirname, 'src/background.ts'),
+        captions: path.resolve(__dirname, 'src/captions.ts'),
       },
       output: {
         entryFileNames: '[name].js',

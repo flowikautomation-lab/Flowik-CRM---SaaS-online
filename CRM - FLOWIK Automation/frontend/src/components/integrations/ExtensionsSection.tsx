@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { supabase } from '@/lib/supabase'
 import { useTenant } from '@/contexts/TenantContext'
 import {
   FintechButton,
@@ -8,14 +7,10 @@ import {
   StatusBadge,
 } from '@/components/ui/fintech'
 import {
-  AlertTriangle,
-  Bell,
-  Check,
   Copy,
   ExternalLink,
   Link2,
   MapPin,
-  PhoneCall,
   Trash2,
   Video,
   X,
@@ -40,10 +35,6 @@ interface ExtensionStatusResponse {
     leads_maps: { usado: number; limite: number }
     meet_minutos: { usado: number; limite: number }
   }
-  addons: {
-    leads_500: boolean
-  }
-  waitlist: string[]
   installUrls: {
     meet_assistant: string
     maps_leads: string
@@ -51,7 +42,7 @@ interface ExtensionStatusResponse {
 }
 
 export function ExtensionsSection() {
-  const { currentTenant, canManageWorkspace } = useTenant()
+  const { currentTenant } = useTenant()
   const [data, setData] = useState<ExtensionStatusResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [pairingModal, setPairingModal] = useState<{
@@ -61,8 +52,6 @@ export function ExtensionsSection() {
     expiresAt: string
   } | null>(null)
   const [generatingSlug, setGeneratingSlug] = useState<ExtensionSlug | null>(null)
-  const [waitlistSaving, setWaitlistSaving] = useState(false)
-  const [checkoutLoading, setCheckoutLoading] = useState(false)
 
   const loadStatus = useCallback(async () => {
     if (!currentTenant?.id) return
@@ -129,51 +118,10 @@ export function ExtensionsSection() {
     }
   }
 
-  const handleWaitlist = async () => {
-    if (!currentTenant?.id) return
-    setWaitlistSaving(true)
-    try {
-      const res = await fetch('/api/extensions/waitlist', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ tenant_id: currentTenant.id, feature_slug: 'ligacoes_ia' }),
-      })
-      if (!res.ok) throw new Error('Falha ao registrar interesse.')
-      toast.success('Avisaremos você assim que Ligações com IA estiver disponível!')
-      await loadStatus()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Erro ao registrar interesse.')
-    } finally {
-      setWaitlistSaving(false)
-    }
-  }
-
-  const handleBuyLeads500 = async () => {
-    if (!currentTenant?.id) return
-    setCheckoutLoading(true)
-    try {
-      const { data: resData, error } = await supabase.functions.invoke('billing-checkout', {
-        body: { tenant_id: currentTenant.id, addon: 'leads_500' },
-      })
-      if (error) throw error
-      const parsed = resData as { checkoutUrl?: string; error?: string } | null
-      if (parsed?.error) throw new Error(parsed.error)
-      if (!parsed?.checkoutUrl) throw new Error('Checkout do adicional indisponível no momento.')
-      window.location.assign(parsed.checkoutUrl)
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Erro ao iniciar compra do adicional.')
-    } finally {
-      setCheckoutLoading(false)
-    }
-  }
-
   const meetDevices = (data?.devices || []).filter((d) => d.extension_slug === 'meet_assistant')
   const mapsDevices = (data?.devices || []).filter((d) => d.extension_slug === 'maps_leads')
-  const isWaitlisted = Boolean(data?.waitlist?.includes('ligacoes_ia'))
-  const meetUsage = data?.usage?.meet_minutos || { usado: 0, limite: 60 }
-  const mapsUsage = data?.usage?.leads_maps || { usado: 0, limite: 50 }
-  const hasLeads500 = Boolean(data?.addons?.leads_500)
+  const meetUsage = data?.usage?.meet_minutos || { usado: 0, limite: 99999 }
+  const mapsUsage = data?.usage?.leads_maps || { usado: 0, limite: 50000 }
 
   const renderDeviceList = (devices: ExtensionDevice[]) => {
     if (devices.length === 0) return null
@@ -206,16 +154,21 @@ export function ExtensionsSection() {
 
   return (
     <section className="space-y-4 pt-4 border-t border-[var(--crm-border)]">
-      <div className="space-y-1">
-        <h2 className="text-[18px] font-semibold text-[var(--crm-text)]">
-          Extensões do Chrome e Canais em Breve
-        </h2>
-        <p className="text-[13px] text-[var(--crm-text-muted)]">
-          Conecte suas extensões oficiais com código de pareamento único e aceite obrigatório de termo.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <h2 className="text-[18px] font-semibold text-[var(--crm-text)]">
+              Extensões Privadas Flowik
+            </h2>
+            <StatusBadge tone="neutral">Exclusivo Admin</StatusBadge>
+          </div>
+          <p className="text-[13px] text-[var(--crm-text-muted)]">
+            Ferramentas internas de prospecção Google Maps e assistente de reuniões Google Meet.
+          </p>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Card 1: Assistente de Reuniões (Google Meet) */}
         <FintechCard className="flex flex-col justify-between gap-4">
           <div className="space-y-3">
@@ -232,13 +185,13 @@ export function ExtensionsSection() {
                 Assistente de Reuniões (Google Meet)
               </h3>
               <p className="text-[13px] text-[var(--crm-text-muted)]">
-                Transcrição ao vivo em português, cartões de objeção durante a reunião e relatório editável no CRM. Nenhum áudio é armazenado.
+                Transcrição em tempo real com microfone interno/externo, legendas automáticas dos participantes, objeções ao vivo e relatório editável no CRM.
               </p>
             </div>
             <div className="rounded-lg bg-[var(--crm-surface-2)] border border-[var(--crm-border)] px-3 py-2 flex items-center justify-between text-[12px] tabular-nums">
               <span className="text-[var(--crm-text-muted)]">Uso do mês</span>
               <span className="font-semibold text-[var(--crm-text)]">
-                {meetUsage.usado} / {meetUsage.limite} min
+                {meetUsage.usado} min (ilimitado)
               </span>
             </div>
             {renderDeviceList(meetDevices)}
@@ -284,40 +237,15 @@ export function ExtensionsSection() {
                 Captação de Leads (Google Maps)
               </h3>
               <p className="text-[13px] text-[var(--crm-text-muted)]">
-                Extraia empresas do Google Maps, valide WhatsApp e envie cadências seguras com descadastro automático (SAIR).
+                Extração em alta escala de empresas no Google Maps com validação de WhatsApp e prospecção automática integrada ao agente de IA Flowik.
               </p>
             </div>
-
-            {/* Caixa de aviso fixa obrigatória */}
-            <div className="rounded-lg border border-[rgba(255,189,76,0.35)] bg-[var(--crm-warning-soft)] p-2.5 flex items-start gap-2 text-[11px] leading-[15px] text-[var(--crm-warning-text)]">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>
-                Atenção: enviar muitas mensagens ou contatar quem não pediu pode fazer seu número ser bloqueado ou banido do WhatsApp. Comece devagar, personalize a mensagem e respeite quem pedir para não receber.
-              </span>
-            </div>
-
             <div className="rounded-lg bg-[var(--crm-surface-2)] border border-[var(--crm-border)] px-3 py-2 flex items-center justify-between text-[12px] tabular-nums">
-              <span className="text-[var(--crm-text-muted)]">
-                {data?.access === 'trial' ? 'Créditos no trial' : 'Uso do mês'}
-              </span>
+              <span className="text-[var(--crm-text-muted)]">Uso do mês</span>
               <span className="font-semibold text-[var(--crm-text)]">
-                {mapsUsage.usado} / {mapsUsage.limite} números
+                {mapsUsage.usado} números (ilimitado)
               </span>
             </div>
-
-            {!hasLeads500 && canManageWorkspace && (
-              <FintechButton
-                type="button"
-                variant={mapsUsage.usado >= 50 ? 'primary' : 'secondary'}
-                size="sm"
-                loading={checkoutLoading}
-                onClick={() => void handleBuyLeads500()}
-                className="w-full"
-              >
-                Liberar até 500 por R$ 150/mês
-              </FintechButton>
-            )}
-
             {renderDeviceList(mapsDevices)}
           </div>
 
@@ -341,47 +269,6 @@ export function ExtensionsSection() {
             >
               <Link2 className="w-3.5 h-3.5" />
               <span>Conectar</span>
-            </FintechButton>
-          </div>
-        </FintechCard>
-
-        {/* Card 3: Ligações com IA — Em breve (desabilitado) */}
-        <FintechCard className="flex flex-col justify-between gap-4 opacity-80">
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div className="w-11 h-11 rounded-xl bg-[var(--crm-surface-2)] border border-[var(--crm-border)] text-[var(--crm-text-muted)] flex items-center justify-center shrink-0">
-                <PhoneCall className="w-5 h-5" />
-              </div>
-              <StatusBadge tone="neutral">Em breve</StatusBadge>
-            </div>
-            <div className="space-y-1">
-              <h3 className="text-[15px] font-semibold text-[var(--crm-text)]">
-                Ligações com IA
-              </h3>
-              <p className="text-[13px] text-[var(--crm-text-muted)]">
-                Recurso em desenvolvimento. Registre seu interesse para ser avisado assim que estiver disponível.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-2 pt-2">
-            <button
-              type="button"
-              disabled
-              className="h-9 px-3 rounded-lg bg-[var(--crm-surface-2)] border border-[var(--crm-border)] text-[12px] font-semibold text-[var(--crm-text-subtle)] cursor-not-allowed"
-            >
-              Em breve
-            </button>
-            <FintechButton
-              type="button"
-              size="sm"
-              variant={isWaitlisted ? 'secondary' : 'contrast'}
-              loading={waitlistSaving}
-              disabled={isWaitlisted}
-              onClick={() => void handleWaitlist()}
-            >
-              {isWaitlisted ? <Check className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
-              <span>{isWaitlisted ? 'Aviso ativo' : 'Me avise'}</span>
             </FintechButton>
           </div>
         </FintechCard>

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Flowik — Permissão de Microfone</title>
+  </head>
+  <body>
+    <div id="app" class="panel" style="max-width:420px;margin:48px auto;">
+      <div class="card">
+        <p class="title">Liberar Microfone</p>
+        <p class="subtitle">
+          Autorize o acesso ao microfone interno ou externo para o Assistente de Reuniões transcrever suas falas em tempo real.
+        </p>
+        <p id="perm-status" class="subtitle">Solicitando permissão ao Chrome...</p>
+        <button id="perm-btn" class="btn btn-accent" type="button">Permitir Microfone</button>
+      </div>
+    </div>
+    <script type="module" src="/src/permissions.ts"></script>
+  </body>
+</html>

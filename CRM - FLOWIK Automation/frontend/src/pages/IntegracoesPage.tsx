@@ -1398,8 +1398,8 @@ export function IntegracoesPage() {
         </div>
       )}
 
-      {/* Managed WhatsApp QR Modal (6 states, Realtime, skeleton, accessible) */}
-      <ExtensionsSection />
+      {/* Private Flowik Extensions (visible exclusively to super-admin) */}
+      {profile?.is_super_admin ? <ExtensionsSection /> : null}
 
       <WhatsAppQrModal
         open={whatsappModalOpen}

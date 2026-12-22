@@ -21,7 +21,7 @@ Deno.serve(async (req) => {
     const body = (await req.json().catch(() => ({}))) as {
       itens?: Array<Record<string, unknown>>
     }
-    const rawItems = Array.isArray(body.itens) ? body.itens.slice(0, 200) : []
+    const rawItems = Array.isArray(body.itens) ? body.itens.slice(0, 1000) : []
     if (rawItems.length === 0) {
       return extJson({ error: 'Nenhum lead enviado.' }, 400)
     }

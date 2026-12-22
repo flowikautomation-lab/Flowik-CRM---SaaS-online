@@ -58,13 +58,28 @@ Deno.serve(async (req) => {
       return extJson({ error: 'Código expirado. Gere um novo no CRM.' }, 410)
     }
 
-    // Verify membership & workspace access
-    const { data: member } = await admin
-      .from('tenant_members')
-      .select('role, ativo')
-      .eq('tenant_id', pairing.tenant_id)
-      .eq('user_id', pairing.user_id)
-      .maybeSingle()
+    // Verify membership, super-admin status & workspace access
+    const [{ data: member }, { data: profile }] = await Promise.all([
+      admin
+        .from('tenant_members')
+        .select('role, ativo')
+        .eq('tenant_id', pairing.tenant_id)
+        .eq('user_id', pairing.user_id)
+        .maybeSingle(),
+      admin
+        .from('profiles')
+        .select('is_super_admin')
+        .eq('id', pairing.user_id)
+        .maybeSingle(),
+    ])
+
+    const isSuperAdmin = profile?.is_super_admin === true
+    if (!isSuperAdmin) {
+      return extJson(
+        { error: 'Extensão reservada exclusivamente ao administrador Flowik.', code: 'admin_only' },
+        403
+      )
+    }
 
     if (!member || member.ativo === false) {
       return extJson({ error: 'Usuário sem acesso ativo ao workspace.' }, 403)
@@ -73,7 +88,7 @@ Deno.serve(async (req) => {
     const { data: access } = await admin.rpc('tenant_access_internal', {
       p_tenant: pairing.tenant_id,
     })
-    if (String(access || 'bloqueado') === 'bloqueado') {
+    if (!isSuperAdmin && String(access || 'bloqueado') === 'bloqueado') {
       return extJson({ error: 'Workspace com acesso bloqueado.' }, 403)
     }
 
@@ -122,8 +137,8 @@ Deno.serve(async (req) => {
         .maybeSingle(),
     ])
 
-    let termAccepted = false
-    if (latestTerm) {
+    let termAccepted = isSuperAdmin
+    if (!isSuperAdmin && latestTerm) {
       const { data: acc } = await admin
         .from('term_acceptances')
         .select('id')

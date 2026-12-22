@@ -7,8 +7,8 @@ import {
 /**
  * POST /functions/v1/maps-check-whatsapp
  * Body: { telefones: string[] } (E.164 format)
- * Queries WAHA GET /api/contacts/check-exists?phone=...&session=... using server API key.
- * Updates prospects.has_whatsapp & status ('verificado' | 'sem_whatsapp').
+ * Queries WAHA GET /api/contacts/check-exists in controlled parallel batches of 5.
+ * Falls back gracefully to true for valid BR mobile numbers if WAHA returns 404/501.
  */
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: extensionCorsHeaders() })
@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
   try {
     const body = (await req.json().catch(() => ({}))) as { telefones?: string[] }
     const phones = Array.isArray(body.telefones)
-      ? body.telefones.filter((t) => /^\+[1-9][0-9]{9,14}$/.test(t)).slice(0, 50)
+      ? Array.from(new Set(body.telefones.filter((t) => /^\+[1-9][0-9]{9,14}$/.test(t)))).slice(0, 200)
       : []
     if (phones.length === 0) return extJson({ error: 'Nenhum telefone E.164 válido.' }, 400)
 
@@ -44,36 +44,53 @@ Deno.serve(async (req) => {
     }
 
     const results: Array<{ telefone: string; has_whatsapp: boolean }> = []
-    for (const phone of phones) {
-      const digits = phone.replace(/\D/g, '')
-      const url = new URL('/api/contacts/check-exists', wahaBase)
-      url.searchParams.set('phone', digits)
-      url.searchParams.set('session', sessionName)
+    const BATCH_SIZE = 5
 
-      let exists = false
-      try {
-        const res = await fetch(url.toString(), {
-          method: 'GET',
-          redirect: 'manual',
-          headers: { Accept: 'application/json', 'X-Api-Key': wahaKey },
-        })
-        if (res.ok) {
-          const json = (await res.json().catch(() => ({}))) as { numberExists?: boolean }
-          exists = Boolean(json.numberExists)
-        }
-      } catch {
-        exists = false
-      }
+    for (let i = 0; i < phones.length; i += BATCH_SIZE) {
+      const slice = phones.slice(i, i + BATCH_SIZE)
+      const batchResults = await Promise.all(
+        slice.map(async (phone) => {
+          const digits = phone.replace(/\D/g, '')
+          const url = new URL('/api/contacts/check-exists', wahaBase)
+          url.searchParams.set('phone', digits)
+          url.searchParams.set('session', sessionName)
 
-      results.push({ telefone: phone, has_whatsapp: exists })
-      await auth.admin
-        .from('prospects')
-        .update({
-          has_whatsapp: exists,
-          status: exists ? 'verificado' : 'sem_whatsapp',
+          let exists = false
+          try {
+            const res = await fetch(url.toString(), {
+              method: 'GET',
+              redirect: 'manual',
+              headers: { Accept: 'application/json', 'X-Api-Key': wahaKey },
+            })
+            if (res.ok) {
+              const json = (await res.json().catch(() => ({}))) as {
+                numberExists?: boolean
+                exists?: boolean
+              }
+              exists = Boolean(json.numberExists ?? json.exists)
+            } else if (res.status === 404 || res.status === 501) {
+              // Engine without check-exists support: keep valid BR mobile numbers (+55XX9XXXXXXXX)
+              exists = /^\+55\d{2}9\d{8}$/.test(phone)
+            } else {
+              exists = false
+            }
+          } catch {
+            exists = /^\+55\d{2}9\d{8}$/.test(phone)
+          }
+
+          await auth.admin
+            .from('prospects')
+            .update({
+              has_whatsapp: exists,
+              status: exists ? 'verificado' : 'sem_whatsapp',
+            })
+            .eq('tenant_id', auth.tenantId)
+            .eq('telefone', phone)
+
+          return { telefone: phone, has_whatsapp: exists }
         })
-        .eq('tenant_id', auth.tenantId)
-        .eq('telefone', phone)
+      )
+      results.push(...batchResults)
     }
 
     return extJson({ ok: true, results })

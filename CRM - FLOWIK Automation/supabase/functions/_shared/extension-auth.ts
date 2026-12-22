@@ -29,6 +29,7 @@ export interface ExtensionAuthContext {
   userId: string
   extensionSlug: ExtensionSlug
   access: 'pago' | 'trial'
+  isSuperAdmin: boolean
   latestTermVersion: number
   termAccepted: boolean
 }
@@ -95,13 +96,28 @@ export async function authenticateExtensionRequest(
     )
   }
 
-  // Verify user is still an active member of the tenant
-  const { data: member } = await admin
-    .from('tenant_members')
-    .select('role, ativo')
-    .eq('tenant_id', device.tenant_id)
-    .eq('user_id', device.user_id)
-    .maybeSingle()
+  // Verify user is still an active member of the tenant and super-admin status
+  const [{ data: member }, { data: profile }] = await Promise.all([
+    admin
+      .from('tenant_members')
+      .select('role, ativo')
+      .eq('tenant_id', device.tenant_id)
+      .eq('user_id', device.user_id)
+      .maybeSingle(),
+    admin
+      .from('profiles')
+      .select('is_super_admin')
+      .eq('id', device.user_id)
+      .maybeSingle(),
+  ])
+
+  const isSuperAdmin = profile?.is_super_admin === true
+  if (!isSuperAdmin) {
+    return extJson(
+      { error: 'Extensão reservada exclusivamente ao administrador Flowik.', code: 'admin_only' },
+      403
+    )
+  }
 
   if (!member || member.ativo === false) {
     return extJson(
@@ -110,19 +126,19 @@ export async function authenticateExtensionRequest(
     )
   }
 
-  // Verify workspace subscription / trial access
+  // Verify workspace subscription / trial access (super-admin bypasses block for private use)
   const { data: accessRaw } = await admin.rpc('tenant_access_internal', {
     p_tenant: device.tenant_id,
   })
   const access = String(accessRaw || 'bloqueado')
-  if (access === 'bloqueado') {
+  if (!isSuperAdmin && access === 'bloqueado') {
     return extJson(
       { error: 'Assinatura ou período de teste expirado.', code: 'acesso_bloqueado' },
       403
     )
   }
 
-  // Verify latest term document acceptance
+  // Verify latest term document acceptance (super-admin bypasses friction for private use)
   const { data: latestTerm } = await admin
     .from('term_documents')
     .select('versao')
@@ -132,16 +148,19 @@ export async function authenticateExtensionRequest(
     .maybeSingle()
 
   const latestTermVersion = latestTerm?.versao ?? 1
-  const { data: acceptance } = await admin
-    .from('term_acceptances')
-    .select('id')
-    .eq('user_id', device.user_id)
-    .eq('tenant_id', device.tenant_id)
-    .eq('extension_slug', expectedSlug)
-    .eq('versao', latestTermVersion)
-    .maybeSingle()
+  let termAccepted = isSuperAdmin
+  if (!isSuperAdmin) {
+    const { data: acceptance } = await admin
+      .from('term_acceptances')
+      .select('id')
+      .eq('user_id', device.user_id)
+      .eq('tenant_id', device.tenant_id)
+      .eq('extension_slug', expectedSlug)
+      .eq('versao', latestTermVersion)
+      .maybeSingle()
+    termAccepted = Boolean(acceptance?.id)
+  }
 
-  const termAccepted = Boolean(acceptance?.id)
   if (requireTerm && !termAccepted) {
     return extJson(
       {
@@ -164,7 +183,8 @@ export async function authenticateExtensionRequest(
     tenantId: device.tenant_id,
     userId: device.user_id,
     extensionSlug: expectedSlug,
-    access: access === 'trial' ? 'trial' : 'pago',
+    access: isSuperAdmin || access !== 'trial' ? 'pago' : 'trial',
+    isSuperAdmin,
     latestTermVersion,
     termAccepted,
   }

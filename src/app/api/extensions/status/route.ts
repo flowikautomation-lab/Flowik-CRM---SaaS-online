@@ -34,8 +34,14 @@ export async function GET(req: NextRequest) {
     .eq("id", user.id)
     .maybeSingle();
 
-  if (!profile?.is_super_admin && (!member || member.ativo === false)) {
-    return NextResponse.json({ error: "Sem permissão." }, { status: 403 });
+  if (profile?.is_super_admin !== true) {
+    return NextResponse.json(
+      { error: "Extensões reservadas exclusivamente ao administrador Flowik." },
+      { status: 403 }
+    );
+  }
+  if (!member || member.ativo === false) {
+    return NextResponse.json({ error: "Sem permissão neste workspace." }, { status: 403 });
   }
 
   const [{ data: devices }, { data: usageRows }, { data: addons }, { data: waitlist }, { data: accessRaw }] =
@@ -87,8 +93,8 @@ export async function GET(req: NextRequest) {
       access,
       devices: devices || [],
       usage: {
-        leads_maps: { usado: mapsRow?.usado || 0, limite: hasLeads500 ? 500 : 50 },
-        meet_minutos: { usado: meetRow?.usado || 0, limite: access === "trial" ? 60 : 600 },
+        leads_maps: { usado: mapsRow?.usado || 0, limite: 50000 },
+        meet_minutos: { usado: meetRow?.usado || 0, limite: 99999 },
       },
       addons: {
         leads_500: hasLeads500,

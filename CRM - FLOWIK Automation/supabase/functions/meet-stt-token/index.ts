@@ -4,15 +4,22 @@ import {
   extensionCorsHeaders,
 } from '../_shared/extension-auth.ts'
 
+function base64ToBytes(b64: string): Uint8Array {
+  const clean = b64.includes(',') ? b64.split(',')[1] : b64
+  const binary = atob(clean)
+  const out = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) {
+    out[i] = binary.charCodeAt(i)
+  }
+  return out
+}
+
 /**
  * GET /functions/v1/meet-stt-token?q=...
- *   Lists CRM contacts so the user picks which contact/lead the meeting belongs to.
+ *   Lists CRM contacts so the user can link the meeting to a lead.
  * POST /functions/v1/meet-stt-token
- *   Body: { contact_id?, titulo?, participantes_avisados: true, estimated_minutes?: number }
- *   1. Requires participantes_avisados === true
- *   2. Reserves minutes atomically via consume_meet_minutes (60 trial / 600 paid)
- *   3. Creates a public.meetings row (NO audio stored)
- *   4. Returns a temporary Deepgram STT token (or Web Speech fallback flag if STT_API_KEY not set)
+ *   - action === 'transcribe_chunk': optional Groq/OpenAI Whisper transcription of an in-memory audio chunk (zero storage).
+ *   - default: starts a meeting record, reserves minutes (unlimited for super-admin), and returns STT capabilities.
  */
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: extensionCorsHeaders() })
@@ -41,13 +48,66 @@ Deno.serve(async (req) => {
 
   try {
     const body = (await req.json().catch(() => ({}))) as {
+      action?: string
+      audio_base64?: string
+      mime_type?: string
       contact_id?: string | null
       titulo?: string
       participantes_avisados?: boolean
       estimated_minutes?: number
     }
 
-    if (body.participantes_avisados !== true) {
+    // Optional chunked Whisper transcription (zero audio stored anywhere)
+    if (body.action === 'transcribe_chunk') {
+      const audioB64 = String(body.audio_base64 || '').trim()
+      if (!audioB64 || audioB64.length < 100) {
+        return extJson({ ok: true, text: '', provider: 'browser' })
+      }
+      const mimeType = String(body.mime_type || 'audio/webm')
+      const ext = mimeType.includes('ogg') ? 'ogg' : mimeType.includes('mp4') ? 'mp4' : 'webm'
+
+      const groqKey = (Deno.env.get('GROQ_API_KEY') || '').trim()
+      const openaiKey = (Deno.env.get('OPENAI_API_KEY') || '').trim()
+
+      if (!groqKey && !openaiKey) {
+        return extJson({ ok: true, text: '', provider: 'browser' })
+      }
+
+      const bytes = base64ToBytes(audioB64)
+      const arrayBuf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+      const blob = new Blob([arrayBuf], { type: mimeType })
+      const form = new FormData()
+      form.append('file', blob, `chunk.${ext}`)
+      form.append('language', 'pt')
+      form.append('response_format', 'json')
+
+      const isGroq = Boolean(groqKey)
+      form.append('model', isGroq ? 'whisper-large-v3-turbo' : 'whisper-1')
+      const endpoint = isGroq
+        ? 'https://api.groq.com/openai/v1/audio/transcriptions'
+        : 'https://api.openai.com/v1/audio/transcriptions'
+
+      const sttRes = await fetch(endpoint, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: {
+          Authorization: `Bearer ${isGroq ? groqKey : openaiKey}`,
+        },
+        body: form,
+      })
+
+      if (!sttRes.ok) {
+        return extJson({ ok: true, text: '', provider: isGroq ? 'groq' : 'openai' })
+      }
+      const sttData = (await sttRes.json().catch(() => ({}))) as { text?: string }
+      return extJson({
+        ok: true,
+        text: String(sttData.text || '').trim(),
+        provider: isGroq ? 'groq' : 'openai',
+      })
+    }
+
+    if (!auth.isSuperAdmin && body.participantes_avisados !== true) {
       return extJson(
         { error: 'Confirme que você avisou os participantes antes de iniciar a transcrição.' },
         400
@@ -68,7 +128,7 @@ Deno.serve(async (req) => {
       limite?: number
       restante?: number
     }
-    if (!quota.allowed) {
+    if (!auth.isSuperAdmin && !quota.allowed) {
       return extJson(
         {
           error: `Limite de minutos atingido (${quota.usado}/${quota.limite} min).`,
@@ -96,9 +156,12 @@ Deno.serve(async (req) => {
       return extJson({ error: 'Erro ao iniciar registro da reunião.' }, 500)
     }
 
-    // Configurable STT provider (Deepgram temporary key if configured; never expose master key)
     const deepgramKey = (Deno.env.get('DEEPGRAM_API_KEY') || '').trim()
     const deepgramProjectId = (Deno.env.get('DEEPGRAM_PROJECT_ID') || '').trim()
+    const whisperAvailable = Boolean(
+      (Deno.env.get('GROQ_API_KEY') || '').trim() ||
+        (Deno.env.get('OPENAI_API_KEY') || '').trim()
+    )
     let sttProvider: 'deepgram' | 'manual_fallback' = 'manual_fallback'
     let tempToken: string | null = null
 
@@ -139,6 +202,7 @@ Deno.serve(async (req) => {
       stt: {
         provider: sttProvider,
         token: tempToken,
+        whisper_available: whisperAvailable,
         language: 'pt-BR',
         ws_url:
           sttProvider === 'deepgram'
