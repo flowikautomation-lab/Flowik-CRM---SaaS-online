@@ -256,6 +256,8 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
   const [segment, setSegment] = useState<OnboardingSegmentKey>(initialPers.segment);
   const [timezone, setTimezone] = useState(initialPers.timezone);
   const [prefLang, setPrefLang] = useState<Locale>(locale);
+  const [businessAddress, setBusinessAddress] = useState("");
+  const [googleMapsUrl, setGoogleMapsUrl] = useState("");
 
   // Remaining steps state
   const [riskAcknowledged, setRiskAcknowledged] = useState(false);
@@ -463,6 +465,8 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
             language: prefLang,
             country,
             annualRevenue,
+            businessAddress: businessAddress.trim() || undefined,
+            googleMapsUrl: googleMapsUrl.trim() || undefined,
           });
           if (!res.ok) return setErrorBanner(res.error || "Error");
           setLocale(prefLang);
@@ -846,6 +850,10 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                       setPrefLang(l);
                       setLocale(l);
                     }}
+                    businessAddress={businessAddress}
+                    setBusinessAddress={setBusinessAddress}
+                    googleMapsUrl={googleMapsUrl}
+                    setGoogleMapsUrl={setGoogleMapsUrl}
                     copy={copy}
                     canMutate={snapshot.canMutate}
                     subtitleOverride={

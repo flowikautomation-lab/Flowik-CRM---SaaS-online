@@ -49,6 +49,13 @@ const welcomeSchema = z
     language: z.enum(["pt-BR", "en", "es"]),
     country: z.string().trim().min(2).max(64).optional(),
     annualRevenue: z.string().trim().min(2).max(64).optional(),
+    businessAddress: z.string().trim().max(300).optional(),
+    googleMapsUrl: z
+      .string()
+      .trim()
+      .max(500)
+      .refine((v) => !v || /^https?:\/\//i.test(v), "Invalid Google Maps URL")
+      .optional(),
   })
   .strict();
 
@@ -341,7 +348,7 @@ export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSche
     }
 
     const ctx = await resolveServerOnboardingContext(true);
-    const { goal, segment, timezone, language, country, annualRevenue } = parsed.data;
+    const { goal, segment, timezone, language, country, annualRevenue, businessAddress, googleMapsUrl } = parsed.data;
 
     const { data: existingTenant } = await ctx.admin
       .from("tenants")
@@ -352,6 +359,14 @@ export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSche
       ...((existingTenant?.crm_preferences as Record<string, unknown> | null) ?? {}),
       ...(country ? { country } : {}),
       ...(annualRevenue ? { annual_revenue: annualRevenue } : {}),
+      ...(businessAddress || googleMapsUrl
+        ? {
+            business_location: {
+              address: businessAddress || null,
+              google_maps_url: googleMapsUrl || null,
+            },
+          }
+        : {}),
       localization: {
         ...(((existingTenant?.crm_preferences as Record<string, unknown> | null)
           ?.localization as Record<string, unknown> | undefined) ?? {}),
@@ -367,7 +382,17 @@ export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSche
       language,
       ...(country ? { country } : {}),
       ...(annualRevenue ? { annualRevenue } : {}),
+      ...(businessAddress ? { businessAddress } : {}),
+      ...(googleMapsUrl ? { googleMapsUrl } : {}),
     };
+
+    const tenantUpdatePayload: Record<string, unknown> = {
+      business_segment: segment,
+      timezone,
+      crm_preferences: mergedCrmPrefs,
+    };
+    if (businessAddress !== undefined) tenantUpdatePayload.business_address = businessAddress || null;
+    if (googleMapsUrl !== undefined) tenantUpdatePayload.google_maps_url = googleMapsUrl || null;
 
     await Promise.all([
       ctx.admin
@@ -376,11 +401,7 @@ export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSche
         .eq("id", ctx.workspaceId),
       ctx.admin
         .from("tenants")
-        .update({
-          business_segment: segment,
-          timezone,
-          crm_preferences: mergedCrmPrefs,
-        })
+        .update(tenantUpdatePayload)
         .eq("id", ctx.tenantId),
       ctx.admin
         .from("onboarding_workspace_state")
@@ -389,6 +410,30 @@ export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSche
         })
         .eq("workspace_id", ctx.workspaceId),
     ]);
+
+    if (businessAddress || googleMapsUrl) {
+      const { data: agents } = await ctx.admin
+        .from("ai_agents")
+        .select("id, empresa_info")
+        .eq("tenant_id", ctx.tenantId);
+      for (const ag of agents || []) {
+        const prev =
+          ag.empresa_info && typeof ag.empresa_info === "object" && !Array.isArray(ag.empresa_info)
+            ? (ag.empresa_info as Record<string, unknown>)
+            : {};
+        await ctx.admin
+          .from("ai_agents")
+          .update({
+            empresa_info: {
+              ...prev,
+              ...(businessAddress ? { localizacao: businessAddress } : {}),
+              ...(googleMapsUrl ? { google_maps_url: googleMapsUrl } : {}),
+            },
+          })
+          .eq("id", ag.id)
+          .eq("tenant_id", ctx.tenantId);
+      }
+    }
 
     const unlockedBadge = await markStepCompletedServer(ctx, "welcome", personalizationPayload);
     const snapshot = await buildOnboardingSnapshot(ctx);

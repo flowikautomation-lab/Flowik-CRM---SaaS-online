@@ -57,7 +57,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   const { data: sess } = await admin.from("whatsapp_sessions").select("id, tenant_id").eq("session_name", session).maybeSingle();
   if (!sess?.tenant_id) return json({ ok: true, shouldReply: false, skipReason: "session_not_registered", handoverMessage: "" });
 
-  const { data: tenant } = await admin.from("tenants").select("id, organization_id, nome, plano, timezone, ia_ativa, ia_prompt").eq("id", sess.tenant_id).single();
+  const { data: tenant } = await admin.from("tenants").select("id, organization_id, nome, plano, timezone, ia_ativa, ia_prompt, business_address, google_maps_url, crm_preferences").eq("id", sess.tenant_id).single();
   if (!tenant) return json({ ok: true, shouldReply: false, skipReason: "tenant_not_found", handoverMessage: "" });
 
   const { data: idemRaw, error: idemErr } = await admin.rpc("reserve_automation_idempotency", {
@@ -132,7 +132,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     }
   }
 
-  let aq = admin.from("ai_agents").select("id, nome, personalidade, prompt").eq("tenant_id", tenant.id).eq("ativo", true);
+  let aq = admin.from("ai_agents").select("id, nome, personalidade, prompt, empresa_info").eq("tenant_id", tenant.id).eq("ativo", true);
   aq = selectedAgentId ? aq.eq("id", selectedAgentId) : aq.order("criado_em", { ascending: true });
   const { data: aRows } = await aq.limit(1);
   const agent = aRows?.[0] ?? null;
@@ -146,6 +146,12 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   ]);
 
   const parts = [`Empresa/Workspace: ${tenant.nome}`, `Fuso horário: ${tenant.timezone || "America/Sao_Paulo"}`, `Agente: ${agent?.nome || "Assistente Comercial"}`];
+  const empInfo = (agent?.empresa_info && typeof agent.empresa_info === "object" && !Array.isArray(agent.empresa_info) ? agent.empresa_info : {}) as Record<string, unknown>;
+  const prefLoc = ((tenant.crm_preferences as Record<string, unknown> | null)?.business_location || {}) as Record<string, unknown>;
+  const bizAddress = str(tenant.business_address || prefLoc.address || empInfo.localizacao, 300);
+  const bizMapsUrl = str(tenant.google_maps_url || prefLoc.google_maps_url || empInfo.google_maps_url, 500);
+  if (bizAddress) parts.push(`Endereço do negócio: ${bizAddress}`);
+  if (bizMapsUrl) parts.push(`Link do Google Maps: ${bizMapsUrl} (IMPORTANTE: sempre que o cliente pedir endereço, localização ou como chegar, envie exatamente este link do Google Maps.)`);
   if (agent?.personalidade) parts.push(`Personalidade/Tom: ${str(agent.personalidade, 600)}`);
   if (agent?.prompt) parts.push(`Instruções do workspace: ${str(agent.prompt, 2500)}`);
   else if (tenant.ia_prompt) parts.push(`Instruções do workspace: ${str(tenant.ia_prompt, 2500)}`);

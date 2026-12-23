@@ -33,6 +33,7 @@ import {
   CreditCard,
   ExternalLink,
   Eye,
+  MapPin,
   Play,
   Volume1,
   Volume2,
@@ -196,6 +197,8 @@ export function ConfiguracoesPage() {
     readLocalNotificationPrefs()
   )
   const [locPrefs, setLocPrefs] = useState<LocalizationPrefs>(DEFAULT_LOCALIZATION)
+  const [businessAddress, setBusinessAddress] = useState('')
+  const [googleMapsUrl, setGoogleMapsUrl] = useState('')
 
   // Uso / Plano / Billing
   const [contactsCount, setContactsCount] = useState(0)
@@ -236,6 +239,13 @@ export function ConfiguracoesPage() {
           dateFormat: l.dateFormat ?? DEFAULT_LOCALIZATION.dateFormat,
         })
       }
+      const savedLoc = prefs.business_location as { address?: string; google_maps_url?: string } | undefined
+      const tenantAny = currentTenant as unknown as {
+        business_address?: string | null
+        google_maps_url?: string | null
+      }
+      setBusinessAddress(tenantAny.business_address || savedLoc?.address || '')
+      setGoogleMapsUrl(tenantAny.google_maps_url || savedLoc?.google_maps_url || '')
 
       const [mRes, cRes, msgRes, pRes] = await Promise.all([
         supabase
@@ -360,26 +370,68 @@ export function ConfiguracoesPage() {
     try {
       const currentPrefs = (currentTenant.crm_preferences || {}) as Record<string, unknown>
       writeLocalNotificationPrefs(notifPrefs)
-      const { error } = await (
-        supabase as unknown as {
-          from: (t: string) => {
-            update: (v: Record<string, unknown>) => {
-              eq: (c: string, val: string) => Promise<{ error: { message: string } | null }>
-            }
+      const cleanAddress = businessAddress.trim()
+      const cleanMapsUrl = googleMapsUrl.trim()
+      if (cleanMapsUrl && !/^https?:\/\//i.test(cleanMapsUrl)) {
+        toast.error('Informe um link válido do Google Maps começando com https://')
+        setSaving(false)
+        return
+      }
+      const baseUpdate: Record<string, unknown> = {
+        nome: workspaceName.trim() || currentTenant.nome,
+        crm_preferences: {
+          ...currentPrefs,
+          notifications: notifPrefs,
+          localization: locPrefs,
+          business_location: {
+            address: cleanAddress || null,
+            google_maps_url: cleanMapsUrl || null,
+          },
+        },
+      }
+      const extendedUpdate: Record<string, unknown> = {
+        ...baseUpdate,
+        business_address: cleanAddress || null,
+        google_maps_url: cleanMapsUrl || null,
+      }
+      const tbl = supabase as unknown as {
+        from: (t: string) => {
+          update: (v: Record<string, unknown>) => {
+            eq: (c: string, val: string) => Promise<{ error: { message: string } | null }>
           }
         }
-      )
-        .from('tenants')
-        .update({
-          nome: workspaceName.trim() || currentTenant.nome,
-          crm_preferences: {
-            ...currentPrefs,
-            notifications: notifPrefs,
-            localization: locPrefs,
-          },
-        })
-        .eq('id', currentTenant.id)
+      }
+      let { error } = await tbl.from('tenants').update(extendedUpdate).eq('id', currentTenant.id)
+      if (error && /column .* does not exist/i.test(error.message || '')) {
+        const retry = await tbl.from('tenants').update(baseUpdate).eq('id', currentTenant.id)
+        error = retry.error
+      }
       if (error) throw error
+
+      // Sync address & Google Maps link into active AI agents' empresa_info
+      if (cleanAddress || cleanMapsUrl) {
+        const { data: agentRows } = await supabase
+          .from('ai_agents')
+          .select('id, empresa_info')
+          .eq('tenant_id', currentTenant.id)
+        for (const ag of agentRows || []) {
+          const prevInfo =
+            ag.empresa_info && typeof ag.empresa_info === 'object' && !Array.isArray(ag.empresa_info)
+              ? (ag.empresa_info as Record<string, unknown>)
+              : {}
+          await supabase
+            .from('ai_agents')
+            .update({
+              empresa_info: {
+                ...prevInfo,
+                ...(cleanAddress ? { localizacao: cleanAddress } : {}),
+                ...(cleanMapsUrl ? { google_maps_url: cleanMapsUrl } : {}),
+              },
+            })
+            .eq('id', ag.id)
+            .eq('tenant_id', currentTenant.id)
+        }
+      }
       await refreshTenants()
       toast.success('Configurações salvas com sucesso.')
     } catch (err) {
@@ -1063,82 +1115,146 @@ export function ConfiguracoesPage() {
 
       {/* Tab 6: Localização */}
       {tab === 'localizacao' && (
-        <FintechCard className="max-w-4xl space-y-5">
-          <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
-            Preferências regionais
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-medium text-[var(--crm-text)]">Idioma</label>
-              <select
-                value={locPrefs.language}
-                onChange={(e) =>
-                  setLocPrefs((l) => ({
-                    ...l,
-                    language: e.target.value as 'pt-BR' | 'en' | 'es',
-                  }))
-                }
-                className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
-              >
-                <option value="pt-BR">Português (Brasil)</option>
-                <option value="en">English</option>
-                <option value="es">Español</option>
-              </select>
+        <div className="space-y-5 max-w-4xl">
+          <FintechCard className="space-y-5">
+            <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+              Preferências regionais
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="block text-[13px] font-medium text-[var(--crm-text)]">Idioma</label>
+                <select
+                  value={locPrefs.language}
+                  onChange={(e) =>
+                    setLocPrefs((l) => ({
+                      ...l,
+                      language: e.target.value as 'pt-BR' | 'en' | 'es',
+                    }))
+                  }
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
+                >
+                  <option value="pt-BR">Português (Brasil)</option>
+                  <option value="en">English</option>
+                  <option value="es">Español</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[13px] font-medium text-[var(--crm-text)]">
+                  Fuso horário
+                </label>
+                <select
+                  value={locPrefs.timezone}
+                  onChange={(e) => setLocPrefs((l) => ({ ...l, timezone: e.target.value }))}
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
+                >
+                  <option value="America/Sao_Paulo">America/Sao_Paulo (Brasília)</option>
+                  <option value="America/Manaus">America/Manaus</option>
+                  <option value="America/Fortaleza">America/Fortaleza</option>
+                  <option value="America/New_York">America/New_York</option>
+                  <option value="Europe/Lisbon">Europe/Lisbon</option>
+                  <option value="UTC">UTC</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[13px] font-medium text-[var(--crm-text)]">Moeda</label>
+                <select
+                  value={locPrefs.currency}
+                  onChange={(e) =>
+                    setLocPrefs((l) => ({ ...l, currency: e.target.value as 'BRL' | 'USD' | 'EUR' }))
+                  }
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
+                >
+                  <option value="BRL">Real (R$)</option>
+                  <option value="USD">Dólar (US$)</option>
+                  <option value="EUR">Euro (€)</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[13px] font-medium text-[var(--crm-text)]">
+                  Formato de data
+                </label>
+                <select
+                  value={locPrefs.dateFormat}
+                  onChange={(e) =>
+                    setLocPrefs((l) => ({
+                      ...l,
+                      dateFormat: e.target.value as 'dd/MM/yyyy' | 'MM/dd/yyyy',
+                    }))
+                  }
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
+                >
+                  <option value="dd/MM/yyyy">DD/MM/AAAA</option>
+                  <option value="MM/dd/yyyy">MM/DD/AAAA</option>
+                </select>
+              </div>
+            </div>
+          </FintechCard>
+
+          <FintechCard className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[var(--crm-accent-soft)] text-[var(--crm-accent)] flex items-center justify-center shrink-0">
+                  <MapPin className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                    Localização do negócio e Google Maps
+                  </h2>
+                  <p className="text-[12.5px] text-[var(--crm-text-muted)]">
+                    Quando um cliente perguntar o endereço ou como chegar, o agente de IA envia automaticamente este link do Google Maps.
+                  </p>
+                </div>
+              </div>
+              {googleMapsUrl.trim() && /^https?:\/\//i.test(googleMapsUrl.trim()) && (
+                <a
+                  href={googleMapsUrl.trim()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12px] font-medium text-[var(--crm-text)] hover:bg-[var(--crm-surface-3)] transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Testar no Google Maps</span>
+                </a>
+              )}
             </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-medium text-[var(--crm-text)]">
-                Fuso horário
-              </label>
-              <select
-                value={locPrefs.timezone}
-                onChange={(e) => setLocPrefs((l) => ({ ...l, timezone: e.target.value }))}
-                className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
-              >
-                <option value="America/Sao_Paulo">America/Sao_Paulo (Brasília)</option>
-                <option value="America/Manaus">America/Manaus</option>
-                <option value="America/Fortaleza">America/Fortaleza</option>
-                <option value="America/New_York">America/New_York</option>
-                <option value="Europe/Lisbon">Europe/Lisbon</option>
-                <option value="UTC">UTC</option>
-              </select>
-            </div>
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <label htmlFor="business-address-input" className="block text-[13px] font-medium text-[var(--crm-text)]">
+                  Endereço completo do negócio
+                </label>
+                <input
+                  id="business-address-input"
+                  type="text"
+                  value={businessAddress}
+                  onChange={(e) => setBusinessAddress(e.target.value)}
+                  placeholder="Ex.: Av. Paulista, 1000, Sala 42 - Bela Vista, São Paulo - SP"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-medium text-[var(--crm-text)]">Moeda</label>
-              <select
-                value={locPrefs.currency}
-                onChange={(e) =>
-                  setLocPrefs((l) => ({ ...l, currency: e.target.value as 'BRL' | 'USD' | 'EUR' }))
-                }
-                className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
-              >
-                <option value="BRL">Real (R$)</option>
-                <option value="USD">Dólar (US$)</option>
-                <option value="EUR">Euro (€)</option>
-              </select>
+              <div className="space-y-1.5">
+                <label htmlFor="google-maps-url-input" className="block text-[13px] font-medium text-[var(--crm-text)]">
+                  Link do Google Maps
+                </label>
+                <input
+                  id="google-maps-url-input"
+                  type="url"
+                  value={googleMapsUrl}
+                  onChange={(e) => setGoogleMapsUrl(e.target.value)}
+                  placeholder="https://maps.google.com/?q=..."
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+                />
+                <p className="text-[11.5px] text-[var(--crm-text-subtle)]">
+                  Cole o link de compartilhamento do Google Maps (ex.: https://maps.app.goo.gl/... ou https://maps.google.com/...).
+                </p>
+              </div>
             </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-medium text-[var(--crm-text)]">
-                Formato de data
-              </label>
-              <select
-                value={locPrefs.dateFormat}
-                onChange={(e) =>
-                  setLocPrefs((l) => ({
-                    ...l,
-                    dateFormat: e.target.value as 'dd/MM/yyyy' | 'MM/dd/yyyy',
-                  }))
-                }
-                className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] cursor-pointer"
-              >
-                <option value="dd/MM/yyyy">DD/MM/AAAA</option>
-                <option value="MM/dd/yyyy">MM/DD/AAAA</option>
-              </select>
-            </div>
-          </div>
-        </FintechCard>
+          </FintechCard>
+        </div>
       )}
     </div>
   )

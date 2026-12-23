@@ -120,6 +120,10 @@ export function StepWelcome({
   setTimezone,
   language,
   setLanguage,
+  businessAddress = "",
+  setBusinessAddress,
+  googleMapsUrl = "",
+  setGoogleMapsUrl,
   copy,
   canMutate,
   subtitleOverride,
@@ -137,6 +141,10 @@ export function StepWelcome({
   setTimezone: (v: string) => void;
   language: Locale;
   setLanguage: (v: Locale) => void;
+  businessAddress?: string;
+  setBusinessAddress?: (v: string) => void;
+  googleMapsUrl?: string;
+  setGoogleMapsUrl?: (v: string) => void;
   copy: OnboardingCopy;
   canMutate: boolean;
   subtitleOverride?: string;
@@ -266,6 +274,63 @@ export function StepWelcome({
               <option value="UTC" className="bg-[#14161F]">UTC</option>
             </select>
           </AnimatedField>
+
+          <div className="pt-2 space-y-3 border-t border-[#272835]">
+            <AnimatedField
+              label={
+                language === "en"
+                  ? "Business address (optional)"
+                  : language === "es"
+                  ? "Dirección del negocio (opcional)"
+                  : "Endereço do negócio (opcional)"
+              }
+              htmlFor="onb-business-address"
+            >
+              <input
+                id="onb-business-address"
+                type="text"
+                disabled={!canMutate}
+                value={businessAddress}
+                onChange={(e) => setBusinessAddress?.(e.target.value)}
+                placeholder={
+                  language === "en"
+                    ? "Street, number, city..."
+                    : language === "es"
+                    ? "Calle, número, ciudad..."
+                    : "Ex.: Av. Paulista, 1000 - São Paulo, SP"
+                }
+                className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none"
+              />
+            </AnimatedField>
+
+            <AnimatedField
+              label={
+                language === "en"
+                  ? "Google Maps link (optional)"
+                  : language === "es"
+                  ? "Enlace de Google Maps (opcional)"
+                  : "Link do Google Maps (opcional)"
+              }
+              htmlFor="onb-google-maps"
+            >
+              <input
+                id="onb-google-maps"
+                type="url"
+                disabled={!canMutate}
+                value={googleMapsUrl}
+                onChange={(e) => setGoogleMapsUrl?.(e.target.value)}
+                placeholder="https://maps.google.com/?q=..."
+                className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none"
+              />
+            </AnimatedField>
+            <p className="text-[11px] text-[#808897]">
+              {language === "en"
+                ? "When a lead asks for your location, your AI agent will share this Google Maps link."
+                : language === "es"
+                ? "Si un cliente pide la ubicación, tu agente IA enviará este enlace de Google Maps."
+                : "Se um cliente pedir sua localização, o agente de IA envia este link do Google Maps automaticamente."}
+            </p>
+          </div>
         </StepBlockItem>
       </StepBlockStagger>
     );
