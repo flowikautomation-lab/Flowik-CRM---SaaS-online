@@ -282,7 +282,6 @@ export async function POST(req: NextRequest) {
           currency: normalizedCurrency,
         },
         subscription_data: {
-          trial_period_days: PLAN_PRICING_MATRIX[planSlug].trialDays,
           metadata: {
             user_id: user.id,
             organization_id: organizationId,
@@ -293,7 +292,7 @@ export async function POST(req: NextRequest) {
             currency: normalizedCurrency,
           },
         },
-        success_url: `${origin}/onboarding?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+        success_url: `${origin}/crm/assinatura-ativa?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${origin}/crm/configuracoes?tab=billing&checkout=canceled`,
       });
 

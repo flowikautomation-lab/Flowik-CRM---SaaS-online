@@ -1,5 +1,5 @@
 import React, { Component, Suspense, lazy, useEffect, type ReactNode } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
@@ -64,6 +64,9 @@ const ActivitiesPage = lazy(() =>
 const EquipePage = lazy(() =>
   import('@/pages/EquipePage').then((m) => ({ default: m.EquipePage }))
 )
+const AssinaturaAtivaPage = lazy(() =>
+  import('@/pages/AssinaturaAtivaPage').then((m) => ({ default: m.AssinaturaAtivaPage }))
+)
 
 const queryClient = new QueryClient()
 
@@ -122,6 +125,7 @@ function RedirectToNextOnboarding() {
 function RequireOnboarding({ children }: { children: React.ReactNode }) {
   const { user, profile, loading: authLoading } = useAuth()
   const { tenants, currentTenant, loading: tenantLoading } = useTenant()
+  const location = useLocation()
 
   if (authLoading || tenantLoading) {
     return <ShellSkeleton />
@@ -131,7 +135,10 @@ function RequireOnboarding({ children }: { children: React.ReactNode }) {
     return <RedirectToLandingLogin />
   }
 
-  if (!profile?.is_super_admin) {
+  const isPostCheckoutRoute =
+    location.pathname === '/assinatura-ativa' || location.pathname.startsWith('/assinatura-ativa/')
+
+  if (!profile?.is_super_admin && !isPostCheckoutRoute) {
     const onboardingCompleted = Boolean(
       profile?.onboarding_concluido_em || currentTenant?.onboarding_completed
     )
@@ -216,6 +223,7 @@ export function App() {
                     <Route path="/campanhas" element={<Navigate to="/dashboard" replace />} />
                     <Route path="/consumo" element={<RequirePage slug="consumo"><ConsumoPage /></RequirePage>} />
                     <Route path="/assistente" element={<RequirePage slug="assistente"><OSIntelligencePage /></RequirePage>} />
+                    <Route path="/assinatura-ativa" element={<AssinaturaAtivaPage />} />
                     <Route path="/configuracoes" element={<RequirePage slug="configuracoes"><ConfiguracoesPage /></RequirePage>} />
                     <Route
                       path="/admin"

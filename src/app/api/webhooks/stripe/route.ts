@@ -498,6 +498,7 @@ export async function POST(req: NextRequest) {
           .update({
             is_active: isActive,
             plan_status: latestSub.status,
+            ...(latestSub.status === "active" ? { onboarding_completed: true } : {}),
             ...(latestSub.stripe_customer_id
               ? { stripe_customer_id: latestSub.stripe_customer_id }
               : {}),
@@ -550,6 +551,32 @@ export async function POST(req: NextRequest) {
       .from("webhook_events")
       .update({ processing_status: "processed", processed_at: new Date().toISOString() })
       .eq("stripe_event_id", event.id);
+
+    // Non-fatal forward of the verified raw body + original stripe-signature to n8n billing workflow
+    const explicitN8nStripeUrl = (readServerEnv("N8N_STRIPE_WEBHOOK_URL") || "").trim();
+    const n8nBaseUrl = (readServerEnv("N8N_WEBHOOK_BASE_URL") || "").trim().replace(/\/+$/, "");
+    const n8nStripeTarget =
+      explicitN8nStripeUrl || (n8nBaseUrl ? `${n8nBaseUrl}/webhook/stripe-billing-events` : "");
+    if (n8nStripeTarget && /^https?:\/\//i.test(n8nStripeTarget)) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      try {
+        await fetch(n8nStripeTarget, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "stripe-signature": signature,
+            "x-flowik-forwarded-by": "next-stripe-webhook",
+          },
+          body: rawBody,
+          signal: controller.signal,
+        });
+      } catch (fwdErr) {
+        console.warn("Non-fatal n8n Stripe webhook forward failed:", fwdErr);
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
 
     return NextResponse.json({ received: true });
   } catch (err) {
