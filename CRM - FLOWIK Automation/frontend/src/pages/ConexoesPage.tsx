@@ -325,7 +325,10 @@ export function ConexoesPage() {
     toast.success(`${label} copiada.`)
   }
 
-  const activeSessions = sessions.filter((s) => s.status !== 'disconnected')
+  const activeSessions = sessions.filter(
+    (s) => s.status === 'connected' || s.status === 'connecting'
+  )
+  const connectedCount = sessions.filter((s) => s.status === 'connected').length
   const primarySession = activeSessions[0] ?? null
   const primaryStatus: WhatsAppServerStatus = primarySession?.status ?? 'disconnected'
   const primaryBadge = MANAGED_STATUS_STYLE[primaryStatus]
@@ -364,7 +367,7 @@ export function ConexoesPage() {
           </h2>
           {planLimit && (
             <span className="text-[13px] text-[var(--crm-text-muted)] tabular-nums">
-              {planLimit.activeNumbers} de {planLimit.maxNumbers} números ativos
+              {connectedCount} de {planLimit.maxNumbers} números ativos
             </span>
           )}
         </div>

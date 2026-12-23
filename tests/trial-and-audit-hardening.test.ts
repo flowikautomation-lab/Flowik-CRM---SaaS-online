@@ -22,21 +22,26 @@ describe("Trial Enforcement, 503 Prevention, and Audio/Avatar Audit Hardening", 
     expect(eff.maxRpm).toBe(10);
   });
 
-  it("allows only WhatsApp during trial and blocks all other integrations server-side", () => {
-    const waAllowed = evaluateIntegrationAccess({
-      planSlug: "start",
-      role: "owner",
-      channel: "whatsapp_waha",
-      isMutation: true,
-      isTrial: true,
-    });
-    expect(waAllowed.allowed).toBe(true);
-
+  it("allows WhatsApp, Google Calendar, Google Sheets, and Webhooks during trial and blocks remaining integrations server-side", () => {
     for (const ch of [
+      "whatsapp_waha",
+      "whatsapp_meta",
       "google_calendar",
       "google_sheets",
-      "notion",
       "webhooks",
+    ] as const) {
+      const allowed = evaluateIntegrationAccess({
+        planSlug: "start",
+        role: "owner",
+        channel: ch,
+        isMutation: true,
+        isTrial: true,
+      });
+      expect(allowed.allowed).toBe(true);
+    }
+
+    for (const ch of [
+      "notion",
       "telegram",
       "instagram_direct",
       "facebook_messenger",

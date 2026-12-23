@@ -126,4 +126,13 @@ describe("Onboarding Phase 2 — Quality Tiers, WebGL Fallback, 3D Isolation & A
       Object.keys(onboardingPtBR.sceneA11y).sort()
     );
   });
+
+  it("never imports detect-gpu or triggers external unpkg.com fetches (CSP-safe)", () => {
+    const qtSrc = fs.readFileSync(
+      path.resolve(__dirname, "../src/lib/onboarding/quality-tier.ts"),
+      "utf8"
+    );
+    expect(qtSrc).not.toContain('import("detect-gpu")');
+    expect(qtSrc).not.toContain("unpkg.com");
+  });
 });

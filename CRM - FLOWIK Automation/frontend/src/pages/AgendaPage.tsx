@@ -18,7 +18,6 @@ import {
 import { ptBR } from 'date-fns/locale'
 import { supabase } from '@/lib/supabase'
 import { useTenant } from '@/contexts/TenantContext'
-import { useAccess } from '@/contexts/AccessContext'
 import type { Tables } from '@/types/database'
 import { toast } from 'sonner'
 import {
@@ -112,7 +111,6 @@ function AgendaSkeleton() {
 
 export function AgendaPage() {
   const { currentTenant } = useTenant()
-  const { access } = useAccess()
   const navigate = useNavigate()
   const [view, setView] = useState<'mes' | 'semana' | 'lista'>('mes')
   const [refDate, setRefDate] = useState(new Date())
@@ -133,11 +131,6 @@ export function AgendaPage() {
 
   const loadGoogleCalendarStatus = async () => {
     if (!currentTenant?.organization_id) return
-    if (access?.acesso === 'trial' && !access?.is_super_admin) {
-      setGoogleCalConnected(false)
-      setGoogleCalEmail(null)
-      return
-    }
     try {
       const res = await fetch('/api/integrations/channels', {
         cache: 'no-store',

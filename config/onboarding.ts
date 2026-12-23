@@ -212,11 +212,21 @@ export const ONBOARDING_REWARD_CONFIG = {
   sandboxMaxCreditsPerWorkspace: 10,
 } as const;
 
-export function getVisibleStepsForPlan(planSlug: CanonicalPlanSlug): OnboardingStepDefinition[] {
-  return ONBOARDING_STEPS.filter((step) => {
-    if (!step.isBonus) return true;
-    return planMeetsMinimum(planSlug, step.minimumPlan);
-  });
+/**
+ * Streamlined active onboarding wizard steps (6 steps total: welcome -> whatsapp -> knowledge -> qualification -> funnel -> team).
+ * Removed sandbox & launch screens so completing or skipping `team` sends users straight to `/crm/dashboard`.
+ */
+export const ACTIVE_ONBOARDING_STEP_KEYS: readonly OnboardingStepKey[] = [
+  "welcome",
+  "whatsapp",
+  "knowledge",
+  "qualification",
+  "funnel",
+  "team",
+] as const;
+
+export function getVisibleStepsForPlan(_planSlug: CanonicalPlanSlug): OnboardingStepDefinition[] {
+  return ACTIVE_ONBOARDING_STEP_KEYS.map((key) => getStepDefinition(key));
 }
 
 export function getStepDefinition(stepKey: OnboardingStepKey): OnboardingStepDefinition {

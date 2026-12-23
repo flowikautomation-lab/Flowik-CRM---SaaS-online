@@ -8,12 +8,14 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type GoogleOAuthApp = "google_calendar" | "google_sheets";
+export type GoogleOAuthReturnTo = "/crm/integracoes" | "/onboarding";
 
 export interface GoogleOAuthState {
   organizationId: string;
   tenantId: string | null;
   userId: string;
   app: GoogleOAuthApp;
+  returnTo?: GoogleOAuthReturnTo;
   ts: number;
 }
 

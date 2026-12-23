@@ -666,6 +666,14 @@ export const INTEGRATION_PLAN_ACCESS: Record<IntegrationAppKey, IntegrationPlanR
   webmotors: { minimumPlan: "professional", availability: "coming_soon" },
 };
 
+export const TRIAL_ALLOWED_INTEGRATIONS: ReadonlySet<IntegrationAppKey> = new Set([
+  "whatsapp_waha",
+  "whatsapp_meta",
+  "google_calendar",
+  "google_sheets",
+  "webhooks",
+]);
+
 export function evaluateIntegrationAccess(input: {
   planSlug: string | null | undefined;
   role: OrganizationRole | null | undefined;
@@ -693,14 +701,32 @@ export function evaluateIntegrationAccess(input: {
     };
   }
 
-  if (input.isTrial === true && input.channel !== "whatsapp_waha" && input.channel !== "whatsapp_meta") {
+  if (input.isTrial === true) {
+    if (!TRIAL_ALLOWED_INTEGRATIONS.has(input.channel)) {
+      return {
+        allowed: false,
+        httpStatus: 403,
+        code: "plan_required",
+        minimumPlan: rule.minimumPlan,
+        reason:
+          "Durante o período de teste gratuito, WhatsApp, Google Calendar, Google Sheets e Webhooks estão liberados. Assine um plano para conectar esta integração.",
+      };
+    }
+
+    if (input.isMutation && input.role !== "owner" && input.role !== "admin") {
+      return {
+        allowed: false,
+        httpStatus: 403,
+        code: "role_forbidden",
+        minimumPlan: rule.minimumPlan,
+        reason: "Somente Owner e Admin podem conectar, editar ou desconectar integrações.",
+      };
+    }
+
     return {
-      allowed: false,
-      httpStatus: 403,
-      code: "plan_required",
+      allowed: true,
+      httpStatus: 200,
       minimumPlan: rule.minimumPlan,
-      reason:
-        "Durante o período de teste gratuito, apenas o WhatsApp está liberado. Assine um plano para conectar esta integração.",
     };
   }
 

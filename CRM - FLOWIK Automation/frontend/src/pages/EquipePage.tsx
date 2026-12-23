@@ -140,9 +140,16 @@ export function EquipePage() {
   const [savingTeam, setSavingTeam] = useState(false)
 
   const isOwnerOrSuper = Boolean(profile?.is_super_admin || currentRole === 'owner')
+  const isTrial = access?.acesso === 'trial' && !profile?.is_super_admin
+  const TRIAL_MAX_INVITES = 2
   const planKey = (access?.plano || 'starter').toLowerCase()
   const planMeta = PLAN_MAX_USERS[planKey] || PLAN_MAX_USERS.starter
-  const seatLimitReached = !profile?.is_super_admin && members.length >= planMeta.maxUsers
+  const nonOwnerMembersCount = members.filter((m) => m.role !== 'owner').length
+  const pendingInvitesCount = invites.filter((i) => i.status === 'pending').length
+  const trialInvitesUsed = nonOwnerMembersCount + pendingInvitesCount
+  const seatLimitReached = isTrial
+    ? trialInvitesUsed >= TRIAL_MAX_INVITES
+    : !profile?.is_super_admin && members.length + pendingInvitesCount >= planMeta.maxUsers
 
   const loadAll = useCallback(async () => {
     if (!currentTenant) return
@@ -402,7 +409,7 @@ export function EquipePage() {
       {!canManageWorkspace && (
         <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-4 py-3 flex items-center gap-2.5 text-[13px] text-[var(--crm-text-muted)]">
           <Eye className="w-4 h-4 shrink-0" />
-          <span>Modo visualização — somente Owner e Admin gerenciam convites, permissões e equipes.</span>
+          <span>Modo visualização: somente Owner e Admin gerenciam convites, permissões e equipes.</span>
         </div>
       )}
 
@@ -428,11 +435,30 @@ export function EquipePage() {
                     Convidar colaborador
                   </h2>
                   <p className="text-[13px] text-[var(--crm-text-muted)] tabular-nums">
-                    {members.length} de {planMeta.maxUsers} assentos utilizados no plano {planMeta.label}. Você paga a assinatura pela empresa.
+                    {isTrial
+                      ? `Plano Trial: ${trialInvitesUsed} de ${TRIAL_MAX_INVITES} convites utilizados. Assine um plano para liberar mais usuários.`
+                      : `${members.length} de ${planMeta.maxUsers} assentos utilizados no plano ${planMeta.label}. Você paga a assinatura pela empresa.`}
                   </p>
                 </div>
-                {seatLimitReached && <StatusBadge tone="warning">Limite atingido</StatusBadge>}
+                <div className="flex items-center gap-2">
+                  {isTrial && <StatusBadge tone="info">Plano Trial: até 2 convites</StatusBadge>}
+                  {seatLimitReached && <StatusBadge tone="warning">Limite atingido</StatusBadge>}
+                </div>
               </div>
+
+              {isTrial && seatLimitReached && (
+                <div className="rounded-xl border border-[rgba(255,189,76,0.35)] bg-[var(--crm-warning-soft)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[var(--crm-warning)]">
+                  <span>
+                    Você atingiu o limite de 2 convites do período de teste gratuito. Assine um plano para adicionar mais membros.
+                  </span>
+                  <a
+                    href="/crm/configuracoes?tab=billing"
+                    className="font-semibold underline underline-offset-2 whitespace-nowrap"
+                  >
+                    Ver planos
+                  </a>
+                </div>
+              )}
 
               <form onSubmit={handleInvite} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

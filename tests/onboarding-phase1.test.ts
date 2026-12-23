@@ -49,15 +49,16 @@ describe("Onboarding Phase 1 (Config, i18n, Gamification & Server Security)", ()
     expect(ONBOARDING_REWARD_CONFIG.sandboxMaxCreditsPerWorkspace).toBe(10);
   });
 
-  it("shows bonus steps only for Professional and Business plans", () => {
+  it("returns the streamlined 6-step active onboarding flow for all plans (no sandbox/launch/bonus)", () => {
     const startSteps = getVisibleStepsForPlan("start");
     const proSteps = getVisibleStepsForPlan("professional");
     const bizSteps = getVisibleStepsForPlan("business");
 
-    expect(startSteps.some((s) => s.isBonus)).toBe(false);
-    expect(proSteps.some((s) => s.key === "bonus_flows")).toBe(true);
-    expect(proSteps.some((s) => s.key === "bonus_hours")).toBe(true);
-    expect(bizSteps.length).toBe(10);
+    const expectedKeys = ["welcome", "whatsapp", "knowledge", "qualification", "funnel", "team"];
+    expect(startSteps.map((s) => s.key)).toEqual(expectedKeys);
+    expect(proSteps.map((s) => s.key)).toEqual(expectedKeys);
+    expect(bizSteps.map((s) => s.key)).toEqual(expectedKeys);
+    expect(startSteps.some((s) => s.key === "sandbox" || s.key === "launch")).toBe(false);
   });
 
   it("enforces owner/admin-only onboarding mutation permissions via config/access.ts", () => {

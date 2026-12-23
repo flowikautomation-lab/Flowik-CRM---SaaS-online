@@ -290,7 +290,7 @@ export function ActivitiesPage() {
     <div className="p-4 sm:p-6 lg:p-7 max-w-[1440px] mx-auto space-y-5">
       <PageHeader
         title="Activities"
-        subtitle="Central de transbordo humano — leads em que a IA precisa de ajuda ou não soube responder"
+        subtitle="Central de transbordo humano: leads em que a IA precisa de ajuda ou não soube responder"
         actions={
           <FintechButton variant="contrast" onClick={() => setModalOpen(true)} className="w-full sm:w-auto">
             <Plus className="w-4 h-4" />

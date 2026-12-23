@@ -131,7 +131,7 @@ export const onboardingEn = {
         STARTING: "Starting secure session...",
         SCAN_QR_CODE: "Ready to scan",
         WORKING: "Connected & verified on server",
-        FAILED: "Session error — generate a new QR",
+        FAILED: "Session error: generate a new QR",
       },
       riskTitle: "Transparency about QR Web connection (WAHA)",
       riskBody:
@@ -172,7 +172,7 @@ export const onboardingEn = {
       },
       faqLabel: "Quick FAQs (optional, one per line)",
       faqPlaceholder:
-        "How fast is setup? — Live in under 10 minutes.\nDo you offer a trial? — Yes, a 3-day free trial up to 50 leads.",
+        "How fast is setup? Live in under 10 minutes.\nDo you offer a trial? Yes, a 3-day free trial up to 50 leads.",
       uploadLabel: "Upload PDF document (max 5 MB, verified server-side)",
       uploadButton: "Upload PDF to Orb",
       uploadSuccess: "PDF verified and absorbed by the Knowledge Orb!",
@@ -358,7 +358,7 @@ export const onboardingEn = {
     high: "High · 3D + Bloom",
     medium: "Medium · Light 3D",
     low: "Low · 2D eco mode",
-    noWebglNotice: "WebGL unavailable or reduced motion active — running smooth 2D mode.",
+    noWebglNotice: "WebGL unavailable or reduced motion active. Running smooth 2D mode.",
   },
   sceneA11y: {
     flo: "Flo 3D mascot interactively guiding the current onboarding step.",

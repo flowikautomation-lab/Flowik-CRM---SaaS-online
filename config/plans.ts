@@ -39,12 +39,15 @@ export function getAssistantWeeklyCharLimit(
   return ASSISTANT_WEEKLY_CHAR_LIMITS[canonical];
 }
 
+export const TRIAL_MAX_INVITES = 2;
+
 export const TRIAL_LIMITS = {
   durationDays: 3,
   maxAiCredits: 50,
   maxLeads: 50,
   maxWhatsappMessages: 50,
-  maxUsers: 2,
+  maxUsers: 3, // 1 owner + up to 2 invited members
+  maxInvites: TRIAL_MAX_INVITES,
   maxPipelines: 1,
   maxWhatsappNumbers: 1,
   onExpireMode: "read_only" as const,

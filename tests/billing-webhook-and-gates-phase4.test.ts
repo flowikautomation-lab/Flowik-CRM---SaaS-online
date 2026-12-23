@@ -67,7 +67,7 @@ describe("Fase 4 — Multi-gateway billing Edge Functions & realtime trial gates
     );
     expect(gate).toContain("framer-motion");
     expect(gate).toContain("useReducedMotion");
-    expect(gate).toContain("blur-[3px]");
+    expect(gate).toContain("backdrop-blur-[8px]");
     expect(gate).toContain("Assinar plano e desbloquear");
     expect(gate).toContain("Voltar ao Dashboard");
 

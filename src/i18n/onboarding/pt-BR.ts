@@ -129,7 +129,7 @@ export const onboardingPtBR = {
         STARTING: "Iniciando sessão segura...",
         SCAN_QR_CODE: "Pronto para escanear",
         WORKING: "Conectado e verificado no servidor",
-        FAILED: "Falha na sessão — tente gerar novo QR",
+        FAILED: "Falha na sessão: tente gerar novo QR",
       },
       riskTitle: "Transparência sobre a conexão via QR (WAHA)",
       riskBody:
@@ -170,7 +170,7 @@ export const onboardingPtBR = {
       },
       faqLabel: "Perguntas frequentes rápidas (opcional, uma por linha)",
       faqPlaceholder:
-        "Qual o prazo de implantação? — Ativação em menos de 10 minutos.\nTem teste grátis? — Sim, 3 dias grátis com até 50 leads.",
+        "Qual o prazo de implantação? Ativação em menos de 10 minutos.\nTem teste grátis? Sim, 3 dias grátis com até 50 leads.",
       uploadLabel: "Enviar documento PDF (máx. 5 MB, validado no servidor)",
       uploadButton: "Enviar PDF para o Orbe",
       uploadSuccess: "PDF validado e absorvido pelo Orbe!",
@@ -360,7 +360,7 @@ export const onboardingPtBR = {
     high: "Alta · 3D + Bloom",
     medium: "Média · 3D leve",
     low: "Baixa · 2D econômico",
-    noWebglNotice: "WebGL indisponível ou animações reduzidas — modo 2D ativo com fluidez total.",
+    noWebglNotice: "WebGL indisponível ou animações reduzidas. Modo 2D ativo com fluidez total.",
   },
   sceneA11y: {
     flo: "Mascote 3D Flo em estado reativo auxiliando a etapa atual do onboarding.",

@@ -324,7 +324,7 @@ export function AdminPage() {
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-6 h-6 text-[#1D4ED8]" />
             <h1 className="text-2xl font-bold text-[#F8F9FB]">
-              Gestão ADM — OS Automation
+              Gestão ADM · OS Automation
             </h1>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -841,7 +841,7 @@ export function AdminPage() {
                 >
                   {aiTestResult.ok ? (
                     <span>
-                      Conexão bem-sucedida ({aiTestResult.latency_ms}ms) — Retorno: &ldquo;
+                      Conexão bem-sucedida ({aiTestResult.latency_ms}ms), retorno: &ldquo;
                       {aiTestResult.preview}&rdquo;
                     </span>
                   ) : (

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { TRIAL_MAX_INVITES } from "@config/plans";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
@@ -133,25 +134,55 @@ export async function POST(req: NextRequest) {
 
   const normalizedEmail = data.email.trim().toLowerCase();
 
-  // Enforce plan seat limit on active members + pending invites
+  // Enforce plan seat limit on active members + pending invites (max 2 invites on trial)
   if (!ctx.isSuper) {
-    const [{ count: memberCount }, { count: pendingCount }] = await Promise.all([
-      ctx.admin
-        .from("tenant_members")
-        .select("user_id", { count: "exact", head: true })
-        .eq("tenant_id", data.tenant_id),
-      ctx.admin
-        .from("workspace_invites")
-        .select("id", { count: "exact", head: true })
-        .eq("tenant_id", data.tenant_id)
-        .eq("status", "pending"),
-    ]);
-    const maxUsers = PLAN_MAX_USERS[(ctx.tenant.plano || "start").toLowerCase()] ?? 3;
-    if ((memberCount || 0) + (pendingCount || 0) >= maxUsers) {
-      return NextResponse.json(
-        { error: `Limite de ${maxUsers} usuários atingido no plano atual.` },
-        { status: 403 }
-      );
+    const [{ count: memberCount }, { count: nonOwnerCount }, { count: pendingCount }, subRes] =
+      await Promise.all([
+        ctx.admin
+          .from("tenant_members")
+          .select("user_id", { count: "exact", head: true })
+          .eq("tenant_id", data.tenant_id),
+        ctx.admin
+          .from("tenant_members")
+          .select("user_id", { count: "exact", head: true })
+          .eq("tenant_id", data.tenant_id)
+          .neq("role", "owner"),
+        ctx.admin
+          .from("workspace_invites")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", data.tenant_id)
+          .eq("status", "pending"),
+        ctx.tenant.organization_id
+          ? ctx.admin
+              .from("subscriptions")
+              .select("status")
+              .eq("organization_id", ctx.tenant.organization_id)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+
+    const subStatus = String(subRes?.data?.status || "").toLowerCase();
+    const isTrial = subStatus === "trialing" || subStatus === "trial";
+    if (isTrial) {
+      const usedInvites = (nonOwnerCount || 0) + (pendingCount || 0);
+      if (usedInvites >= TRIAL_MAX_INVITES) {
+        return NextResponse.json(
+          {
+            error:
+              "No período de teste gratuito você pode convidar até 2 membros. Assine um plano para adicionar mais usuários.",
+            code: "trial_invite_limit",
+          },
+          { status: 403 }
+        );
+      }
+    } else {
+      const maxUsers = PLAN_MAX_USERS[(ctx.tenant.plano || "start").toLowerCase()] ?? 3;
+      if ((memberCount || 0) + (pendingCount || 0) >= maxUsers) {
+        return NextResponse.json(
+          { error: `Limite de ${maxUsers} usuários atingido no plano atual.` },
+          { status: 403 }
+        );
+      }
     }
   }
 

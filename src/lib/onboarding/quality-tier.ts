@@ -131,23 +131,9 @@ export function useOnboardingQuality(reduceMotion: boolean): OnboardingQualitySt
     let cancelled = false;
 
     if (hasGl && !reduceMotion) {
-      void import("detect-gpu")
-        .then(({ getGPUTier }) => getGPUTier())
-        .then((res) => {
-          if (!cancelled) {
-            setGpuTier(res.tier ?? 1);
-            if (typeof res.isMobile === "boolean") {
-              setIsMobile(res.isMobile || window.innerWidth < 1024);
-            }
-          }
-        })
-        .catch(() => {
-          // Offline / blocked benchmark fallback based strictly on CPU cores
-          if (!cancelled) {
-            const cores = navigator.hardwareConcurrency || 4;
-            setGpuTier(cores >= 8 && !mobileViewport ? 3 : cores >= 4 ? 2 : 1);
-          }
-        });
+      // Compute GPU tier purely locally from hardwareConcurrency & viewport (zero external fetches / CSP-safe)
+      const cores = navigator.hardwareConcurrency || 4;
+      setGpuTier(cores >= 8 && !mobileViewport ? 3 : cores >= 4 ? 2 : 1);
     }
 
     const scheduleDeferred = () => {

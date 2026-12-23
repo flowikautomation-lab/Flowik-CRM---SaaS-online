@@ -33,16 +33,20 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(`${origin}/login?redirect=/crm/integracoes`);
   }
 
+  const returnToParam = req.nextUrl.searchParams.get("return_to");
+  const returnTo: "/crm/integracoes" | "/onboarding" =
+    returnToParam === "/onboarding" ? "/onboarding" : "/crm/integracoes";
+
   if (!isGoogleOAuthConfigured()) {
     return NextResponse.redirect(
-      `${origin}/crm/integracoes?google_oauth=not_configured&app=${encodeURIComponent(app)}`
+      `${origin}${returnTo}?google_oauth=not_configured&app=${encodeURIComponent(app)}`
     );
   }
 
   const admin = createSupabaseAdminClient();
   if (!admin) {
     return NextResponse.redirect(
-      `${origin}/crm/integracoes?google_oauth=error&app=${encodeURIComponent(app)}`
+      `${origin}${returnTo}?google_oauth=error&app=${encodeURIComponent(app)}`
     );
   }
 
@@ -102,9 +106,9 @@ export async function GET(req: NextRequest) {
 
   if (!profile?.is_super_admin) {
     const entitlements = await getServerWorkspaceEntitlements(organizationId);
-    if (entitlements.isTrial || entitlements.readOnly) {
+    if (entitlements.readOnly) {
       return NextResponse.redirect(
-        `${origin}/crm/integracoes?google_oauth=trial_locked&app=${encodeURIComponent(app)}`
+        `${origin}${returnTo}?google_oauth=trial_expired&app=${encodeURIComponent(app)}`
       );
     }
   }
@@ -125,12 +129,13 @@ export async function GET(req: NextRequest) {
     tenantId,
     userId: user.id,
     app,
+    returnTo,
   });
 
   const authUrl = buildGoogleAuthUrl(app, origin, state);
   if (!authUrl) {
     return NextResponse.redirect(
-      `${origin}/crm/integracoes?google_oauth=not_configured&app=${encodeURIComponent(app)}`
+      `${origin}${returnTo}?google_oauth=not_configured&app=${encodeURIComponent(app)}`
     );
   }
 

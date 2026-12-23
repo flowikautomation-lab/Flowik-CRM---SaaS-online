@@ -104,6 +104,13 @@ interface ServerChannelDTO {
   allowedOnCurrentPlan?: boolean
 }
 
+const TRIAL_ALLOWED_APPS = new Set<CatalogId>([
+  'whatsapp',
+  'google_calendar',
+  'google_sheets',
+  'webhooks',
+])
+
 const CATALOG_APPS: CatalogApp[] = [
   {
     id: 'google_calendar',
@@ -621,8 +628,10 @@ export function IntegracoesPage() {
       toast.info('Conexão com a conta Google cancelada.')
     } else if (oauthState === 'forbidden') {
       toast.error('Somente Owner e Admin podem conectar integrações Google.')
+    } else if (oauthState === 'trial_expired') {
+      toast.error('Seu período de teste expirou. Assine um plano para conectar integrações.')
     } else if (oauthState === 'trial_locked') {
-      toast.error('No período de teste gratuito, apenas o WhatsApp está liberado. Assine um plano para conectar o Google.')
+      toast.error('Assine um plano para conectar esta integração.')
     } else if (oauthState === 'invalid_state') {
       toast.error('Sessão de autorização expirada. Tente novamente.')
     } else if (oauthReason === 'db_save_failed') {
@@ -671,7 +680,7 @@ export function IntegracoesPage() {
       const isAllowed =
         app.availability === 'active' &&
         (isTrial
-          ? app.id === 'whatsapp'
+          ? TRIAL_ALLOWED_APPS.has(app.id)
           : app.minimumPlan === 'start' || planSlug === 'professional' || planSlug === 'business')
       return {
         connected,
@@ -984,11 +993,11 @@ export function IntegracoesPage() {
         actions={
           <FintechButton
             variant="contrast"
-            onClick={() => openAppModal(isTrial ? CATALOG_APPS.find((a) => a.id === 'whatsapp') || CATALOG_APPS[0] : CATALOG_APPS[0])}
+            onClick={() => openAppModal(CATALOG_APPS[0])}
             disabled={!canManage}
           >
             <Plus className="w-4 h-4" />
-            <span>{isTrial ? 'Conectar WhatsApp' : 'Nova integração'}</span>
+            <span>Nova integração</span>
           </FintechButton>
         }
       />
@@ -1001,7 +1010,7 @@ export function IntegracoesPage() {
           <div className="flex items-center gap-2.5">
             <Lock className="w-4 h-4 shrink-0" />
             <span>
-              Durante o período de teste gratuito (3 dias), apenas o <strong>WhatsApp</strong> está liberado. Assine um plano para conectar Google Calendar, Sheets, Notion e demais apps.
+              Durante o período de teste gratuito (3 dias), <strong>WhatsApp, Google Calendar, Google Sheets e Webhooks</strong> estão liberados. Assine um plano para conectar Notion, Telegram, Instagram e Facebook.
             </span>
           </div>
           <Link
@@ -1307,7 +1316,7 @@ export function IntegracoesPage() {
                     Conectar com sua conta Google
                   </p>
                   <p className="text-[12px] text-[var(--crm-text-muted)]">
-                    Escolha apenas seu e-mail Google para autorizar o acesso — sem copiar ou colar tokens.
+                    Escolha apenas seu e-mail Google para autorizar o acesso, sem copiar ou colar tokens.
                   </p>
                 </div>
                 {typeof activeChannelDto?.publicConfig?.connectedEmail === 'string' &&
@@ -1362,7 +1371,7 @@ export function IntegracoesPage() {
                         value={draftConfig[field.name] || ''}
                         placeholder={
                           field.type === 'password' && activeChannelDto?.secretsMasked?.[field.name]
-                            ? `Salvo (${activeChannelDto.secretsMasked[field.name]}) — deixe em branco para manter`
+                            ? `Salvo (${activeChannelDto.secretsMasked[field.name]}). Deixe em branco para manter`
                             : field.placeholder
                         }
                         disabled={!canManage}
@@ -1391,7 +1400,7 @@ export function IntegracoesPage() {
                       value={draftConfig[field.name] || ''}
                       placeholder={
                         field.type === 'password' && activeChannelDto?.secretsMasked?.[field.name]
-                          ? `Salvo (${activeChannelDto.secretsMasked[field.name]}) — deixe em branco para manter`
+                          ? `Salvo (${activeChannelDto.secretsMasked[field.name]}). Deixe em branco para manter`
                           : field.placeholder
                       }
                       disabled={!canManage}

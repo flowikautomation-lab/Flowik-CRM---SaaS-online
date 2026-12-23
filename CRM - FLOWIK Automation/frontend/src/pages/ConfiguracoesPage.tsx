@@ -751,7 +751,7 @@ export function ConfiguracoesPage() {
               <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-4 py-3 flex items-center gap-2.5 text-[13px] text-[var(--crm-text-muted)]">
                 <Eye className="w-4 h-4 shrink-0" />
                 <span>
-                  Modo visualização — apenas Owner e Admin podem assinar ou alterar o plano.
+                  Modo visualização: apenas Owner e Admin podem assinar ou alterar o plano.
                 </span>
               </div>
             )}

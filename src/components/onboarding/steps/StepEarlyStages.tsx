@@ -5,20 +5,24 @@ import { AnimatePresence, m } from "framer-motion";
 import {
   AlertTriangle,
   Building2,
-  CheckCircle2,
+  Calendar,
   ChevronDown,
   Clock,
-  FileText,
+  ExternalLink,
   Landmark,
   Loader2,
+  Package,
+  Plug,
+  Plus,
   QrCode,
   RefreshCw,
   ShieldAlert,
   Smartphone,
+  Table2,
   Trash2,
   TrendingUp,
-  Upload,
   User,
+  Wrench,
 } from "lucide-react";
 import type { OnboardingGoalKey, OnboardingSegmentKey } from "@config/onboarding";
 import type { OnboardingCopy } from "@/i18n/onboarding";
@@ -454,6 +458,15 @@ export function StepWhatsapp({
     };
   }, [snapshot.tenantId]);
 
+  // Auto-detect scan completion silently while waiting for QR scan (no manual verify button needed)
+  useEffect(() => {
+    if (liveStatus !== "SCAN_QR_CODE" || !qrDataUrl) return;
+    const id = window.setInterval(() => {
+      void onVerifyStatus();
+    }, 6000);
+    return () => window.clearInterval(id);
+  }, [liveStatus, qrDataUrl, onVerifyStatus]);
+
   const isConnected = liveStatus === "WORKING";
   const statusText = copy.steps.whatsapp.statusLabels[liveStatus] || liveStatus;
 
@@ -581,7 +594,7 @@ export function StepWhatsapp({
         </m.div>
       </StepBlockItem>
 
-      {/* QR Display Card with 2s Glow-free Scan Line & Success Border Transition */}
+      {/* QR Display Card — enlarged QR with crisp white quiet-zone & no duplicate verify button */}
       <StepBlockItem index={2}>
         <m.div
           animate={{
@@ -591,9 +604,9 @@ export function StepWhatsapp({
             duration: shouldReduceMotion ? MOTION_DURATIONS.reduced : MOTION_DURATIONS.normal,
             ease: MOTION_EASINGS.standard,
           }}
-          className="rounded-2xl border bg-[#1A1B25] p-5 flex flex-col sm:flex-row items-center gap-5"
+          className="rounded-2xl border bg-[#1A1B25] p-6 flex flex-col items-center gap-5"
         >
-          <div className="relative w-36 h-36 rounded-xl border border-[#353849] bg-[#F8F9FB] p-2 flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="relative w-56 h-56 sm:w-64 sm:h-64 rounded-2xl border border-[#353849] bg-white p-4 flex items-center justify-center shrink-0 overflow-hidden shadow-lg">
             <AnimatePresence mode="wait" initial={false}>
               {qrDataUrl ? (
                 <m.img
@@ -613,9 +626,9 @@ export function StepWhatsapp({
                   initial="hidden"
                   animate="visible"
                   exit="exit"
-                  className="flex items-center justify-center w-full h-full"
+                  className="flex flex-col items-center justify-center gap-2 w-full h-full"
                 >
-                  <QrCode className="w-20 h-20 text-[#0D0D12]" aria-hidden="true" />
+                  <QrCode className="w-28 h-28 text-[#0D0D12]" aria-hidden="true" />
                 </m.div>
               )}
             </AnimatePresence>
@@ -624,15 +637,15 @@ export function StepWhatsapp({
             {!shouldPauseLoops && !isConnected && (
               <m.div
                 aria-hidden="true"
-                initial={{ y: -62 }}
-                animate={{ y: 62 }}
+                initial={{ y: -96 }}
+                animate={{ y: 96 }}
                 transition={{
                   duration: MOTION_DURATIONS.scanLoop,
                   repeat: Infinity,
                   repeatType: "reverse",
                   ease: "linear",
                 }}
-                className="pointer-events-none absolute inset-x-1.5 h-[2px] bg-[#2563EB]"
+                className="pointer-events-none absolute inset-x-3 h-[2px] bg-[#2563EB]"
               />
             )}
 
@@ -645,51 +658,36 @@ export function StepWhatsapp({
                   initial="hidden"
                   animate="visible"
                   exit="exit"
-                  className="absolute inset-0 bg-[#14161F]/90 flex flex-col items-center justify-center gap-1.5"
+                  className="absolute inset-0 bg-[#14161F]/90 flex flex-col items-center justify-center gap-2"
                 >
-                  <span className="w-10 h-10 rounded-full border border-[#40C4AA]/50 bg-[rgba(64,196,170,0.16)] flex items-center justify-center">
-                    <AnimatedCheck size={20} strokeWidth={2.6} className="text-[#40C4AA]" />
+                  <span className="w-12 h-12 rounded-full border border-[#40C4AA]/50 bg-[rgba(64,196,170,0.16)] flex items-center justify-center">
+                    <AnimatedCheck size={24} strokeWidth={2.6} className="text-[#40C4AA]" />
                   </span>
-                  <span className="text-[11px] font-medium text-[#40C4AA]">{statusText}</span>
+                  <span className="text-xs font-medium text-[#40C4AA]">{statusText}</span>
                 </m.div>
               )}
             </AnimatePresence>
           </div>
 
-          <div className="flex-1 space-y-3 text-center sm:text-left">
-            <div className="flex flex-wrap justify-center sm:justify-start gap-2">
-              <m.button
-                type="button"
-                disabled={loading || !canMutate}
-                onClick={() => void handleSafeGenerateQr()}
-                whileHover={loading || !canMutate ? undefined : hoverAnim}
-                whileTap={loading || !canMutate ? undefined : tapAnim}
-                transition={microTransition}
-                className="inline-flex items-center gap-2 rounded-lg border border-[#353849] bg-[#14161F] px-3.5 py-2 text-xs font-medium text-[#F8F9FB] hover:bg-[#272835] disabled:opacity-45 cursor-pointer transition-colors"
-              >
-                <span className="w-3.5 h-3.5 inline-flex items-center justify-center shrink-0" aria-hidden="true">
-                  {loading ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <RefreshCw className="w-3.5 h-3.5" />
-                  )}
-                </span>
-                <span>{copy.steps.whatsapp.generateQrButton}</span>
-              </m.button>
-
-              <m.button
-                type="button"
-                disabled={loading || !canMutate}
-                onClick={onVerifyStatus}
-                whileHover={loading || !canMutate ? undefined : hoverAnim}
-                whileTap={loading || !canMutate ? undefined : tapAnim}
-                transition={microTransition}
-                className="inline-flex items-center gap-2 rounded-lg border border-[#40C4AA]/40 bg-[rgba(64,196,170,0.14)] px-3.5 py-2 text-xs font-medium text-[#40C4AA] hover:bg-[rgba(64,196,170,0.22)] disabled:opacity-45 cursor-pointer transition-colors"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{copy.steps.whatsapp.verifyButton}</span>
-              </m.button>
-            </div>
+          <div className="w-full flex flex-col items-center gap-3 text-center">
+            <m.button
+              type="button"
+              disabled={loading || !canMutate}
+              onClick={() => void handleSafeGenerateQr()}
+              whileHover={loading || !canMutate ? undefined : hoverAnim}
+              whileTap={loading || !canMutate ? undefined : tapAnim}
+              transition={microTransition}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#353849] bg-[#14161F] px-5 py-2.5 text-sm font-medium text-[#F8F9FB] hover:bg-[#272835] disabled:opacity-45 cursor-pointer transition-colors"
+            >
+              <span className="w-4 h-4 inline-flex items-center justify-center shrink-0" aria-hidden="true">
+                {loading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-4 h-4" />
+                )}
+              </span>
+              <span>{copy.steps.whatsapp.generateQrButton}</span>
+            </m.button>
 
             <button
               type="button"
@@ -713,7 +711,7 @@ export function StepWhatsapp({
                   initial="hidden"
                   animate="visible"
                   exit="exit"
-                  className="space-y-1 text-xs text-[#A4ABB8] list-disc list-inside text-left"
+                  className="w-full max-w-md space-y-1 text-xs text-[#A4ABB8] list-disc list-inside text-left"
                 >
                   {copy.steps.whatsapp.troubleshootItems.map((item) => (
                     <li key={item}>{item}</li>
@@ -728,12 +726,26 @@ export function StepWhatsapp({
   );
 }
 
-interface UploadQueueItem {
+export interface OnboardingSkillDraft {
   id: string;
-  title: string;
-  progress: number;
-  status: "uploading" | "done";
+  nome: string;
+  descricao: string;
 }
+
+export interface OnboardingProductDraft {
+  id: string;
+  nome: string;
+  preco: number | null;
+  descricao: string;
+}
+
+type KnowledgeTabId = "conhecimento" | "skills" | "produtos" | "integracoes";
+
+const QUICK_SKILL_SUGGESTIONS: Array<{ nome: string; descricao: string }> = [
+  { nome: "Qualificar lead", descricao: "Identifica necessidade, prazo e orçamento antes de encaminhar." },
+  { nome: "Agendar reunião", descricao: "Consulta disponibilidade e agenda direto no Google Calendar." },
+  { nome: "Enviar catálogo", descricao: "Apresenta produtos, planos e valores cadastrados no CRM." },
+];
 
 export function StepKnowledge({
   description,
@@ -742,9 +754,13 @@ export function StepKnowledge({
   setTone,
   faqs,
   setFaqs,
-  docs,
-  onUploadPdf,
-  uploadingPdf,
+  skills,
+  setSkills,
+  products,
+  setProducts,
+  integracoesConfig,
+  setIntegracoesConfig,
+  connectedIntegrations,
   copy,
   canMutate,
   validationShakeKey = 0,
@@ -755,9 +771,16 @@ export function StepKnowledge({
   setTone: (v: "consultative" | "friendly" | "executive") => void;
   faqs: string;
   setFaqs: (v: string) => void;
-  docs: OnboardingSnapshot["knowledge"]["docs"];
-  onUploadPdf: (file: File) => Promise<void>;
-  uploadingPdf: boolean;
+  skills: OnboardingSkillDraft[];
+  setSkills: (next: OnboardingSkillDraft[]) => void;
+  products: OnboardingProductDraft[];
+  setProducts: (next: OnboardingProductDraft[]) => void;
+  integracoesConfig: Record<string, { ler?: boolean; enviar?: boolean }>;
+  setIntegracoesConfig: (next: Record<string, { ler?: boolean; enviar?: boolean }>) => void;
+  connectedIntegrations: Record<string, { connected: boolean; email?: string | null }>;
+  docs?: OnboardingSnapshot["knowledge"]["docs"];
+  onUploadPdf?: (file: File) => Promise<void>;
+  uploadingPdf?: boolean;
   copy: OnboardingCopy;
   reduceMotion?: boolean;
   canMutate: boolean;
@@ -768,322 +791,497 @@ export function StepKnowledge({
   validationShakeKey?: number;
 }) {
   const { shouldReduceMotion } = useMotionPreferences();
-  const [uploadQueue, setUploadQueue] = useState<UploadQueueItem[]>([]);
-  const [dismissedDocIds, setDismissedDocIds] = useState<string[]>([]);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const [uploadShakeKey, setUploadShakeKey] = useState(0);
+  const [activeTab, setActiveTab] = useState<KnowledgeTabId>("conhecimento");
+  const [skillDraft, setSkillDraft] = useState({ nome: "", descricao: "" });
+  const [prodDraft, setProdDraft] = useState({ nome: "", preco: "", descricao: "" });
 
-  const visibleDocs = useMemo(
-    () => docs.filter((d) => !dismissedDocIds.includes(d.id)),
-    [dismissedDocIds, docs]
-  );
-  const sourceCount =
-    visibleDocs.length + (faqs.trim() ? 1 : 0) + (description.trim().length >= 10 ? 1 : 0);
   const isDescriptionValid = description.trim().length >= 10;
+  const configuredSections =
+    (isDescriptionValid || faqs.trim().length > 0 ? 1 : 0) +
+    (skills.length > 0 ? 1 : 0) +
+    (products.length > 0 ? 1 : 0) +
+    (Object.values(connectedIntegrations).some((c) => c.connected) ||
+    Object.values(integracoesConfig).some((v) => v.ler || v.enviar)
+      ? 1
+      : 0);
 
-  const handleFileChange = async (file: File) => {
-    const isPdf =
-      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-    if (!isPdf || file.size <= 0 || file.size > MAX_PDF_BYTES) {
-      setUploadError(copy.steps.knowledge.pdfInvalidError);
-      setUploadShakeKey((k) => k + 1);
-      return;
-    }
+  const tabs: Array<{ id: KnowledgeTabId; label: string; icon: React.ReactNode; count?: number }> = [
+    { id: "conhecimento", label: "Conhecimento", icon: <User className="w-3.5 h-3.5" /> },
+    { id: "skills", label: "Skills", icon: <Wrench className="w-3.5 h-3.5" />, count: skills.length },
+    { id: "produtos", label: "Produtos", icon: <Package className="w-3.5 h-3.5" />, count: products.length },
+    { id: "integracoes", label: "Integrações", icon: <Plug className="w-3.5 h-3.5" /> },
+  ];
 
-    setUploadError(null);
-    const tempId = `upload-${Date.now()}`;
-    setUploadQueue((prev) => [
-      { id: tempId, title: file.name, progress: 0.25, status: "uploading" },
-      ...prev,
+  const handleAddSkill = () => {
+    const nome = skillDraft.nome.trim();
+    if (!nome) return;
+    setSkills([
+      ...skills,
+      { id: `sk-${Date.now()}`, nome, descricao: skillDraft.descricao.trim() },
     ]);
+    setSkillDraft({ nome: "", descricao: "" });
+  };
 
-    const ticker = window.setInterval(() => {
-      setUploadQueue((prev) =>
-        prev.map((item) =>
-          item.id === tempId && item.status === "uploading"
-            ? { ...item, progress: Math.min(0.88, item.progress + 0.18) }
-            : item
-        )
-      );
-    }, 180);
+  const handleAddProduct = () => {
+    const nome = prodDraft.nome.trim();
+    if (!nome) return;
+    const rawPrice = prodDraft.preco.replace(/[^\d.,]/g, "").replace(",", ".");
+    const parsedPrice = rawPrice && Number.isFinite(Number(rawPrice)) ? Number(rawPrice) : null;
+    setProducts([
+      ...products,
+      {
+        id: `pr-${Date.now()}`,
+        nome,
+        preco: parsedPrice,
+        descricao: prodDraft.descricao.trim(),
+      },
+    ]);
+    setProdDraft({ nome: "", preco: "", descricao: "" });
+  };
 
-    try {
-      await onUploadPdf(file);
-      setUploadQueue((prev) =>
-        prev.map((item) =>
-          item.id === tempId ? { ...item, progress: 1, status: "done" } : item
-        )
-      );
-      window.setTimeout(() => {
-        setUploadQueue((prev) => prev.filter((item) => item.id !== tempId));
-      }, 650);
-    } finally {
-      window.clearInterval(ticker);
-    }
+  const toggleIntegrationPerm = (key: string, field: "ler" | "enviar") => {
+    const current = integracoesConfig[key] || { ler: false, enviar: false };
+    setIntegracoesConfig({
+      ...integracoesConfig,
+      [key]: { ...current, [field]: !current[field] },
+    });
+  };
+
+  const tapAnim = shouldReduceMotion ? undefined : { scale: MOTION_DISTANCES.tapScale };
+  const microTransition = {
+    duration: MOTION_DURATIONS.instant,
+    ease: MOTION_EASINGS.standard,
   };
 
   return (
     <StepBlockStagger className="space-y-5">
       <StepBlockItem index={0}>
-        <h2 tabIndex={-1} className="text-xl sm:text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
-          {copy.steps.knowledge.title}
-        </h2>
-        <p className="text-sm text-[#A4ABB8] mt-1">{copy.steps.knowledge.subtitle}</p>
-      </StepBlockItem>
-
-      {/* Sober Fintech Knowledge Index Summary Card (replaces 3D Orb in live shell) */}
-      <StepBlockItem index={1}>
-        <div className="rounded-xl border border-[#272835] bg-[#1A1B25] p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-medium text-[#A4ABB8]">
-                {copy.steps.knowledge.orbLabel}
-              </p>
-              <p className="text-lg font-semibold text-[#F8F9FB] mt-0.5 tabular-nums">
-                <CountUp value={sourceCount} />{" "}
-                <span className="text-xs font-normal text-[#808897]">
-                  {copy.steps.knowledge.docsCountLabel}
-                </span>
-              </p>
-            </div>
-
-            <StatusSwap
-              statusKey={sourceCount > 0 ? "ready" : "empty"}
-              label={
-                sourceCount > 0
-                  ? copy.steps.knowledge.orbReady
-                  : copy.steps.knowledge.orbEmpty
-              }
-              tone={sourceCount > 0 ? "success" : "neutral"}
-              icon={
-                sourceCount > 0 ? (
-                  <AnimatedCheck size={12} strokeWidth={2.6} className="text-[#40C4AA]" />
-                ) : (
-                  <Clock className="w-3.5 h-3.5" />
-                )
-              }
-            />
-          </div>
-
-          <ProgressTrack
-            progress={Math.min(1, sourceCount / 3)}
-            tone={sourceCount > 0 ? "success" : "accent"}
-            ariaLabel={copy.steps.knowledge.orbLabel}
-          />
-        </div>
-      </StepBlockItem>
-
-      {/* Animated File Queue & Indexed Documents List */}
-      {(uploadQueue.length > 0 || visibleDocs.length > 0) && (
-        <StepBlockItem index={2}>
-          <ul className="space-y-2">
-            <AnimatePresence initial={false}>
-              {uploadQueue.map((item, idx) => (
-                <m.li
-                  key={item.id}
-                  layout={!shouldReduceMotion}
-                  initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
-                  animate={
-                    shouldReduceMotion
-                      ? { opacity: 1 }
-                      : {
-                          opacity: 1,
-                          y: 0,
-                          transition: {
-                            duration: MOTION_DURATIONS.normal,
-                            ease: MOTION_EASINGS.standard,
-                            delay: getStaggerDelay(clampStaggerIndex(idx), false),
-                          },
-                        }
-                  }
-                  exit={
-                    shouldReduceMotion
-                      ? { opacity: 0, transition: { duration: MOTION_DURATIONS.reduced } }
-                      : {
-                          opacity: 0,
-                          height: 0,
-                          transition: { duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.exit },
-                        }
-                  }
-                  className="overflow-hidden rounded-xl border border-[#272835] bg-[#1A1B25] px-3.5 py-2.5 space-y-2"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="inline-flex items-center gap-2 min-w-0 text-[#F8F9FB]">
-                      <FileText className="w-3.5 h-3.5 text-[#2563EB] shrink-0" aria-hidden="true" />
-                      <span className="truncate">{item.title}</span>
-                    </span>
-                    <span className="shrink-0 inline-flex items-center gap-1.5 text-[#A4ABB8]">
-                      {item.status === "done" ? (
-                        <AnimatedCheck size={14} strokeWidth={2.5} className="text-[#40C4AA]" />
-                      ) : (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563EB]" aria-hidden="true" />
-                      )}
-                      <span className="hidden sm:inline">
-                        {item.status === "done"
-                          ? copy.steps.knowledge.indexedFileStatus
-                          : copy.steps.knowledge.uploadingFileStatus}
-                      </span>
-                    </span>
-                  </div>
-                  <ProgressTrack
-                    progress={item.progress}
-                    tone={item.status === "done" ? "success" : "accent"}
-                  />
-                </m.li>
-              ))}
-
-              {visibleDocs.map((doc, idx) => (
-                <m.li
-                  key={doc.id}
-                  layout={!shouldReduceMotion}
-                  initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
-                  animate={
-                    shouldReduceMotion
-                      ? { opacity: 1 }
-                      : {
-                          opacity: 1,
-                          y: 0,
-                          transition: MOTION_SPRINGS.smooth,
-                        }
-                  }
-                  exit={
-                    shouldReduceMotion
-                      ? { opacity: 0, transition: { duration: MOTION_DURATIONS.reduced } }
-                      : {
-                          opacity: 0,
-                          height: 0,
-                          transition: { duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.exit },
-                        }
-                  }
-                  custom={{ index: clampStaggerIndex(idx), reduced: shouldReduceMotion }}
-                  className="overflow-hidden rounded-xl border border-[#272835] bg-[#1A1B25] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
-                >
-                  <span className="inline-flex items-center gap-2 min-w-0 text-[#F8F9FB]">
-                    <AnimatedCheck size={14} strokeWidth={2.5} className="text-[#40C4AA] shrink-0" />
-                    <span className="truncate">{doc.title}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setDismissedDocIds((prev) => [...prev, doc.id])}
-                    aria-label={copy.steps.knowledge.removeDocLabel}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[#808897] hover:text-[#ED8296] hover:bg-[rgba(223,28,65,0.14)] transition-colors cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </m.li>
-              ))}
-            </AnimatePresence>
-          </ul>
-        </StepBlockItem>
-      )}
-
-      <StepBlockItem index={3}>
-        <AnimatedField
-          label={copy.steps.knowledge.descriptionLabel}
-          htmlFor="onb-desc"
-          isValid={isDescriptionValid}
-          shakeKey={validationShakeKey}
-          errorMessage={
-            validationShakeKey > 0 && !isDescriptionValid
-              ? copy.steps.knowledge.descriptionMinHint
-              : null
-          }
+        <h2
+          tabIndex={-1}
+          className="text-xl sm:text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
         >
-          <textarea
-            id="onb-desc"
-            rows={3}
-            disabled={!canMutate}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder={copy.steps.knowledge.descriptionPlaceholder}
-            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none resize-y"
-          />
-        </AnimatedField>
+          Configure seu Agente de IA
+        </h2>
+        <p className="text-sm text-[#A4ABB8] mt-1">
+          Tudo que você preencher aqui já fica salvo e sincronizado com o CRM.
+        </p>
       </StepBlockItem>
 
-      <StepBlockItem index={4} className="grid sm:grid-cols-2 gap-4">
-        <AnimatedField label={copy.steps.knowledge.toneLabel} htmlFor="onb-tone">
-          <select
-            id="onb-tone"
-            disabled={!canMutate}
-            value={tone}
-            onChange={(e) => setTone(e.target.value as "consultative" | "friendly" | "executive")}
-            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] focus:outline-none cursor-pointer"
-          >
-            <option value="consultative" className="bg-[#14161F]">
-              {copy.steps.knowledge.tones.consultative}
-            </option>
-            <option value="friendly" className="bg-[#14161F]">
-              {copy.steps.knowledge.tones.friendly}
-            </option>
-            <option value="executive" className="bg-[#14161F]">
-              {copy.steps.knowledge.tones.executive}
-            </option>
-          </select>
-        </AnimatedField>
-
-        <div className="space-y-2">
-          <span className="block text-xs font-medium text-[#A4ABB8]">
-            {copy.steps.knowledge.uploadLabel}
+      {/* Progress summary strip */}
+      <StepBlockItem index={1} className="space-y-2">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="text-[#A4ABB8] tabular-nums">
+            <CountUp value={configuredSections} /> de 4 seções configuradas
           </span>
-          <m.div
-            key={`upload-shake-${uploadShakeKey}`}
-            variants={MOTION_VARIANTS.errorShake}
-            initial="idle"
-            animate={!shouldReduceMotion && uploadShakeKey > 0 ? "shake" : "idle"}
-          >
-            <label className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#353849] bg-[#1A1B25] hover:bg-[#272835] px-3.5 py-2.5 text-xs font-medium text-[#F8F9FB] cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#2563EB]">
-              {uploadingPdf ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563EB]" aria-hidden="true" />
+          <StatusSwap
+            statusKey={configuredSections > 0 ? "ready" : "empty"}
+            label={configuredSections > 0 ? "Agente pronto para evoluir" : "Comece pela aba Conhecimento"}
+            tone={configuredSections > 0 ? "success" : "neutral"}
+            icon={
+              configuredSections > 0 ? (
+                <AnimatedCheck size={12} strokeWidth={2.6} className="text-[#40C4AA]" />
               ) : (
-                <Upload className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
-              )}
-              <span>{uploadingPdf ? copy.controls.saving : copy.steps.knowledge.uploadButton}</span>
-              <input
-                type="file"
-                accept="application/pdf"
-                disabled={!canMutate || uploadingPdf}
-                className="sr-only"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) {
-                    void handleFileChange(file);
-                    e.target.value = "";
-                  }
-                }}
-              />
-            </label>
-          </m.div>
-          <AnimatePresence initial={false}>
-            {uploadError && (
-              <m.p
-                key="upload-err"
-                role="alert"
-                variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.fadeIn}
-                initial="hidden"
-                animate="visible"
-                exit="exit"
-                className="text-xs text-[#ED8296]"
+                <Clock className="w-3.5 h-3.5" />
+              )
+            }
+          />
+        </div>
+        <ProgressTrack
+          progress={Math.min(1, configuredSections / 4)}
+          tone={configuredSections > 0 ? "success" : "accent"}
+          ariaLabel="Progresso da configuração do agente de IA"
+        />
+      </StepBlockItem>
+
+      {/* Animated Framer Motion Tab Bar matching CRM Agentes */}
+      <StepBlockItem index={2}>
+        <div
+          role="tablist"
+          aria-label="Seções do agente de IA"
+          className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl border border-[#272835] bg-[#14161F] p-1"
+        >
+          {tabs.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative rounded-lg px-2.5 py-2 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  active ? "text-[#F8F9FB]" : "text-[#808897] hover:text-[#F8F9FB]"
+                }`}
               >
-                {uploadError}
-              </m.p>
-            )}
-          </AnimatePresence>
+                {active && (
+                  <m.span
+                    layoutId="onb-knowledge-tab-pill"
+                    transition={shouldReduceMotion ? { duration: 0.12 } : MOTION_SPRINGS.light}
+                    className="absolute inset-0 rounded-lg border border-[#353849] bg-[#242736]"
+                  />
+                )}
+                <span className="relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap">
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                  {typeof tab.count === "number" && tab.count > 0 && (
+                    <span className="rounded-full bg-[#2563EB]/25 text-[#93C5FD] px-1.5 text-[10px] tabular-nums">
+                      {tab.count}
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </StepBlockItem>
 
-      <StepBlockItem index={5}>
-        <AnimatedField label={copy.steps.knowledge.faqLabel} htmlFor="onb-faqs">
-          <textarea
-            id="onb-faqs"
-            rows={3}
-            disabled={!canMutate}
-            value={faqs}
-            onChange={(e) => setFaqs(e.target.value)}
-            placeholder={copy.steps.knowledge.faqPlaceholder}
-            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none resize-y"
-          />
-        </AnimatedField>
+      {/* Animated Tab Panel Content */}
+      <StepBlockItem index={3}>
+        <AnimatePresence mode="wait" initial={false}>
+          {activeTab === "conhecimento" && (
+            <m.div
+              key="tab-conhecimento"
+              variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.fadeUp}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="space-y-4"
+            >
+              <AnimatedField
+                label={copy.steps.knowledge.descriptionLabel}
+                htmlFor="onb-desc"
+                isValid={isDescriptionValid}
+                shakeKey={validationShakeKey}
+                errorMessage={
+                  validationShakeKey > 0 && !isDescriptionValid
+                    ? copy.steps.knowledge.descriptionMinHint
+                    : null
+                }
+              >
+                <textarea
+                  id="onb-desc"
+                  rows={3}
+                  disabled={!canMutate}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder={copy.steps.knowledge.descriptionPlaceholder}
+                  className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none resize-y"
+                />
+              </AnimatedField>
+
+              <AnimatedField label={copy.steps.knowledge.toneLabel} htmlFor="onb-tone">
+                <select
+                  id="onb-tone"
+                  disabled={!canMutate}
+                  value={tone}
+                  onChange={(e) =>
+                    setTone(e.target.value as "consultative" | "friendly" | "executive")
+                  }
+                  className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] focus:outline-none cursor-pointer"
+                >
+                  <option value="consultative" className="bg-[#14161F]">
+                    {copy.steps.knowledge.tones.consultative}
+                  </option>
+                  <option value="friendly" className="bg-[#14161F]">
+                    {copy.steps.knowledge.tones.friendly}
+                  </option>
+                  <option value="executive" className="bg-[#14161F]">
+                    {copy.steps.knowledge.tones.executive}
+                  </option>
+                </select>
+              </AnimatedField>
+
+              <AnimatedField label={copy.steps.knowledge.faqLabel} htmlFor="onb-faqs">
+                <textarea
+                  id="onb-faqs"
+                  rows={3}
+                  disabled={!canMutate}
+                  value={faqs}
+                  onChange={(e) => setFaqs(e.target.value)}
+                  placeholder="Qual o prazo de implantação? Ativação em menos de 10 minutos."
+                  className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none resize-y"
+                />
+              </AnimatedField>
+            </m.div>
+          )}
+
+          {activeTab === "skills" && (
+            <m.div
+              key="tab-skills"
+              variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.fadeUp}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="space-y-4"
+            >
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_SKILL_SUGGESTIONS.map((sug) => {
+                  const alreadyAdded = skills.some(
+                    (s) => s.nome.toLowerCase() === sug.nome.toLowerCase()
+                  );
+                  return (
+                    <m.button
+                      key={sug.nome}
+                      type="button"
+                      disabled={!canMutate || alreadyAdded}
+                      whileTap={tapAnim}
+                      transition={microTransition}
+                      onClick={() =>
+                        setSkills([...skills, { id: `sk-${Date.now()}`, ...sug }])
+                      }
+                      className={`rounded-full border px-3 py-1 text-[11.5px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                        alreadyAdded
+                          ? "border-[#40C4AA]/40 bg-[rgba(64,196,170,0.12)] text-[#40C4AA]"
+                          : "border-[#353849] bg-[#1A1B25] text-[#A4ABB8] hover:text-[#F8F9FB]"
+                      }`}
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>{sug.nome}</span>
+                    </m.button>
+                  );
+                })}
+              </div>
+
+              {skills.length > 0 && (
+                <ul className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                  {skills.map((sk) => (
+                    <li
+                      key={sk.id}
+                      className="rounded-xl border border-[#272835] bg-[#1A1B25] px-3.5 py-2.5 flex items-start justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#F8F9FB] truncate">{sk.nome}</p>
+                        {sk.descricao && (
+                          <p className="text-[11.5px] text-[#808897] mt-0.5">{sk.descricao}</p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSkills(skills.filter((item) => item.id !== sk.id))}
+                        className="p-1 rounded-md text-[#808897] hover:text-[#ED8296] hover:bg-[rgba(223,28,65,0.14)] cursor-pointer shrink-0"
+                        aria-label={`Remover skill ${sk.nome}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="rounded-xl border border-[#272835] bg-[#1A1B25] p-3.5 space-y-2.5">
+                <input
+                  type="text"
+                  disabled={!canMutate}
+                  value={skillDraft.nome}
+                  onChange={(e) => setSkillDraft({ ...skillDraft, nome: e.target.value })}
+                  placeholder="Nome da skill (ex: Consultar disponibilidade)"
+                  className="w-full h-9 rounded-lg border border-[#353849] bg-[#14161F] px-3 text-xs text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none focus:border-[#2563EB]"
+                />
+                <input
+                  type="text"
+                  disabled={!canMutate}
+                  value={skillDraft.descricao}
+                  onChange={(e) => setSkillDraft({ ...skillDraft, descricao: e.target.value })}
+                  placeholder="Quando e como o agente deve usar esta skill"
+                  className="w-full h-9 rounded-lg border border-[#353849] bg-[#14161F] px-3 text-xs text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none focus:border-[#2563EB]"
+                />
+                <m.button
+                  type="button"
+                  whileTap={tapAnim}
+                  disabled={!canMutate || !skillDraft.nome.trim()}
+                  onClick={handleAddSkill}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#353849] bg-[#242736] hover:bg-[#2F3346] disabled:opacity-40 px-3 py-1.5 text-xs font-medium text-[#F8F9FB] cursor-pointer transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Adicionar skill</span>
+                </m.button>
+              </div>
+            </m.div>
+          )}
+
+          {activeTab === "produtos" && (
+            <m.div
+              key="tab-produtos"
+              variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.fadeUp}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="space-y-4"
+            >
+              {products.length > 0 && (
+                <ul className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                  {products.map((prod) => (
+                    <li
+                      key={prod.id}
+                      className="rounded-xl border border-[#272835] bg-[#1A1B25] px-3.5 py-2.5 flex items-start justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#F8F9FB] truncate">
+                          {prod.nome}
+                          {prod.preco != null && (
+                            <span className="ml-2 text-[#40C4AA] font-medium tabular-nums">
+                              R$ {prod.preco.toFixed(2).replace(".", ",")}
+                            </span>
+                          )}
+                        </p>
+                        {prod.descricao && (
+                          <p className="text-[11.5px] text-[#808897] mt-0.5">{prod.descricao}</p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setProducts(products.filter((item) => item.id !== prod.id))}
+                        className="p-1 rounded-md text-[#808897] hover:text-[#ED8296] hover:bg-[rgba(223,28,65,0.14)] cursor-pointer shrink-0"
+                        aria-label={`Remover produto ${prod.nome}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="rounded-xl border border-[#272835] bg-[#1A1B25] p-3.5 space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    disabled={!canMutate}
+                    value={prodDraft.nome}
+                    onChange={(e) => setProdDraft({ ...prodDraft, nome: e.target.value })}
+                    placeholder="Nome do produto ou plano"
+                    className="sm:col-span-2 h-9 rounded-lg border border-[#353849] bg-[#14161F] px-3 text-xs text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none focus:border-[#2563EB]"
+                  />
+                  <input
+                    type="text"
+                    disabled={!canMutate}
+                    value={prodDraft.preco}
+                    onChange={(e) => setProdDraft({ ...prodDraft, preco: e.target.value })}
+                    placeholder="Preço (ex: 199,00)"
+                    className="h-9 rounded-lg border border-[#353849] bg-[#14161F] px-3 text-xs text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none focus:border-[#2563EB]"
+                  />
+                </div>
+                <input
+                  type="text"
+                  disabled={!canMutate}
+                  value={prodDraft.descricao}
+                  onChange={(e) => setProdDraft({ ...prodDraft, descricao: e.target.value })}
+                  placeholder="Descrição curta para a IA apresentar aos leads"
+                  className="w-full h-9 rounded-lg border border-[#353849] bg-[#14161F] px-3 text-xs text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none focus:border-[#2563EB]"
+                />
+                <m.button
+                  type="button"
+                  whileTap={tapAnim}
+                  disabled={!canMutate || !prodDraft.nome.trim()}
+                  onClick={handleAddProduct}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#353849] bg-[#242736] hover:bg-[#2F3346] disabled:opacity-40 px-3 py-1.5 text-xs font-medium text-[#F8F9FB] cursor-pointer transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Adicionar produto</span>
+                </m.button>
+              </div>
+            </m.div>
+          )}
+
+          {activeTab === "integracoes" && (
+            <m.div
+              key="tab-integracoes"
+              variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.fadeUp}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="space-y-3"
+            >
+              {[
+                {
+                  key: "google_calendar",
+                  label: "Google Calendar",
+                  desc: "Permite à IA consultar horários e agendar reuniões automaticamente.",
+                  icon: <Calendar className="w-4 h-4 text-[#FFFFFF]" />,
+                  bg: "#1A73E8",
+                  oauthApp: "google_calendar",
+                },
+                {
+                  key: "google_sheets",
+                  label: "Google Sheets",
+                  desc: "Permite à IA consultar planilhas de preços e gravar novos leads.",
+                  icon: <Table2 className="w-4 h-4 text-[#FFFFFF]" />,
+                  bg: "#0F9D58",
+                  oauthApp: "google_sheets",
+                },
+              ].map((item) => {
+                const status = connectedIntegrations[item.key];
+                const isConn = Boolean(status?.connected);
+                const perm = integracoesConfig[item.key] || { ler: false, enviar: false };
+                return (
+                  <div
+                    key={item.key}
+                    className="rounded-xl border border-[#272835] bg-[#1A1B25] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span
+                        className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: item.bg }}
+                      >
+                        {item.icon}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-xs font-semibold text-[#F8F9FB]">{item.label}</p>
+                          {isConn && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[rgba(64,196,170,0.16)] px-2 py-0.5 text-[10px] font-medium text-[#40C4AA]">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#40C4AA]" />
+                              Conectado
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11.5px] text-[#808897] mt-0.5">
+                          {status?.email ? `Conta: ${status.email}` : item.desc}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={!canMutate}
+                        onClick={() => toggleIntegrationPerm(item.key, "ler")}
+                        className={`rounded-md border px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors ${
+                          perm.ler
+                            ? "border-[#40C4AA]/50 bg-[rgba(64,196,170,0.12)] text-[#40C4AA]"
+                            : "border-[#353849] bg-[#14161F] text-[#808897]"
+                        }`}
+                      >
+                        Ler
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canMutate}
+                        onClick={() => toggleIntegrationPerm(item.key, "enviar")}
+                        className={`rounded-md border px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors ${
+                          perm.enviar
+                            ? "border-[#40C4AA]/50 bg-[rgba(64,196,170,0.12)] text-[#40C4AA]"
+                            : "border-[#353849] bg-[#14161F] text-[#808897]"
+                        }`}
+                      >
+                        Enviar
+                      </button>
+                      <a
+                        href={`/api/integrations/google/start?app=${item.oauthApp}&return_to=/onboarding`}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#F8F9FB] hover:bg-[#DFE1E6] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#0B0C10] whitespace-nowrap transition-colors"
+                      >
+                        <span>{isConn ? "Reconectar" : "Conectar"}</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
+              <p className="text-[11px] text-[#808897]">
+                Você também pode conectar Webhooks e outros apps depois na página Integrações do CRM.
+              </p>
+            </m.div>
+          )}
+        </AnimatePresence>
       </StepBlockItem>
     </StepBlockStagger>
   );

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowLeft,
   ArrowRight,
   Bot,
   Check,
-  ExternalLink,
   Kanban,
   LayoutDashboard,
   MessageSquare,
@@ -23,6 +23,7 @@ interface TourStep {
   description: string
   tip?: string
   icon: React.ComponentType<{ className?: string }>
+  accent: string
 }
 
 export const CRM_TOUR_STEPS: TourStep[] = [
@@ -33,9 +34,10 @@ export const CRM_TOUR_STEPS: TourStep[] = [
     routeLabel: 'Dashboard',
     title: 'Bem-vindo ao Flowik CRM',
     description:
-      'Aqui você acompanha em um só lugar o pipeline estimado, atendimentos do dia, qualificação de leads e conversas recentes.',
-    tip: 'Use o seletor de período (90D, 30D, 7D, 24H) e o botão Filtrar para analisar sua operação.',
+      'Acompanhe em um só lugar o pipeline estimado, atendimentos do dia, qualificação de leads e conversas recentes.',
+    tip: 'Use os filtros de período (90D, 30D, 7D, 24H) para analisar sua operação.',
     icon: LayoutDashboard,
+    accent: '#2563EB',
   },
   {
     id: 'conexoes',
@@ -44,9 +46,10 @@ export const CRM_TOUR_STEPS: TourStep[] = [
     routeLabel: 'Conexões',
     title: 'Conecte seu WhatsApp',
     description:
-      'Abra Conexões, clique em “Gerar QR Code” e aponte a câmera do WhatsApp do celular em Configurações > Aparelhos conectados.',
-    tip: 'O status sincroniza automaticamente quando seu número conecta ou desconecta.',
+      'Clique em “Gerar QR Code” e aponte a câmera do WhatsApp no celular em Aparelhos conectados.',
+    tip: 'O status sincroniza em tempo real quando seu número conecta ou desconecta.',
     icon: Radio,
+    accent: '#10B981',
   },
   {
     id: 'agentes',
@@ -55,42 +58,46 @@ export const CRM_TOUR_STEPS: TourStep[] = [
     routeLabel: 'Agentes',
     title: 'Configure seu Agente de IA',
     description:
-      'Defina o Prompt de introdução (que dá a identidade da sua empresa ao agente), dados da Empresa, FAQ, Objeções e Produtos.',
-    tip: 'Você também ajusta o tempo de espera em segundos e ativa ou desativa “Mensagens picadas” (Sim/Não).',
+      'Defina o prompt de identidade da sua empresa, base de conhecimento, skills, produtos, FAQ, objeções e horários.',
+    tip: 'Você também escolhe o tempo de espera e ativa ou desativa mensagens picadas.',
     icon: Bot,
+    accent: '#3B82F6',
   },
   {
     id: 'inbox',
     target: 'inbox',
     route: '/inbox',
     routeLabel: 'Inbox',
-    title: 'Acompanhe tudo no Inbox',
+    title: 'Atendimento no Inbox',
     description:
-      'Veja textos, áudios e fotos recebidos em tempo real, com a foto de perfil do lead. Pause ou retome a IA quando quiser assumir.',
-    tip: 'Você também pode gravar e enviar áudios diretamente pelo navegador.',
+      'Veja textos, áudios, fotos e a foto de perfil do lead em tempo real. Pause ou retome a IA em um clique.',
+    tip: 'Grave e envie áudios diretamente pelo navegador sem sair do CRM.',
     icon: MessageSquare,
+    accent: '#06B6D4',
   },
   {
     id: 'pipeline',
     target: 'pipeline',
     route: '/pipeline',
     routeLabel: 'Pipeline',
-    title: 'Organize seu Pipeline e Funil',
+    title: 'Organize seu Pipeline Kanban',
     description:
-      'Arraste leads entre etapas no quadro Kanban e personalize as regras de cada fase em “Funil” para a IA seguir automaticamente.',
-    tip: 'A IA identifica compras e muda a temperatura do lead entre quente, morno e frio.',
+      'Arraste leads entre etapas e acompanhe oportunidades quentes, mornas e frias conforme o engajamento.',
+    tip: 'As mudanças ficam salvas imediatamente para toda a equipe.',
     icon: Kanban,
+    accent: '#F59E0B',
   },
   {
     id: 'integracoes',
     target: 'integracoes',
     route: '/integracoes',
     routeLabel: 'Integrações',
-    title: 'Integrações e Transbordos',
+    title: 'Conecte seus aplicativos',
     description:
-      'Conecte Google Calendar, Sheets e Notion para a IA consultar dados e agendar reuniões. Dúvidas sem resposta viram cards em Activities.',
-    tip: 'Você pode rever este passo a passo quando quiser pelo menu da sua conta, em “Tour guiado”.',
+      'Integre Google Calendar, Google Sheets, Webhooks e WhatsApp para a IA consultar dados e agendar reuniões.',
+    tip: 'Reabra este tour quando quiser pelo menu da sua conta, em “Tour guiado”.',
     icon: Plug,
+    accent: '#40C4AA',
   },
 ]
 
@@ -108,10 +115,10 @@ interface CrmGuidedTourProps {
 }
 
 const SPOTLIGHT_PAD = 6
-const POPOVER_WIDTH = 360
-const POPOVER_GAP = 18
-const VIEWPORT_MARGIN = 16
-const ESTIMATED_POPOVER_HEIGHT = 276
+const POPOVER_WIDTH = 420
+const POPOVER_GAP = 20
+const VIEWPORT_MARGIN = 18
+const ESTIMATED_POPOVER_HEIGHT = 296
 
 export function CrmGuidedTour({
   open,
@@ -120,6 +127,7 @@ export function CrmGuidedTour({
 }: CrmGuidedTourProps) {
   const navigate = useNavigate()
   const location = useLocation()
+  const reduceMotion = useReducedMotion()
   const [stepIndex, setStepIndex] = useState(0)
   const [targetRect, setTargetRect] = useState<RectBox | null>(null)
   const [viewport, setViewport] = useState(() => ({
@@ -138,6 +146,18 @@ export function CrmGuidedTour({
     setStepIndex(0)
     onEnsureSidebarExpanded?.()
   }, [open, onEnsureSidebarExpanded])
+
+  // Auto-navigate to the active step's page so the user learns live inside each screen
+  useEffect(() => {
+    if (!open) return
+    const targetRoute = step.route
+    if (
+      location.pathname !== targetRoute &&
+      !location.pathname.startsWith(`${targetRoute}/`)
+    ) {
+      navigate(targetRoute)
+    }
+  }, [open, step.route, location.pathname, navigate])
 
   const measureTarget = useCallback(() => {
     if (!open || typeof window === 'undefined') {
@@ -184,7 +204,7 @@ export function CrmGuidedTour({
     if (!open) return
     measureTarget()
     const raf = window.requestAnimationFrame(measureTarget)
-    const timer = window.setTimeout(measureTarget, 260)
+    const timer = window.setTimeout(measureTarget, 220)
     window.addEventListener('resize', measureTarget)
     window.addEventListener('scroll', measureTarget, true)
     return () => {
@@ -220,7 +240,7 @@ export function CrmGuidedTour({
 
   let popoverTop = 0
   let popoverLeft = 0
-  let arrowTop = 28
+  let arrowTop = 30
 
   if (useSpotlight && targetRect) {
     const targetCenterY = targetRect.top + targetRect.height / 2
@@ -228,19 +248,15 @@ export function CrmGuidedTour({
       viewport.width - POPOVER_WIDTH - VIEWPORT_MARGIN,
       targetRect.left + targetRect.width + POPOVER_GAP
     )
-    const rawTop = targetCenterY - 46
+    const rawTop = targetCenterY - 52
     popoverTop = Math.max(
       VIEWPORT_MARGIN,
       Math.min(viewport.height - ESTIMATED_POPOVER_HEIGHT - VIEWPORT_MARGIN, rawTop)
     )
     arrowTop = Math.max(
-      24,
+      26,
       Math.min(ESTIMATED_POPOVER_HEIGHT - 36, targetCenterY - popoverTop - 7)
     )
-  }
-
-  const handleOpenRoute = () => {
-    navigate(step.route)
   }
 
   const handleNext = () => {
@@ -255,9 +271,6 @@ export function CrmGuidedTour({
     setStepIndex((i) => Math.max(0, i - 1))
   }
 
-  const isOnTargetRoute =
-    location.pathname === step.route || location.pathname.startsWith(`${step.route}/`)
-
   return (
     <div
       className="fixed inset-0 z-[70]"
@@ -265,7 +278,7 @@ export function CrmGuidedTour({
       aria-modal="true"
       aria-labelledby="crm-tour-title"
     >
-      {/* Dimmed backdrop with crisp SVG spotlight cutout */}
+      {/* Subtle dimmed overlay so the live page underneath remains clearly legible */}
       {useSpotlight && targetRect ? (
         <svg
           className="fixed inset-0 w-full h-full pointer-events-auto"
@@ -293,186 +306,207 @@ export function CrmGuidedTour({
             y="0"
             width={viewport.width}
             height={viewport.height}
-            fill="rgba(7, 9, 15, 0.72)"
+            fill="rgba(7, 9, 15, 0.56)"
             mask="url(#flowik-crm-tour-mask)"
           />
         </svg>
       ) : (
-        <div
-          className="fixed inset-0 bg-[rgba(7,9,15,0.72)] backdrop-blur-[1px]"
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="fixed inset-0 bg-[rgba(7,9,15,0.56)] backdrop-blur-[1px]"
           onClick={onClose}
           aria-hidden="true"
         />
       )}
 
-      {/* Highlight ring + corner indicator badge on the active sidebar button */}
+      {/* Spring-animated spotlight ring smoothly gliding between sidebar items */}
       {useSpotlight && targetRect && (
-        <div
+        <motion.div
           aria-hidden="true"
-          className="fixed pointer-events-none rounded-[12px] motion-safe:transition-all motion-safe:duration-200"
-          style={{
+          initial={false}
+          animate={{
             top: targetRect.top,
             left: targetRect.left,
             width: targetRect.width,
             height: targetRect.height,
+          }}
+          transition={
+            reduceMotion
+              ? { duration: 0 }
+              : { type: 'spring', stiffness: 360, damping: 32 }
+          }
+          className="fixed pointer-events-none rounded-[12px]"
+          style={{
             boxShadow:
               '0 0 0 2px rgba(255, 255, 255, 0.96), 0 0 0 6px rgba(37, 99, 235, 0.34), 0 0 28px rgba(37, 99, 235, 0.28)',
           }}
         >
-          <span className="absolute -top-1.5 -right-1.5 flex h-3.5 w-3.5 items-center justify-center">
-            <span className="absolute inline-flex h-full w-full rounded-full bg-[var(--crm-accent)] opacity-75 motion-safe:animate-ping" />
-            <span className="relative inline-flex h-3 w-3 rounded-full bg-[var(--crm-accent)] ring-2 ring-white" />
-          </span>
-        </div>
+          <span
+            className="absolute -top-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-[#2563EB] ring-2 ring-white"
+            aria-hidden="true"
+          />
+        </motion.div>
       )}
 
-      {/* Elevated floating popover card */}
-      <div
+      {/* Crisp spacious Framer Motion Popover Card */}
+      <motion.div
+        initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+        animate={
+          useSpotlight
+            ? { opacity: 1, scale: 1, y: 0, top: popoverTop, left: popoverLeft }
+            : { opacity: 1, scale: 1, y: 0 }
+        }
+        transition={
+          reduceMotion
+            ? { duration: 0.14 }
+            : { type: 'spring', stiffness: 340, damping: 30 }
+        }
         className={
           useSpotlight
-            ? 'fixed z-[71] motion-safe:transition-all motion-safe:duration-200'
-            : 'fixed inset-0 z-[71] flex items-center justify-center p-4 pointer-events-none'
-        }
-        style={
-          useSpotlight
-            ? {
-                top: popoverTop,
-                left: popoverLeft,
-                width: POPOVER_WIDTH,
-                maxWidth: 'calc(100vw - 2rem)',
-              }
-            : undefined
+            ? 'fixed w-[min(420px,calc(100vw-24px))] rounded-2xl border border-[#232636] bg-[#12141D]/95 backdrop-blur-xl text-[#F8F9FB] shadow-[0_24px_64px_rgba(0,0,0,0.65)]'
+            : 'fixed bottom-5 left-1/2 -translate-x-1/2 w-[min(420px,calc(100vw-24px))] rounded-2xl border border-[#232636] bg-[#12141D]/95 backdrop-blur-xl text-[#F8F9FB] shadow-[0_24px_64px_rgba(0,0,0,0.65)]'
         }
       >
-        <div
-          className="pointer-events-auto relative w-full max-w-[360px] rounded-2xl border border-[#eceff3] bg-[#ffffff] text-[#0d0d12] p-5 shadow-[0_24px_60px_rgba(0,0,0,0.45)] space-y-4"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {/* Directional caret pointing left toward the highlighted sidebar item */}
-          {useSpotlight && (
-            <span
-              aria-hidden="true"
-              className="absolute -left-[7px] w-3.5 h-3.5 rotate-45 bg-[#ffffff] border-l border-b border-[#eceff3]"
-              style={{ top: arrowTop }}
-            />
-          )}
+        {/* Pointer arrow toward active sidebar item */}
+        {useSpotlight && (
+          <div
+            aria-hidden="true"
+            className="absolute -left-[7px] w-3.5 h-3.5 rotate-45 border-l border-b border-[#232636] bg-[#12141D]"
+            style={{ top: arrowTop }}
+          />
+        )}
 
-          {/* Header: step counter + close button */}
+        <div className="p-5 sm:p-6 space-y-4">
+          {/* Top header bar */}
           <div className="flex items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-2 min-w-0">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#2563eb]/10 text-[#2563eb] shrink-0">
-                <StepIcon className="w-4 h-4 stroke-[2]" />
-              </span>
-              <span className="inline-flex items-center rounded-full bg-[#f6f8fa] border border-[#eceff3] px-2.5 py-0.5 text-[11px] font-semibold text-[#525866] tabular-nums">
-                Passo {stepIndex + 1} de {CRM_TOUR_STEPS.length}
-              </span>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={step.id}
+                  initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.72, y: 4 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.72, y: -4 }}
+                  transition={{ duration: 0.2 }}
+                  className="w-9 h-9 rounded-xl border border-white/10 bg-[#1B1E2B] flex items-center justify-center shrink-0"
+                  style={{ color: step.accent }}
+                >
+                  <StepIcon className="w-4.5 h-4.5" />
+                </motion.span>
+              </AnimatePresence>
+              <div className="min-w-0">
+                <span className="inline-flex items-center rounded-full border border-[#2A2E42] bg-[#1A1D29] px-2.5 py-0.5 text-[11px] font-medium text-[#A4ABB8] whitespace-nowrap tabular-nums">
+                  Passo {stepIndex + 1} de {CRM_TOUR_STEPS.length}
+                </span>
+              </div>
             </div>
+
             <button
               type="button"
               onClick={onClose}
               aria-label="Fechar tour guiado"
-              className="h-7 w-7 rounded-lg inline-flex items-center justify-center text-[#666d80] hover:text-[#0d0d12] hover:bg-[#f6f8fa] transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-lg text-[#808897] hover:text-[#F8F9FB] hover:bg-[#1E2231] flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Body */}
-          <div className="space-y-2">
-            <h2
-              id="crm-tour-title"
-              className="text-[17px] leading-[23px] font-semibold text-[#0d0d12] tracking-[-0.01em]"
+          {/* Animated step copy */}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={step.id}
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: -10 }}
+              transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-2.5"
             >
-              {step.title}
-            </h2>
-            <p className="text-[13px] leading-[19px] text-[#525866]">
-              {step.description}
-            </p>
-            {step.tip && (
-              <p className="rounded-xl bg-[#f6f8fa] border border-[#eceff3] px-3 py-2 text-[12px] leading-[17px] text-[#525866]">
-                {step.tip}
+              <h2
+                id="crm-tour-title"
+                className="text-[17px] leading-[23px] font-semibold tracking-[-0.01em] text-[#F8F9FB]"
+              >
+                {step.title}
+              </h2>
+              <p className="text-[13.5px] leading-[21px] text-[#A4ABB8]">
+                {step.description}
               </p>
-            )}
-          </div>
+              {step.tip && (
+                <div className="rounded-xl border border-[#25293B] bg-[#0D0F16] px-3.5 py-2.5 text-[12px] leading-[18px] text-[#A4ABB8]">
+                  {step.tip}
+                </div>
+              )}
+            </motion.div>
+          </AnimatePresence>
 
-          {/* Horizontal step progress indicators */}
-          <div className="flex items-center gap-1.5" aria-hidden="true">
+          {/* Animated progress dots */}
+          <div className="flex items-center gap-1.5 pt-0.5" aria-hidden="true">
             {CRM_TOUR_STEPS.map((s, idx) => {
               const active = idx === stepIndex
-              const done = idx < stepIndex
+              const passed = idx < stepIndex
               return (
-                <button
+                <motion.button
                   key={s.id}
                   type="button"
-                  tabIndex={-1}
                   onClick={() => setStepIndex(idx)}
-                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                    active
-                      ? 'w-7 bg-[#2563eb]'
-                      : done
-                      ? 'w-3 bg-[#40c4aa]'
-                      : 'w-2.5 bg-[#dfe1e6] hover:bg-[#c1c7cf]'
-                  }`}
+                  animate={{
+                    width: active ? 24 : 8,
+                    backgroundColor: active
+                      ? '#2563EB'
+                      : passed
+                      ? '#40C4AA'
+                      : '#2A2E42',
+                  }}
+                  transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }}
+                  className="h-1.5 rounded-full cursor-pointer"
+                  aria-label={`Ir para passo ${idx + 1}: ${s.routeLabel}`}
                 />
               )
             })}
           </div>
 
-          {/* Footer actions */}
-          <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#eceff3]">
-            <div className="flex items-center gap-1">
-              {!isFirst ? (
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[12px] font-medium text-[#525866] hover:text-[#0d0d12] hover:bg-[#f6f8fa] transition-colors cursor-pointer"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Voltar</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="inline-flex items-center h-8 px-2 rounded-lg text-[12px] font-medium text-[#666d80] hover:text-[#0d0d12] transition-colors cursor-pointer"
-                >
-                  Pular tour
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {!isOnTargetRoute && (
-                <button
-                  type="button"
-                  onClick={handleOpenRoute}
-                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-[#dfe1e6] bg-[#ffffff] hover:bg-[#f6f8fa] text-[12px] font-semibold text-[#0d0d12] transition-colors cursor-pointer"
-                >
-                  <span>Abrir {step.routeLabel}</span>
-                  <ExternalLink className="w-3 h-3" />
-                </button>
-              )}
+          {/* Spacious, single-line footer actions */}
+          <div className="flex items-center justify-between gap-3 pt-3 border-t border-[#232636]">
+            {isFirst ? (
               <button
                 type="button"
-                onClick={handleNext}
-                className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-[12px] font-semibold transition-colors cursor-pointer"
+                onClick={onClose}
+                className="text-[12.5px] font-medium text-[#808897] hover:text-[#F8F9FB] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                {isLast ? (
-                  <>
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Começar a usar</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Próximo</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </>
-                )}
+                Pular tour
               </button>
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handlePrev}
+                className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#A4ABB8] hover:text-[#F8F9FB] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Voltar</span>
+              </button>
+            )}
+
+            <motion.button
+              type="button"
+              whileHover={reduceMotion ? undefined : { y: -1 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.97 }}
+              onClick={handleNext}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#F8F9FB] hover:bg-[#DFE1E6] px-4 py-2 text-[13px] font-semibold text-[#0B0C10] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {isLast ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Começar a usar</span>
+                </>
+              ) : (
+                <>
+                  <span>Próximo</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </>
+              )}
+            </motion.button>
           </div>
         </div>
-      </div>
+      </motion.div>
     </div>
   )
 }

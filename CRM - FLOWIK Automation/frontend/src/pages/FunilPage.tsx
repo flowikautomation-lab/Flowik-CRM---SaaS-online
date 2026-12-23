@@ -368,7 +368,7 @@ export function FunilPage() {
       {!canManageWorkspace && (
         <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-4 py-3 flex items-center gap-2.5 text-[13px] text-[var(--crm-text-muted)]">
           <Eye className="w-4 h-4 shrink-0" />
-          <span>Modo visualização — somente Owner e Admin podem editar regras do funil.</span>
+          <span>Modo visualização: somente Owner e Admin podem editar regras do funil.</span>
         </div>
       )}
 

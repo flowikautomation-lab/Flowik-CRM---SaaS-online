@@ -103,6 +103,10 @@ export interface OnboardingSnapshot {
     tone: "consultative" | "friendly" | "executive";
     faqs: string;
     docs: OnboardingKnowledgeDoc[];
+    skills?: Array<{ id: string; nome: string; descricao: string }>;
+    products?: Array<{ id: string; nome: string; preco: number | null; descricao: string }>;
+    integracoesConfig?: Record<string, { ler?: boolean; enviar?: boolean }>;
+    connectedIntegrations?: Record<string, { connected: boolean; email?: string | null }>;
   };
   qualification: {
     questions: string[];
@@ -195,9 +199,11 @@ export async function resolveServerOnboardingContext(requireWrite: boolean): Pro
     throw new Error("UNAUTHENTICATED");
   }
 
-  const rl = await checkRateLimit("api", `onboarding-action:${user.id}`, { limit: 60, windowSeconds: 60 });
-  if (!rl.allowed) {
-    throw new Error("RATE_LIMITED");
+  if (requireWrite) {
+    const rl = await checkRateLimit("api", `onboarding-action:${user.id}`, { limit: 60, windowSeconds: 60 });
+    if (!rl.allowed) {
+      throw new Error("RATE_LIMITED");
+    }
   }
 
   const { data: existingMembership } = await admin
@@ -559,6 +565,9 @@ export async function buildOnboardingSnapshot(ctx: ServerOnboardingContext): Pro
     waRes,
     agentRes,
     docsRes,
+    skillsRes,
+    productsRes,
+    integrationsRes,
     pipelineRes,
     stagesRes,
     privacyRes,
@@ -567,7 +576,7 @@ export async function buildOnboardingSnapshot(ctx: ServerOnboardingContext): Pro
       .from("organizations")
       .select("name, business_segment, onboarding_completed")
       .eq("id", ctx.workspaceId)
-      .single(),
+      .maybeSingle(),
     ctx.admin
       .from("profiles")
       .select("onboarding_passo, onboarding_concluido_em")
@@ -577,7 +586,7 @@ export async function buildOnboardingSnapshot(ctx: ServerOnboardingContext): Pro
       .from("onboarding_workspace_state")
       .select("*")
       .eq("workspace_id", ctx.workspaceId)
-      .single(),
+      .maybeSingle(),
     ctx.admin
       .from("onboarding_progress")
       .select("step_key, status, xp, completed_at, metadata")
@@ -605,7 +614,7 @@ export async function buildOnboardingSnapshot(ctx: ServerOnboardingContext): Pro
       .maybeSingle(),
     ctx.admin
       .from("ai_agents")
-      .select("id, personalidade, prompt, horarios")
+      .select("id, personalidade, prompt, horarios, integracoes_config")
       .eq("tenant_id", ctx.tenantId)
       .limit(1)
       .maybeSingle(),
@@ -614,6 +623,21 @@ export async function buildOnboardingSnapshot(ctx: ServerOnboardingContext): Pro
       .select("id, titulo, conteudo, criado_em")
       .eq("tenant_id", ctx.tenantId)
       .order("criado_em", { ascending: false }),
+    ctx.admin
+      .from("agent_skills")
+      .select("id, nome, descricao")
+      .eq("tenant_id", ctx.tenantId)
+      .order("criado_em", { ascending: false }),
+    ctx.admin
+      .from("products")
+      .select("id, nome, preco, descricao")
+      .eq("tenant_id", ctx.tenantId)
+      .order("criado_em", { ascending: false }),
+    ctx.admin
+      .from("channel_integrations")
+      .select("channel, status, public_config")
+      .eq("organization_id", ctx.workspaceId)
+      .in("channel", ["google_calendar", "google_sheets", "webhooks"]),
     ctx.admin
       .from("pipelines")
       .select("name")
@@ -652,10 +676,16 @@ export async function buildOnboardingSnapshot(ctx: ServerOnboardingContext): Pro
   const profileStepIdx = Number(profileRes.data?.onboarding_passo ?? 0);
   const profileStepDef =
     orderedDefs.find((d) => d.index === profileStepIdx) || orderedDefs[0];
-  const currentStepKey =
+  const rawStepKey =
     (stateRow?.current_step_key as OnboardingStepKey | undefined) ||
     profileStepDef?.key ||
-    "welcome";
+    orderedDefs[0].key;
+  const currentStepKey: OnboardingStepKey = orderedDefs.some((d) => d.key === rawStepKey)
+    ? rawStepKey
+    : orderedDefs.find((d) => {
+        const st = progressMap.get(d.key)?.status;
+        return st !== "completed" && st !== "skipped";
+      })?.key || orderedDefs[orderedDefs.length - 1].key;
 
   if (!stateRow || (progressRes.data || []).length === 0) {
     await recordServerOnboardingAnalytics({
@@ -759,6 +789,35 @@ export async function buildOnboardingSnapshot(ctx: ServerOnboardingContext): Pro
         excerpt: String(d.conteudo || "").slice(0, 140),
         createdAt: d.criado_em as string,
       })),
+      skills: (skillsRes.data || []).map((s) => ({
+        id: s.id as string,
+        nome: s.nome as string,
+        descricao: (s.descricao as string) || "",
+      })),
+      products: (productsRes.data || []).map((p) => ({
+        id: p.id as string,
+        nome: p.nome as string,
+        preco: p.preco != null ? Number(p.preco) : null,
+        descricao: (p.descricao as string) || "",
+      })),
+      integracoesConfig:
+        agentRes.data?.integracoes_config &&
+        typeof agentRes.data.integracoes_config === "object" &&
+        !Array.isArray(agentRes.data.integracoes_config)
+          ? (agentRes.data.integracoes_config as Record<string, { ler?: boolean; enviar?: boolean }>)
+          : {},
+      connectedIntegrations: Object.fromEntries(
+        (integrationsRes.data || []).map((row) => {
+          const pub = (row.public_config as Record<string, unknown> | null) || {};
+          return [
+            String(row.channel),
+            {
+              connected: row.status === "connected",
+              email: typeof pub.connectedEmail === "string" ? pub.connectedEmail : null,
+            },
+          ];
+        })
+      ),
     },
     qualification: {
       questions: Array.isArray(qualMeta.questions) ? qualMeta.questions : [],

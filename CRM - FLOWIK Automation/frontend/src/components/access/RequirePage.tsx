@@ -48,7 +48,19 @@ export function RequirePage({
     if (access.acesso === 'bloqueado') {
       return <TrialExpiredScreen />
     }
-    return <LockedPageGate slug={slug} />
+    return (
+      <div className="relative min-h-[calc(100vh-56px)] overflow-hidden">
+        {/* Real underlying page subtly blurred through frosted glass cloud */}
+        <div
+          aria-hidden="true"
+          inert
+          className="pointer-events-none select-none opacity-65 blur-[4.5px] saturate-[0.88] max-h-[calc(100vh-56px)] overflow-hidden"
+        >
+          {children}
+        </div>
+        <LockedPageGate slug={slug} overlay />
+      </div>
+    )
   }
 
   return <>{children}</>

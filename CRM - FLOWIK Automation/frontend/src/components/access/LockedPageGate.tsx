@@ -1,6 +1,17 @@
 import { useNavigate } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, Check, Lock } from 'lucide-react'
+import {
+  Activity,
+  ArrowRight,
+  BarChart3,
+  Bot,
+  Check,
+  GitBranch,
+  Lock,
+  ShieldCheck,
+  SlidersHorizontal,
+  Users,
+} from 'lucide-react'
 import { useAccess } from '@/contexts/AccessContext'
 
 const FALLBACK_PAGE_COPY: Record<
@@ -30,7 +41,7 @@ const FALLBACK_PAGE_COPY: Record<
   assistente: {
     title: 'Assistente de IA Flowik',
     description:
-      'Seu copiloto dedicado dentro do CRM. Ele analisa seu funil em tempo real, responde dúvidas operacionais e propõe ajustes em agentes, fluxos e configurações — sempre mediante sua aprovação explícita.',
+      'Seu copiloto dedicado dentro do CRM. Ele analisa seu funil em tempo real, responde dúvidas operacionais e propõe ajustes em agentes, fluxos e configurações, sempre mediante sua aprovação explícita.',
     benefits: [
       'Acesso contextual e isolado ao funil, leads e métricas do seu workspace',
       'Edita agentes, fluxos e regras do CRM somente com sua confirmação',
@@ -79,7 +90,165 @@ const FALLBACK_PAGE_COPY: Record<
   },
 }
 
-export function LockedPageGate({ slug }: { slug: string }) {
+const PAGE_ICON_META: Record<
+  string,
+  {
+    icon: React.ComponentType<{ className?: string }>
+    glow: string
+    tint: string
+    border: string
+  }
+> = {
+  activities: {
+    icon: Activity,
+    glow: 'rgba(245, 158, 11, 0.32)',
+    tint: '#FBBF24',
+    border: 'rgba(251, 191, 36, 0.32)',
+  },
+  fluxos: {
+    icon: GitBranch,
+    glow: 'rgba(6, 182, 212, 0.34)',
+    tint: '#22D3EE',
+    border: 'rgba(34, 211, 238, 0.32)',
+  },
+  assistente: {
+    icon: Bot,
+    glow: 'rgba(59, 130, 246, 0.38)',
+    tint: '#60A5FA',
+    border: 'rgba(96, 165, 250, 0.34)',
+  },
+  funil: {
+    icon: SlidersHorizontal,
+    glow: 'rgba(64, 196, 170, 0.34)',
+    tint: '#40C4AA',
+    border: 'rgba(64, 196, 170, 0.32)',
+  },
+  relatorios: {
+    icon: BarChart3,
+    glow: 'rgba(56, 189, 248, 0.34)',
+    tint: '#38BDF8',
+    border: 'rgba(56, 189, 248, 0.32)',
+  },
+  equipe: {
+    icon: Users,
+    glow: 'rgba(37, 99, 235, 0.36)',
+    tint: '#60A5FA',
+    border: 'rgba(96, 165, 250, 0.32)',
+  },
+  auditoria: {
+    icon: ShieldCheck,
+    glow: 'rgba(16, 185, 129, 0.34)',
+    tint: '#34D399',
+    border: 'rgba(52, 211, 153, 0.32)',
+  },
+}
+
+function AnimatedLockedPageIcon({ slug }: { slug: string }) {
+  const reduceMotion = useReducedMotion()
+  const meta = PAGE_ICON_META[slug] || {
+    icon: Lock,
+    glow: 'rgba(59, 130, 246, 0.34)',
+    tint: '#60A5FA',
+    border: 'rgba(255, 255, 255, 0.16)',
+  }
+  const Icon = meta.icon
+
+  return (
+    <div className="relative mx-auto w-20 h-20 flex items-center justify-center">
+      {/* Subtle breathing outer radial glow (Resend-inspired glossy icon tile) */}
+      <motion.div
+        aria-hidden="true"
+        animate={
+          reduceMotion
+            ? undefined
+            : { scale: [0.95, 1.08, 0.95], opacity: [0.55, 0.9, 0.55] }
+        }
+        transition={
+          reduceMotion
+            ? undefined
+            : { duration: 3.4, repeat: Infinity, ease: 'easeInOut' }
+        }
+        className="absolute inset-0 rounded-3xl blur-xl"
+        style={{ background: meta.glow }}
+      />
+
+      {/* Glossy dark layered squircle tile */}
+      <motion.div
+        animate={reduceMotion ? undefined : { y: [0, -3.5, 0] }}
+        transition={
+          reduceMotion
+            ? undefined
+            : { duration: 3.1, repeat: Infinity, ease: 'easeInOut' }
+        }
+        className="relative w-16 h-16 rounded-2xl flex items-center justify-center overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.28)]"
+        style={{
+          background:
+            'linear-gradient(155deg, rgba(32, 36, 52, 0.96) 0%, rgba(13, 15, 23, 0.98) 100%)',
+          border: `1px solid ${meta.border}`,
+        }}
+      >
+        {/* Top inner specular reflection */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-1/2"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0) 100%)',
+          }}
+        />
+
+        {/* Animated diagonal light sheen */}
+        {!reduceMotion && (
+          <motion.div
+            aria-hidden="true"
+            initial={{ x: '-140%' }}
+            animate={{ x: '160%' }}
+            transition={{
+              duration: 2.8,
+              repeat: Infinity,
+              repeatDelay: 2.2,
+              ease: 'easeInOut',
+            }}
+            className="pointer-events-none absolute inset-y-0 w-7 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+          />
+        )}
+
+        <motion.div
+          animate={
+            reduceMotion
+              ? undefined
+              : { scale: [1, 1.06, 1], opacity: [0.92, 1, 0.92] }
+          }
+          transition={
+            reduceMotion
+              ? undefined
+              : { duration: 2.6, repeat: Infinity, ease: 'easeInOut' }
+          }
+          style={{ color: meta.tint }}
+          className="relative z-10"
+        >
+          <Icon className="w-7 h-7 stroke-[1.85]" />
+        </motion.div>
+      </motion.div>
+
+      {/* Crisp floating lock pill badge */}
+      <span
+        className="absolute bottom-1 right-1 z-20 w-6 h-6 rounded-full border border-white/20 bg-[#12141D] flex items-center justify-center text-[#E2E8F0] shadow-lg"
+        aria-hidden="true"
+      >
+        <Lock className="w-3 h-3 stroke-[2.2]" />
+      </span>
+    </div>
+  )
+}
+
+export function LockedPageGate({
+  slug,
+  overlay = false,
+}: {
+  slug: string
+  overlay?: boolean
+}) {
   const { getPageMeta } = useAccess()
   const navigate = useNavigate()
   const reduceMotion = useReducedMotion()
@@ -87,10 +256,11 @@ export function LockedPageGate({ slug }: { slug: string }) {
   const fallback = FALLBACK_PAGE_COPY[slug]
 
   const title = meta?.titulo_bloqueio || fallback?.title || meta?.nome || 'Recurso dos planos pagos'
-  const description =
+  const rawDescription =
     meta?.descricao ||
     fallback?.description ||
     'Desbloqueie esta página e todos os módulos avançados de automação e gestão fazendo upgrade.'
+  const description = rawDescription.replace(/\s*—\s*/g, ', ')
   const benefits =
     Array.isArray(meta?.beneficios) && meta.beneficios.length > 0
       ? meta.beneficios
@@ -101,40 +271,41 @@ export function LockedPageGate({ slug }: { slug: string }) {
         ]
 
   return (
-    <div className="relative p-5 sm:p-8 max-w-[1200px] mx-auto min-h-[calc(100vh-80px)] flex items-center justify-center overflow-hidden">
-      {/* Blurred illustrative skeleton preview behind the gate */}
+    <div
+      className={
+        overlay
+          ? 'absolute inset-0 z-20 flex items-center justify-center p-5 sm:p-8 overflow-y-auto'
+          : 'relative p-5 sm:p-8 max-w-[1200px] mx-auto min-h-[calc(100vh-80px)] flex items-center justify-center overflow-hidden'
+      }
+    >
+      {/* Translucent frosted glass cloud veil letting the real page glow through */}
       <div
         aria-hidden="true"
-        className="pointer-events-none select-none absolute inset-5 sm:inset-8 grid grid-cols-1 md:grid-cols-3 gap-4 opacity-30 blur-[3px]"
-      >
-        <div className="md:col-span-3 h-14 rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)]" />
-        <div className="h-36 rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)]" />
-        <div className="h-36 rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)]" />
-        <div className="h-36 rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)]" />
-        <div className="md:col-span-2 h-64 rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)]" />
-        <div className="h-64 rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)]" />
-      </div>
+        className="pointer-events-none absolute inset-0 backdrop-blur-[8px]"
+        style={{
+          background:
+            'radial-gradient(ellipse 65% 50% at 50% 35%, rgba(255,255,255,0.08) 0%, rgba(11,12,16,0.42) 55%, rgba(11,12,16,0.68) 100%)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-70"
+        style={{
+          background:
+            'radial-gradient(circle at 22% 24%, rgba(255,255,255,0.10) 0%, transparent 40%), radial-gradient(circle at 78% 72%, rgba(96,165,250,0.10) 0%, transparent 42%)',
+        }}
+      />
 
       <motion.div
-        initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }}
+        initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: reduceMotion ? 0.15 : 0.32, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 w-full max-w-[540px] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-7 sm:p-8 space-y-6 text-center"
+        transition={{ duration: reduceMotion ? 0.15 : 0.34, ease: [0.22, 1, 0.36, 1] }}
+        className="relative z-10 w-full max-w-[540px] rounded-3xl border border-white/15 bg-[var(--crm-surface)]/85 backdrop-blur-2xl p-7 sm:p-8 space-y-6 text-center shadow-[0_28px_80px_rgba(0,0,0,0.52)]"
       >
-        <motion.div
-          animate={reduceMotion ? undefined : { y: [0, -3, 0] }}
-          transition={
-            reduceMotion
-              ? undefined
-              : { duration: 2.8, repeat: Infinity, ease: 'easeInOut' }
-          }
-          className="mx-auto w-14 h-14 rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] flex items-center justify-center text-[var(--crm-text)]"
-        >
-          <Lock className="w-6 h-6 stroke-[1.75]" />
-        </motion.div>
+        <AnimatedLockedPageIcon slug={slug} />
 
         <div className="space-y-2">
-          <span className="inline-flex items-center rounded-full border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-1 text-[12px] font-medium text-[var(--crm-text-muted)]">
+          <span className="inline-flex items-center rounded-full border border-white/12 bg-white/5 px-3 py-1 text-[12px] font-medium text-[var(--crm-text-muted)]">
             Disponível nos planos pagos
           </span>
           <h1 className="text-[24px] leading-[31px] font-semibold tracking-[-0.015em] text-[var(--crm-text)]">
@@ -145,11 +316,14 @@ export function LockedPageGate({ slug }: { slug: string }) {
           </p>
         </div>
 
-        <ul className="text-left rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] divide-y divide-[var(--crm-border)]">
+        <ul className="text-left rounded-2xl border border-white/10 bg-[var(--crm-bg)]/65 backdrop-blur-md divide-y divide-white/10">
           {benefits.map((item) => (
-            <li key={item} className="flex items-start gap-3 px-4 py-3 text-[13px] text-[var(--crm-text)]">
+            <li
+              key={item}
+              className="flex items-start gap-3 px-4 py-3 text-[13px] text-[var(--crm-text)]"
+            >
               <Check className="w-4 h-4 text-[#40C4AA] shrink-0 mt-0.5" />
-              <span>{item}</span>
+              <span>{item.replace(/\s*—\s*/g, ', ')}</span>
             </li>
           ))}
         </ul>
@@ -158,7 +332,7 @@ export function LockedPageGate({ slug }: { slug: string }) {
           <button
             type="button"
             onClick={() => navigate('/configuracoes?tab=billing')}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--crm-accent)] hover:bg-[var(--crm-accent-hover)] px-5 py-2.5 text-[14px] font-semibold text-white transition-colors cursor-pointer"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--crm-accent)] hover:bg-[var(--crm-accent-hover)] px-5 py-2.5 text-[14px] font-semibold text-white transition-colors cursor-pointer whitespace-nowrap"
           >
             <span>Assinar plano e desbloquear</span>
             <ArrowRight className="w-4 h-4" />
@@ -166,7 +340,7 @@ export function LockedPageGate({ slug }: { slug: string }) {
           <button
             type="button"
             onClick={() => navigate('/dashboard')}
-            className="w-full sm:w-auto inline-flex items-center justify-center rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] hover:bg-[var(--crm-border)] px-5 py-2.5 text-[14px] font-medium text-[var(--crm-text)] transition-colors cursor-pointer"
+            className="w-full sm:w-auto inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-5 py-2.5 text-[14px] font-medium text-[var(--crm-text)] transition-colors cursor-pointer whitespace-nowrap"
           >
             Voltar ao Dashboard
           </button>

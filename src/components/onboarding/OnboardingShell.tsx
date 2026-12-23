@@ -58,7 +58,13 @@ import {
   StepTransition,
   useStepDirection,
 } from "./motion";
-import { StepKnowledge, StepWelcome, StepWhatsapp } from "./steps/StepEarlyStages";
+import {
+  StepKnowledge,
+  StepWelcome,
+  StepWhatsapp,
+  type OnboardingProductDraft,
+  type OnboardingSkillDraft,
+} from "./steps/StepEarlyStages";
 import {
   StepFunnel,
   StepQualification,
@@ -232,6 +238,15 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
   const [description, setDescription] = useState(initialSnapshot.knowledge.description);
   const [tone, setTone] = useState(initialSnapshot.knowledge.tone);
   const [faqs, setFaqs] = useState(initialSnapshot.knowledge.faqs);
+  const [skills, setSkills] = useState<OnboardingSkillDraft[]>(
+    () => initialSnapshot.knowledge.skills || []
+  );
+  const [products, setProducts] = useState<OnboardingProductDraft[]>(
+    () => initialSnapshot.knowledge.products || []
+  );
+  const [integracoesConfig, setIntegracoesConfig] = useState<
+    Record<string, { ler?: boolean; enviar?: boolean }>
+  >(() => initialSnapshot.knowledge.integracoesConfig || {});
   const [selectedQuestions, setSelectedQuestions] = useState<string[]>(() =>
     initialSnapshot.qualification.questions.length >= 3
       ? initialSnapshot.qualification.questions
@@ -305,6 +320,9 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
       const res = await skipOnboardingStepAction(currentStepKey);
       if (!res.ok) {
         setErrorBanner(res.error || copy.controls.retry);
+      } else if (res.completed || currentStepKey === "team") {
+        window.location.assign("/crm/dashboard");
+        return;
       } else if (res.snapshot) {
         setSnapshot(res.snapshot);
         setCurrentStepKey(res.snapshot.currentStepKey);
@@ -330,26 +348,17 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
     }
   };
 
-  const handleVerifyWhatsapp = async () => {
-    setLoading(true);
-    setErrorBanner(null);
+  const handleSilentVerifyWhatsapp = useCallback(async () => {
     const prevXp = snapshot.totalXp;
-    try {
-      const res = await verifyWhatsappStepAction();
-      if (!res.ok) {
-        setErrorBanner(copy.steps.whatsapp.notConnectedError);
-        if (res.snapshot) setSnapshot(res.snapshot);
-        return;
-      }
+    const res = await verifyWhatsappStepAction();
+    if (res.ok && res.snapshot) {
       syncAfterServerUpdate(
         res.snapshot,
-        (res.snapshot?.totalXp ?? prevXp) - prevXp,
+        (res.snapshot.totalXp ?? prevXp) - prevXp,
         res.unlockedBadge ?? null
       );
-    } finally {
-      setLoading(false);
     }
-  };
+  }, [snapshot.totalXp]);
 
   const handleUploadPdf = async (file: File) => {
     setUploadingPdf(true);
@@ -441,15 +450,46 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           break;
         }
         case "whatsapp": {
-          await handleVerifyWhatsapp();
+          const waRes = await verifyWhatsappStepAction();
+          if (waRes.ok && waRes.snapshot) {
+            syncAfterServerUpdate(
+              waRes.snapshot,
+              (waRes.snapshot.totalXp ?? prevXp) - prevXp,
+              waRes.unlockedBadge ?? null
+            );
+          } else {
+            const skipRes = await skipOnboardingStepAction("whatsapp");
+            if (skipRes.ok && skipRes.snapshot) {
+              setSnapshot(skipRes.snapshot);
+              setCurrentStepKey(skipRes.snapshot.currentStepKey);
+            } else {
+              setCurrentStepKey("knowledge");
+            }
+          }
           break;
         }
         case "knowledge": {
-          if (description.trim().length < 10) {
+          const hasAnyContent =
+            description.trim().length >= 10 ||
+            faqs.trim().length > 0 ||
+            skills.length > 0 ||
+            products.length > 0;
+          if (!hasAnyContent) {
             setKnowledgeShakeKey((k) => k + 1);
             return setErrorBanner(copy.steps.knowledge.descriptionMinHint);
           }
-          const res = await saveKnowledgeStepAction({ description, tone, faqs });
+          const res = await saveKnowledgeStepAction({
+            description,
+            tone,
+            faqs,
+            skills: skills.map(({ nome, descricao }) => ({ nome, descricao })),
+            products: products.map(({ nome, preco, descricao }) => ({
+              nome,
+              preco,
+              descricao,
+            })),
+            integracoesConfig,
+          });
           if (!res.ok) return setErrorBanner(res.error || "Error");
           syncAfterServerUpdate(
             res.snapshot,
@@ -485,12 +525,8 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           const res = await saveTeamStepAction({ invites: invitesDraft });
           if (!res.ok) return setErrorBanner(res.error || "Error");
           setInvitesDraft([]);
-          syncAfterServerUpdate(
-            res.snapshot,
-            (res.snapshot?.totalXp ?? prevXp) - prevXp,
-            res.unlockedBadge ?? null
-          );
-          break;
+          window.location.assign("/crm/dashboard");
+          return;
         }
         case "sandbox": {
           if (snapshot.sandbox.messagesUsed === 0) {
@@ -542,7 +578,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
     }
     switch (currentStepKey) {
       case "whatsapp":
-        return copy.steps.whatsapp.verifyButton;
+        return prefLang === "en" ? "Continue" : prefLang === "es" ? "Continuar" : "Continuar";
       case "knowledge":
         return copy.steps.knowledge.primaryAction;
       case "qualification":
@@ -550,7 +586,11 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
       case "funnel":
         return copy.steps.funnel.primaryAction;
       case "team":
-        return copy.steps.team.primaryAction;
+        return prefLang === "en"
+          ? "Finish & go to CRM"
+          : prefLang === "es"
+          ? "Finalizar e ir al CRM"
+          : "Finalizar e ir para o CRM";
       case "sandbox":
         return copy.steps.sandbox.primaryAction;
       case "launch":
@@ -571,8 +611,12 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
     currentStepKey === "knowledge";
 
   const pillSteps = useMemo(() => {
-    const base = snapshot.steps.filter((s) => !s.stepKey.startsWith("bonus_"));
-    return base.slice(0, 5);
+    return snapshot.steps.filter(
+      (s) =>
+        !s.stepKey.startsWith("bonus_") &&
+        s.stepKey !== "sandbox" &&
+        s.stepKey !== "launch"
+    );
   }, [snapshot.steps]);
 
   const medallionKey =
@@ -628,28 +672,37 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                     <button
                       type="button"
                       onClick={() => void handleSelectStep(st.stepKey)}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                      className={`relative inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
                         isActive
-                          ? "border-[#F8F9FB] bg-[#161822] text-[#F8F9FB]"
+                          ? "border-[#F8F9FB]/60 text-[#F8F9FB]"
                           : isDone
                           ? "border-[#40C4AA]/40 bg-[rgba(64,196,170,0.08)] text-[#F8F9FB]"
                           : "border-[#232636] bg-transparent text-[#808897] hover:text-[#F8F9FB]"
                       }`}
                     >
-                      {isDone ? (
-                        <span className="w-4 h-4 rounded-full bg-[#40C4AA] text-[#0B0C10] inline-flex items-center justify-center shrink-0">
-                          <Check className="w-2.5 h-2.5 stroke-[3]" />
-                        </span>
-                      ) : (
-                        <span
-                          className={`text-[11px] tabular-nums ${
-                            isActive ? "text-[#F8F9FB]" : "text-[#808897]"
-                          }`}
-                        >
-                          {idx + 1}.
-                        </span>
+                      {isActive && (
+                        <m.span
+                          layoutId="onboarding-header-pill"
+                          transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                          className="absolute inset-0 rounded-full bg-[#161822]"
+                        />
                       )}
-                      <span>{copy.steps[st.stepKey].navTitle}</span>
+                      <span className="relative z-10 inline-flex items-center gap-1.5">
+                        {isDone ? (
+                          <span className="w-4 h-4 rounded-full bg-[#40C4AA] text-[#0B0C10] inline-flex items-center justify-center shrink-0">
+                            <Check className="w-2.5 h-2.5 stroke-[3]" />
+                          </span>
+                        ) : (
+                          <span
+                            className={`text-[11px] tabular-nums ${
+                              isActive ? "text-[#F8F9FB]" : "text-[#808897]"
+                            }`}
+                          >
+                            {idx + 1}.
+                          </span>
+                        )}
+                        <span>{copy.steps[st.stepKey].navTitle}</span>
+                      </span>
                     </button>
                     {idx < pillSteps.length - 1 && (
                       <ChevronRight className="w-3.5 h-3.5 text-[#3A3E52] shrink-0" aria-hidden="true" />
@@ -766,7 +819,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                     setRiskAcknowledged={setRiskAcknowledged}
                     qrDataUrl={qrDataUrl}
                     onRequestQr={handleRequestQr}
-                    onVerifyStatus={handleVerifyWhatsapp}
+                    onVerifyStatus={handleSilentVerifyWhatsapp}
                     loading={loading}
                     copy={copy}
                     reduceMotion={reduceMotion}
@@ -782,9 +835,13 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                     setTone={setTone}
                     faqs={faqs}
                     setFaqs={setFaqs}
-                    docs={snapshot.knowledge.docs}
-                    onUploadPdf={handleUploadPdf}
-                    uploadingPdf={uploadingPdf}
+                    skills={skills}
+                    setSkills={setSkills}
+                    products={products}
+                    setProducts={setProducts}
+                    integracoesConfig={integracoesConfig}
+                    setIntegracoesConfig={setIntegracoesConfig}
+                    connectedIntegrations={snapshot.knowledge.connectedIntegrations || {}}
                     copy={copy}
                     reduceMotion={reduceMotion}
                     canMutate={snapshot.canMutate}
@@ -819,47 +876,6 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                     snapshot={snapshot}
                     invites={invitesDraft}
                     setInvites={setInvitesDraft}
-                    copy={copy}
-                    canMutate={snapshot.canMutate}
-                  />
-                )}
-
-                {currentStepKey === "sandbox" && (
-                  <StepSandbox
-                    snapshot={snapshot}
-                    messages={sandboxMessages}
-                    onSendSandboxMessage={handleSendSandbox}
-                    loading={loading}
-                    copy={copy}
-                    canMutate={snapshot.canMutate}
-                  />
-                )}
-
-                {currentStepKey === "launch" && (
-                  <StepLaunch
-                    aiDisclosureChecked={aiDisclosureChecked}
-                    setAiDisclosureChecked={setAiDisclosureChecked}
-                    handoffChecked={handoffChecked}
-                    setHandoffChecked={setHandoffChecked}
-                    hoursChecked={hoursChecked}
-                    setHoursChecked={setHoursChecked}
-                    founderUnlocked={snapshot.founderBadgeUnlocked}
-                    copy={copy}
-                    canMutate={snapshot.canMutate}
-                    totalXp={snapshot.totalXp}
-                    validationShakeKey={launchShakeKey}
-                  />
-                )}
-
-                {(currentStepKey === "bonus_flows" || currentStepKey === "bonus_hours") && (
-                  <StepBonus
-                    stepKey={currentStepKey}
-                    enabled={currentStepKey === "bonus_flows" ? bonusFlowsEnabled : bonusHoursEnabled}
-                    setEnabled={
-                      currentStepKey === "bonus_flows"
-                        ? setBonusFlowsEnabled
-                        : setBonusHoursEnabled
-                    }
                     copy={copy}
                     canMutate={snapshot.canMutate}
                   />

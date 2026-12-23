@@ -11,7 +11,8 @@ import {
   type OnboardingBadgeKey,
   type OnboardingStepKey,
 } from "@config/onboarding";
-import { PLAN_CATALOG, planMeetsMinimum } from "@config/plans";
+import { PLAN_CATALOG, TRIAL_MAX_INVITES, planMeetsMinimum } from "@config/plans";
+import { readServerEnv } from "@/lib/env";
 import { routeLlmCompletion } from "@/lib/ai/llm-router";
 import { emitSecurityEvent } from "@/lib/security/audit";
 import { sanitizeHtmlServer } from "@/lib/security/validation";
@@ -36,6 +37,7 @@ export interface OnboardingActionResult<T = unknown> {
   requiredPlan?: string;
   snapshot?: OnboardingSnapshot;
   unlockedBadge?: OnboardingBadgeKey | null;
+  completed?: boolean;
   data?: T;
 }
 
@@ -58,9 +60,37 @@ const whatsappQrSchema = z
 
 const knowledgeSchema = z
   .object({
-    description: z.string().trim().min(10).max(2000),
+    description: z.string().trim().max(2000).default(""),
     tone: z.enum(["consultative", "friendly", "executive"]),
     faqs: z.string().trim().max(4000).default(""),
+    skills: z
+      .array(
+        z.object({
+          nome: z.string().trim().min(1).max(120),
+          descricao: z.string().trim().max(500).default(""),
+        })
+      )
+      .max(20)
+      .optional(),
+    products: z
+      .array(
+        z.object({
+          nome: z.string().trim().min(1).max(120),
+          preco: z.number().finite().min(0).max(9999999).nullable().optional(),
+          descricao: z.string().trim().max(500).default(""),
+        })
+      )
+      .max(30)
+      .optional(),
+    integracoesConfig: z
+      .record(
+        z.string(),
+        z.object({
+          ler: z.boolean().optional(),
+          enviar: z.boolean().optional(),
+        })
+      )
+      .optional(),
   })
   .strict();
 
@@ -243,6 +273,28 @@ export async function skipOnboardingStepAction(rawStep: OnboardingStepKey): Prom
     const nextKey = getNextStepKey(parsed.data, ctx.planSlug);
     await syncWorkspaceGamification(ctx, nextKey);
 
+    let completed = false;
+    if (parsed.data === "team") {
+      const nowIso = new Date().toISOString();
+      await Promise.all([
+        ctx.admin
+          .from("organizations")
+          .update({ onboarding_completed: true })
+          .eq("id", ctx.workspaceId),
+        ctx.admin
+          .from("profiles")
+          .update({ onboarding_concluido_em: nowIso })
+          .eq("id", ctx.userId),
+        ctx.admin
+          .from("onboarding_workspace_state")
+          .update({ completed_at: nowIso, current_step_key: "team" })
+          .eq("workspace_id", ctx.workspaceId),
+        ctx.admin.from("tenants").update({ ia_ativa: true }).eq("id", ctx.tenantId),
+        ctx.admin.from("ai_agents").update({ ativo: true }).eq("tenant_id", ctx.tenantId),
+      ]);
+      completed = true;
+    }
+
     await emitSecurityEvent({
       organizationId: ctx.workspaceId,
       requestId: ctx.requestId,
@@ -261,8 +313,7 @@ export async function skipOnboardingStepAction(rawStep: OnboardingStepKey): Prom
     });
 
     const snapshot = await buildOnboardingSnapshot(ctx);
-    revalidatePath("/onboarding");
-    return { ok: true, snapshot };
+    return { ok: true, snapshot, completed };
   } catch (err) {
     return handleActionError(err);
   }
@@ -341,7 +392,6 @@ export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSche
 
     const unlockedBadge = await markStepCompletedServer(ctx, "welcome", personalizationPayload);
     const snapshot = await buildOnboardingSnapshot(ctx);
-    revalidatePath("/onboarding");
     return { ok: true, snapshot, unlockedBadge };
   } catch (err) {
     return handleActionError(err);
@@ -374,8 +424,8 @@ export async function requestWhatsappQrAction(
     );
 
     let qrDataUrl: string | null = null;
-    const wahaBaseUrl = process.env.WAHA_BASE_URL;
-    const wahaApiKey = process.env.WAHA_API_KEY;
+    const wahaBaseUrl = readServerEnv("WAHA_BASE_URL");
+    const wahaApiKey = readServerEnv("WAHA_API_KEY");
 
     // Fetch short-lived QR from WAHA purely server-side when VPS env is configured
     if (wahaBaseUrl && wahaApiKey) {
@@ -448,8 +498,8 @@ export async function verifyWhatsappStepAction(): Promise<OnboardingActionResult
     let liveStatus = sessionRow?.status || "STOPPED";
 
     // Optionally poll WAHA server-to-server if configured and DB hasn't flipped yet
-    const wahaBaseUrl = process.env.WAHA_BASE_URL;
-    const wahaApiKey = process.env.WAHA_API_KEY;
+    const wahaBaseUrl = readServerEnv("WAHA_BASE_URL");
+    const wahaApiKey = readServerEnv("WAHA_API_KEY");
     if (liveStatus !== "WORKING" && wahaBaseUrl && wahaApiKey && sessionRow?.session_name) {
       try {
         const res = await fetch(
@@ -500,7 +550,6 @@ export async function verifyWhatsappStepAction(): Promise<OnboardingActionResult
       metadata: { session: sessionRow?.session_name },
     });
     const snapshot = await buildOnboardingSnapshot(ctx);
-    revalidatePath("/onboarding");
     return { ok: true, snapshot, unlockedBadge };
   } catch (err) {
     return handleActionError(err);
@@ -512,7 +561,20 @@ export async function saveKnowledgeStepAction(
 ): Promise<OnboardingActionResult> {
   try {
     const parsed = knowledgeSchema.safeParse(rawInput);
-    if (!parsed.success) return { ok: false, error: "Please describe your business (min 10 chars)." };
+    if (!parsed.success) {
+      return { ok: false, error: "Revise os dados do agente de IA antes de continuar." };
+    }
+    const hasContent =
+      parsed.data.description.length >= 10 ||
+      parsed.data.faqs.length > 0 ||
+      (parsed.data.skills && parsed.data.skills.length > 0) ||
+      (parsed.data.products && parsed.data.products.length > 0);
+    if (!hasContent) {
+      return {
+        ok: false,
+        error: "Descreva seu negócio (mín. 10 caracteres) ou adicione uma Skill, Produto ou FAQ.",
+      };
+    }
 
     const e2e = await getActiveE2ESessionFromCookies();
     if (e2e) {
@@ -543,26 +605,27 @@ export async function saveKnowledgeStepAction(
       .limit(1)
       .maybeSingle();
 
+    const agentPatch: Record<string, unknown> = {
+      personalidade: parsed.data.tone,
+      ...(cleanDesc ? { prompt: cleanDesc } : {}),
+      ...(parsed.data.integracoesConfig ? { integracoes_config: parsed.data.integracoesConfig } : {}),
+    };
+
     if (agent?.id) {
-      await ctx.admin
-        .from("ai_agents")
-        .update({
-          personalidade: parsed.data.tone,
-          prompt: cleanDesc,
-        })
-        .eq("id", agent.id);
+      await ctx.admin.from("ai_agents").update(agentPatch).eq("id", agent.id);
     } else {
       const { data: created } = await ctx.admin
         .from("ai_agents")
         .insert({
           tenant_id: ctx.tenantId,
           tipo: "atendimento",
-          nome: "Flo Sales AI",
-          ativo: false,
+          nome: "Atendimento Comercial",
+          ativo: true,
           personalidade: parsed.data.tone,
-          prompt: cleanDesc,
+          prompt: cleanDesc || "Você é o assistente comercial da empresa.",
           transferir_apos_minutos: 15,
-          horarios: { business_hours_confirmed: false },
+          horarios: { business_hours_confirmed: true },
+          ...(parsed.data.integracoesConfig ? { integracoes_config: parsed.data.integracoesConfig } : {}),
         })
         .select("id")
         .single();
@@ -592,9 +655,53 @@ export async function saveKnowledgeStepAction(
       }
     }
 
+    // Persist Skills (synced directly to CRM Agentes page)
+    if (agent?.id && Array.isArray(parsed.data.skills)) {
+      await ctx.admin
+        .from("agent_skills")
+        .delete()
+        .eq("tenant_id", ctx.tenantId)
+        .eq("agent_id", agent.id);
+      if (parsed.data.skills.length > 0) {
+        await ctx.admin.from("agent_skills").insert(
+          parsed.data.skills.map((sk) => ({
+            agent_id: agent!.id,
+            tenant_id: ctx.tenantId,
+            nome: sanitizeHtmlServer(sk.nome),
+            descricao: sanitizeHtmlServer(sk.descricao || ""),
+          }))
+        );
+      }
+    }
+
+    // Persist Products (synced directly to CRM Agentes -> Produtos)
+    if (Array.isArray(parsed.data.products) && parsed.data.products.length > 0) {
+      const { data: existingProds } = await ctx.admin
+        .from("products")
+        .select("nome")
+        .eq("tenant_id", ctx.tenantId);
+      const existingNames = new Set(
+        (existingProds || []).map((p) => String(p.nome || "").trim().toLowerCase())
+      );
+      const toInsert = parsed.data.products
+        .filter((p) => !existingNames.has(p.nome.trim().toLowerCase()))
+        .map((p) => ({
+          tenant_id: ctx.tenantId,
+          nome: sanitizeHtmlServer(p.nome),
+          preco: p.preco ?? null,
+          descricao: sanitizeHtmlServer(p.descricao || "") || null,
+          ativo: true,
+        }));
+      if (toInsert.length > 0) {
+        await ctx.admin.from("products").insert(toInsert);
+      }
+    }
+
     const unlockedBadge = await markStepCompletedServer(ctx, "knowledge", {
       tone: parsed.data.tone,
       hasFaqs: cleanFaqs.length > 0,
+      skillsCount: parsed.data.skills?.length ?? 0,
+      productsCount: parsed.data.products?.length ?? 0,
     });
     await recordServerOnboardingAnalytics({
       workspaceId: ctx.workspaceId,
@@ -603,7 +710,6 @@ export async function saveKnowledgeStepAction(
       stepKey: "knowledge",
     });
     const snapshot = await buildOnboardingSnapshot(ctx);
-    revalidatePath("/onboarding");
     return { ok: true, snapshot, unlockedBadge };
   } catch (err) {
     return handleActionError(err);
@@ -649,7 +755,6 @@ export async function saveQualificationStepAction(
       questions: cleanQuestions,
     });
     const snapshot = await buildOnboardingSnapshot(ctx);
-    revalidatePath("/onboarding");
     return { ok: true, snapshot, unlockedBadge };
   } catch (err) {
     return handleActionError(err);
@@ -745,7 +850,6 @@ export async function saveFunnelStepAction(
       stageCount: stageRows.length,
     });
     const snapshot = await buildOnboardingSnapshot(ctx);
-    revalidatePath("/onboarding");
     return { ok: true, snapshot, unlockedBadge };
   } catch (err) {
     return handleActionError(err);
@@ -807,13 +911,36 @@ export async function saveTeamStepAction(
     }
 
     if (parsed.data.invites.length > 0) {
+      if (ctx.isTrial) {
+        const [{ count: nonOwnerCount }, { count: pendingInvitesCount }] = await Promise.all([
+          ctx.admin
+            .from("organization_members")
+            .select("id", { count: "exact", head: true })
+            .eq("organization_id", ctx.workspaceId)
+            .neq("role", "owner"),
+          ctx.admin
+            .from("workspace_invites")
+            .select("id", { count: "exact", head: true })
+            .eq("workspace_id", ctx.workspaceId)
+            .eq("status", "pending"),
+        ]);
+        if ((nonOwnerCount || 0) + (pendingInvitesCount || 0) + parsed.data.invites.length > TRIAL_MAX_INVITES) {
+          return {
+            ok: false,
+            code: "plan_required",
+            requiredPlan: "start",
+            error: "No período de teste gratuito você pode convidar até 2 membros.",
+          };
+        }
+      }
+
       const { count: currentMembers } = await ctx.admin
         .from("organization_members")
         .select("id", { count: "exact", head: true })
         .eq("organization_id", ctx.workspaceId);
 
       const totalProjected = Number(currentMembers || 1) + parsed.data.invites.length;
-      if (totalProjected > snapshotBefore.limits.maxUsers) {
+      if (!ctx.isTrial && totalProjected > snapshotBefore.limits.maxUsers) {
         return {
           ok: false,
           code: "plan_required",
@@ -834,12 +961,28 @@ export async function saveTeamStepAction(
       );
     }
 
+    const nowIso = new Date().toISOString();
     const unlockedBadge = await markStepCompletedServer(ctx, "team", {
       invitesCount: parsed.data.invites.length,
     });
+    await Promise.all([
+      ctx.admin
+        .from("organizations")
+        .update({ onboarding_completed: true })
+        .eq("id", ctx.workspaceId),
+      ctx.admin
+        .from("profiles")
+        .update({ onboarding_concluido_em: nowIso })
+        .eq("id", ctx.userId),
+      ctx.admin
+        .from("onboarding_workspace_state")
+        .update({ completed_at: nowIso, current_step_key: "team" })
+        .eq("workspace_id", ctx.workspaceId),
+      ctx.admin.from("tenants").update({ ia_ativa: true }).eq("id", ctx.tenantId),
+      ctx.admin.from("ai_agents").update({ ativo: true }).eq("tenant_id", ctx.tenantId),
+    ]);
     const snapshot = await buildOnboardingSnapshot(ctx);
-    revalidatePath("/onboarding");
-    return { ok: true, snapshot, unlockedBadge };
+    return { ok: true, snapshot, unlockedBadge, completed: true };
   } catch (err) {
     return handleActionError(err);
   }
@@ -988,7 +1131,6 @@ export async function sendSandboxChatAction(
     });
 
     const updatedSnapshot = await buildOnboardingSnapshot(ctx);
-    revalidatePath("/onboarding");
 
     return {
       ok: true,
@@ -1130,7 +1272,6 @@ export async function activateOnboardingAction(
     });
 
     const snapshot = await buildOnboardingSnapshot(ctx);
-    revalidatePath("/onboarding");
     revalidatePath("/settings");
     revalidatePath("/dashboard");
 
@@ -1165,7 +1306,6 @@ export async function saveBonusStepAction(params: {
 
     await markStepCompletedServer(ctx, params.stepKey, { enabled: Boolean(params.enabled) });
     const snapshot = await buildOnboardingSnapshot(ctx);
-    revalidatePath("/onboarding");
     return { ok: true, snapshot };
   } catch (err) {
     return handleActionError(err);

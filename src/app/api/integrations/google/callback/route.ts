@@ -37,10 +37,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(`${origin}/crm/integracoes?google_oauth=invalid_state`);
   }
 
+  const returnTo = state.returnTo === "/onboarding" ? "/onboarding" : "/crm/integracoes";
+
   const admin = createSupabaseAdminClient();
   if (!admin) {
     return NextResponse.redirect(
-      `${origin}/crm/integracoes?google_oauth=error&app=${encodeURIComponent(state.app)}`
+      `${origin}${returnTo}?google_oauth=error&app=${encodeURIComponent(state.app)}`
     );
   }
 
@@ -119,7 +121,7 @@ export async function GET(req: NextRequest) {
     if (upsertError) {
       console.error("Failed to save Google OAuth integration:", upsertError.code, upsertError.message);
       return NextResponse.redirect(
-        `${origin}/crm/integracoes?google_oauth=error&app=${encodeURIComponent(state.app)}&reason=db_save_failed`
+        `${origin}${returnTo}?google_oauth=error&app=${encodeURIComponent(state.app)}&reason=db_save_failed`
       );
     }
 
@@ -132,11 +134,11 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.redirect(
-      `${origin}/crm/integracoes?google_oauth=connected&app=${encodeURIComponent(state.app)}`
+      `${origin}${returnTo}?google_oauth=connected&app=${encodeURIComponent(state.app)}`
     );
   } catch {
     return NextResponse.redirect(
-      `${origin}/crm/integracoes?google_oauth=error&app=${encodeURIComponent(state.app)}`
+      `${origin}${returnTo}?google_oauth=error&app=${encodeURIComponent(state.app)}`
     );
   }
 }

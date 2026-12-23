@@ -151,7 +151,7 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
       setCreatedToken(data.secretTokenOnce || data.token || null)
       setNewKeyLabel('')
       await loadData()
-      toast.success('Chave de API criada. Copie agora — ela não será exibida novamente.')
+      toast.success('Chave de API criada. Copie agora, pois ela não será exibida novamente.')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Erro ao criar chave.')
     } finally {
@@ -182,7 +182,7 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
       {!canManageWorkspace && (
         <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-4 py-3 flex items-center gap-2.5 text-[13px] text-[var(--crm-text-muted)]">
           <Eye className="w-4 h-4 shrink-0" />
-          <span>Modo visualização — criação e revogação de chaves de API são restritas a Owner e Admin.</span>
+          <span>Modo visualização: criação e revogação de chaves de API são restritas a Owner e Admin.</span>
         </div>
       )}
 

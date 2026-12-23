@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, m, useIsPresent } from "framer-motion";
 import { MOTION_VARIANTS } from "@/lib/motion";
 import { useMotionPreferences } from "./useMotionPreferences";
@@ -70,15 +70,17 @@ export function StepTransition({
   className = "",
 }: StepTransitionProps) {
   const { shouldReduceMotion } = useMotionPreferences();
+  const [hasTransitioned, setHasTransitioned] = useState(false);
   const initialKeyRef = useRef(stepKey);
-  const transitionCountRef = useRef(0);
 
-  if (initialKeyRef.current !== stepKey) {
-    transitionCountRef.current += 1;
-    initialKeyRef.current = stepKey;
-  }
+  useEffect(() => {
+    if (initialKeyRef.current !== stepKey) {
+      setHasTransitioned(true);
+      initialKeyRef.current = stepKey;
+    }
+  }, [stepKey]);
 
-  const shouldFocus = focusHeadingOnChange && transitionCountRef.current > 0;
+  const shouldFocus = focusHeadingOnChange && hasTransitioned;
   const custom = { direction, reduced: shouldReduceMotion };
 
   return (
