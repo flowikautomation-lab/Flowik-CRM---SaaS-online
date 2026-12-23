@@ -134,7 +134,7 @@
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
   background-color: var(--crm-bg);
   color: var(--crm-text);
   font-family: 'Inter Tight', ui-sans-serif, system-ui, -apple-system, sans-serif;

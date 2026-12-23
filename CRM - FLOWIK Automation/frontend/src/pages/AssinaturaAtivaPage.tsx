@@ -37,7 +37,7 @@ const UNLOCKED_MODULES: UnlockedModule[] = [
     summary:
       'Seu copiloto operacional dentro do CRM para analisar o funil, criar fluxos e editar agentes com aprovação em 1 clique.',
     howToUse: [
-      'Peça diagnósticos sobre leads, taxas de conversão ou Gargalos do funil.',
+      'Peça diagnósticos sobre leads, taxas de conversão ou gargalos do funil.',
       'Solicite alterações em prompts, skills ou fluxos do seu agente.',
       'Revise e clique em Permitir antes que qualquer mudança seja aplicada.',
     ],
@@ -274,7 +274,7 @@ export function AssinaturaAtivaPage() {
                 : 'Plano ativo e recursos desbloqueados'}
             </span>
             <h1 className="text-[28px] sm:text-[34px] leading-[36px] sm:leading-[42px] font-semibold tracking-[-0.02em] text-[var(--crm-text)]">
-              Obrigado por assinar o Flowik {displayPlanName}!
+              Obrigado por assinar o Flowik {displayPlanName.trim()}!
             </h1>
             <p className="text-[14.5px] sm:text-[15.5px] leading-[23px] text-[var(--crm-text-muted)]">
               Sua assinatura foi confirmada com sucesso. Todas as páginas do seu plano já estão liberadas no menu lateral para você escalar atendimento e vendas com IA.
@@ -324,7 +324,7 @@ export function AssinaturaAtivaPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
             {UNLOCKED_MODULES.map((mod, idx) => {
               const Icon = mod.icon
               const isOpen = expandedId === mod.id

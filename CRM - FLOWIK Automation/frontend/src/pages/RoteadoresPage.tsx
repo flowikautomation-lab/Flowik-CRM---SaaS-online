@@ -60,6 +60,13 @@ interface Horario {
 interface Agent extends AgentRow {
   conhecimentos: KnowledgeRow[]
   skills: SkillRow[]
+  identificar_como_ia?: boolean
+  atendimento_24h?: boolean
+  horario_empresa?: Horario[] | Json
+  gerenciar_lembretes?: boolean
+  especialidade?: string | null
+  palavras_chave_roteamento?: string[] | null
+  aceita_relotacao?: boolean
 }
 
 const DIAS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
@@ -468,6 +475,90 @@ function AgentConfigModal({
                 />
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-4 flex items-center justify-between gap-3">
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="text-[13.5px] font-semibold text-[var(--crm-text)]">
+                      Identificar-se como Agente de IA
+                    </p>
+                    <p className="text-[11.5px] text-[var(--crm-text-muted)]">
+                      Define se o agente avisa ao cliente que é uma inteligência artificial.
+                    </p>
+                  </div>
+                  <SegmentedControl
+                    value={agent.identificar_como_ia !== false ? 'sim' : 'nao'}
+                    onChange={(value) => update({ identificar_como_ia: value === 'sim' })}
+                    options={[
+                      { value: 'sim', label: 'Sim' },
+                      { value: 'nao', label: 'Não' },
+                    ]}
+                  />
+                </div>
+
+                <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-4 flex items-center justify-between gap-3">
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="text-[13.5px] font-semibold text-[var(--crm-text)]">
+                      Gerenciar lembretes e remarcações
+                    </p>
+                    <p className="text-[11.5px] text-[var(--crm-text-muted)]">
+                      Envia lembretes, checa conflitos no Calendar e remarca reuniões canceladas.
+                    </p>
+                  </div>
+                  <SegmentedControl
+                    value={agent.gerenciar_lembretes !== false ? 'sim' : 'nao'}
+                    onChange={(value) => update({ gerenciar_lembretes: value === 'sim' })}
+                    options={[
+                      { value: 'sim', label: 'Sim' },
+                      { value: 'nao', label: 'Não' },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/40 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[13.5px] font-semibold text-[var(--crm-text)]">
+                      Roteamento inteligente entre agentes
+                    </p>
+                    <p className="text-[11.5px] text-[var(--crm-text-muted)]">
+                      Permite que o cérebro multi-tenant transfira leads automaticamente para este agente (ex.: SDR vs Suporte).
+                    </p>
+                  </div>
+                  <SegmentedControl
+                    value={agent.aceita_relotacao !== false ? 'sim' : 'nao'}
+                    onChange={(value) => update({ aceita_relotacao: value === 'sim' })}
+                    options={[
+                      { value: 'sim', label: 'Sim' },
+                      { value: 'nao', label: 'Não' },
+                    ]}
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    value={agent.especialidade || ''}
+                    onChange={(e) => update({ especialidade: e.target.value })}
+                    placeholder="Especialidade (ex.: Vendas, Pós-venda, Suporte)"
+                    className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] text-[13px] text-[var(--crm-text)]"
+                  />
+                  <input
+                    type="text"
+                    value={(agent.palavras_chave_roteamento || []).join(', ')}
+                    onChange={(e) =>
+                      update({
+                        palavras_chave_roteamento: e.target.value
+                          .split(',')
+                          .map((s) => s.trim())
+                          .filter(Boolean),
+                      })
+                    }
+                    placeholder="Palavras-chave separadas por vírgula"
+                    className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] text-[13px] text-[var(--crm-text)]"
+                  />
+                </div>
+              </div>
+
               <div className="space-y-1.5">
                 <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
                   Personalidade
@@ -504,46 +595,134 @@ function AgentConfigModal({
             </>
           )}
 
-          {tab === 'horarios' && (
-            <div className="divide-y divide-[var(--crm-border)]">
-              {horarios.map((h, idx) => (
-                <div key={h.dia} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => toggleHorario(idx)}
-                    className={`w-14 h-9 rounded-lg text-[13px] font-semibold cursor-pointer transition-colors ${
-                      h.ativo
-                        ? 'bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)]'
-                        : 'bg-[var(--crm-surface-2)] border border-[var(--crm-border)] text-[var(--crm-text-muted)]'
-                    }`}
-                  >
-                    {h.dia}
-                  </button>
-                  {h.ativo ? (
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="time"
-                        value={h.inicio}
-                        onChange={(e) => setHorarioTime(idx, 'inicio', e.target.value)}
-                        className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] tabular-nums"
-                      />
-                      <span className="text-[13px] text-[var(--crm-text-subtle)]">até</span>
-                      <input
-                        type="time"
-                        value={h.fim}
-                        onChange={(e) => setHorarioTime(idx, 'fim', e.target.value)}
-                        className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] tabular-nums"
-                      />
-                    </div>
-                  ) : (
-                    <span className="text-[13px] text-[var(--crm-text-subtle)]">
-                      Sem atendimento neste dia
-                    </span>
-                  )}
+          {tab === 'horarios' && (() => {
+            const empresaHorarios: Horario[] = Array.isArray(agent.horario_empresa) && agent.horario_empresa.length > 0
+              ? (agent.horario_empresa as Horario[])
+              : defaultHorarios()
+            const updateEmpresa = (idx: number, patch: Partial<Horario>) => {
+              const next = [...empresaHorarios]
+              next[idx] = { ...next[idx], ...patch }
+              update({ horario_empresa: next as unknown as NonNullable<Json> })
+            }
+            const is24h = agent.atendimento_24h !== false
+            return (
+              <div className="space-y-6">
+                <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <p className="text-[14px] font-semibold text-[var(--crm-text)]">
+                      Atendimento da IA 24 horas
+                    </p>
+                    <p className="text-[12px] text-[var(--crm-text-muted)]">
+                      Em Sim, o agente responde o WhatsApp 24/7. Em Não, ele responde apenas nos horários configurados abaixo.
+                    </p>
+                  </div>
+                  <SegmentedControl
+                    value={is24h ? 'sim' : 'nao'}
+                    onChange={(value) => update({ atendimento_24h: value === 'sim' })}
+                    options={[
+                      { value: 'sim', label: 'Sim (24h)' },
+                      { value: 'nao', label: 'Personalizado' },
+                    ]}
+                  />
                 </div>
-              ))}
-            </div>
-          )}
+
+                {!is24h && (
+                  <div className="space-y-2">
+                    <h3 className="text-[13.5px] font-semibold text-[var(--crm-text)]">
+                      Horário de atendimento do Agente de IA
+                    </h3>
+                    <div className="divide-y divide-[var(--crm-border)] rounded-xl border border-[var(--crm-border)] px-4">
+                      {horarios.map((h, idx) => (
+                        <div key={h.dia} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                          <button
+                            type="button"
+                            onClick={() => toggleHorario(idx)}
+                            className={`w-14 h-9 rounded-lg text-[13px] font-semibold cursor-pointer transition-colors ${
+                              h.ativo
+                                ? 'bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)]'
+                                : 'bg-[var(--crm-surface-2)] border border-[var(--crm-border)] text-[var(--crm-text-muted)]'
+                            }`}
+                          >
+                            {h.dia}
+                          </button>
+                          {h.ativo ? (
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="time"
+                                value={h.inicio}
+                                onChange={(e) => setHorarioTime(idx, 'inicio', e.target.value)}
+                                className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] tabular-nums"
+                              />
+                              <span className="text-[13px] text-[var(--crm-text-subtle)]">até</span>
+                              <input
+                                type="time"
+                                value={h.fim}
+                                onChange={(e) => setHorarioTime(idx, 'fim', e.target.value)}
+                                className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] tabular-nums"
+                              />
+                            </div>
+                          ) : (
+                            <span className="text-[13px] text-[var(--crm-text-subtle)]">
+                              Sem atendimento neste dia
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2 pt-2 border-t border-[var(--crm-border)]">
+                  <div>
+                    <h3 className="text-[14px] font-semibold text-[var(--crm-text)]">
+                      Horário de abertura e fechamento da empresa
+                    </h3>
+                    <p className="text-[12px] text-[var(--crm-text-muted)]">
+                      Usado exclusivamente para o agente saber em quais dias e horários pode agendar ou remarcar reuniões no CRM e Google Calendar.
+                    </p>
+                  </div>
+                  <div className="divide-y divide-[var(--crm-border)] rounded-xl border border-[var(--crm-border)] px-4">
+                    {empresaHorarios.map((h, idx) => (
+                      <div key={h.dia} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={() => updateEmpresa(idx, { ativo: !h.ativo })}
+                          className={`w-14 h-9 rounded-lg text-[13px] font-semibold cursor-pointer transition-colors ${
+                            h.ativo
+                              ? 'bg-[#2563EB] text-white'
+                              : 'bg-[var(--crm-surface-2)] border border-[var(--crm-border)] text-[var(--crm-text-muted)]'
+                          }`}
+                        >
+                          {h.dia}
+                        </button>
+                        {h.ativo ? (
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="time"
+                              value={h.inicio}
+                              onChange={(e) => updateEmpresa(idx, { inicio: e.target.value })}
+                              className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] tabular-nums"
+                            />
+                            <span className="text-[13px] text-[var(--crm-text-subtle)]">até</span>
+                            <input
+                              type="time"
+                              value={h.fim}
+                              onChange={(e) => updateEmpresa(idx, { fim: e.target.value })}
+                              className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] tabular-nums"
+                            />
+                          </div>
+                        ) : (
+                          <span className="text-[13px] text-[var(--crm-text-subtle)]">
+                            Empresa fechada neste dia
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )
+          })()}
 
           {tab === 'rag' && (
             <div className="space-y-5">
@@ -851,7 +1030,7 @@ export function RoteadoresPage() {
     const payload = buildDefaultAgent(tipo, currentTenant.id)
     const { data, error } = await supabase.from('ai_agents').insert(payload).select().single()
     if (error || !data) {
-      toast.error('Erro ao criar agente.')
+      toast.error(error?.message ? `Erro ao criar agente: ${error.message}` : 'Erro ao criar agente.')
       return
     }
     const newAgent: Agent = { ...data, conhecimentos: [], skills: [] }
@@ -909,25 +1088,49 @@ export function RoteadoresPage() {
     setSavingAgent(true)
 
     try {
-      const { error: agErr } = await supabase
+      const basePayload = {
+        nome: agentToSave.nome,
+        ativo: agentToSave.ativo,
+        personalidade: agentToSave.personalidade,
+        prompt: agentToSave.prompt,
+        horarios: agentToSave.horarios,
+        transferir_apos_minutos: agentToSave.transferir_apos_minutos,
+        delay_resposta_segundos: agentToSave.delay_resposta_segundos ?? 4,
+        mensagens_picadas: agentToSave.mensagens_picadas !== false,
+        empresa_info: agentToSave.empresa_info ?? {},
+        faq: agentToSave.faq ?? [],
+        objecoes: agentToSave.objecoes ?? [],
+        integracoes_config: agentToSave.integracoes_config ?? {},
+        planilhas_conhecimento: agentToSave.planilhas_conhecimento ?? [],
+      }
+
+      const extendedPayload = {
+        ...basePayload,
+        identificar_como_ia: agentToSave.identificar_como_ia !== false,
+        atendimento_24h: agentToSave.atendimento_24h !== false,
+        horario_empresa: (agentToSave.horario_empresa ?? defaultHorarios()) as unknown as Json,
+        gerenciar_lembretes: agentToSave.gerenciar_lembretes !== false,
+        especialidade: agentToSave.especialidade?.trim() || null,
+        palavras_chave_roteamento: agentToSave.palavras_chave_roteamento ?? [],
+        aceita_relotacao: agentToSave.aceita_relotacao !== false,
+      }
+
+      let { error: agErr } = await supabase
         .from('ai_agents')
-        .update({
-          nome: agentToSave.nome,
-          ativo: agentToSave.ativo,
-          personalidade: agentToSave.personalidade,
-          prompt: agentToSave.prompt,
-          horarios: agentToSave.horarios,
-          transferir_apos_minutos: agentToSave.transferir_apos_minutos,
-          delay_resposta_segundos: agentToSave.delay_resposta_segundos ?? 4,
-          mensagens_picadas: agentToSave.mensagens_picadas !== false,
-          empresa_info: agentToSave.empresa_info ?? {},
-          faq: agentToSave.faq ?? [],
-          objecoes: agentToSave.objecoes ?? [],
-          integracoes_config: agentToSave.integracoes_config ?? {},
-          planilhas_conhecimento: agentToSave.planilhas_conhecimento ?? [],
-        })
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .update(extendedPayload as any)
         .eq('id', agentToSave.id)
         .eq('tenant_id', currentTenant.id)
+
+      // Graceful fallback if new columns migration hasn't been executed yet
+      if (agErr && /column .* does not exist/i.test(agErr.message || '')) {
+        const retry = await supabase
+          .from('ai_agents')
+          .update(basePayload)
+          .eq('id', agentToSave.id)
+          .eq('tenant_id', currentTenant.id)
+        agErr = retry.error
+      }
 
       if (agErr) throw agErr
 

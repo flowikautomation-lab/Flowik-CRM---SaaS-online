@@ -7,6 +7,8 @@ export type NavigationIconName =
   | 'Kanban'
   | 'SlidersHorizontal'
   | 'Calendar'
+  | 'StickyNote'
+  | 'Repeat'
   | 'Bot'
   | 'GitMerge'
   | 'Workflow'
@@ -91,6 +93,14 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     icon: 'Calendar',
     group: 'PRINCIPAL',
   },
+  {
+    slug: 'lembretes',
+    label: 'Lembretes',
+    crmPath: '/lembretes',
+    nextPath: '/crm/lembretes',
+    icon: 'StickyNote',
+    group: 'PRINCIPAL',
+  },
 
   // OPERAÇÃO
   {
@@ -115,6 +125,14 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     crmPath: '/fluxos',
     nextPath: '/crm/fluxos',
     icon: 'Workflow',
+    group: 'OPERAÇÃO',
+  },
+  {
+    slug: 'followup',
+    label: 'FollowUp',
+    crmPath: '/followup',
+    nextPath: '/crm/followup',
+    icon: 'Repeat',
     group: 'OPERAÇÃO',
   },
   {

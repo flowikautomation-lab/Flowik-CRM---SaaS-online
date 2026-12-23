@@ -395,3 +395,93 @@ body {
   animation: none;
   background: var(--crm-surface-2);
 }
+
+/* Onboarding light mode (default) — crisp white SaaS canvas synced with flowik:crm-theme */
+.onboarding-root[data-onboarding-theme="light"] {
+  color-scheme: light;
+  background-color: #f8f9fb !important;
+  color: #0d0d12 !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] .onboarding-grid-backdrop {
+  opacity: 0.55 !important;
+  background-image:
+    linear-gradient(to right, rgba(13, 13, 18, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(13, 13, 18, 0.05) 1px, transparent 1px) !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] .onboarding-card-shell {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-color: #dfe1e6 !important;
+  box-shadow: 0 22px 60px rgba(13, 13, 18, 0.08) !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] .onboarding-medallion {
+  background-color: #f6f8fa !important;
+  border-color: #dfe1e6 !important;
+  color: #0d0d12 !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] [class*="bg-[#12141D]"],
+.onboarding-root[data-onboarding-theme="light"] [class*="bg-[#0B0C10]"] {
+  background-color: #ffffff !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] [class*="bg-[#1A1D29]"],
+.onboarding-root[data-onboarding-theme="light"] [class*="bg-[#161822]"],
+.onboarding-root[data-onboarding-theme="light"] [class*="bg-[#14161F]"],
+.onboarding-root[data-onboarding-theme="light"] [class*="bg-[#0F111A]"] {
+  background-color: #f6f8fa !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] [class*="border-[#232636]"],
+.onboarding-root[data-onboarding-theme="light"] [class*="border-[#272A38]"],
+.onboarding-root[data-onboarding-theme="light"] [class*="border-[#2D3145]"],
+.onboarding-root[data-onboarding-theme="light"] [class*="border-[#353849]"] {
+  border-color: #dfe1e6 !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] [class*="text-[#F8F9FB]"] {
+  color: #0d0d12 !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] [class*="text-[#A4ABB8]"] {
+  color: #525866 !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] [class*="text-[#808897]"] {
+  color: #666d80 !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] [class*="text-[#3A3E52]"] {
+  color: #a4abb8 !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] [class*="bg-[#F8F9FB]"][class*="text-[#0B0C10]"] {
+  background-color: #0d0d12 !important;
+  color: #ffffff !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] [class*="hover:bg-[#DFE1E6]"]:hover {
+  background-color: #1e2230 !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] input,
+.onboarding-root[data-onboarding-theme="light"] textarea,
+.onboarding-root[data-onboarding-theme="light"] select {
+  background-color: #f6f8fa !important;
+  border-color: #dfe1e6 !important;
+  color: #0d0d12 !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] .crm-logo-mark-canvas {
+  filter: brightness(0);
+}
+
+.onboarding-root[data-onboarding-theme="light"] [class*="text-[#EFF8FF]"] {
+  color: #1d4ed8 !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] [class*="border-[#F8F9FB]/60"] {
+  border-color: #0d0d12 !important;
+}

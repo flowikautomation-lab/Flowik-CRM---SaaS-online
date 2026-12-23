@@ -7,13 +7,14 @@
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('flowik:crm-theme') === 'light' ? 'light' : 'dark';
+          var t = localStorage.getItem('flowik:crm-theme') === 'dark' ? 'dark' : 'light';
           document.documentElement.dataset.crmTheme = t;
           document.documentElement.classList.toggle('dark', t === 'dark');
           document.documentElement.style.colorScheme = t;
         } catch (e) {
-          document.documentElement.dataset.crmTheme = 'dark';
-          document.documentElement.classList.add('dark');
+          document.documentElement.dataset.crmTheme = 'light';
+          document.documentElement.classList.remove('dark');
+          document.documentElement.style.colorScheme = 'light';
         }
       })();
     </script>
@@ -25,14 +26,14 @@
     />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" href="/icon.png" />
-    <script type="module" crossorigin src="/crm/assets/index-oruQHX33.js"></script>
+    <script type="module" crossorigin src="/crm/assets/index-CJx6q5Ds.js"></script>
     <link rel="modulepreload" crossorigin href="/crm/assets/rolldown-runtime-BLXQ4ufn.js">
-    <link rel="modulepreload" crossorigin href="/crm/assets/vendor-charts-0a_oT-xx.js">
-    <link rel="modulepreload" crossorigin href="/crm/assets/vendor-react-BqgKKVje.js">
-    <link rel="modulepreload" crossorigin href="/crm/assets/vendor-motion-DUu2xJAf.js">
+    <link rel="modulepreload" crossorigin href="/crm/assets/vendor-charts-DWFwnqA6.js">
+    <link rel="modulepreload" crossorigin href="/crm/assets/vendor-react-CsVMagoP.js">
+    <link rel="modulepreload" crossorigin href="/crm/assets/vendor-motion-D7q0EH-C.js">
     <link rel="modulepreload" crossorigin href="/crm/assets/vendor-supabase-Bg3eEllY.js">
-    <link rel="modulepreload" crossorigin href="/crm/assets/vendor-icons-BdGSC_8r.js">
-    <link rel="stylesheet" crossorigin href="/crm/assets/index--aBD6y0n.css">
+    <link rel="modulepreload" crossorigin href="/crm/assets/vendor-icons-DgP1vTww.js">
+    <link rel="stylesheet" crossorigin href="/crm/assets/index-BTi3MRYO.css">
   </head>
   <body class="bg-[var(--crm-bg)] text-[var(--crm-text)] antialiased">
     <div id="root"></div>

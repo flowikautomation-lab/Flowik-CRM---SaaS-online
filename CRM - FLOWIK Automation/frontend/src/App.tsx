@@ -67,6 +67,37 @@ const EquipePage = lazy(() =>
 const AssinaturaAtivaPage = lazy(() =>
   import('@/pages/AssinaturaAtivaPage').then((m) => ({ default: m.AssinaturaAtivaPage }))
 )
+const LembretesPage = lazy(() =>
+  import('@/pages/LembretesPage').then((m) => ({ default: m.LembretesPage }))
+)
+const FollowUpPage = lazy(() =>
+  import('@/pages/FollowUpPage').then((m) => ({ default: m.FollowUpPage }))
+)
+
+const CHUNK_RELOAD_KEY = 'flowik:chunk-reload-attempted'
+
+function isDynamicChunkError(message: string): boolean {
+  const lower = (message || '').toLowerCase()
+  return (
+    lower.includes('failed to fetch dynamically imported module') ||
+    lower.includes('importing a module script failed') ||
+    lower.includes('loading chunk') ||
+    lower.includes('error loading dynamically imported module')
+  )
+}
+
+function tryReloadOnceForStaleChunk(): boolean {
+  try {
+    if (window.sessionStorage.getItem(CHUNK_RELOAD_KEY) === '1') {
+      return false
+    }
+    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, '1')
+    window.location.reload()
+    return true
+  } catch {
+    return false
+  }
+}
 
 const queryClient = new QueryClient()
 
@@ -84,18 +115,41 @@ class ErrorBoundary extends Component<
   }
 
   static getDerivedStateFromError(error: Error) {
+    if (isDynamicChunkError(error.message) && tryReloadOnceForStaleChunk()) {
+      return { hasError: false, message: '' }
+    }
     return { hasError: true, message: error.message }
+  }
+
+  componentDidCatch(error: Error) {
+    if (isDynamicChunkError(error.message)) {
+      tryReloadOnceForStaleChunk()
+    }
   }
 
   render() {
     if (this.state.hasError) {
+      const isChunk = isDynamicChunkError(this.state.message)
       return (
         <div className="min-h-screen w-full flex items-center justify-center bg-[var(--crm-bg)] text-[var(--crm-text)] p-6">
           <div className="max-w-md w-full bg-[var(--crm-surface)] border border-[var(--crm-border)] rounded-2xl p-6 space-y-4 text-center">
-            <h2 className="text-lg font-semibold">Algo deu errado na interface</h2>
-            <p className="text-xs text-[var(--crm-text-muted)] break-words">{this.state.message}</p>
+            <h2 className="text-lg font-semibold">
+              {isChunk ? 'Nova versão disponível' : 'Algo deu errado na interface'}
+            </h2>
+            <p className="text-xs text-[var(--crm-text-muted)] break-words">
+              {isChunk
+                ? 'O aplicativo foi atualizado. Recarregue a página para carregar a versão mais recente.'
+                : this.state.message}
+            </p>
             <button
-              onClick={() => window.location.assign('/login')}
+              onClick={() => {
+                try {
+                  window.sessionStorage.removeItem(CHUNK_RELOAD_KEY)
+                } catch {
+                  // ignore
+                }
+                window.location.reload()
+              }}
               className="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer"
             >
               Recarregar aplicação
@@ -180,6 +234,25 @@ function ThemedToaster() {
 }
 
 export function App() {
+  useEffect(() => {
+    const onPreloadError = (event: Event) => {
+      event.preventDefault()
+      tryReloadOnceForStaleChunk()
+    }
+    window.addEventListener('vite:preloadError', onPreloadError)
+    const clearTimer = window.setTimeout(() => {
+      try {
+        window.sessionStorage.removeItem(CHUNK_RELOAD_KEY)
+      } catch {
+        // ignore
+      }
+    }, 8000)
+    return () => {
+      window.removeEventListener('vite:preloadError', onPreloadError)
+      window.clearTimeout(clearTimer)
+    }
+  }, [])
+
   return (
     <ErrorBoundary>
       <ThemeProvider>
@@ -206,6 +279,8 @@ export function App() {
                     <Route path="/pipeline" element={<RequirePage slug="pipeline"><PipelinePage /></RequirePage>} />
                     <Route path="/funil" element={<RequirePage slug="funil"><FunilPage /></RequirePage>} />
                     <Route path="/agenda" element={<RequirePage slug="agenda"><AgendaPage /></RequirePage>} />
+                    <Route path="/lembretes" element={<RequirePage slug="lembretes"><LembretesPage /></RequirePage>} />
+                    <Route path="/followup" element={<RequirePage slug="followup"><FollowUpPage /></RequirePage>} />
                     <Route path="/fluxos" element={<RequirePage slug="fluxos"><FluxosPage /></RequirePage>} />
                     <Route path="/horarios" element={<Navigate to="/roteadores" replace />} />
                     <Route path="/activities" element={<RequirePage slug="activities"><ActivitiesPage /></RequirePage>} />

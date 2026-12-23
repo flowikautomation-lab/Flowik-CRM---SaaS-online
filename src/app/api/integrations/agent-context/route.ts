@@ -18,6 +18,24 @@ const RequestSchema = z.discriminatedUnion("action", [
     enabledChannels: z.array(z.string()).default([]),
   }),
   z.object({
+    action: z.literal("check_availability"),
+    tenantId: z.string().uuid(),
+    requestedStartIso: z.string().min(10),
+    durationMinutes: z.number().min(15).max(240).optional().default(60),
+    agentId: z.string().uuid().optional(),
+  }),
+  z.object({
+    action: z.literal("create_reminder"),
+    tenantId: z.string().uuid(),
+    contactId: z.string().uuid().optional(),
+    appointmentId: z.string().uuid().optional(),
+    titulo: z.string().min(1).max(200),
+    conteudo: z.string().max(1000).optional(),
+    cor: z.enum(["amarelo", "azul", "verde", "rosa", "roxo", "laranja"]).optional().default("amarelo"),
+    tipo: z.enum(["reuniao", "remarcacao", "cancelamento", "followup", "geral"]).optional().default("geral"),
+    lembrarEm: z.string().optional(),
+  }),
+  z.object({
     action: z.literal("sync_outbound"),
     organizationId: z.string().uuid(),
     tenantId: z.string().uuid(),
@@ -127,6 +145,112 @@ export async function POST(req: NextRequest) {
       ok: true,
       contextText: chunks.join("\n\n"),
     });
+  }
+
+  if (parsed.data.action === "check_availability") {
+    const { tenantId, requestedStartIso, durationMinutes, agentId } = parsed.data;
+    const reqStart = new Date(requestedStartIso);
+    if (Number.isNaN(reqStart.getTime())) {
+      return NextResponse.json({ error: "invalid_date" }, { status: 400 });
+    }
+    const durMs = durationMinutes * 60_000;
+    const reqEnd = new Date(reqStart.getTime() + durMs);
+
+    const windowStart = new Date(reqStart.getTime() - 2 * 60 * 60_000).toISOString();
+    const windowEnd = new Date(reqStart.getTime() + 48 * 60 * 60_000).toISOString();
+
+    const [{ data: busyRows }, { data: agentRow }] = await Promise.all([
+      admin
+        .from("appointments")
+        .select("inicio, fim, titulo, status")
+        .eq("tenant_id", tenantId)
+        .neq("status", "cancelado")
+        .gte("fim", windowStart)
+        .lte("inicio", windowEnd),
+      agentId
+        ? admin
+            .from("ai_agents")
+            .select("horario_empresa")
+            .eq("id", agentId)
+            .eq("tenant_id", tenantId)
+            .maybeSingle()
+        : admin
+            .from("ai_agents")
+            .select("horario_empresa")
+            .eq("tenant_id", tenantId)
+            .limit(1)
+            .maybeSingle(),
+    ]);
+
+    const overlaps = (startMs: number, endMs: number) =>
+      (busyRows || []).some((row) => {
+        const bStart = new Date(row.inicio).getTime();
+        const bEnd = new Date(row.fim).getTime();
+        return startMs < bEnd && endMs > bStart;
+      });
+
+    const isAvailable = !overlaps(reqStart.getTime(), reqEnd.getTime());
+    const alternatives: Array<{ startIso: string; endIso: string }> = [];
+
+    if (!isAvailable) {
+      const empresaHours = Array.isArray(agentRow?.horario_empresa)
+        ? (agentRow.horario_empresa as Array<{ dia?: string; ativo?: boolean; inicio?: string; fim?: string }>)
+        : [];
+      const dayKeys = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"];
+
+      for (let step = 1; step <= 48 && alternatives.length < 3; step += 1) {
+        const candStart = new Date(reqStart.getTime() + step * 60 * 60_000);
+        const candEnd = new Date(candStart.getTime() + durMs);
+        const dayKey = dayKeys[candStart.getDay()];
+        const rule = empresaHours.find((h) => h.dia === dayKey);
+        if (rule) {
+          if (rule.ativo === false) continue;
+          const [sh, sm] = (rule.inicio || "08:00").split(":").map(Number);
+          const [eh, em] = (rule.fim || "18:00").split(":").map(Number);
+          const cMins = candStart.getHours() * 60 + candStart.getMinutes();
+          const eMins = cMins + durationMinutes;
+          if (cMins < (sh || 8) * 60 + (sm || 0) || eMins > (eh || 18) * 60 + (em || 0)) {
+            continue;
+          }
+        }
+        if (!overlaps(candStart.getTime(), candEnd.getTime())) {
+          alternatives.push({ startIso: candStart.toISOString(), endIso: candEnd.toISOString() });
+        }
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      available: isAvailable,
+      requestedStartIso: reqStart.toISOString(),
+      requestedEndIso: reqEnd.toISOString(),
+      suggestedSlots: alternatives,
+    });
+  }
+
+  if (parsed.data.action === "create_reminder") {
+    const { tenantId, contactId, appointmentId, titulo, conteudo, cor, tipo, lembrarEm } =
+      parsed.data;
+    const { data: created, error: rErr } = await admin
+      .from("reminders")
+      .insert({
+        tenant_id: tenantId,
+        contact_id: contactId ?? null,
+        appointment_id: appointmentId ?? null,
+        titulo,
+        conteudo: conteudo ?? null,
+        cor,
+        tipo,
+        origem: "ia",
+        lembrar_em: lembrarEm || new Date().toISOString(),
+      })
+      .select("id")
+      .single();
+
+    if (rErr) {
+      return NextResponse.json({ error: rErr.message }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true, id: created.id });
   }
 
   // sync_outbound

@@ -766,6 +766,101 @@ export function AgentProdutosSection({ tenantId }: { tenantId: string }) {
   )
 }
 
+const INTEGRATION_LOGO_META: Record<
+  string,
+  { bg: string; fg: string; abbr: string; border: string }
+> = {
+  google_calendar: {
+    bg: 'linear-gradient(135deg, #4285F4 0%, #1967D2 100%)',
+    fg: '#FFFFFF',
+    abbr: '31',
+    border: 'rgba(66,133,244,0.35)',
+  },
+  google_sheets: {
+    bg: 'linear-gradient(135deg, #0F9D58 0%, #188038 100%)',
+    fg: '#FFFFFF',
+    abbr: 'GS',
+    border: 'rgba(15,157,88,0.35)',
+  },
+  whatsapp: {
+    bg: 'linear-gradient(135deg, #25D366 0%, #128C7E 100%)',
+    fg: '#FFFFFF',
+    abbr: 'WA',
+    border: 'rgba(37,211,102,0.35)',
+  },
+  notion: {
+    bg: 'linear-gradient(135deg, #1F2937 0%, #09090B 100%)',
+    fg: '#FFFFFF',
+    abbr: 'N',
+    border: 'rgba(100,116,139,0.4)',
+  },
+  webhooks: {
+    bg: 'linear-gradient(135deg, #6366F1 0%, #4338CA 100%)',
+    fg: '#FFFFFF',
+    abbr: '{}',
+    border: 'rgba(99,102,241,0.35)',
+  },
+  telegram: {
+    bg: 'linear-gradient(135deg, #2AABEE 0%, #229ED9 100%)',
+    fg: '#FFFFFF',
+    abbr: 'TG',
+    border: 'rgba(42,171,238,0.35)',
+  },
+  instagram_direct: {
+    bg: 'linear-gradient(135deg, #F58529 0%, #DD2A7B 55%, #8134AF 100%)',
+    fg: '#FFFFFF',
+    abbr: 'IG',
+    border: 'rgba(221,42,123,0.35)',
+  },
+  facebook_messenger: {
+    bg: 'linear-gradient(135deg, #00B2FF 0%, #006AFF 100%)',
+    fg: '#FFFFFF',
+    abbr: 'FB',
+    border: 'rgba(0,106,255,0.35)',
+  },
+  olx: {
+    bg: 'linear-gradient(135deg, #6E0AD6 0%, #4C0696 100%)',
+    fg: '#FFFFFF',
+    abbr: 'OLX',
+    border: 'rgba(110,10,214,0.35)',
+  },
+  webmotors: {
+    bg: 'linear-gradient(135deg, #E11D48 0%, #BE123C 100%)',
+    fg: '#FFFFFF',
+    abbr: 'WM',
+    border: 'rgba(225,29,72,0.35)',
+  },
+}
+
+function IntegrationBrandTile({ id }: { id: string }) {
+  const meta = INTEGRATION_LOGO_META[id] || {
+    bg: 'linear-gradient(135deg, #334155 0%, #0F172A 100%)',
+    fg: '#FFFFFF',
+    abbr: 'APP',
+    border: 'rgba(148,163,184,0.3)',
+  }
+  return (
+    <span
+      className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 font-bold text-[12px] tracking-tight shadow-sm border"
+      style={{
+        background: meta.bg,
+        color: meta.fg,
+        borderColor: meta.border,
+      }}
+      aria-hidden="true"
+    >
+      {id === 'google_calendar' ? (
+        <span className="flex flex-col items-center leading-none">
+          <span className="text-[7px] uppercase opacity-90 font-semibold">CAL</span>
+          <span className="text-[12px] font-extrabold">31</span>
+        </span>
+      ) : (
+        meta.abbr
+      )}
+    </span>
+  )
+}
+
 export function AgentIntegracoesSection({
   organizationId,
   integracoesConfig,
@@ -941,30 +1036,37 @@ export function AgentIntegracoesSection({
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pb-4">
           {AGENT_CATALOG_INTEGRATIONS.map((app) => {
             const isConnected = Boolean(connectedMap[app.channel])
             const perm = integracoesConfig[app.id] || {}
             return (
               <div
                 key={app.id}
-                className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-3.5 space-y-3"
+                className={`rounded-2xl border p-4 space-y-3.5 transition-all hover:shadow-sm ${
+                  isConnected
+                    ? 'border-[#40C4AA]/40 bg-[var(--crm-success-soft)]/35'
+                    : 'border-[var(--crm-border)] bg-[var(--crm-surface)]'
+                }`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-semibold text-[var(--crm-text)] truncate">
-                      {app.name}
-                    </p>
-                    <p className="text-[12px] text-[var(--crm-text-muted)] truncate">
-                      {app.desc}
-                    </p>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <IntegrationBrandTile id={app.id} />
+                    <div className="min-w-0">
+                      <p className="text-[13.5px] font-semibold text-[var(--crm-text)] truncate">
+                        {app.name}
+                      </p>
+                      <p className="text-[11.5px] leading-snug text-[var(--crm-text-muted)] line-clamp-2">
+                        {app.desc}
+                      </p>
+                    </div>
                   </div>
                   <StatusBadge tone={loadingChannels ? 'neutral' : isConnected ? 'success' : 'neutral'}>
                     {loadingChannels ? '...' : isConnected ? 'Conectado' : 'Desconectado'}
                   </StatusBadge>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--crm-border)]">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-[var(--crm-border)]/80">
                   <div className="flex items-center gap-2 text-[12px] text-[var(--crm-text-muted)]">
                     <ToggleSwitch
                       checked={Boolean(perm.ler)}

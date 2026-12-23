@@ -15,6 +15,7 @@ import {
   DashboardSkeleton,
   QualificationGauge,
 } from '@/components/dashboard/DashboardWidgets'
+import { DashboardExtraInsights } from '@/components/dashboard/DashboardExtraInsights'
 import {
   classifyLeadQualification,
   computePeriodDelta,
@@ -1022,6 +1023,13 @@ export function DashboardPage() {
         )}
       </FintechCard>
       </motion.div>
+
+      {/* Row 4: Horários de contato vs IA + Leads em risco / desengajados */}
+      <DashboardExtraInsights
+        tenantId={currentTenant?.id}
+        contacts={filteredContacts}
+        periodDays={effectiveDays}
+      />
     </div>
   )
 }

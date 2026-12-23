@@ -59,7 +59,7 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
     expect(superSlugs.filter((s) => s !== "admin")).toEqual(standardSlugs);
   });
 
-  it("maps every non-admin navigation slug to a seeded app_pages row in Migration #3 or #7", () => {
+  it("maps every non-admin navigation slug to a seeded app_pages row in Migration #3, #7, or #11", () => {
     const mig3 = fs.readFileSync(
       path.resolve("supabase/migrations/202612210003_trial_plans_app_pages_and_rls.sql"),
       "utf8"
@@ -68,7 +68,11 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       path.resolve("supabase/migrations/202612220001_handoff_funnel_agent_sections_and_google_oauth.sql"),
       "utf8"
     );
-    const combined = `${mig3}\n${mig7}`;
+    const mig11 = fs.readFileSync(
+      path.resolve("supabase/migrations/202612230001_trial_rls_fix_reminders_followup_routing.sql"),
+      "utf8"
+    );
+    const combined = `${mig3}\n${mig7}\n${mig11}`;
     for (const item of NAVIGATION_ITEMS) {
       if (item.superAdminOnly) continue;
       expect(

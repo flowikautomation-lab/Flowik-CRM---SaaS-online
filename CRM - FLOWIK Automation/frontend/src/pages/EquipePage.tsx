@@ -33,7 +33,9 @@ import {
   X,
 } from 'lucide-react'
 
-type EquipeTab = 'membros' | 'equipes' | 'distribuicao'
+import { TeamPerformanceTab } from '@/components/equipe/TeamPerformanceTab'
+
+type EquipeTab = 'membros' | 'equipes' | 'distribuicao' | 'performance'
 
 interface MemberItem {
   user_id: string
@@ -46,6 +48,11 @@ interface MemberItem {
   recebe_leads: boolean
   ativo: boolean
   team_ids: string[]
+  cargo?: string | null
+  especialidade?: string | null
+  descricao_atendimento?: string | null
+  palavras_chave?: string[] | null
+  aceita_relotacao?: boolean
 }
 
 interface TeamItem {
@@ -275,6 +282,11 @@ export function EquipePage() {
           recebe_leads: editingMember.recebe_leads,
           ativo: editingMember.ativo,
           team_ids: editingMember.team_ids || [],
+          cargo: editingMember.cargo ?? null,
+          especialidade: editingMember.especialidade ?? null,
+          descricao_atendimento: editingMember.descricao_atendimento ?? null,
+          palavras_chave: editingMember.palavras_chave ?? [],
+          aceita_relotacao: editingMember.aceita_relotacao !== false,
         }),
       })
       const data = (await res.json()) as { error?: string }
@@ -420,6 +432,9 @@ export function EquipePage() {
           { id: 'membros', label: 'Membros e Convites', count: members.length },
           { id: 'equipes', label: 'Equipes', count: teams.length },
           { id: 'distribuicao', label: 'Distribuição de Leads' },
+          ...(canManageWorkspace
+            ? [{ id: 'performance' as const, label: 'Performance & Gestor' }]
+            : []),
         ]}
       />
 
@@ -859,6 +874,8 @@ export function EquipePage() {
             </div>
           )}
         </div>
+      ) : tab === 'performance' ? (
+        <TeamPerformanceTab tenantId={currentTenant?.id} members={members} />
       ) : (
         <div className="space-y-5 max-w-4xl">
           <FintechCard className="space-y-4">
@@ -980,6 +997,79 @@ export function EquipePage() {
                   <span>Recebe leads do WhatsApp</span>
                 </label>
               </div>
+            </div>
+
+            {/* Smart dynamic routing profile */}
+            <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[13px] font-semibold text-[var(--crm-text)]">
+                    Relotação dinâmica pela IA
+                  </p>
+                  <p className="text-[11.5px] text-[var(--crm-text-muted)]">
+                    Se o cliente pedir por este nome ou especialidade, o agente transfere direto para o inbox dele.
+                  </p>
+                </div>
+                <label className="flex items-center gap-2 text-[12px] font-medium text-[var(--crm-text)] cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={editingMember.aceita_relotacao !== false}
+                    onChange={(e) =>
+                      setEditingMember({ ...editingMember, aceita_relotacao: e.target.checked })
+                    }
+                    className="accent-[var(--crm-success)]"
+                  />
+                  <span>Sim</span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={editingMember.cargo || ''}
+                  onChange={(e) => setEditingMember({ ...editingMember, cargo: e.target.value })}
+                  placeholder="Cargo (ex.: Especialista, Médico, Closer)"
+                  className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] text-[12.5px] text-[var(--crm-text)]"
+                />
+                <input
+                  type="text"
+                  value={editingMember.especialidade || ''}
+                  onChange={(e) =>
+                    setEditingMember({ ...editingMember, especialidade: e.target.value })
+                  }
+                  placeholder="Especialidade (ex.: Rinoplastia, Implantes)"
+                  className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] text-[12.5px] text-[var(--crm-text)]"
+                />
+              </div>
+
+              <input
+                type="text"
+                value={(editingMember.palavras_chave || []).join(', ')}
+                onChange={(e) =>
+                  setEditingMember({
+                    ...editingMember,
+                    palavras_chave: e.target.value
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  })
+                }
+                placeholder="Palavras-chave separadas por vírgula (ex.: rinoplastia, nariz, cirurgia)"
+                className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] text-[12.5px] text-[var(--crm-text)]"
+              />
+
+              <textarea
+                rows={2}
+                value={editingMember.descricao_atendimento || ''}
+                onChange={(e) =>
+                  setEditingMember({
+                    ...editingMember,
+                    descricao_atendimento: e.target.value,
+                  })
+                }
+                placeholder="Detalhes extras de atendimento para orientar a IA na transferência..."
+                className="w-full p-2.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] text-[12px] text-[var(--crm-text)] resize-none"
+              />
             </div>
 
             {editingMember.role === 'agente' && (

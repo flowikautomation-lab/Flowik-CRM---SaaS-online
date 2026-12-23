@@ -771,7 +771,7 @@ export function ConfiguracoesPage() {
                             {isTrial
                               ? 'Período de teste gratuito'
                               : isPaid
-                              ? `Plano ${access?.plano || planLimits.name}`
+                              ? `Plano ${(access?.plano || planLimits.name).replace(/^./, (c) => c.toUpperCase())}`
                               : isBlocked
                               ? 'Assinatura encerrada'
                               : `Plano ${planLimits.name}`}
@@ -891,78 +891,172 @@ export function ConfiguracoesPage() {
               </FintechCard>
             </div>
 
-            {plans.length > 0 && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {plans.map((plan) => {
-                  const isCurrent =
-                    isPaid && (access?.plano || '').toLowerCase() === plan.slug.toLowerCase()
-                  const baseMonthly = typeof plan.monthly_price === 'number' ? plan.monthly_price : null
-                  const price =
-                    baseMonthly == null
-                      ? null
-                      : billingInterval === 'annual'
-                      ? Math.round(baseMonthly * 0.85)
-                      : billingInterval === 'biennial'
-                      ? Math.round(baseMonthly * 0.75)
-                      : baseMonthly
-                  const maxLeads = Number(plan.limits?.maxLeads ?? 0)
-                  const maxUsers = Number(plan.limits?.maxUsers ?? 0)
+            {plans.length > 0 && (() => {
+              const LANDING_PLAN_COPY: Record<
+                string,
+                { tagline: string; badge?: string; features: string[]; cta: string; ctaUpgrade: string }
+              > = {
+                start: {
+                  tagline: 'Seu primeiro assistente de vendas com IA. Responde leads no WhatsApp enquanto você foca em fechar.',
+                  features: [
+                    'IA responde cada novo lead no WhatsApp dia e noite',
+                    'Entende texto, áudio, imagens e PDFs',
+                    'Pontuação do lead (quente, morno, frio) e resumo de intenção',
+                    'Caixa de entrada compartilhada para toda a equipe',
+                    'Pipeline de vendas com arrastar e soltar',
+                    'Transferência para humano em 1 clique com histórico completo',
+                    'Ensine a IA com FAQs e documentos da sua empresa',
+                    'Login com Google e workspace isolado',
+                    'Suporte padrão (resposta em até 1 dia útil)',
+                  ],
+                  cta: 'Começar no Start',
+                  ctaUpgrade: 'Mudar para Start',
+                },
+                professional: {
+                  tagline: 'Tudo do Start, mais automações e IA que aceleram seu funil e multiplicam conversões.',
+                  badge: 'Mais escolhido',
+                  features: [
+                    'Tudo do plano Start incluído',
+                    'Fluxos de qualificação automatizados: a IA pergunta, pontua e roteia',
+                    'Múltiplos pipelines e etapas personalizadas',
+                    'Regras de horário comercial: IA fora do expediente, equipe de dia',
+                    'Assistente de IA no CRM para diagnósticos e sugestões',
+                    'Papéis e permissões granulares para até 15 membros',
+                    'Relatório semanal de performance (leads, tempo de resposta e conversão)',
+                    'Suporte prioritário (primeira resposta em até 4 horas úteis)',
+                  ],
+                  cta: 'Desbloquear Professional',
+                  ctaUpgrade: 'Evoluir para Professional',
+                },
+                business: {
+                  tagline: 'Tudo do Professional, projetado para grandes equipes e operações de alto volume.',
+                  badge: 'Escala total',
+                  features: [
+                    'Tudo do plano Professional incluído',
+                    'Capacidade para 6.000 leads, 50 assentos e 15.000 créditos de IA/mês',
+                    'IA multilíngue para operações em múltiplas regiões',
+                    'Trilha de auditoria completa: quem fez o quê e quando',
+                    'Governança avançada de equipes e relatórios customizados (CSV/JSON)',
+                    'Onboarding dedicado com especialista Flowik',
+                    'SLA prioritário (primeira resposta em até 1 hora útil)',
+                    'Apoio em questionários de segurança e DPA',
+                  ],
+                  cta: 'Escalar com Business',
+                  ctaUpgrade: 'Evoluir para Business',
+                },
+              }
 
-                  return (
-                    <FintechCard key={plan.id} className="flex flex-col justify-between gap-5">
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="text-[18px] font-semibold text-[var(--crm-text)]">
-                            {plan.name}
-                          </h3>
-                          {isCurrent && <StatusBadge tone="success">Atual</StatusBadge>}
-                        </div>
-                        <p className="text-[28px] font-semibold text-[var(--crm-text)] tabular-nums">
-                          {formatBillingPrice(price)}
-                          <span className="text-[13px] font-normal text-[var(--crm-text-muted)]">
-                            {' '}
-                            /mês
-                          </span>
-                        </p>
-                        {plan.description && (
-                          <p className="text-[13px] text-[var(--crm-text-muted)]">
-                            {plan.description}
-                          </p>
-                        )}
-                        <ul className="space-y-2 pt-2 text-[13px] text-[var(--crm-text)]">
-                          <li className="flex items-center gap-2">
-                            <Check className="w-4 h-4 text-[#40C4AA] shrink-0" />
-                            <span>Todas as páginas do CRM desbloqueadas</span>
-                          </li>
-                          {maxLeads > 0 && (
-                            <li className="flex items-center gap-2">
-                              <Check className="w-4 h-4 text-[#40C4AA] shrink-0" />
-                              <span>Até {maxLeads.toLocaleString('pt-BR')} leads/mês</span>
-                            </li>
-                          )}
-                          {maxUsers > 0 && (
-                            <li className="flex items-center gap-2">
-                              <Check className="w-4 h-4 text-[#40C4AA] shrink-0" />
-                              <span>Até {maxUsers} usuários</span>
-                            </li>
-                          )}
-                        </ul>
-                      </div>
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+                  {plans.map((plan) => {
+                    const slugKey = plan.slug.toLowerCase() === 'starter' ? 'start' : plan.slug.toLowerCase()
+                    const isCurrent = isPaid && (access?.plano || '').toLowerCase() === plan.slug.toLowerCase()
+                    const isPro = slugKey === 'professional'
+                    const copy = LANDING_PLAN_COPY[slugKey]
+                    const baseMonthly = typeof plan.monthly_price === 'number' ? plan.monthly_price : null
+                    const price =
+                      baseMonthly == null
+                        ? null
+                        : billingInterval === 'annual'
+                        ? Math.round(baseMonthly * 0.85)
+                        : billingInterval === 'biennial'
+                        ? Math.round(baseMonthly * 0.75)
+                        : baseMonthly
+                    const maxLeads = Number(plan.limits?.maxLeads ?? (slugKey === 'start' ? 500 : slugKey === 'professional' ? 2000 : 6000))
+                    const maxUsers = Number(plan.limits?.maxUsers ?? (slugKey === 'start' ? 3 : slugKey === 'professional' ? 15 : 50))
+                    const maxAiCredits = Number(
+                      (plan.limits as Record<string, unknown> | undefined)?.maxAiCredits ??
+                        (slugKey === 'start' ? 500 : slugKey === 'professional' ? 3000 : 15000)
+                    )
 
-                      <FintechButton
-                        variant={plan.slug === 'professional' ? 'primary' : 'contrast'}
-                        disabled={!canManageWorkspace || isCurrent}
-                        loading={checkoutPlan === plan.slug}
-                        onClick={() => void handleCheckoutPlan(plan.slug)}
-                        className="w-full"
+                    return (
+                      <FintechCard
+                        key={plan.id}
+                        className={`flex flex-col justify-between gap-5 relative overflow-hidden ${
+                          isPro
+                            ? 'border-[#2563EB]/60 ring-1 ring-[#2563EB]/30 shadow-[0_18px_45px_rgba(37,99,235,0.12)]'
+                            : ''
+                        }`}
                       >
-                        {isCurrent ? 'Plano ativo' : isPaid ? 'Mudar plano' : 'Assinar'}
-                      </FintechButton>
-                    </FintechCard>
-                  )
-                })}
-              </div>
-            )}
+                        <div className="space-y-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-[18px] font-bold tracking-tight text-[var(--crm-text)] uppercase">
+                              {plan.name.replace(/^./, (c) => c.toUpperCase())}
+                            </h3>
+                            {isCurrent ? (
+                              <StatusBadge tone="success">Atual</StatusBadge>
+                            ) : copy?.badge ? (
+                              <StatusBadge tone={isPro ? 'info' : 'neutral'}>{copy.badge}</StatusBadge>
+                            ) : null}
+                          </div>
+
+                          <div>
+                            <p className="text-[30px] font-bold text-[var(--crm-text)] tabular-nums leading-none">
+                              {formatBillingPrice(price)}
+                              <span className="text-[13px] font-normal text-[var(--crm-text-muted)]">
+                                {' '}
+                                /mês
+                              </span>
+                            </p>
+                            {billingInterval === 'annual' && (
+                              <p className="text-[11.5px] font-medium text-[var(--crm-success-text)] mt-1">
+                                Economia de 15% no ciclo anual
+                              </p>
+                            )}
+                          </div>
+
+                          <p className="text-[12.5px] leading-relaxed text-[var(--crm-text-muted)]">
+                            {copy?.tagline || plan.description}
+                          </p>
+
+                          <div className="rounded-xl bg-[var(--crm-surface-2)] border border-[var(--crm-border)] p-3 space-y-1.5 text-[12px] tabular-nums">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[var(--crm-text-muted)]">Leads / mês</span>
+                              <span className="font-semibold text-[var(--crm-text)]">
+                                Até {maxLeads.toLocaleString('pt-BR')}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-[var(--crm-text-muted)]">Membros da equipe</span>
+                              <span className="font-semibold text-[var(--crm-text)]">{maxUsers}</span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-[var(--crm-text-muted)]">Créditos de IA / mês</span>
+                              <span className="font-semibold text-[var(--crm-text)]">
+                                {maxAiCredits.toLocaleString('pt-BR')}
+                              </span>
+                            </div>
+                          </div>
+
+                          <ul className="space-y-2.5 pt-1 text-[12.5px] leading-snug text-[var(--crm-text)]">
+                            {(copy?.features || ['Todas as páginas do CRM desbloqueadas']).map((feat) => (
+                              <li key={feat} className="flex items-start gap-2">
+                                <Check className={`w-4 h-4 shrink-0 mt-0.5 ${isPro ? 'text-[#2563EB]' : 'text-[#40C4AA]'}`} />
+                                <span>{feat}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <FintechButton
+                          variant={isPro ? 'primary' : 'contrast'}
+                          disabled={!canManageWorkspace || isCurrent}
+                          loading={checkoutPlan === plan.slug}
+                          onClick={() => void handleCheckoutPlan(plan.slug)}
+                          className="w-full"
+                        >
+                          {isCurrent
+                            ? 'Plano ativo'
+                            : isPaid
+                            ? copy?.ctaUpgrade || 'Mudar plano'
+                            : copy?.cta || 'Assinar'}
+                        </FintechButton>
+                      </FintechCard>
+                    )
+                  })}
+                </div>
+              )
+            })()}
           </div>
         )
       })()}

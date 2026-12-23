@@ -8,6 +8,7 @@ import {
   Check,
   GitBranch,
   Lock,
+  Repeat,
   ShieldCheck,
   SlidersHorizontal,
   Users,
@@ -88,6 +89,16 @@ const FALLBACK_PAGE_COPY: Record<
       'Apoio à conformidade e segurança corporativa',
     ],
   },
+  followup: {
+    title: 'FollowUp Automático com IA',
+    description:
+      'Recupere leads que esfriaram, pararam de responder ou desmarcaram reuniões com cadências inteligentes enviadas automaticamente no WhatsApp.',
+    benefits: [
+      'Gatilhos por falta de resposta, temperatura fria ou reunião cancelada',
+      'Mensagens personalizadas pela IA respeitando horário comercial',
+      'Fila em tempo real com histórico, cancelamento e reenvio em 1 clique',
+    ],
+  },
 }
 
 const PAGE_ICON_META: Record<
@@ -104,6 +115,12 @@ const PAGE_ICON_META: Record<
     glow: 'rgba(245, 158, 11, 0.32)',
     tint: '#FBBF24',
     border: 'rgba(251, 191, 36, 0.32)',
+  },
+  followup: {
+    icon: Repeat,
+    glow: 'rgba(16, 185, 129, 0.32)',
+    tint: '#34D399',
+    border: 'rgba(52, 211, 153, 0.32)',
   },
   fluxos: {
     icon: GitBranch,

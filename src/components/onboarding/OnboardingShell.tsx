@@ -15,9 +15,11 @@ import {
   HelpCircle,
   Loader2,
   MessageSquare,
+  Moon,
   Rocket,
   SlidersHorizontal,
   Smartphone,
+  Sun,
   TrendingUp,
   Users,
   Zap,
@@ -194,6 +196,29 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
         .replace("{title}", copy.steps[currentStepKey].navTitle),
     [copy, currentIndex, currentStepKey, totalSteps]
   );
+
+  const [onboardingTheme, setOnboardingTheme] = useState<"light" | "dark">("light");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("flowik:crm-theme");
+      setOnboardingTheme(saved === "dark" ? "dark" : "light");
+    } catch {
+      setOnboardingTheme("light");
+    }
+  }, []);
+
+  const toggleOnboardingTheme = () => {
+    setOnboardingTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      try {
+        window.localStorage.setItem("flowik:crm-theme", next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const [toastEvent, setToastEvent] = useState<{
     id: string;
@@ -629,11 +654,15 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
         setReduceMotion(next);
       }}
     >
-      <div className="crm-theme relative min-h-dvh bg-[#0B0C10] text-[#F8F9FB] flex flex-col justify-between overflow-x-clip">
+      <div
+        data-onboarding-theme={onboardingTheme}
+        data-crm-theme={onboardingTheme}
+        className="onboarding-root crm-theme relative min-h-dvh bg-[#0B0C10] text-[#F8F9FB] flex flex-col justify-between overflow-x-clip transition-colors duration-200"
+      >
         {/* Subtle hairline architectural grid backdrop (reference aesthetic) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 opacity-[0.045]"
+          className="onboarding-grid-backdrop pointer-events-none fixed inset-0 opacity-[0.045]"
           style={{
             backgroundImage:
               "linear-gradient(to right, #F8F9FB 1px, transparent 1px), linear-gradient(to bottom, #F8F9FB 1px, transparent 1px)",
@@ -712,7 +741,22 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
               })}
             </nav>
 
-            <LanguageSelector align="right" compact />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleOnboardingTheme}
+                aria-label={onboardingTheme === "light" ? "Ativar modo escuro" : "Ativar modo claro"}
+                title={onboardingTheme === "light" ? "Modo escuro" : "Modo claro"}
+                className="w-8 h-8 rounded-full border border-[#232636] bg-[#161822] text-[#A4ABB8] hover:text-[#F8F9FB] inline-flex items-center justify-center transition-colors cursor-pointer"
+              >
+                {onboardingTheme === "light" ? (
+                  <Moon className="w-3.5 h-3.5" />
+                ) : (
+                  <Sun className="w-3.5 h-3.5" />
+                )}
+              </button>
+              <LanguageSelector align="right" compact />
+            </div>
           </div>
         </header>
 
@@ -734,10 +778,10 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
               {currentIndex + 1} / {totalSteps} · {copy.steps[currentStepKey].navTitle}
             </p>
 
-            <div className="rounded-3xl border border-[#232636] bg-[#12141D]/95 backdrop-blur-sm p-6 sm:p-8 shadow-2xl space-y-6">
+            <div className="onboarding-card-shell rounded-3xl border border-[#232636] bg-[#12141D]/95 backdrop-blur-sm p-6 sm:p-8 shadow-2xl space-y-6">
               {/* Animated Icon Medallion with fade-in / fade-out */}
               <div className="flex justify-center">
-                <div className="w-14 h-14 rounded-full border border-[#272A38] bg-[#1A1D29] flex items-center justify-center overflow-hidden">
+                <div className="onboarding-medallion w-14 h-14 rounded-full border border-[#272A38] bg-[#1A1D29] flex items-center justify-center overflow-hidden">
                   <AnimatePresence mode="wait" initial={false}>
                     <m.span
                       key={medallionKey}

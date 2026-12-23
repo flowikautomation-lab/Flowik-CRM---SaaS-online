@@ -7,13 +7,14 @@
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('flowik:crm-theme') === 'light' ? 'light' : 'dark';
+          var t = localStorage.getItem('flowik:crm-theme') === 'dark' ? 'dark' : 'light';
           document.documentElement.dataset.crmTheme = t;
           document.documentElement.classList.toggle('dark', t === 'dark');
           document.documentElement.style.colorScheme = t;
         } catch (e) {
-          document.documentElement.dataset.crmTheme = 'dark';
-          document.documentElement.classList.add('dark');
+          document.documentElement.dataset.crmTheme = 'light';
+          document.documentElement.classList.remove('dark');
+          document.documentElement.style.colorScheme = 'light';
         }
       })();
     </script>

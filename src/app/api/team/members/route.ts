@@ -13,6 +13,11 @@ const patchMemberSchema = z.object({
   recebe_leads: z.boolean().optional(),
   ativo: z.boolean().optional(),
   team_ids: z.array(z.string().uuid()).optional(),
+  cargo: z.string().max(120).nullable().optional(),
+  especialidade: z.string().max(200).nullable().optional(),
+  descricao_atendimento: z.string().max(600).nullable().optional(),
+  palavras_chave: z.array(z.string().min(1).max(60)).max(30).optional(),
+  aceita_relotacao: z.boolean().optional(),
 });
 
 async function authorize(tenantId: string, targetUserId: string) {
@@ -113,6 +118,17 @@ export async function PATCH(req: NextRequest) {
   if (data.allowed_pages !== undefined) patch.allowed_pages = data.allowed_pages;
   if (data.recebe_leads !== undefined) patch.recebe_leads = data.recebe_leads;
   if (data.ativo !== undefined) patch.ativo = data.ativo;
+  if (data.cargo !== undefined) patch.cargo = data.cargo?.trim() || null;
+  if (data.especialidade !== undefined) patch.especialidade = data.especialidade?.trim() || null;
+  if (data.descricao_atendimento !== undefined) {
+    patch.descricao_atendimento = data.descricao_atendimento?.trim() || null;
+  }
+  if (data.palavras_chave !== undefined) {
+    patch.palavras_chave = Array.from(
+      new Set(data.palavras_chave.map((k) => k.trim()).filter(Boolean))
+    );
+  }
+  if (data.aceita_relotacao !== undefined) patch.aceita_relotacao = data.aceita_relotacao;
 
   if (Object.keys(patch).length > 0) {
     const { error: uErr } = await ctx.admin
