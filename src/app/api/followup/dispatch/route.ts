@@ -11,7 +11,8 @@ function eqConst(a: string, b: string): boolean {
 }
 
 function isAuthorized(req: NextRequest): boolean {
-  const provided = req.headers.get("x-flowik-bridge-secret") || "";
+  const provided =
+    req.headers.get("x-flowik-bridge-secret") || req.headers.get("senha") || "";
   const validSecrets = [
     readServerEnv("N8N_BRIDGE_SECRET"),
     readServerEnv("FLOWIK_INTERNAL_DISPATCH_SECRET"),
