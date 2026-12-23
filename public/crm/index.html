@@ -17,6 +17,30 @@
           document.documentElement.style.colorScheme = 'light';
         }
       })();
+      (function () {
+        var key = 'flowik:boot-asset-reload';
+        window.addEventListener(
+          'error',
+          function (ev) {
+            var el = ev && ev.target;
+            var src = el && (el.src || el.href || '');
+            if (typeof src === 'string' && src.indexOf('/crm/assets/') !== -1) {
+              try {
+                if (window.sessionStorage.getItem(key) !== '1') {
+                  window.sessionStorage.setItem(key, '1');
+                  window.location.reload();
+                }
+              } catch (e) {}
+            }
+          },
+          true
+        );
+        window.setTimeout(function () {
+          try {
+            window.sessionStorage.removeItem(key);
+          } catch (e) {}
+        }, 10000);
+      })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -26,7 +50,7 @@
     />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" href="/icon.png" />
-    <script type="module" crossorigin src="/crm/assets/index-bWN5Qzbg.js"></script>
+    <script type="module" crossorigin src="/crm/assets/index-b705uBfq.js"></script>
     <link rel="modulepreload" crossorigin href="/crm/assets/rolldown-runtime-BLXQ4ufn.js">
     <link rel="modulepreload" crossorigin href="/crm/assets/vendor-charts-BurArR5-.js">
     <link rel="modulepreload" crossorigin href="/crm/assets/vendor-react-BtIL-QqD.js">

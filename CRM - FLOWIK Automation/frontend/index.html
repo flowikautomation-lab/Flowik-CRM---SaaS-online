@@ -17,6 +17,30 @@
           document.documentElement.style.colorScheme = 'light';
         }
       })();
+      (function () {
+        var key = 'flowik:boot-asset-reload';
+        window.addEventListener(
+          'error',
+          function (ev) {
+            var el = ev && ev.target;
+            var src = el && (el.src || el.href || '');
+            if (typeof src === 'string' && src.indexOf('/crm/assets/') !== -1) {
+              try {
+                if (window.sessionStorage.getItem(key) !== '1') {
+                  window.sessionStorage.setItem(key, '1');
+                  window.location.reload();
+                }
+              } catch (e) {}
+            }
+          },
+          true
+        );
+        window.setTimeout(function () {
+          try {
+            window.sessionStorage.removeItem(key);
+          } catch (e) {}
+        }, 10000);
+      })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

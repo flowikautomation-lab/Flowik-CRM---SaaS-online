@@ -460,9 +460,12 @@ export function InboxPage() {
       .eq('tenant_id', currentTenant.id)
 
     if (error) {
-      toast.error('Erro ao alterar status da IA.')
+      toast.error(error.message ? `Erro ao alterar status da IA: ${error.message}` : 'Erro ao alterar status da IA.')
       return
     }
+    setContacts((prev) =>
+      prev.map((c) => (c.id === selectedContact.id ? { ...c, ia_pausada: nextValue } : c))
+    )
     toast.success(nextValue ? 'Conversa assumida. IA pausada.' : 'IA retomada para este contato.')
   }
 

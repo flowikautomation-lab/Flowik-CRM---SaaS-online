@@ -188,6 +188,25 @@ export async function GET(
       upstream.headers.get("content-type")
     );
 
+    // Best-effort archive into private Supabase Storage so WAHA restarts don't lose media later
+    try {
+      const extFromPath = pinnedUrl.pathname.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase();
+      const ext = extFromPath || (msg.tipo === "audio" ? "oga" : msg.tipo === "imagem" ? "jpg" : "bin");
+      const storagePath = `${msg.tenant_id}/${msg.id}.${ext}`;
+      const { error: upErr } = await admin.storage
+        .from("inbox-media")
+        .upload(storagePath, buffer, { contentType: mime, upsert: true });
+      if (!upErr) {
+        await admin
+          .from("messages")
+          .update({ media_url: `storage://inbox-media/${storagePath}`, media_mimetype: mime })
+          .eq("id", msg.id)
+          .eq("tenant_id", msg.tenant_id);
+      }
+    } catch {
+      // Non-fatal: still return the fetched media buffer
+    }
+
     return new Response(buffer, {
       status: 200,
       headers: {
