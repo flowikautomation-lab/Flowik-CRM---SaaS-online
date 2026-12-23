@@ -1,0 +1,358 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { readServerEnv } from "@/lib/env";
+import { buildCfAccessHeaders, getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
+import { extractWahaInboundMessage } from "@/lib/whatsapp/inbound-ingest";
+
+export interface DirectAiFallbackResult {
+  handled: boolean;
+  reason?: string;
+  provider?: "gemini" | "openai" | "anthropic" | "handoff_notice";
+  sent?: boolean;
+}
+
+const LLM_TIMEOUT_MS = 12_000;
+const WAHA_TIMEOUT_MS = 10_000;
+
+async function callGeminiDirect(
+  apiKey: string,
+  systemPrompt: string,
+  userMessage: string
+): Promise<string | null> {
+  const model = (readServerEnv("GEMINI_MODEL") || "gemini-2.0-flash").trim();
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: "user", parts: [{ text: userMessage }] }],
+        generationConfig: { temperature: 0.45, maxOutputTokens: 500 },
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+    return text || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callOpenAiDirect(
+  apiKey: string,
+  systemPrompt: string,
+  userMessage: string
+): Promise<string | null> {
+  const model = (readServerEnv("OPENAI_MODEL") || "gpt-4o-mini").trim();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
+  try {
+    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.45,
+        max_tokens: 500,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userMessage },
+        ],
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const text = data.choices?.[0]?.message?.content?.trim() || "";
+    return text || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callAnthropicDirect(
+  apiKey: string,
+  systemPrompt: string,
+  userMessage: string
+): Promise<string | null> {
+  const model = (readServerEnv("ANTHROPIC_MODEL") || "claude-3-5-haiku-latest").trim();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
+  try {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 500,
+        system: systemPrompt,
+        messages: [{ role: "user", content: userMessage }],
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      content?: Array<{ type?: string; text?: string }>;
+    };
+    const text =
+      data.content?.find((c) => c.type === "text")?.text?.trim() || "";
+    return text || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function generateFallbackReply(
+  systemPrompt: string,
+  userMessage: string
+): Promise<{ text: string; provider: "gemini" | "openai" | "anthropic" } | null> {
+  const geminiKey =
+    readServerEnv("LLM_GOOGLE_API_KEY_PRIMARY") ||
+    readServerEnv("GOOGLE_API_KEY") ||
+    readServerEnv("GEMINI_API_KEY");
+  if (geminiKey) {
+    const text = await callGeminiDirect(geminiKey.trim(), systemPrompt, userMessage);
+    if (text) return { text, provider: "gemini" };
+  }
+
+  const openaiKey =
+    readServerEnv("LLM_OPENAI_API_KEY_PRIMARY") || readServerEnv("OPENAI_API_KEY");
+  if (openaiKey) {
+    const text = await callOpenAiDirect(openaiKey.trim(), systemPrompt, userMessage);
+    if (text) return { text, provider: "openai" };
+  }
+
+  const anthropicKey =
+    readServerEnv("LLM_ANTHROPIC_API_KEY_PRIMARY") || readServerEnv("ANTHROPIC_API_KEY");
+  if (anthropicKey) {
+    const text = await callAnthropicDirect(anthropicKey.trim(), systemPrompt, userMessage);
+    if (text) return { text, provider: "anthropic" };
+  }
+
+  return null;
+}
+
+/**
+ * Direct server-side AI reply fallback invoked automatically when n8n is unreachable,
+ * returns an error, or is misconfigured. Strictly multi-tenant (scoped by tenantId).
+ */
+export async function runDirectAiReplyFallback(params: {
+  admin: SupabaseClient;
+  tenantId: string | null;
+  sessionName: string;
+  contactId: string | null;
+  eventData: Record<string, unknown>;
+}): Promise<DirectAiFallbackResult> {
+  if (process.env.NODE_ENV === "test") {
+    return { handled: false, reason: "test_env" };
+  }
+  if (!params.tenantId || !params.contactId) {
+    return { handled: false, reason: "missing_tenant_or_contact" };
+  }
+
+  const extracted = extractWahaInboundMessage(params.eventData);
+  if (!extracted || !extracted.conteudo) {
+    return { handled: false, reason: "no_inbound_message" };
+  }
+
+  const [{ data: tenant }, { data: contact }] = await Promise.all([
+    params.admin
+      .from("tenants")
+      .select("id, nome, timezone, ia_ativa, ia_prompt, business_address, google_maps_url, crm_preferences")
+      .eq("id", params.tenantId)
+      .maybeSingle(),
+    params.admin
+      .from("contacts")
+      .select("id, nome, empresa, telefone, chat_id, ia_pausada")
+      .eq("id", params.contactId)
+      .eq("tenant_id", params.tenantId)
+      .maybeSingle(),
+  ]);
+
+  if (!tenant || !contact) {
+    return { handled: false, reason: "tenant_or_contact_not_found" };
+  }
+  if (!tenant.ia_ativa || contact.ia_pausada) {
+    return { handled: false, reason: "ai_paused" };
+  }
+
+  const [{ data: agentRows }, { data: recentMsgs }] = await Promise.all([
+    params.admin
+      .from("ai_agents")
+      .select("id, nome, personalidade, prompt, empresa_info, faq, objecoes")
+      .eq("tenant_id", params.tenantId)
+      .eq("ativo", true)
+      .order("criado_em", { ascending: true })
+      .limit(1),
+    params.admin
+      .from("messages")
+      .select("direcao, remetente, conteudo, criado_em")
+      .eq("tenant_id", params.tenantId)
+      .eq("contact_id", params.contactId)
+      .order("criado_em", { ascending: false })
+      .limit(8),
+  ]);
+
+  const agent = agentRows?.[0] ?? null;
+  const [{ data: knowledge }, { data: products }] = await Promise.all([
+    agent?.id
+      ? params.admin
+          .from("agent_knowledge")
+          .select("titulo, conteudo")
+          .eq("tenant_id", params.tenantId)
+          .eq("agent_id", agent.id)
+          .limit(10)
+      : Promise.resolve({ data: [] as Array<{ titulo: string; conteudo: string | null }> }),
+    params.admin
+      .from("products")
+      .select("nome, preco, descricao")
+      .eq("tenant_id", params.tenantId)
+      .eq("ativo", true)
+      .limit(15),
+  ]);
+
+  const empInfo = (
+    agent?.empresa_info && typeof agent.empresa_info === "object" && !Array.isArray(agent.empresa_info)
+      ? agent.empresa_info
+      : {}
+  ) as Record<string, unknown>;
+  const prefLoc = (
+    ((tenant.crm_preferences as Record<string, unknown> | null)?.business_location as Record<string, unknown>) ||
+    {}
+  );
+  const address = String(tenant.business_address || prefLoc.address || empInfo.localizacao || "").trim();
+  const mapsUrl = String(tenant.google_maps_url || prefLoc.google_maps_url || empInfo.google_maps_url || "").trim();
+
+  const contextParts: string[] = [
+    `Você é ${agent?.nome || "o assistente comercial"} da empresa "${tenant.nome}".`,
+    "Responda em português do Brasil de forma natural, útil, objetiva e cordial, em até 3 frases.",
+  ];
+  if (agent?.personalidade) contextParts.push(`Tom/Personalidade: ${agent.personalidade}`);
+  if (agent?.prompt) contextParts.push(`Instruções: ${agent.prompt}`);
+  else if (tenant.ia_prompt) contextParts.push(`Instruções: ${tenant.ia_prompt}`);
+  if (address) contextParts.push(`Endereço da empresa: ${address}`);
+  if (mapsUrl) {
+    contextParts.push(
+      `Link do Google Maps: ${mapsUrl} (sempre envie exatamente este link se o cliente pedir localização ou endereço).`
+    );
+  }
+  if (knowledge && knowledge.length > 0) {
+    contextParts.push(
+      "Base de conhecimento:\n" +
+        knowledge.map((k) => `- ${k.titulo}: ${(k.conteudo || "").slice(0, 300)}`).join("\n")
+    );
+  }
+  if (products && products.length > 0) {
+    contextParts.push(
+      "Produtos/Serviços ativos:\n" +
+        products
+          .map((p) => `- ${p.nome}${p.preco != null ? ` (R$ ${p.preco})` : ""}: ${(p.descricao || "").slice(0, 140)}`)
+          .join("\n")
+    );
+  }
+
+  const historyLines = (recentMsgs || [])
+    .slice()
+    .reverse()
+    .map((m) => `${m.direcao === "in" ? "Cliente" : "Atendente"}: ${(m.conteudo || "").slice(0, 300)}`)
+    .join("\n");
+
+  const userPrompt = historyLines
+    ? `Histórico recente:\n${historyLines}\n\nNova mensagem do cliente: ${extracted.conteudo}`
+    : extracted.conteudo;
+
+  const llmReply = await generateFallbackReply(contextParts.join("\n\n"), userPrompt);
+
+  const replyText =
+    llmReply?.text ||
+    `Olá${contact.nome ? `, ${contact.nome.split(" ")[0]}` : ""}! Recebemos sua mensagem na ${tenant.nome}. Em instantes um de nossos especialistas já continua seu atendimento.`;
+  const provider = llmReply?.provider || "handoff_notice";
+
+  // If no LLM key worked, create a reminder so the human team notices right away
+  if (!llmReply) {
+    await params.admin.from("reminders").insert({
+      tenant_id: params.tenantId,
+      contact_id: params.contactId,
+      titulo: `Mensagem aguardando resposta (fallback): ${contact.nome || contact.telefone || "Lead"}`,
+      conteudo: `O n8n falhou ao acionar a IA e nenhuma chave LLM direta respondeu.\nMensagem: ${extracted.conteudo.slice(0, 300)}`,
+      cor: "rosa",
+      origem: "sistema",
+      tipo: "geral",
+      lembrar_em: new Date().toISOString(),
+    });
+  }
+
+  // Send via WAHA directly
+  let sent = false;
+  try {
+    const config = getWahaRuntimeConfig();
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      ...buildCfAccessHeaders(config),
+    };
+    if (config.apiKey) headers["X-Api-Key"] = config.apiKey;
+
+    const targetChatId = contact.chat_id || extracted.chatId;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), WAHA_TIMEOUT_MS);
+    try {
+      const sendRes = await fetch(`${config.baseUrl}/api/sendText`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          session: params.sessionName,
+          chatId: targetChatId,
+          text: replyText,
+        }),
+        signal: controller.signal,
+      });
+      sent = sendRes.ok;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    sent = false;
+  }
+
+  // Always persist outbound message in CRM Inbox so team sees what happened
+  await params.admin.from("messages").insert({
+    tenant_id: params.tenantId,
+    contact_id: params.contactId,
+    direcao: "out",
+    remetente: "ia",
+    tipo: "texto",
+    conteudo: replyText,
+  });
+
+  await params.admin
+    .from("contacts")
+    .update({
+      ultima_msg_em: new Date().toISOString(),
+      ultima_msg_preview: replyText.slice(0, 120),
+    })
+    .eq("id", params.contactId)
+    .eq("tenant_id", params.tenantId);
+
+  return { handled: true, provider, sent };
+}

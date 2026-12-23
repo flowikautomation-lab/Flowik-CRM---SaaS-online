@@ -15,6 +15,7 @@ function isAuthorized(req: NextRequest): boolean {
     req.headers.get("x-flowik-bridge-secret") || req.headers.get("senha") || "";
   const validSecrets = [
     readServerEnv("N8N_BRIDGE_SECRET"),
+    readServerEnv("N8N_WEBHOOK_SECRET"),
     readServerEnv("FLOWIK_INTERNAL_DISPATCH_SECRET"),
     readServerEnv("N8N_WEBHOOK_HMAC_SECRET"),
   ].filter((s): s is string => Boolean(s));

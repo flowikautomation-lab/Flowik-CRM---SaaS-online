@@ -167,11 +167,17 @@ export async function forwardWahaMessageToN8nDetailed(
     });
 
     const body = JSON.stringify(sanitizedPayload);
-    const secret = readServerEnv("N8N_WEBHOOK_HMAC_SECRET")?.trim() || "";
+    const secret =
+      readServerEnv("N8N_WEBHOOK_HMAC_SECRET")?.trim() ||
+      readServerEnv("N8N_WEBHOOK_SECRET")?.trim() ||
+      "";
     const signature = secret
       ? crypto.createHmac("sha256", secret).update(body, "utf8").digest("hex")
       : "";
-    const bridgeSecret = readServerEnv("N8N_BRIDGE_SECRET")?.trim() || "";
+    const bridgeSecret =
+      readServerEnv("N8N_BRIDGE_SECRET")?.trim() ||
+      readServerEnv("N8N_WEBHOOK_SECRET")?.trim() ||
+      "";
 
     const res = await fetchWithTimeout(
       targetUrl.toString(),
@@ -194,7 +200,7 @@ export async function forwardWahaMessageToN8nDetailed(
       return { ok: true, status: res.status, via: "direct" };
     }
 
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401 || res.status === 403 || res.status >= 500) {
       return await relayViaBridgeFunction({
         targetUrl: targetUrl.toString(),
         sanitizedPayload,

@@ -9,6 +9,7 @@ import { extractClientIp } from "@/lib/security/session";
 import { mapWahaStatusToManagedStatus } from "@/lib/whatsapp/types";
 import { forwardWahaMessageToN8nDetailed } from "@/lib/whatsapp/webhook-forwarder";
 import { ingestWahaInboundMessage } from "@/lib/whatsapp/inbound-ingest";
+import { runDirectAiReplyFallback } from "@/lib/whatsapp/ai-fallback";
 import {
   computeTimeToConnectMs,
   recordWebhookFailureAndCheckAlert,
@@ -329,14 +330,16 @@ export async function POST(req: NextRequest) {
       const supaAdmin = createSupabaseAdminClient();
 
       // Persist inbound message directly in Postgres so Inbox + Notifications update even if n8n fails/lags
+      let ingestedContactId: string | null = null;
       if (supaAdmin) {
         try {
-          await ingestWahaInboundMessage({
+          const ingRes = await ingestWahaInboundMessage({
             admin: supaAdmin,
             sessionName: waSession.waha_session_name,
             tenantId: waSession.tenant_id,
             eventData: parsed.data as Record<string, unknown>,
           });
+          ingestedContactId = ingRes.contactId;
         } catch {
           // Non-blocking: forwarder still runs
         }
@@ -419,6 +422,37 @@ export async function POST(req: NextRequest) {
               reason: fwdResult.reason ?? null,
             },
           });
+
+          // Resilient fallback: reply directly via LLM + WAHA so leads are never left unanswered
+          if (supaAdmin && ingestedContactId) {
+            try {
+              const fbRes = await runDirectAiReplyFallback({
+                admin: supaAdmin,
+                tenantId: waSession.tenant_id,
+                sessionName: waSession.waha_session_name,
+                contactId: ingestedContactId,
+                eventData: parsed.data as Record<string, unknown>,
+              });
+              if (fbRes.handled) {
+                await emitSecurityEvent({
+                  organizationId: waSession.workspace_id,
+                  requestId,
+                  actorType: "webhook",
+                  eventType: "waha_ai_fallback_used",
+                  resource: "api:webhooks:waha",
+                  severity: "info",
+                  ipAddress,
+                  metadata: {
+                    sessionId: waSession.id,
+                    provider: fbRes.provider ?? "unknown",
+                    sent: Boolean(fbRes.sent),
+                  },
+                });
+              }
+            } catch {
+              // Never break webhook lifecycle
+            }
+          }
         }
       }
     };
