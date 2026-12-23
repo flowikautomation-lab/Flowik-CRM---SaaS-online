@@ -142,6 +142,21 @@ export async function ingestWahaInboundMessage(opts: {
 
   if (contactId && opts.tenantId && !ing.duplicada) {
     try {
+      // Auto-heal session status if it was stuck in STARTING/connecting while actively receiving messages
+      await opts.admin
+        .from("whatsapp_sessions")
+        .update({
+          status: "WORKING",
+          connection_status: "connected",
+          connected_at: new Date().toISOString(),
+        })
+        .eq("tenant_id", opts.tenantId)
+        .or(`session_name.eq.${opts.sessionName},waha_session_name.eq.${opts.sessionName}`)
+        .or("connection_status.eq.connecting,status.eq.STARTING");
+    } catch {
+      // Non-blocking
+    }
+    try {
       const { data: c } = await opts.admin
         .from("contacts")
         .select("assigned_user_id")

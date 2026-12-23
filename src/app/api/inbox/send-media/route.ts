@@ -198,7 +198,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const [{ data: contact }, { data: session }] = await Promise.all([
+  const [{ data: contact }, { data: primarySession }] = await Promise.all([
     admin
       .from("contacts")
       .select("id, chat_id")
@@ -207,13 +207,27 @@ export async function POST(req: NextRequest) {
       .maybeSingle(),
     admin
       .from("whatsapp_sessions")
-      .select("id, waha_session_name, session_name")
+      .select("id, waha_session_name, session_name, status, connection_status")
       .eq("tenant_id", tenantId)
       .or("connection_status.eq.connected,status.eq.WORKING,status.eq.connected")
       .order("connected_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
   ]);
+
+  // Fallback: if DB row is stuck in STARTING/connecting while WAHA is live, try it instead of failing 409
+  let session = primarySession;
+  if (!session) {
+    const { data: fallbackSession } = await admin
+      .from("whatsapp_sessions")
+      .select("id, waha_session_name, session_name, status, connection_status")
+      .eq("tenant_id", tenantId)
+      .or("connection_status.eq.connecting,status.eq.STARTING")
+      .order("criado_em", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    session = fallbackSession;
+  }
 
   if (!contact) {
     return NextResponse.json({ error: "Contato não encontrado." }, { status: 404 });

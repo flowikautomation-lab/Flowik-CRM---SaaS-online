@@ -129,9 +129,9 @@ export async function POST(req: NextRequest) {
             : Promise.resolve({ data: null }),
           admin
             .from("whatsapp_sessions")
-            .select("session_name, status")
+            .select("session_name, waha_session_name, status, connection_status")
             .eq("tenant_id", row.tenant_id)
-            .eq("status", "connected")
+            .or("connection_status.eq.connected,status.eq.WORKING,status.eq.connected")
             .limit(1)
             .maybeSingle(),
         ]);

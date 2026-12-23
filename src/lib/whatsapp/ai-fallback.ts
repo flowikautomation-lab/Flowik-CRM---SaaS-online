@@ -16,19 +16,34 @@ const WAHA_TIMEOUT_MS = 10_000;
 async function callGeminiDirect(
   apiKey: string,
   systemPrompt: string,
-  userMessage: string
+  userMessage: string,
+  inlineAudio?: { mimeType: string; data: string } | null
 ): Promise<string | null> {
   const model = (readServerEnv("GEMINI_MODEL") || "gemini-2.0-flash").trim();
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
   try {
+    const userParts: Array<Record<string, unknown>> = inlineAudio
+      ? [
+          {
+            text: "Ouça o áudio enviado pelo cliente e responda diretamente em português do Brasil de forma natural, rápida e objetiva.",
+          },
+          {
+            inlineData: {
+              mimeType: inlineAudio.mimeType,
+              data: inlineAudio.data,
+            },
+          },
+        ]
+      : [{ text: userMessage }];
+
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: "user", parts: [{ text: userMessage }] }],
+        contents: [{ role: "user", parts: userParts }],
         generationConfig: { temperature: 0.45, maxOutputTokens: 500 },
       }),
       signal: controller.signal,
@@ -123,18 +138,44 @@ async function callAnthropicDirect(
   }
 }
 
+async function fetchAudioAsInlineData(
+  mediaUrl: string
+): Promise<{ mimeType: string; data: string } | null> {
+  try {
+    const config = getWahaRuntimeConfig();
+    const headers: Record<string, string> = { ...buildCfAccessHeaders(config) };
+    if (config.apiKey) headers["X-Api-Key"] = config.apiKey;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const res = await fetch(mediaUrl, { headers, signal: controller.signal });
+      if (!res.ok) return null;
+      const rawMime = (res.headers.get("content-type") || "audio/ogg").split(";")[0].trim();
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.byteLength === 0 || buf.byteLength > 8 * 1024 * 1024) return null;
+      return { mimeType: rawMime || "audio/ogg", data: buf.toString("base64") };
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return null;
+  }
+}
+
 async function generateFallbackReply(
   systemPrompt: string,
-  userMessage: string
+  userMessage: string,
+  inlineAudio?: { mimeType: string; data: string } | null
 ): Promise<{ text: string; provider: "gemini" | "openai" | "anthropic" } | null> {
   const geminiKey =
     readServerEnv("LLM_GOOGLE_API_KEY_PRIMARY") ||
     readServerEnv("GOOGLE_API_KEY") ||
     readServerEnv("GEMINI_API_KEY");
   if (geminiKey) {
-    const text = await callGeminiDirect(geminiKey.trim(), systemPrompt, userMessage);
+    const text = await callGeminiDirect(geminiKey.trim(), systemPrompt, userMessage, inlineAudio);
     if (text) return { text, provider: "gemini" };
   }
+  if (inlineAudio) return null;
 
   const openaiKey =
     readServerEnv("LLM_OPENAI_API_KEY_PRIMARY") || readServerEnv("OPENAI_API_KEY");
@@ -282,7 +323,12 @@ export async function runDirectAiReplyFallback(params: {
     ? `Histórico recente:\n${historyLines}\n\nNova mensagem do cliente: ${extracted.conteudo}`
     : extracted.conteudo;
 
-  const llmReply = await generateFallbackReply(contextParts.join("\n\n"), userPrompt);
+  const inlineAudio =
+    extracted.tipo === "audio" && extracted.mediaUrl
+      ? await fetchAudioAsInlineData(extracted.mediaUrl)
+      : null;
+
+  const llmReply = await generateFallbackReply(contextParts.join("\n\n"), userPrompt, inlineAudio);
 
   // Never notify regular users or customers about LLM failures.
   // Alert ONLY the platform super-admin (admin.temp) via Administração (n8n_workflow_errors + security_events).
