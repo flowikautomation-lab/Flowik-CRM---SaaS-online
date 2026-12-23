@@ -284,24 +284,45 @@ export async function runDirectAiReplyFallback(params: {
 
   const llmReply = await generateFallbackReply(contextParts.join("\n\n"), userPrompt);
 
-  const replyText =
-    llmReply?.text ||
-    `Olá${contact.nome ? `, ${contact.nome.split(" ")[0]}` : ""}! Recebemos sua mensagem na ${tenant.nome}. Em instantes um de nossos especialistas já continua seu atendimento.`;
-  const provider = llmReply?.provider || "handoff_notice";
-
-  // If no LLM key worked, create a reminder so the human team notices right away
+  // Never notify regular users or customers about LLM failures.
+  // Alert ONLY the platform super-admin (admin.temp) via Administração (n8n_workflow_errors + security_events).
   if (!llmReply) {
-    await params.admin.from("reminders").insert({
-      tenant_id: params.tenantId,
-      contact_id: params.contactId,
-      titulo: `Mensagem aguardando resposta (fallback): ${contact.nome || contact.telefone || "Lead"}`,
-      conteudo: `O n8n falhou ao acionar a IA e nenhuma chave LLM direta respondeu.\nMensagem: ${extracted.conteudo.slice(0, 300)}`,
-      cor: "rosa",
-      origem: "sistema",
-      tipo: "geral",
-      lembrar_em: new Date().toISOString(),
-    });
+    try {
+      await Promise.allSettled([
+        params.admin.from("n8n_workflow_errors").insert({
+          workflow_id: "ai-fallback-llm",
+          workflow_name: "LLM indisponível (Fallback IA)",
+          execution_id: `fallback-${Date.now()}`,
+          last_node: "generateFallbackReply",
+          error_message: `Nenhum provedor LLM respondeu para o workspace "${tenant.nome}" (${params.tenantId}).`,
+          details: {
+            notify_admin_email: "admin.temp",
+            tenant_id: params.tenantId,
+            contact_id: params.contactId,
+            severity: "critical",
+          },
+        }),
+        params.admin.from("security_events").insert({
+          event_type: "llm_unavailable_admin_alert",
+          resource: "ai:fallback",
+          severity: "critical",
+          actor_type: "system",
+          metadata: {
+            notify_admin: "admin.temp",
+            tenant_id: params.tenantId,
+            tenant_name: tenant.nome,
+            contact_id: params.contactId,
+          },
+        }),
+      ]);
+    } catch {
+      // Non-fatal
+    }
+    return { handled: false, reason: "llm_unavailable_admin_notified" };
   }
+
+  const replyText = llmReply.text;
+  const provider = llmReply.provider;
 
   // Send via WAHA directly
   let sent = false;

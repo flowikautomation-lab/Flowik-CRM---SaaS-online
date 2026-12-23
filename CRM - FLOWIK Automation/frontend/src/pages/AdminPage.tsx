@@ -62,6 +62,14 @@ export function AdminPage() {
   const [stats, setStats] = useState<PlatformStats | null>(null)
   const [tenants, setTenants] = useState<Tenant[]>([])
   const [users, setUsers] = useState<AdminUserRow[]>([])
+  const [adminAlerts, setAdminAlerts] = useState<
+    Array<{
+      id: string
+      workflow_name: string | null
+      error_message: string | null
+      criado_em: string
+    }>
+  >([])
   const [loading, setLoading] = useState(true)
 
   // Novo tenant
@@ -102,14 +110,35 @@ export function AdminPage() {
 
   const loadAll = async () => {
     setLoading(true)
-    const [tRes, sRes, uRes] = await Promise.all([
+    const [tRes, sRes, uRes, eRes] = await Promise.all([
       supabase.from('tenants').select('*').order('criado_em', { ascending: false }),
       supabase.rpc('admin_platform_stats'),
       supabase.rpc('admin_list_users'),
+      (supabase as unknown as {
+        from: (t: string) => {
+          select: (cols: string) => {
+            order: (col: string, opts: { ascending: boolean }) => {
+              limit: (n: number) => Promise<{
+                data: Array<{
+                  id: string
+                  workflow_name: string | null
+                  error_message: string | null
+                  criado_em: string
+                }> | null
+              }>
+            }
+          }
+        }
+      })
+        .from('n8n_workflow_errors')
+        .select('id, workflow_name, error_message, criado_em')
+        .order('criado_em', { ascending: false })
+        .limit(10),
     ])
     if (tRes.data) setTenants(tRes.data)
     if (sRes.data) setStats(sRes.data as unknown as PlatformStats)
     if (uRes.data) setUsers(uRes.data as unknown as AdminUserRow[])
+    if (eRes?.data) setAdminAlerts(eRes.data)
     setLoading(false)
   }
 
@@ -362,6 +391,37 @@ export function AdminPage() {
       {/* Aba 1: Visão Geral */}
       {tab === 'overview' && (
         <div className="space-y-6">
+          {adminAlerts.length > 0 && (
+            <div className="p-4 rounded-2xl bg-[var(--crm-danger-soft)] border border-[var(--crm-danger)]/30 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[var(--crm-danger-text)]">
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                  <span>Alertas internos de IA e automações ({adminAlerts.length})</span>
+                </div>
+                <span className="text-[11px] text-[var(--crm-text-muted)]">
+                  Visível apenas para Super ADM (admin.temp)
+                </span>
+              </div>
+              <div className="divide-y divide-[var(--crm-border)]/60 max-h-52 overflow-y-auto">
+                {adminAlerts.map((al) => (
+                  <div key={al.id} className="py-2 flex items-start justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[var(--crm-text)]">
+                        {al.workflow_name || 'Alerta de sistema'}
+                      </p>
+                      <p className="text-[var(--crm-text-muted)] break-words">
+                        {al.error_message || 'Erro registrado na execução.'}
+                      </p>
+                    </div>
+                    <span className="text-[11px] text-[var(--crm-text-subtle)] shrink-0 tabular-nums">
+                      {al.criado_em ? new Date(al.criado_em).toLocaleString('pt-BR') : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
             <div className="p-4 rounded-2xl bg-[#1A1B25] border border-slate-200 dark:border-slate-700 shadow-xs">
               <div className="flex items-center justify-between text-xs text-slate-500 mb-2">

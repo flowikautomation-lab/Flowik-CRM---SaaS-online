@@ -90,10 +90,20 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     return json({ ok: true, shouldReply: false, skipReason, tenantId: tenant.id, organizationId: tenant.organization_id ?? null, contactId, messageId: ing.message_id ?? null, idempotencyRecordId, handoverMessage });
   };
 
-  if (ing.duplicada) return await skip("duplicate_message");
+  // Note: Do NOT skip when ing.duplicada is true because /api/webhooks/waha persists
+  // the inbound message first for instant Inbox updates. True dedup is already enforced
+  // by reserve_automation_idempotency (WF-02) above.
   if (!tenant.ia_ativa || ing.ia_pausada) return await skip("ai_paused");
 
-  const { data: hc } = await admin.from("human_takeover_config").select("mensagem").eq("tenant_id", tenant.id).maybeSingle();
+  // Run independent lookups in parallel to cut reply latency significantly
+  const [hcRes, rulesRes, agentsRes, prodsRes, fcRes] = await Promise.all([
+    admin.from("human_takeover_config").select("mensagem").eq("tenant_id", tenant.id).maybeSingle(),
+    admin.from("routing_rules").select("condicao, valor, destino, agente_id").eq("tenant_id", tenant.id).order("ordem", { ascending: true }),
+    admin.from("ai_agents").select("id, nome, personalidade, prompt, empresa_info, ativo").eq("tenant_id", tenant.id).eq("ativo", true).order("criado_em", { ascending: true }),
+    admin.from("products").select("nome, categoria, preco, descricao").eq("tenant_id", tenant.id).eq("ativo", true).limit(20),
+    admin.from("contacts").select("nome, empresa, telefone, notas, lead_temperature").eq("id", contactId).eq("tenant_id", tenant.id).maybeSingle(),
+  ]);
+  const hc = hcRes.data;
   const handoverMsg = hc?.mensagem || "Estou transferindo você para um atendente humano. Aguarde um momento.";
 
   let planSlug = String(tenant.plano || "start");
@@ -102,21 +112,22 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     if (ent?.plan_slug) planSlug = String(ent.plan_slug);
     if (ent?.read_only || ent?.ai_paused) return await skip("workspace_read_only_or_ai_paused");
 
-    const { data: qRaw } = await admin.rpc("consume_tenant_automation_quota", { p_tenant_id: tenant.id, p_count_lead: isNewLead });
-    if ((qRaw as { allowed?: boolean })?.allowed === false) return await skip(String((qRaw as { reason?: string })?.reason || "quota_exceeded"));
-
     const creditAction = tipo === "audio" ? "audio" : tipo === "imagem" ? "image" : tipo === "pdf" ? "pdf" : "text";
-    const { data: cRaw } = await admin.rpc("reserve_and_debit_ai_credits", {
-      p_organization_id: tenant.organization_id, p_action_type: creditAction,
-      p_idempotency_key: `ai:${idemKey}`, p_actor_user_id: null, p_metadata: { session, tipo, contactId },
-    });
-    if ((cRaw as { allowed?: boolean })?.allowed === false) {
+    const [qRes, cRes] = await Promise.all([
+      admin.rpc("consume_tenant_automation_quota", { p_tenant_id: tenant.id, p_count_lead: isNewLead }),
+      admin.rpc("reserve_and_debit_ai_credits", {
+        p_organization_id: tenant.organization_id, p_action_type: creditAction,
+        p_idempotency_key: `ai:${idemKey}`, p_actor_user_id: null, p_metadata: { session, tipo, contactId },
+      }),
+    ]);
+    if ((qRes.data as { allowed?: boolean })?.allowed === false) return await skip(String((qRes.data as { reason?: string })?.reason || "quota_exceeded"));
+    if ((cRes.data as { allowed?: boolean })?.allowed === false) {
       await admin.from("contacts").update({ ia_pausada: true }).eq("id", contactId).eq("tenant_id", tenant.id);
       return await skip("ai_credits_exhausted", handoverMsg);
     }
   }
 
-  const { data: rules } = await admin.from("routing_rules").select("condicao, valor, destino, agente_id").eq("tenant_id", tenant.id).order("ordem", { ascending: true });
+  const rules = rulesRes.data;
   let selectedAgentId: string | null = null;
   const lower = rawBody.toLowerCase();
   for (const r of rules || []) {
@@ -132,18 +143,14 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     }
   }
 
-  let aq = admin.from("ai_agents").select("id, nome, personalidade, prompt, empresa_info").eq("tenant_id", tenant.id).eq("ativo", true);
-  aq = selectedAgentId ? aq.eq("id", selectedAgentId) : aq.order("criado_em", { ascending: true });
-  const { data: aRows } = await aq.limit(1);
-  const agent = aRows?.[0] ?? null;
+  const activeAgents = agentsRes.data || [];
+  const agent = (selectedAgentId ? activeAgents.find((a) => a.id === selectedAgentId) : null) ?? activeAgents[0] ?? null;
 
   let kq = admin.from("agent_knowledge").select("titulo, conteudo").eq("tenant_id", tenant.id);
   if (agent?.id) kq = kq.eq("agent_id", agent.id);
-  const [{ data: kn }, { data: prods }, { data: fc }] = await Promise.all([
-    kq.limit(15),
-    admin.from("products").select("nome, categoria, preco, descricao").eq("tenant_id", tenant.id).eq("ativo", true).limit(20),
-    admin.from("contacts").select("nome, empresa, telefone, notas, lead_temperature").eq("id", contactId).eq("tenant_id", tenant.id).maybeSingle(),
-  ]);
+  const { data: kn } = await kq.limit(15);
+  const prods = prodsRes.data;
+  const fc = fcRes.data;
 
   const parts = [`Empresa/Workspace: ${tenant.nome}`, `Fuso horário: ${tenant.timezone || "America/Sao_Paulo"}`, `Agente: ${agent?.nome || "Assistente Comercial"}`];
   const empInfo = (agent?.empresa_info && typeof agent.empresa_info === "object" && !Array.isArray(agent.empresa_info) ? agent.empresa_info : {}) as Record<string, unknown>;
