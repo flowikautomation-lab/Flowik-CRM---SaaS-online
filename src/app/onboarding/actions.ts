@@ -27,8 +27,11 @@ import {
   markStepCompletedServer,
   resolveServerOnboardingContext,
   syncWorkspaceGamification,
+  upsertOnboardingResponses,
   type OnboardingSnapshot,
 } from "@/lib/onboarding/server";
+import { getWahaAdapter } from "@/lib/whatsapp/waha-adapter";
+import { getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
 
 export interface OnboardingActionResult<T = unknown> {
   ok: boolean;
@@ -296,8 +299,12 @@ export async function skipOnboardingStepAction(rawStep: OnboardingStepKey): Prom
           .from("onboarding_workspace_state")
           .update({ completed_at: nowIso, current_step_key: "team" })
           .eq("workspace_id", ctx.workspaceId),
-        ctx.admin.from("tenants").update({ ia_ativa: true }).eq("id", ctx.tenantId),
+        ctx.admin
+          .from("tenants")
+          .update({ ia_ativa: true, onboarding_completed: true })
+          .eq("id", ctx.tenantId),
         ctx.admin.from("ai_agents").update({ ativo: true }).eq("tenant_id", ctx.tenantId),
+        upsertOnboardingResponses(ctx, { team: { invites: [], skipped: true } }, { markCompleted: true }),
       ]);
       completed = true;
     }
@@ -436,6 +443,7 @@ export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSche
     }
 
     const unlockedBadge = await markStepCompletedServer(ctx, "welcome", personalizationPayload);
+    await upsertOnboardingResponses(ctx, { welcome: personalizationPayload });
     const snapshot = await buildOnboardingSnapshot(ctx);
     return { ok: true, snapshot, unlockedBadge };
   } catch (err) {
@@ -469,33 +477,21 @@ export async function requestWhatsappQrAction(
     );
 
     let qrDataUrl: string | null = null;
-    const wahaBaseUrl = readServerEnv("WAHA_BASE_URL");
-    const wahaApiKey = readServerEnv("WAHA_API_KEY");
-
-    // Fetch short-lived QR from WAHA purely server-side when VPS env is configured
-    if (wahaBaseUrl && wahaApiKey) {
-      try {
-        const cleanBase = wahaBaseUrl.replace(/\/$/, "");
-        await fetch(`${cleanBase}/api/sessions`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Api-Key": wahaApiKey },
-          body: JSON.stringify({ name: sessionName, start: true }),
-          cache: "no-store",
-        });
-
-        const qrRes = await fetch(`${cleanBase}/api/${encodeURIComponent(sessionName)}/auth/qr?format=image`, {
-          headers: { "X-Api-Key": wahaApiKey },
-          cache: "no-store",
-        });
-
-        if (qrRes.ok) {
-          const buf = Buffer.from(await qrRes.arrayBuffer());
-          qrDataUrl = `data:image/png;base64,${buf.toString("base64")}`;
-        }
-      } catch {
-        // Return safely without exposing internal endpoints or API keys
-        qrDataUrl = null;
+    try {
+      const adapter = getWahaAdapter();
+      const config = getWahaRuntimeConfig();
+      await adapter.createAndStartSession({
+        sessionName,
+        webhookUrl: config.webhookPublicUrl,
+        webhookHmacSecret: config.webhookHmacSecret || "",
+      });
+      const qrResult = await adapter.getQrImage(sessionName);
+      if (qrResult?.buffer) {
+        qrDataUrl = `data:${qrResult.mimeType || "image/png"};base64,${qrResult.buffer.toString("base64")}`;
       }
+    } catch {
+      // Return safely without exposing internal endpoints or API keys
+      qrDataUrl = null;
     }
 
     await emitSecurityEvent({
@@ -542,31 +538,20 @@ export async function verifyWhatsappStepAction(): Promise<OnboardingActionResult
 
     let liveStatus = sessionRow?.status || "STOPPED";
 
-    // Optionally poll WAHA server-to-server if configured and DB hasn't flipped yet
-    const wahaBaseUrl = readServerEnv("WAHA_BASE_URL");
-    const wahaApiKey = readServerEnv("WAHA_API_KEY");
-    if (liveStatus !== "WORKING" && wahaBaseUrl && wahaApiKey && sessionRow?.session_name) {
+    // Check live WAHA adapter when DB hasn't flipped yet
+    if (liveStatus !== "WORKING" && sessionRow?.session_name) {
       try {
-        const res = await fetch(
-          `${wahaBaseUrl.replace(/\/$/, "")}/api/sessions/${encodeURIComponent(sessionRow.session_name)}`,
-          {
-            headers: { "X-Api-Key": wahaApiKey },
-            cache: "no-store",
-          }
-        );
-        if (res.ok) {
-          const json = (await res.json()) as { status?: string; me?: { id?: string; pushName?: string } };
-          if (json.status === "WORKING") {
-            liveStatus = "WORKING";
-            await ctx.admin
-              .from("whatsapp_sessions")
-              .update({
-                status: "WORKING",
-                numero: json.me?.id?.replace(/@.*/, "") ?? null,
-                nome_perfil: json.me?.pushName ?? null,
-              })
-              .eq("session_name", sessionRow.session_name);
-          }
+        const adapter = getWahaAdapter();
+        const live = await adapter.getSessionStatus(sessionRow.session_name);
+        if (live.status === "connected") {
+          liveStatus = "WORKING";
+          await ctx.admin
+            .from("whatsapp_sessions")
+            .update({
+              status: "WORKING",
+              ...(live.phoneLast4 ? { phone_last4: live.phoneLast4 } : {}),
+            })
+            .eq("session_name", sessionRow.session_name);
         }
       } catch {
         // Ignore transient network errors and rely on DB state
@@ -748,6 +733,23 @@ export async function saveKnowledgeStepAction(
       skillsCount: parsed.data.skills?.length ?? 0,
       productsCount: parsed.data.products?.length ?? 0,
     });
+    await upsertOnboardingResponses(ctx, {
+      knowledge: {
+        description: cleanDesc,
+        tone: parsed.data.tone,
+        faqs: cleanFaqs,
+        skills: (parsed.data.skills || []).map((s) => ({
+          nome: sanitizeHtmlServer(s.nome),
+          descricao: sanitizeHtmlServer(s.descricao || ""),
+        })),
+        products: (parsed.data.products || []).map((p) => ({
+          nome: sanitizeHtmlServer(p.nome),
+          preco: p.preco ?? null,
+          descricao: sanitizeHtmlServer(p.descricao || ""),
+        })),
+        integracoesConfig: parsed.data.integracoesConfig || {},
+      },
+    });
     await recordServerOnboardingAnalytics({
       workspaceId: ctx.workspaceId,
       userId: ctx.userId,
@@ -798,6 +800,9 @@ export async function saveQualificationStepAction(
 
     const unlockedBadge = await markStepCompletedServer(ctx, "qualification", {
       questions: cleanQuestions,
+    });
+    await upsertOnboardingResponses(ctx, {
+      qualification: { questions: cleanQuestions },
     });
     const snapshot = await buildOnboardingSnapshot(ctx);
     return { ok: true, snapshot, unlockedBadge };
@@ -1023,8 +1028,16 @@ export async function saveTeamStepAction(
         .from("onboarding_workspace_state")
         .update({ completed_at: nowIso, current_step_key: "team" })
         .eq("workspace_id", ctx.workspaceId),
-      ctx.admin.from("tenants").update({ ia_ativa: true }).eq("id", ctx.tenantId),
+      ctx.admin
+        .from("tenants")
+        .update({ ia_ativa: true, onboarding_completed: true })
+        .eq("id", ctx.tenantId),
       ctx.admin.from("ai_agents").update({ ativo: true }).eq("tenant_id", ctx.tenantId),
+      upsertOnboardingResponses(
+        ctx,
+        { team: { invites: parsed.data.invites } },
+        { markCompleted: true }
+      ),
     ]);
     const snapshot = await buildOnboardingSnapshot(ctx);
     return { ok: true, snapshot, unlockedBadge, completed: true };
@@ -1259,6 +1272,11 @@ export async function activateOnboardingAction(
           onboarding_passo: getStepDefinition("launch").index,
         })
         .eq("id", ctx.userId),
+      upsertOnboardingResponses(
+        ctx,
+        { launch: { activatedAt: nowIso } },
+        { markCompleted: true }
+      ),
     ]);
 
     const unlockedBadge = await markStepCompletedServer(ctx, "launch", {

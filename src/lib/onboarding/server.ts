@@ -551,6 +551,87 @@ export async function markStepCompletedServer(
   return unlockedBadge;
 }
 
+export async function upsertOnboardingResponses(
+  ctx: ServerOnboardingContext,
+  patch: Record<string, unknown>,
+  options?: { markCompleted?: boolean }
+): Promise<void> {
+  try {
+    const nowIso = new Date().toISOString();
+    const [existingRes, profileRes] = await Promise.all([
+      ctx.admin
+        .from("onboarding_responses")
+        .select("answers, completed, completed_at, user_email, user_name")
+        .eq("workspace_id", ctx.workspaceId)
+        .eq("user_id", ctx.userId)
+        .maybeSingle(),
+      ctx.admin
+        .from("profiles")
+        .select("nome, full_name, email")
+        .eq("id", ctx.userId)
+        .maybeSingle(),
+    ]);
+
+    const prevAnswers =
+      existingRes.data?.answers &&
+      typeof existingRes.data.answers === "object" &&
+      !Array.isArray(existingRes.data.answers)
+        ? (existingRes.data.answers as Record<string, unknown>)
+        : {};
+
+    const mergedAnswers: Record<string, unknown> = { ...prevAnswers, ...patch };
+
+    let userEmail =
+      (profileRes.data?.email as string | null) ||
+      (existingRes.data?.user_email as string | null) ||
+      null;
+    let userName =
+      (profileRes.data?.nome as string | null) ||
+      (profileRes.data?.full_name as string | null) ||
+      (existingRes.data?.user_name as string | null) ||
+      null;
+
+    if (!userEmail || !userName) {
+      try {
+        const authUser = await ctx.admin.auth.admin.getUserById(ctx.userId);
+        const u = authUser.data?.user;
+        if (!userEmail && u?.email) userEmail = u.email;
+        if (!userName && u?.user_metadata) {
+          userName =
+            String(
+              u.user_metadata.full_name || u.user_metadata.nome || u.user_metadata.name || ""
+            ).trim() || null;
+        }
+      } catch {
+        // Non-fatal fallback
+      }
+    }
+
+    const markCompleted = Boolean(options?.markCompleted);
+    const alreadyCompleted = Boolean(existingRes.data?.completed);
+
+    await ctx.admin.from("onboarding_responses").upsert(
+      {
+        workspace_id: ctx.workspaceId,
+        user_id: ctx.userId,
+        tenant_id: ctx.tenantId,
+        user_email: userEmail,
+        user_name: userName,
+        organization_name: ctx.organizationName,
+        answers: mergedAnswers,
+        completed: markCompleted || alreadyCompleted,
+        completed_at:
+          (existingRes.data?.completed_at as string | null) ||
+          (markCompleted ? nowIso : null),
+        updated_at: nowIso,
+      },
+      { onConflict: "workspace_id,user_id" }
+    );
+  } catch {
+    // Non-blocking so onboarding never stalls if the new table is not yet applied
+  }
+}
+
 export async function buildOnboardingSnapshot(ctx: ServerOnboardingContext): Promise<OnboardingSnapshot> {
   await syncWorkspaceGamification(ctx);
 

@@ -5,6 +5,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { evaluateOrganizationAccess } from "@/lib/billing/subscription-state";
 import { getServerWorkspaceEntitlements } from "@/lib/security/authorize";
 import { checkRateLimit, buildRateLimitResponse } from "@/lib/security/rate-limit";
+import { disconnectExpiredTrialSessionsForWorkspace } from "@/lib/whatsapp/trial-cleanup";
 
 export async function GET(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") || crypto.randomUUID();
@@ -139,6 +140,18 @@ export async function GET(req: NextRequest) {
     onboardingCompleted,
     subscription,
   });
+
+  if (
+    !isSuperAdmin &&
+    (access.subscriptionStatus === "incomplete_expired" ||
+      (subscription?.status === "trialing" &&
+        subscription?.trial_ends_at &&
+        new Date(subscription.trial_ends_at).getTime() <= Date.now()))
+  ) {
+    await disconnectExpiredTrialSessionsForWorkspace(admin, membership.organization_id).catch(
+      () => undefined
+    );
+  }
 
   return NextResponse.json(
     {

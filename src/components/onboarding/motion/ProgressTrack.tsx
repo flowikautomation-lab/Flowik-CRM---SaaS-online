@@ -47,7 +47,7 @@ export function ProgressTrack({
       aria-valuenow={pct}
       aria-valuemin={0}
       aria-valuemax={100}
-      className={`relative overflow-hidden rounded-full bg-[#272835] ${
+      className={`relative overflow-hidden rounded-full bg-[var(--onb-track)] ${
         isVertical ? "h-full w-1" : "h-2 w-full"
       } ${className}`}
     >

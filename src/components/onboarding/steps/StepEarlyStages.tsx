@@ -180,7 +180,7 @@ export function StepWelcome({
         <StepBlockItem index={0} className="text-center space-y-1.5">
           <h2
             tabIndex={-1}
-            className="text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+            className="text-2xl font-semibold text-[var(--onb-text)] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
           >
             {language === "en"
               ? "Your country & language"
@@ -188,7 +188,7 @@ export function StepWelcome({
               ? "Tu país e idioma"
               : "País de residência e idioma"}
           </h2>
-          <p className="text-sm text-[#A4ABB8]">
+          <p className="text-sm text-[var(--onb-text-muted)]">
             {subtitleOverride ||
               (language === "en"
                 ? "We automatically adapt timezone, currency, and interface language."
@@ -216,10 +216,10 @@ export function StepWelcome({
                   setTimezone(match.defaultTimezone);
                 }
               }}
-              className="w-full bg-transparent px-3.5 py-3 text-sm text-[#F8F9FB] focus:outline-none cursor-pointer"
+              className="w-full bg-transparent px-3.5 py-3 text-sm text-[var(--onb-text)] focus:outline-none cursor-pointer"
             >
               {ONBOARDING_COUNTRIES.map((c) => (
-                <option key={c.code} value={c.code} className="bg-[#14161F]">
+                <option key={c.code} value={c.code} className="bg-[var(--onb-surface)] text-[var(--onb-text)]">
                   {c.flag} {c.label}
                 </option>
               ))}
@@ -227,7 +227,7 @@ export function StepWelcome({
           </AnimatedField>
 
           <div className="space-y-1.5">
-            <span className="block text-xs font-medium text-[#A4ABB8]">
+            <span className="block text-xs font-medium text-[var(--onb-text-muted)]">
               {copy.steps.welcome.languageLabel}
             </span>
             <div className="grid grid-cols-3 gap-2">
@@ -248,8 +248,8 @@ export function StepWelcome({
                     onClick={() => setLanguage(opt.code)}
                     className={`rounded-xl border px-3 py-2.5 text-xs font-medium transition-colors cursor-pointer ${
                       active
-                        ? "border-[#F8F9FB] bg-[#F8F9FB] text-[#0B0C10]"
-                        : "border-[#272835] bg-[#1A1B25] text-[#A4ABB8] hover:border-[#3A3E52] hover:text-[#F8F9FB]"
+                        ? "border-[var(--onb-pill-bg)] bg-[var(--onb-pill-bg)] text-[var(--onb-pill-fg)]"
+                        : "border-[var(--onb-border)] bg-[var(--onb-surface-2)] text-[var(--onb-text-muted)] hover:border-[var(--onb-border-strong)] hover:text-[var(--onb-text)]"
                     }`}
                   >
                     {opt.label}
@@ -265,17 +265,17 @@ export function StepWelcome({
               disabled={!canMutate}
               value={timezone}
               onChange={(e) => setTimezone(e.target.value)}
-              className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] focus:outline-none cursor-pointer"
+              className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[var(--onb-text)] focus:outline-none cursor-pointer"
             >
-              <option value="America/Sao_Paulo" className="bg-[#14161F]">America/Sao_Paulo (GMT-3)</option>
-              <option value="America/New_York" className="bg-[#14161F]">America/New_York (EST/EDT)</option>
-              <option value="Europe/Madrid" className="bg-[#14161F]">Europe/Madrid (CET)</option>
-              <option value="Europe/Lisbon" className="bg-[#14161F]">Europe/Lisbon (WET)</option>
-              <option value="UTC" className="bg-[#14161F]">UTC</option>
+              <option value="America/Sao_Paulo" className="bg-[var(--onb-surface)] text-[var(--onb-text)]">America/Sao_Paulo (GMT-3)</option>
+              <option value="America/New_York" className="bg-[var(--onb-surface)] text-[var(--onb-text)]">America/New_York (EST/EDT)</option>
+              <option value="Europe/Madrid" className="bg-[var(--onb-surface)] text-[var(--onb-text)]">Europe/Madrid (CET)</option>
+              <option value="Europe/Lisbon" className="bg-[var(--onb-surface)] text-[var(--onb-text)]">Europe/Lisbon (WET)</option>
+              <option value="UTC" className="bg-[var(--onb-surface)] text-[var(--onb-text)]">UTC</option>
             </select>
           </AnimatedField>
 
-          <div className="pt-2 space-y-3 border-t border-[#272835]">
+          <div className="pt-2 space-y-3 border-t border-[var(--onb-border)]">
             <AnimatedField
               label={
                 language === "en"
@@ -299,7 +299,7 @@ export function StepWelcome({
                     ? "Calle, número, ciudad..."
                     : "Ex.: Av. Paulista, 1000 - São Paulo, SP"
                 }
-                className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none"
+                className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[var(--onb-text)] placeholder:text-[var(--onb-text-subtle)] focus:outline-none"
               />
             </AnimatedField>
 
@@ -320,10 +320,10 @@ export function StepWelcome({
                 value={googleMapsUrl}
                 onChange={(e) => setGoogleMapsUrl?.(e.target.value)}
                 placeholder="https://maps.google.com/?q=..."
-                className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none"
+                className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[var(--onb-text)] placeholder:text-[var(--onb-text-subtle)] focus:outline-none"
               />
             </AnimatedField>
-            <p className="text-[11px] text-[#808897]">
+            <p className="text-[11px] text-[var(--onb-text-subtle)]">
               {language === "en"
                 ? "When a lead asks for your location, your AI agent will share this Google Maps link."
                 : language === "es"
@@ -341,7 +341,7 @@ export function StepWelcome({
       <StepBlockItem index={0} className="text-center space-y-1.5">
         <h2
           tabIndex={-1}
-          className="text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+          className="text-2xl font-semibold text-[var(--onb-text)] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
         >
           {language === "en"
             ? "What is your company's annual revenue?"
@@ -349,7 +349,7 @@ export function StepWelcome({
             ? "¿Cuál es la facturación anual de tu empresa?"
             : "Qual o faturamento anual da sua empresa?"}
         </h2>
-        <p className="text-sm text-[#A4ABB8]">
+        <p className="text-sm text-[var(--onb-text-muted)]">
           {language === "en"
             ? "Helps us personalize your AI agent and funnel templates."
             : language === "es"
@@ -372,25 +372,25 @@ export function StepWelcome({
               transition={microTransition}
               className={`w-full text-left flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 transition-colors cursor-pointer disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
                 active
-                  ? "border-[#F8F9FB] bg-[#1C1E2A] text-[#F8F9FB]"
-                  : "border-[#272835] bg-[#151720] text-[#A4ABB8] hover:border-[#3A3E52] hover:text-[#F8F9FB]"
+                  ? "border-[var(--onb-pill-bg)] bg-[var(--onb-surface-3)] text-[var(--onb-text)]"
+                  : "border-[var(--onb-border)] bg-[var(--onb-surface-2)] text-[var(--onb-text-muted)] hover:border-[var(--onb-border-strong)] hover:text-[var(--onb-text)]"
               }`}
             >
               <span className="flex items-center gap-3 min-w-0">
                 <span
                   className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
                     active
-                      ? "border-[#3A3E52] bg-[#242736] text-[#F8F9FB]"
-                      : "border-[#272835] bg-[#1B1D27] text-[#A4ABB8]"
+                      ? "border-[var(--onb-border-strong)] bg-[var(--onb-surface)] text-[var(--onb-text)]"
+                      : "border-[var(--onb-border)] bg-[var(--onb-surface)] text-[var(--onb-text-muted)]"
                   }`}
                 >
                   {renderRevenueIcon(opt.icon)}
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-[14px] font-semibold text-[#F8F9FB] truncate">
+                  <span className="block text-[14px] font-semibold text-[var(--onb-text)] truncate">
                     {opt.title}
                   </span>
-                  <span className="block text-[12px] text-[#808897] truncate">
+                  <span className="block text-[12px] text-[var(--onb-text-subtle)] truncate">
                     {opt.subtitle}
                   </span>
                 </span>
@@ -399,8 +399,8 @@ export function StepWelcome({
               <span
                 className={`w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-colors ${
                   active
-                    ? "border-[#F8F9FB] bg-[#F8F9FB] text-[#0B0C10]"
-                    : "border-[#3A3E52] bg-transparent"
+                    ? "border-[var(--onb-pill-bg)] bg-[var(--onb-pill-bg)] text-[var(--onb-pill-fg)]"
+                    : "border-[var(--onb-border-strong)] bg-transparent"
                 }`}
               >
                 <AnimatePresence initial={false}>
@@ -414,7 +414,7 @@ export function StepWelcome({
                       animate="visible"
                       exit="exit"
                     >
-                      <AnimatedCheck size={12} strokeWidth={3} className="text-[#0B0C10]" />
+                      <AnimatedCheck size={12} strokeWidth={3} className="text-[var(--onb-pill-fg)]" />
                     </m.span>
                   )}
                 </AnimatePresence>
@@ -431,10 +431,10 @@ export function StepWelcome({
             disabled={!canMutate}
             value={segment}
             onChange={(e) => setSegment(e.target.value as OnboardingSegmentKey)}
-            className="w-full bg-transparent px-3 py-2 text-xs text-[#F8F9FB] focus:outline-none cursor-pointer"
+            className="w-full bg-transparent px-3 py-2 text-xs text-[var(--onb-text)] focus:outline-none cursor-pointer"
           >
             {segmentKeys.map((seg) => (
-              <option key={seg} value={seg} className="bg-[#14161F]">
+              <option key={seg} value={seg} className="bg-[var(--onb-surface)] text-[var(--onb-text)]">
                 {copy.steps.welcome.segments[seg]}
               </option>
             ))}
@@ -447,10 +447,10 @@ export function StepWelcome({
             disabled={!canMutate}
             value={goal}
             onChange={(e) => setGoal(e.target.value as OnboardingGoalKey)}
-            className="w-full bg-transparent px-3 py-2 text-xs text-[#F8F9FB] focus:outline-none cursor-pointer"
+            className="w-full bg-transparent px-3 py-2 text-xs text-[var(--onb-text)] focus:outline-none cursor-pointer"
           >
             {goalKeys.map((g) => (
-              <option key={g} value={g} className="bg-[#14161F]">
+              <option key={g} value={g} className="bg-[var(--onb-surface)] text-[var(--onb-text)]">
                 {copy.steps.welcome.goals[g]}
               </option>
             ))}
@@ -523,12 +523,12 @@ export function StepWhatsapp({
     };
   }, [snapshot.tenantId]);
 
-  // Auto-detect scan completion silently while waiting for QR scan (no manual verify button needed)
+  // Auto-detect scan completion silently while QR is displayed
   useEffect(() => {
-    if (liveStatus !== "SCAN_QR_CODE" || !qrDataUrl) return;
+    if (liveStatus === "WORKING" || !qrDataUrl) return;
     const id = window.setInterval(() => {
       void onVerifyStatus();
-    }, 6000);
+    }, 4000);
     return () => window.clearInterval(id);
   }, [liveStatus, qrDataUrl, onVerifyStatus]);
 
@@ -571,10 +571,10 @@ export function StepWhatsapp({
   return (
     <StepBlockStagger className="space-y-5">
       <StepBlockItem index={0}>
-        <h2 tabIndex={-1} className="text-xl sm:text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+        <h2 tabIndex={-1} className="text-xl sm:text-2xl font-semibold text-[var(--onb-text)] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
           {copy.steps.whatsapp.title}
         </h2>
-        <p className="text-sm text-[#A4ABB8] mt-1">{copy.steps.whatsapp.subtitle}</p>
+        <p className="text-sm text-[var(--onb-text-muted)] mt-1">{copy.steps.whatsapp.subtitle}</p>
       </StepBlockItem>
 
       {/* Mandatory Unofficial Connection Transparency Notice */}
@@ -584,17 +584,17 @@ export function StepWhatsapp({
           variants={MOTION_VARIANTS.errorShake}
           initial="idle"
           animate={!shouldReduceMotion && riskShakeKey > 0 ? "shake" : "idle"}
-          className="rounded-xl border border-[#FFBD4C]/30 bg-[rgba(255,189,76,0.10)] p-4 space-y-3"
+          className="rounded-xl border border-[var(--onb-warning-border)] bg-[var(--onb-warning-soft)] p-4 space-y-3"
         >
           <div className="flex items-start gap-2.5">
-            <ShieldAlert className="w-4 h-4 text-[#FFBD4C] shrink-0 mt-0.5" aria-hidden="true" />
-            <div className="text-xs text-[#F8F9FB]/90 space-y-1">
-              <p className="font-semibold text-[#FFBD4C]">{copy.steps.whatsapp.riskTitle}</p>
-              <p className="leading-relaxed text-[#A4ABB8]">{copy.steps.whatsapp.riskBody}</p>
+            <ShieldAlert className="w-4 h-4 text-[var(--onb-warning-text)] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="text-xs text-[var(--onb-text)] space-y-1">
+              <p className="font-semibold text-[var(--onb-warning-text)]">{copy.steps.whatsapp.riskTitle}</p>
+              <p className="leading-relaxed text-[var(--onb-text-muted)]">{copy.steps.whatsapp.riskBody}</p>
             </div>
           </div>
 
-          <label className="flex items-start gap-2.5 text-xs text-[#F8F9FB] cursor-pointer">
+          <label className="flex items-start gap-2.5 text-xs text-[var(--onb-text)] cursor-pointer">
             <input
               type="checkbox"
               checked={riskAcknowledged}
@@ -603,7 +603,7 @@ export function StepWhatsapp({
                 setRiskAcknowledged(e.target.checked);
                 if (e.target.checked) setRiskError(null);
               }}
-              className="mt-0.5 rounded border-[#353849] bg-[#14161F] accent-[#2563EB] focus:ring-2 focus:ring-[#2563EB]"
+              className="mt-0.5 rounded border-[var(--onb-border-strong)] bg-[var(--onb-surface)] accent-[#2563EB] focus:ring-2 focus:ring-[#2563EB]"
             />
             <span>{copy.steps.whatsapp.riskCheckbox}</span>
           </label>
@@ -617,7 +617,7 @@ export function StepWhatsapp({
                 initial="hidden"
                 animate="visible"
                 exit="exit"
-                className="text-xs text-[#ED8296]"
+                className="text-xs text-[var(--onb-danger-text)]"
               >
                 {riskError}
               </m.p>
@@ -628,7 +628,7 @@ export function StepWhatsapp({
             <button
               type="button"
               onClick={() => setShowOfficialNotice((v) => !v)}
-              className="text-xs font-medium text-[#33CFFF] hover:underline cursor-pointer"
+              className="text-xs font-medium text-[var(--onb-accent-text)] hover:underline cursor-pointer"
             >
               {copy.steps.whatsapp.officialApiLink}
             </button>
@@ -650,7 +650,7 @@ export function StepWhatsapp({
                 initial="hidden"
                 animate="visible"
                 exit="exit"
-                className="rounded-lg border border-[#272835] bg-[#14161F] px-3 py-2 text-xs text-[#A4ABB8]"
+                className="rounded-lg border border-[var(--onb-border)] bg-[var(--onb-surface)] px-3 py-2 text-xs text-[var(--onb-text-muted)]"
               >
                 {copy.steps.whatsapp.officialApiNotice}
               </m.p>
@@ -659,19 +659,19 @@ export function StepWhatsapp({
         </m.div>
       </StepBlockItem>
 
-      {/* QR Display Card — enlarged QR with crisp white quiet-zone & no duplicate verify button */}
+      {/* QR Display Card */}
       <StepBlockItem index={2}>
         <m.div
           animate={{
-            borderColor: isConnected ? "#40C4AA" : "#272835",
+            borderColor: isConnected ? "#40C4AA" : "var(--onb-border)",
           }}
           transition={{
             duration: shouldReduceMotion ? MOTION_DURATIONS.reduced : MOTION_DURATIONS.normal,
             ease: MOTION_EASINGS.standard,
           }}
-          className="rounded-2xl border bg-[#1A1B25] p-6 flex flex-col items-center gap-5"
+          className="rounded-2xl border bg-[var(--onb-surface-2)] p-6 flex flex-col items-center gap-5"
         >
-          <div className="relative w-56 h-56 sm:w-64 sm:h-64 rounded-2xl border border-[#353849] bg-white p-4 flex items-center justify-center shrink-0 overflow-hidden shadow-lg">
+          <div className="relative w-56 h-56 sm:w-64 sm:h-64 rounded-2xl border border-[var(--onb-border)] bg-white p-4 flex items-center justify-center shrink-0 overflow-hidden shadow-md">
             <AnimatePresence mode="wait" initial={false}>
               {qrDataUrl ? (
                 <m.img
@@ -693,7 +693,7 @@ export function StepWhatsapp({
                   exit="exit"
                   className="flex flex-col items-center justify-center gap-2 w-full h-full"
                 >
-                  <QrCode className="w-28 h-28 text-[#0D0D12]" aria-hidden="true" />
+                  <QrCode className="w-28 h-28 text-[#0F172A]" aria-hidden="true" />
                 </m.div>
               )}
             </AnimatePresence>
@@ -723,12 +723,12 @@ export function StepWhatsapp({
                   initial="hidden"
                   animate="visible"
                   exit="exit"
-                  className="absolute inset-0 bg-[#14161F]/90 flex flex-col items-center justify-center gap-2"
+                  className="absolute inset-0 bg-[var(--onb-surface)]/95 flex flex-col items-center justify-center gap-2"
                 >
-                  <span className="w-12 h-12 rounded-full border border-[#40C4AA]/50 bg-[rgba(64,196,170,0.16)] flex items-center justify-center">
-                    <AnimatedCheck size={24} strokeWidth={2.6} className="text-[#40C4AA]" />
+                  <span className="w-12 h-12 rounded-full border border-[var(--onb-success)]/50 bg-[var(--onb-success-soft)] flex items-center justify-center">
+                    <AnimatedCheck size={24} strokeWidth={2.6} className="text-[var(--onb-success-text)]" />
                   </span>
-                  <span className="text-xs font-medium text-[#40C4AA]">{statusText}</span>
+                  <span className="text-xs font-medium text-[var(--onb-success-text)]">{statusText}</span>
                 </m.div>
               )}
             </AnimatePresence>
@@ -742,7 +742,7 @@ export function StepWhatsapp({
               whileHover={loading || !canMutate ? undefined : hoverAnim}
               whileTap={loading || !canMutate ? undefined : tapAnim}
               transition={microTransition}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#353849] bg-[#14161F] px-5 py-2.5 text-sm font-medium text-[#F8F9FB] hover:bg-[#272835] disabled:opacity-45 cursor-pointer transition-colors"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--onb-pill-bg)] bg-[var(--onb-pill-bg)] px-5 py-2.5 text-sm font-medium text-[var(--onb-pill-fg)] hover:bg-[var(--onb-pill-hover)] disabled:opacity-45 cursor-pointer transition-colors"
             >
               <span className="w-4 h-4 inline-flex items-center justify-center shrink-0" aria-hidden="true">
                 {loading ? (
@@ -758,7 +758,7 @@ export function StepWhatsapp({
               type="button"
               onClick={() => setTroubleshootOpen((v) => !v)}
               aria-expanded={troubleshootOpen}
-              className="inline-flex items-center gap-1 text-xs text-[#A4ABB8] hover:text-[#F8F9FB] cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1 text-xs text-[var(--onb-text-muted)] hover:text-[var(--onb-text)] cursor-pointer transition-colors"
             >
               <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{copy.steps.whatsapp.troubleshootTitle}</span>
@@ -776,7 +776,7 @@ export function StepWhatsapp({
                   initial="hidden"
                   animate="visible"
                   exit="exit"
-                  className="w-full max-w-md space-y-1 text-xs text-[#A4ABB8] list-disc list-inside text-left"
+                  className="w-full max-w-md space-y-1 text-xs text-[var(--onb-text-muted)] list-disc list-inside text-left"
                 >
                   {copy.steps.whatsapp.troubleshootItems.map((item) => (
                     <li key={item}>{item}</li>
@@ -923,11 +923,11 @@ export function StepKnowledge({
       <StepBlockItem index={0}>
         <h2
           tabIndex={-1}
-          className="text-xl sm:text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+          className="text-xl sm:text-2xl font-semibold text-[var(--onb-text)] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
         >
           Configure seu Agente de IA
         </h2>
-        <p className="text-sm text-[#A4ABB8] mt-1">
+        <p className="text-sm text-[var(--onb-text-muted)] mt-1">
           Tudo que você preencher aqui já fica salvo e sincronizado com o CRM.
         </p>
       </StepBlockItem>
@@ -935,7 +935,7 @@ export function StepKnowledge({
       {/* Progress summary strip */}
       <StepBlockItem index={1} className="space-y-2">
         <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="text-[#A4ABB8] tabular-nums">
+          <span className="text-[var(--onb-text-muted)] tabular-nums">
             <CountUp value={configuredSections} /> de 4 seções configuradas
           </span>
           <StatusSwap
@@ -944,7 +944,7 @@ export function StepKnowledge({
             tone={configuredSections > 0 ? "success" : "neutral"}
             icon={
               configuredSections > 0 ? (
-                <AnimatedCheck size={12} strokeWidth={2.6} className="text-[#40C4AA]" />
+                <AnimatedCheck size={12} strokeWidth={2.6} className="text-[var(--onb-success-text)]" />
               ) : (
                 <Clock className="w-3.5 h-3.5" />
               )
@@ -963,7 +963,7 @@ export function StepKnowledge({
         <div
           role="tablist"
           aria-label="Seções do agente de IA"
-          className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl border border-[#272835] bg-[#14161F] p-1"
+          className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl border border-[var(--onb-border)] bg-[var(--onb-surface-2)] p-1"
         >
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
@@ -975,21 +975,23 @@ export function StepKnowledge({
                 aria-selected={active}
                 onClick={() => setActiveTab(tab.id)}
                 className={`relative rounded-lg px-2.5 py-2 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                  active ? "text-[#F8F9FB]" : "text-[#808897] hover:text-[#F8F9FB]"
+                  active
+                    ? "text-[var(--onb-text)]"
+                    : "text-[var(--onb-text-muted)] hover:text-[var(--onb-text)]"
                 }`}
               >
                 {active && (
                   <m.span
                     layoutId="onb-knowledge-tab-pill"
                     transition={shouldReduceMotion ? { duration: 0.12 } : MOTION_SPRINGS.light}
-                    className="absolute inset-0 rounded-lg border border-[#353849] bg-[#242736]"
+                    className="absolute inset-0 rounded-lg border border-[var(--onb-border-strong)] bg-[var(--onb-surface)] shadow-xs"
                   />
                 )}
                 <span className="relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap">
                   {tab.icon}
                   <span>{tab.label}</span>
                   {typeof tab.count === "number" && tab.count > 0 && (
-                    <span className="rounded-full bg-[#2563EB]/25 text-[#93C5FD] px-1.5 text-[10px] tabular-nums">
+                    <span className="rounded-full bg-[var(--onb-accent-soft)] text-[var(--onb-accent-text)] px-1.5 text-[10px] tabular-nums">
                       {tab.count}
                     </span>
                   )}
@@ -1030,7 +1032,7 @@ export function StepKnowledge({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder={copy.steps.knowledge.descriptionPlaceholder}
-                  className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none resize-y"
+                  className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[var(--onb-text)] placeholder:text-[var(--onb-text-subtle)] focus:outline-none resize-y"
                 />
               </AnimatedField>
 
@@ -1042,15 +1044,15 @@ export function StepKnowledge({
                   onChange={(e) =>
                     setTone(e.target.value as "consultative" | "friendly" | "executive")
                   }
-                  className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] focus:outline-none cursor-pointer"
+                  className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[var(--onb-text)] focus:outline-none cursor-pointer"
                 >
-                  <option value="consultative" className="bg-[#14161F]">
+                  <option value="consultative" className="bg-[var(--onb-surface)] text-[var(--onb-text)]">
                     {copy.steps.knowledge.tones.consultative}
                   </option>
-                  <option value="friendly" className="bg-[#14161F]">
+                  <option value="friendly" className="bg-[var(--onb-surface)] text-[var(--onb-text)]">
                     {copy.steps.knowledge.tones.friendly}
                   </option>
-                  <option value="executive" className="bg-[#14161F]">
+                  <option value="executive" className="bg-[var(--onb-surface)] text-[var(--onb-text)]">
                     {copy.steps.knowledge.tones.executive}
                   </option>
                 </select>
@@ -1064,7 +1066,7 @@ export function StepKnowledge({
                   value={faqs}
                   onChange={(e) => setFaqs(e.target.value)}
                   placeholder="Qual o prazo de implantação? Ativação em menos de 10 minutos."
-                  className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none resize-y"
+                  className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[var(--onb-text)] placeholder:text-[var(--onb-text-subtle)] focus:outline-none resize-y"
                 />
               </AnimatedField>
             </m.div>
@@ -1096,8 +1098,8 @@ export function StepKnowledge({
                       }
                       className={`rounded-full border px-3 py-1 text-[11.5px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
                         alreadyAdded
-                          ? "border-[#40C4AA]/40 bg-[rgba(64,196,170,0.12)] text-[#40C4AA]"
-                          : "border-[#353849] bg-[#1A1B25] text-[#A4ABB8] hover:text-[#F8F9FB]"
+                          ? "border-[var(--onb-success)]/45 bg-[var(--onb-success-soft)] text-[var(--onb-success-text)]"
+                          : "border-[var(--onb-border-strong)] bg-[var(--onb-surface-2)] text-[var(--onb-text-muted)] hover:text-[var(--onb-text)] hover:border-[var(--onb-text-muted)]"
                       }`}
                     >
                       <Plus className="w-3 h-3" />
@@ -1112,18 +1114,18 @@ export function StepKnowledge({
                   {skills.map((sk) => (
                     <li
                       key={sk.id}
-                      className="rounded-xl border border-[#272835] bg-[#1A1B25] px-3.5 py-2.5 flex items-start justify-between gap-2"
+                      className="rounded-xl border border-[var(--onb-border)] bg-[var(--onb-surface-2)] px-3.5 py-2.5 flex items-start justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#F8F9FB] truncate">{sk.nome}</p>
+                        <p className="text-xs font-semibold text-[var(--onb-text)] truncate">{sk.nome}</p>
                         {sk.descricao && (
-                          <p className="text-[11.5px] text-[#808897] mt-0.5">{sk.descricao}</p>
+                          <p className="text-[11.5px] text-[var(--onb-text-muted)] mt-0.5">{sk.descricao}</p>
                         )}
                       </div>
                       <button
                         type="button"
                         onClick={() => setSkills(skills.filter((item) => item.id !== sk.id))}
-                        className="p-1 rounded-md text-[#808897] hover:text-[#ED8296] hover:bg-[rgba(223,28,65,0.14)] cursor-pointer shrink-0"
+                        className="p-1 rounded-md text-[var(--onb-text-subtle)] hover:text-[var(--onb-danger-text)] hover:bg-[var(--onb-danger-soft)] cursor-pointer shrink-0"
                         aria-label={`Remover skill ${sk.nome}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1133,14 +1135,14 @@ export function StepKnowledge({
                 </ul>
               )}
 
-              <div className="rounded-xl border border-[#272835] bg-[#1A1B25] p-3.5 space-y-2.5">
+              <div className="rounded-xl border border-[var(--onb-border)] bg-[var(--onb-surface-2)] p-3.5 space-y-2.5">
                 <input
                   type="text"
                   disabled={!canMutate}
                   value={skillDraft.nome}
                   onChange={(e) => setSkillDraft({ ...skillDraft, nome: e.target.value })}
                   placeholder="Nome da skill (ex: Consultar disponibilidade)"
-                  className="w-full h-9 rounded-lg border border-[#353849] bg-[#14161F] px-3 text-xs text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none focus:border-[#2563EB]"
+                  className="w-full h-9 rounded-lg border border-[var(--onb-border-strong)] bg-[var(--onb-surface)] px-3 text-xs text-[var(--onb-text)] placeholder:text-[var(--onb-text-subtle)] focus:outline-none focus:border-[#2563EB]"
                 />
                 <input
                   type="text"
@@ -1148,14 +1150,14 @@ export function StepKnowledge({
                   value={skillDraft.descricao}
                   onChange={(e) => setSkillDraft({ ...skillDraft, descricao: e.target.value })}
                   placeholder="Quando e como o agente deve usar esta skill"
-                  className="w-full h-9 rounded-lg border border-[#353849] bg-[#14161F] px-3 text-xs text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none focus:border-[#2563EB]"
+                  className="w-full h-9 rounded-lg border border-[var(--onb-border-strong)] bg-[var(--onb-surface)] px-3 text-xs text-[var(--onb-text)] placeholder:text-[var(--onb-text-subtle)] focus:outline-none focus:border-[#2563EB]"
                 />
                 <m.button
                   type="button"
                   whileTap={tapAnim}
                   disabled={!canMutate || !skillDraft.nome.trim()}
                   onClick={handleAddSkill}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#353849] bg-[#242736] hover:bg-[#2F3346] disabled:opacity-40 px-3 py-1.5 text-xs font-medium text-[#F8F9FB] cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--onb-pill-bg)] bg-[var(--onb-pill-bg)] hover:bg-[var(--onb-pill-hover)] disabled:opacity-40 px-3 py-1.5 text-xs font-medium text-[var(--onb-pill-fg)] cursor-pointer transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Adicionar skill</span>
@@ -1178,25 +1180,25 @@ export function StepKnowledge({
                   {products.map((prod) => (
                     <li
                       key={prod.id}
-                      className="rounded-xl border border-[#272835] bg-[#1A1B25] px-3.5 py-2.5 flex items-start justify-between gap-2"
+                      className="rounded-xl border border-[var(--onb-border)] bg-[var(--onb-surface-2)] px-3.5 py-2.5 flex items-start justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#F8F9FB] truncate">
+                        <p className="text-xs font-semibold text-[var(--onb-text)] truncate">
                           {prod.nome}
                           {prod.preco != null && (
-                            <span className="ml-2 text-[#40C4AA] font-medium tabular-nums">
+                            <span className="ml-2 text-[var(--onb-success-text)] font-medium tabular-nums">
                               R$ {prod.preco.toFixed(2).replace(".", ",")}
                             </span>
                           )}
                         </p>
                         {prod.descricao && (
-                          <p className="text-[11.5px] text-[#808897] mt-0.5">{prod.descricao}</p>
+                          <p className="text-[11.5px] text-[var(--onb-text-muted)] mt-0.5">{prod.descricao}</p>
                         )}
                       </div>
                       <button
                         type="button"
                         onClick={() => setProducts(products.filter((item) => item.id !== prod.id))}
-                        className="p-1 rounded-md text-[#808897] hover:text-[#ED8296] hover:bg-[rgba(223,28,65,0.14)] cursor-pointer shrink-0"
+                        className="p-1 rounded-md text-[var(--onb-text-subtle)] hover:text-[var(--onb-danger-text)] hover:bg-[var(--onb-danger-soft)] cursor-pointer shrink-0"
                         aria-label={`Remover produto ${prod.nome}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1206,7 +1208,7 @@ export function StepKnowledge({
                 </ul>
               )}
 
-              <div className="rounded-xl border border-[#272835] bg-[#1A1B25] p-3.5 space-y-2.5">
+              <div className="rounded-xl border border-[var(--onb-border)] bg-[var(--onb-surface-2)] p-3.5 space-y-2.5">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="text"
@@ -1214,7 +1216,7 @@ export function StepKnowledge({
                     value={prodDraft.nome}
                     onChange={(e) => setProdDraft({ ...prodDraft, nome: e.target.value })}
                     placeholder="Nome do produto ou plano"
-                    className="sm:col-span-2 h-9 rounded-lg border border-[#353849] bg-[#14161F] px-3 text-xs text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none focus:border-[#2563EB]"
+                    className="sm:col-span-2 h-9 rounded-lg border border-[var(--onb-border-strong)] bg-[var(--onb-surface)] px-3 text-xs text-[var(--onb-text)] placeholder:text-[var(--onb-text-subtle)] focus:outline-none focus:border-[#2563EB]"
                   />
                   <input
                     type="text"
@@ -1222,7 +1224,7 @@ export function StepKnowledge({
                     value={prodDraft.preco}
                     onChange={(e) => setProdDraft({ ...prodDraft, preco: e.target.value })}
                     placeholder="Preço (ex: 199,00)"
-                    className="h-9 rounded-lg border border-[#353849] bg-[#14161F] px-3 text-xs text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none focus:border-[#2563EB]"
+                    className="h-9 rounded-lg border border-[var(--onb-border-strong)] bg-[var(--onb-surface)] px-3 text-xs text-[var(--onb-text)] placeholder:text-[var(--onb-text-subtle)] focus:outline-none focus:border-[#2563EB]"
                   />
                 </div>
                 <input
@@ -1231,14 +1233,14 @@ export function StepKnowledge({
                   value={prodDraft.descricao}
                   onChange={(e) => setProdDraft({ ...prodDraft, descricao: e.target.value })}
                   placeholder="Descrição curta para a IA apresentar aos leads"
-                  className="w-full h-9 rounded-lg border border-[#353849] bg-[#14161F] px-3 text-xs text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none focus:border-[#2563EB]"
+                  className="w-full h-9 rounded-lg border border-[var(--onb-border-strong)] bg-[var(--onb-surface)] px-3 text-xs text-[var(--onb-text)] placeholder:text-[var(--onb-text-subtle)] focus:outline-none focus:border-[#2563EB]"
                 />
                 <m.button
                   type="button"
                   whileTap={tapAnim}
                   disabled={!canMutate || !prodDraft.nome.trim()}
                   onClick={handleAddProduct}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#353849] bg-[#242736] hover:bg-[#2F3346] disabled:opacity-40 px-3 py-1.5 text-xs font-medium text-[#F8F9FB] cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--onb-pill-bg)] bg-[var(--onb-pill-bg)] hover:bg-[var(--onb-pill-hover)] disabled:opacity-40 px-3 py-1.5 text-xs font-medium text-[var(--onb-pill-fg)] cursor-pointer transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Adicionar produto</span>
@@ -1280,7 +1282,7 @@ export function StepKnowledge({
                 return (
                   <div
                     key={item.key}
-                    className="rounded-xl border border-[#272835] bg-[#1A1B25] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="rounded-xl border border-[var(--onb-border)] bg-[var(--onb-surface-2)] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="flex items-start gap-3 min-w-0">
                       <span
@@ -1291,15 +1293,15 @@ export function StepKnowledge({
                       </span>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <p className="text-xs font-semibold text-[#F8F9FB]">{item.label}</p>
+                          <p className="text-xs font-semibold text-[var(--onb-text)]">{item.label}</p>
                           {isConn && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[rgba(64,196,170,0.16)] px-2 py-0.5 text-[10px] font-medium text-[#40C4AA]">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#40C4AA]" />
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--onb-success-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--onb-success-text)]">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--onb-success)]" />
                               Conectado
                             </span>
                           )}
                         </div>
-                        <p className="text-[11.5px] text-[#808897] mt-0.5">
+                        <p className="text-[11.5px] text-[var(--onb-text-muted)] mt-0.5">
                           {status?.email ? `Conta: ${status.email}` : item.desc}
                         </p>
                       </div>
@@ -1312,8 +1314,8 @@ export function StepKnowledge({
                         onClick={() => toggleIntegrationPerm(item.key, "ler")}
                         className={`rounded-md border px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors ${
                           perm.ler
-                            ? "border-[#40C4AA]/50 bg-[rgba(64,196,170,0.12)] text-[#40C4AA]"
-                            : "border-[#353849] bg-[#14161F] text-[#808897]"
+                            ? "border-[var(--onb-success)]/50 bg-[var(--onb-success-soft)] text-[var(--onb-success-text)]"
+                            : "border-[var(--onb-border-strong)] bg-[var(--onb-surface)] text-[var(--onb-text-muted)]"
                         }`}
                       >
                         Ler
@@ -1324,15 +1326,15 @@ export function StepKnowledge({
                         onClick={() => toggleIntegrationPerm(item.key, "enviar")}
                         className={`rounded-md border px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors ${
                           perm.enviar
-                            ? "border-[#40C4AA]/50 bg-[rgba(64,196,170,0.12)] text-[#40C4AA]"
-                            : "border-[#353849] bg-[#14161F] text-[#808897]"
+                            ? "border-[var(--onb-success)]/50 bg-[var(--onb-success-soft)] text-[var(--onb-success-text)]"
+                            : "border-[var(--onb-border-strong)] bg-[var(--onb-surface)] text-[var(--onb-text-muted)]"
                         }`}
                       >
                         Enviar
                       </button>
                       <a
                         href={`/api/integrations/google/start?app=${item.oauthApp}&return_to=/onboarding`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#F8F9FB] hover:bg-[#DFE1E6] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#0B0C10] whitespace-nowrap transition-colors"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[var(--onb-pill-bg)] hover:bg-[var(--onb-pill-hover)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--onb-pill-fg)] whitespace-nowrap transition-colors"
                       >
                         <span>{isConn ? "Reconectar" : "Conectar"}</span>
                         <ExternalLink className="w-3 h-3" />
@@ -1341,7 +1343,7 @@ export function StepKnowledge({
                   </div>
                 );
               })}
-              <p className="text-[11px] text-[#808897]">
+              <p className="text-[11px] text-[var(--onb-text-subtle)]">
                 Você também pode conectar Webhooks e outros apps depois na página Integrações do CRM.
               </p>
             </m.div>

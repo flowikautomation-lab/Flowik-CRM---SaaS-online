@@ -213,15 +213,14 @@ export const ONBOARDING_REWARD_CONFIG = {
 } as const;
 
 /**
- * Streamlined active onboarding wizard steps (6 steps total: welcome -> whatsapp -> knowledge -> qualification -> funnel -> team).
- * Removed sandbox & launch screens so completing or skipping `team` sends users straight to `/crm/dashboard`.
+ * Streamlined active onboarding wizard steps (5 steps total: welcome -> whatsapp -> knowledge -> qualification -> team).
+ * Removed funnel, sandbox & launch screens so completing or skipping `team` sends users straight to `/crm/dashboard`.
  */
 export const ACTIVE_ONBOARDING_STEP_KEYS: readonly OnboardingStepKey[] = [
   "welcome",
   "whatsapp",
   "knowledge",
   "qualification",
-  "funnel",
   "team",
 ] as const;
 

@@ -95,12 +95,12 @@ export function StepQualification({
       <StepBlockItem index={0} className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 tabIndex={-1} className="text-xl sm:text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+            <h2 tabIndex={-1} className="text-xl sm:text-2xl font-semibold text-[var(--onb-text)] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
               {copy.steps.qualification.title}
             </h2>
-            <p className="text-sm text-[#A4ABB8] mt-1">{copy.steps.qualification.subtitle}</p>
+            <p className="text-sm text-[var(--onb-text-muted)] mt-1">{copy.steps.qualification.subtitle}</p>
           </div>
-          <span className="rounded-full border border-[#2563EB]/35 bg-[rgba(37,99,235,0.14)] px-3 py-1 text-xs font-mono tabular-nums text-[#EFF8FF]">
+          <span className="rounded-full border border-[var(--onb-accent-border)] bg-[var(--onb-accent-soft)] px-3 py-1 text-xs font-mono tabular-nums text-[var(--onb-accent-text)]">
             {copy.steps.qualification.questionsHint}: <CountUp value={selectedQuestions.length} />/5
           </span>
         </div>
@@ -125,8 +125,8 @@ export function StepQualification({
               transition={microTransition}
               className={`w-full text-left flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm transition-colors cursor-pointer disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
                 active
-                  ? "border-[#2563EB] bg-[rgba(37,99,235,0.14)] text-[#F8F9FB] font-medium"
-                  : "border-[#272835] bg-[#1A1B25] text-[#A4ABB8] hover:border-[#353849] hover:text-[#F8F9FB]"
+                  ? "border-[var(--onb-accent-border)] bg-[var(--onb-accent-soft)] text-[var(--onb-text)] font-medium"
+                  : "border-[var(--onb-border)] bg-[var(--onb-surface-2)] text-[var(--onb-text-muted)] hover:border-[var(--onb-border-strong)] hover:text-[var(--onb-text)]"
               }`}
             >
               <span>{q}</span>
@@ -142,7 +142,7 @@ export function StepQualification({
                       animate="visible"
                       exit="exit"
                     >
-                      <AnimatedCheck size={14} strokeWidth={2.5} className="text-[#40C4AA]" />
+                      <AnimatedCheck size={14} strokeWidth={2.5} className="text-[var(--onb-success)]" />
                     </m.span>
                   )}
                 </AnimatePresence>
@@ -174,7 +174,7 @@ export function StepQualification({
                 }
               }}
               placeholder={copy.steps.qualification.addCustomPlaceholder}
-              className="w-full bg-transparent px-3.5 py-2.5 text-xs text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none"
+              className="w-full bg-transparent px-3.5 py-2.5 text-xs text-[var(--onb-text)] placeholder:text-[var(--onb-text-subtle)] focus:outline-none"
             />
           </AnimatedField>
           <m.button
@@ -184,17 +184,17 @@ export function StepQualification({
             whileHover={canMutate ? hoverAnim : undefined}
             whileTap={canMutate ? tapAnim : undefined}
             transition={microTransition}
-            className="rounded-lg border border-[#353849] bg-[#1A1B25] hover:bg-[#272835] px-4 py-2.5 text-xs font-medium text-[#F8F9FB] disabled:opacity-45 cursor-pointer shrink-0 transition-colors"
+            className="rounded-lg border border-[var(--onb-pill-bg)] bg-[var(--onb-pill-bg)] hover:bg-[var(--onb-pill-hover)] px-4 py-2.5 text-xs font-medium text-[var(--onb-pill-fg)] disabled:opacity-45 cursor-pointer shrink-0 transition-colors"
           >
             {copy.steps.qualification.addCustomButton}
           </m.button>
         </div>
       </StepBlockItem>
 
-      {/* Sober Fintech Live Lead Scoring Preview Card (replaces 3D LeadOrbit) */}
+      {/* Sober Fintech Live Lead Scoring Preview Card */}
       <StepBlockItem index={3}>
-        <div className="rounded-xl border border-[#272835] bg-[#1A1B25] p-4 space-y-3">
-          <p className="text-xs font-medium text-[#808897]">
+        <div className="rounded-xl border border-[var(--onb-border)] bg-[var(--onb-surface-2)] p-4 space-y-3">
+          <p className="text-xs font-medium text-[var(--onb-text-subtle)]">
             {copy.steps.qualification.previewTitle}
           </p>
           <div className="flex flex-wrap gap-2 text-xs font-mono tabular-nums">
@@ -202,7 +202,7 @@ export function StepQualification({
               variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.popIn}
               initial="hidden"
               animate="visible"
-              className="rounded-full border border-[#40C4AA]/40 bg-[rgba(64,196,170,0.14)] px-2.5 py-0.5 text-[#40C4AA]"
+              className="rounded-full border border-[var(--onb-success)]/40 bg-[var(--onb-success-soft)] px-2.5 py-0.5 text-[var(--onb-success-text)]"
             >
               {copy.steps.qualification.scores.hot}
             </m.span>
@@ -210,7 +210,7 @@ export function StepQualification({
               variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.popIn}
               initial="hidden"
               animate="visible"
-              className="rounded-full border border-[#FFBD4C]/40 bg-[rgba(255,189,76,0.14)] px-2.5 py-0.5 text-[#FFBD4C]"
+              className="rounded-full border border-[var(--onb-warning-border)] bg-[var(--onb-warning-soft)] px-2.5 py-0.5 text-[var(--onb-warning-text)]"
             >
               {copy.steps.qualification.scores.warm}
             </m.span>
@@ -218,12 +218,12 @@ export function StepQualification({
               variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.popIn}
               initial="hidden"
               animate="visible"
-              className="rounded-full border border-[#33CFFF]/40 bg-[rgba(51,207,255,0.12)] px-2.5 py-0.5 text-[#33CFFF]"
+              className="rounded-full border border-[var(--onb-accent-border)] bg-[var(--onb-accent-soft)] px-2.5 py-0.5 text-[var(--onb-accent-text)]"
             >
               {copy.steps.qualification.scores.cold}
             </m.span>
           </div>
-          <p className="text-xs text-[#A4ABB8] leading-relaxed">
+          <p className="text-xs text-[var(--onb-text-muted)] leading-relaxed">
             {copy.steps.qualification.previewSummary}
           </p>
         </div>
@@ -558,12 +558,12 @@ export function StepTeam({
       <StepBlockItem index={0} className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 tabIndex={-1} className="text-xl sm:text-2xl font-semibold text-[#F8F9FB] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+            <h2 tabIndex={-1} className="text-xl sm:text-2xl font-semibold text-[var(--onb-text)] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
               {copy.steps.team.title}
             </h2>
-            <p className="text-sm text-[#A4ABB8] mt-1">{copy.steps.team.subtitle}</p>
+            <p className="text-sm text-[var(--onb-text-muted)] mt-1">{copy.steps.team.subtitle}</p>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#272835] bg-[#1A1B25] px-3 py-1 text-xs font-mono tabular-nums text-[#F8F9FB]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--onb-border)] bg-[var(--onb-surface-2)] px-3 py-1 text-xs font-mono tabular-nums text-[var(--onb-text)]">
             <Users className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
             <span>
               {copy.steps.team.seatsLabel}: <CountUp value={usedTotal} /> / {maxSeats}
@@ -580,7 +580,7 @@ export function StepTeam({
 
       {snapshot.planSlug === "start" && (
         <StepBlockItem index={1}>
-          <p className="rounded-xl border border-[#272835] bg-[#1A1B25] px-3.5 py-2.5 text-xs text-[#A4ABB8]">
+          <p className="rounded-xl border border-[var(--onb-border)] bg-[var(--onb-surface-2)] px-3.5 py-2.5 text-xs text-[var(--onb-text-muted)]">
             {copy.steps.team.rbacStartNotice}
           </p>
         </StepBlockItem>
@@ -607,7 +607,7 @@ export function StepTeam({
                 }
               }}
               placeholder={copy.steps.team.emailPlaceholder}
-              className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F8F9FB] placeholder:text-[#808897] focus:outline-none"
+              className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[var(--onb-text)] placeholder:text-[var(--onb-text-subtle)] focus:outline-none"
             />
           </AnimatedField>
 
@@ -617,15 +617,15 @@ export function StepTeam({
               value={snapshot.planSlug === "start" ? "member" : role}
               onChange={(e) => setRole(e.target.value as PendingInviteDraft["role"])}
               aria-label={copy.steps.team.roleLabel}
-              className="w-full bg-transparent px-3 py-2.5 text-xs text-[#F8F9FB] focus:outline-none cursor-pointer"
+              className="w-full bg-transparent px-3 py-2.5 text-xs text-[var(--onb-text)] focus:outline-none cursor-pointer"
             >
               {snapshot.planSlug === "start" ? (
-                <option value="member" className="bg-[#14161F]">{copy.steps.team.roles.member}</option>
+                <option value="member" className="bg-[var(--onb-surface)] text-[var(--onb-text)]">{copy.steps.team.roles.member}</option>
               ) : (
                 <>
-                  <option value="agent" className="bg-[#14161F]">{copy.steps.team.roles.agent}</option>
-                  <option value="manager" className="bg-[#14161F]">{copy.steps.team.roles.manager}</option>
-                  <option value="admin" className="bg-[#14161F]">{copy.steps.team.roles.admin}</option>
+                  <option value="agent" className="bg-[var(--onb-surface)] text-[var(--onb-text)]">{copy.steps.team.roles.agent}</option>
+                  <option value="manager" className="bg-[var(--onb-surface)] text-[var(--onb-text)]">{copy.steps.team.roles.manager}</option>
+                  <option value="admin" className="bg-[var(--onb-surface)] text-[var(--onb-text)]">{copy.steps.team.roles.admin}</option>
                 </>
               )}
             </select>
@@ -638,7 +638,7 @@ export function StepTeam({
             whileHover={!canMutate || !hasRoom ? undefined : hoverAnim}
             whileTap={!canMutate || !hasRoom ? undefined : tapAnim}
             transition={microTransition}
-            className="rounded-lg border border-[#353849] bg-[#1A1B25] hover:bg-[#272835] px-4 py-2.5 text-xs font-medium text-[#F8F9FB] disabled:opacity-45 cursor-pointer transition-colors"
+            className="rounded-lg border border-[var(--onb-pill-bg)] bg-[var(--onb-pill-bg)] hover:bg-[var(--onb-pill-hover)] px-4 py-2.5 text-xs font-medium text-[var(--onb-pill-fg)] disabled:opacity-45 cursor-pointer transition-colors"
           >
             {copy.steps.team.inviteButton}
           </m.button>
@@ -657,10 +657,10 @@ export function StepTeam({
                 initial="hidden"
                 animate="visible"
                 exit="exit"
-                className="overflow-hidden flex items-center justify-between rounded-xl border border-[#272835] bg-[#1A1B25] px-3.5 py-2.5 text-xs"
+                className="overflow-hidden flex items-center justify-between rounded-xl border border-[var(--onb-border)] bg-[var(--onb-surface-2)] px-3.5 py-2.5 text-xs"
               >
-                <span className="text-[#F8F9FB]">{inv.email}</span>
-                <span className="font-mono text-[#808897] capitalize">
+                <span className="text-[var(--onb-text)]">{inv.email}</span>
+                <span className="font-mono text-[var(--onb-text-subtle)] capitalize">
                   {inv.role} · {inv.status}
                 </span>
               </m.div>
@@ -675,16 +675,16 @@ export function StepTeam({
                 initial="hidden"
                 animate="visible"
                 exit="exit"
-                className="overflow-hidden flex items-center justify-between rounded-xl border border-[#2563EB]/35 bg-[rgba(37,99,235,0.14)] px-3.5 py-2.5 text-xs"
+                className="overflow-hidden flex items-center justify-between rounded-xl border border-[var(--onb-accent-border)] bg-[var(--onb-accent-soft)] px-3.5 py-2.5 text-xs"
               >
-                <span className="text-[#F8F9FB] font-medium">{inv.email}</span>
+                <span className="text-[var(--onb-text)] font-medium">{inv.email}</span>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[#EFF8FF] capitalize">{inv.role}</span>
+                  <span className="font-mono text-[var(--onb-accent-text)] capitalize">{inv.role}</span>
                   <button
                     type="button"
                     aria-label={copy.steps.team.removeInviteLabel}
                     onClick={() => setInvites(invites.filter((x) => x.email !== inv.email))}
-                    className="rounded-md p-1 text-[#A4ABB8] hover:text-[#ED8296] hover:bg-[rgba(223,28,65,0.14)] cursor-pointer transition-colors"
+                    className="rounded-md p-1 text-[var(--onb-text-muted)] hover:text-[var(--onb-danger-text)] hover:bg-[var(--onb-danger-soft)] cursor-pointer transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>

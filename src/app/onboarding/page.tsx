@@ -10,7 +10,11 @@ import { recordServerOnboardingAnalytics } from "@/lib/onboarding/analytics";
 
 export const dynamic = "force-dynamic";
 
-export default async function OnboardingPage() {
+export default async function OnboardingPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ preview?: string }>;
+}) {
   const e2eSession = await getActiveE2ESessionFromCookies();
   if (e2eSession) {
     const snap = getOrCreateE2ESnapshot(e2eSession);
@@ -24,9 +28,25 @@ export default async function OnboardingPage() {
     return <OnboardingShell initialSnapshot={snap} />;
   }
 
+  const resolvedParams = searchParams ? await searchParams : undefined;
+  const allowSuperAdminPreview = resolvedParams?.preview === "1";
+
   try {
     const ctx = await resolveServerOnboardingContext(false);
-    const snapshot = await buildOnboardingSnapshot(ctx);
+    const [snapshot, profileRes] = await Promise.all([
+      buildOnboardingSnapshot(ctx),
+      ctx.admin
+        .from("profiles")
+        .select("is_super_admin")
+        .eq("id", ctx.userId)
+        .maybeSingle(),
+    ]);
+
+    const isSuperAdmin = Boolean(profileRes.data?.is_super_admin);
+    if ((isSuperAdmin && !allowSuperAdminPreview) || snapshot.onboardingCompleted) {
+      redirect("/crm/dashboard");
+    }
+
     return <OnboardingShell initialSnapshot={snapshot} />;
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";

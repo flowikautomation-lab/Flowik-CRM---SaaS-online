@@ -22,6 +22,10 @@ import {
   PlugZap,
   CheckCircle2,
   Loader2,
+  ClipboardList,
+  ChevronDown,
+  ChevronUp,
+  Search,
 } from 'lucide-react'
 
 type Tenant = Tables<'tenants'> & {
@@ -68,7 +72,47 @@ export function AdminPage() {
   const { switchTenant, refreshTenants } = useTenant()
   const navigate = useNavigate()
 
-  const [tab, setTab] = useState<'overview' | 'tenants' | 'users' | 'ai'>('overview')
+  const [tab, setTab] = useState<'overview' | 'tenants' | 'users' | 'ai' | 'onboarding'>('overview')
+  const [onboardingItems, setOnboardingItems] = useState<
+    Array<{
+      id: string
+      user_id: string
+      workspace_id: string
+      user_email: string | null
+      user_name: string | null
+      organization_name: string | null
+      completed: boolean
+      completed_at: string | null
+      updated_at: string
+      answers: {
+        welcome?: {
+          country?: string
+          language?: string
+          timezone?: string
+          annualRevenue?: string
+          segment?: string
+          goal?: string
+          businessAddress?: string
+          googleMapsUrl?: string
+        }
+        knowledge?: {
+          description?: string
+          tone?: string
+          faqs?: string
+          skills?: Array<{ nome?: string; descricao?: string }>
+          products?: Array<{ nome?: string; preco?: number | null; descricao?: string }>
+        }
+        qualification?: { questions?: string[] }
+        team?: { invites?: Array<{ email?: string; role?: string }>; skipped?: boolean }
+      }
+      source: string
+    }>
+  >([])
+  const [loadingOnboarding, setLoadingOnboarding] = useState(false)
+  const [onboardingError, setOnboardingError] = useState<string | null>(null)
+  const [onboardingSearch, setOnboardingSearch] = useState('')
+  const [onboardingFilter, setOnboardingFilter] = useState<'all' | 'completed' | 'in_progress'>('all')
+  const [expandedOnboardingId, setExpandedOnboardingId] = useState<string | null>(null)
   const [stats, setStats] = useState<PlatformStats | null>(null)
   const [tenants, setTenants] = useState<Tenant[]>([])
   const [users, setUsers] = useState<AdminUserRow[]>([])
@@ -197,6 +241,25 @@ export function AdminPage() {
   useEffect(() => {
     if (profile?.is_super_admin && tab === 'ai') {
       loadAiConfig()
+    }
+    if (profile?.is_super_admin && tab === 'onboarding') {
+      setLoadingOnboarding(true)
+      setOnboardingError(null)
+      fetch('/api/admin/onboarding-responses', { credentials: 'include' })
+        .then(async (res) => {
+          const json = (await res.json().catch(() => ({}))) as {
+            items?: typeof onboardingItems
+            error?: string
+          }
+          if (!res.ok) {
+            throw new Error(json.error || 'Erro ao carregar respostas do onboarding.')
+          }
+          setOnboardingItems(Array.isArray(json.items) ? json.items : [])
+        })
+        .catch((err) => {
+          setOnboardingError(err instanceof Error ? err.message : 'Erro ao carregar respostas.')
+        })
+        .finally(() => setLoadingOnboarding(false))
     }
   }, [profile?.is_super_admin, tab])
 
@@ -462,12 +525,13 @@ export function AdminPage() {
           </p>
         </div>
 
-        <div className="flex items-center bg-[#1A1B25] p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+        <div className="flex flex-wrap items-center bg-[var(--crm-surface)] p-1 rounded-xl border border-[var(--crm-border)] gap-0.5">
           {(
             [
               { id: 'overview', label: 'Visão Geral', icon: BarChart3 },
               { id: 'tenants', label: 'Workspaces', icon: Building2 },
               { id: 'users', label: 'Usuários', icon: Users },
+              { id: 'onboarding', label: 'Respostas Onboarding', icon: ClipboardList },
               { id: 'ai', label: 'Assistente (LLM)', icon: Bot },
             ] as const
           ).map((item) => {
@@ -476,9 +540,9 @@ export function AdminPage() {
               <button
                 key={item.id}
                 onClick={() => setTab(item.id)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${tab === item.id
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${tab === item.id
                   ? 'bg-[#1D4ED8] text-white'
-                  : 'text-[#A4ABB8] hover:text-[var(--crm-text)]'
+                  : 'text-[var(--crm-text-muted)] hover:text-[var(--crm-text)]'
                   }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -1091,6 +1155,282 @@ export function AdminPage() {
           )}
         </div>
       )}
+      {/* Aba: Respostas do Onboarding (exclusivo Super Admin) */}
+      {tab === 'onboarding' && (() => {
+        const query = onboardingSearch.trim().toLowerCase()
+        const filtered = onboardingItems.filter((item) => {
+          if (onboardingFilter === 'completed' && !item.completed) return false
+          if (onboardingFilter === 'in_progress' && item.completed) return false
+          if (!query) return true
+          const hay = [
+            item.user_name,
+            item.user_email,
+            item.organization_name,
+            item.answers?.welcome?.segment,
+            item.answers?.welcome?.country,
+            item.answers?.knowledge?.description,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+          return hay.includes(query)
+        })
+        const REVENUE_LABELS: Record<string, string> = {
+          ate_300k: 'Até R$ 300 mil / ano',
+          '300k_1_5m': 'R$ 300 mil a R$ 1,5 milhão / ano',
+          '1_5m_10m': 'R$ 1,5 milhão a R$ 10 milhões / ano',
+          acima_10m: 'Acima de R$ 10 milhões / ano',
+        }
+        const SEGMENT_LABELS: Record<string, string> = {
+          saas: 'SaaS / Tecnologia',
+          ecommerce: 'E-commerce',
+          clinic: 'Clínica / Saúde',
+          real_estate: 'Imobiliária',
+          agency: 'Agência / Serviços',
+          education: 'Educação',
+        }
+        const GOAL_LABELS: Record<string, string> = {
+          attend: 'Atender 24h',
+          qualify: 'Qualificar leads',
+          schedule: 'Agendar reuniões',
+        }
+
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-4">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="w-4 h-4 text-[var(--crm-text-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={onboardingSearch}
+                  onChange={(e) => setOnboardingSearch(e.target.value)}
+                  placeholder="Buscar por nome, e-mail, empresa ou segmento..."
+                  className="w-full h-9 pl-9 pr-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-xs text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)]"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: `Todos (${onboardingItems.length})` },
+                    {
+                      id: 'completed',
+                      label: `Concluídos (${onboardingItems.filter((i) => i.completed).length})`,
+                    },
+                    {
+                      id: 'in_progress',
+                      label: `Em andamento (${onboardingItems.filter((i) => !i.completed).length})`,
+                    },
+                  ] as const
+                ).map((flt) => (
+                  <button
+                    key={flt.id}
+                    type="button"
+                    onClick={() => setOnboardingFilter(flt.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors border ${
+                      onboardingFilter === flt.id
+                        ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
+                        : 'bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] border-[var(--crm-border)] hover:text-[var(--crm-text)]'
+                    }`}
+                  >
+                    {flt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {onboardingError && (
+              <div className="rounded-xl border border-[var(--crm-danger)]/35 bg-[var(--crm-danger-soft)] px-4 py-3 text-xs text-[var(--crm-danger-text)]">
+                {onboardingError}
+              </div>
+            )}
+
+            {loadingOnboarding ? (
+              <div className="flex items-center gap-2 text-xs text-[var(--crm-text-muted)] p-6">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Carregando respostas reais do onboarding...</span>
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-10 text-center space-y-2">
+                <ClipboardList className="w-8 h-8 text-[var(--crm-text-subtle)] mx-auto" />
+                <p className="text-sm font-semibold text-[var(--crm-text)]">
+                  Nenhuma resposta encontrada
+                </p>
+                <p className="text-xs text-[var(--crm-text-muted)]">
+                  Assim que novos usuários responderem ao onboarding, os registros aparecerão aqui em tempo real.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filtered.map((item) => {
+                  const isOpen = expandedOnboardingId === item.id
+                  const w = item.answers?.welcome
+                  const k = item.answers?.knowledge
+                  const q = item.answers?.qualification
+                  const tm = item.answers?.team
+                  const displayDate = item.completed_at || item.updated_at
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setExpandedOnboardingId(isOpen ? null : item.id)}
+                        className="w-full p-4 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-[var(--crm-surface-2)] transition-colors cursor-pointer"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-[var(--crm-text)]">
+                              {item.user_name || item.user_email || 'Usuário sem nome'}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${
+                                item.completed
+                                  ? 'bg-[var(--crm-success-soft)] text-[var(--crm-success-text)] border-[var(--crm-success)]/35'
+                                  : 'bg-[var(--crm-warning-soft)] text-[var(--crm-warning-text)] border-[var(--crm-warning)]/35'
+                              }`}
+                            >
+                              {item.completed ? 'Concluído' : 'Em andamento'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[var(--crm-text-muted)] truncate">
+                            {item.user_email || 'Sem e-mail'} ·{' '}
+                            {item.organization_name || 'Workspace'}
+                            {w?.segment ? ` · ${SEGMENT_LABELS[w.segment] || w.segment}` : ''}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="text-[11px] text-[var(--crm-text-subtle)] tabular-nums">
+                            {displayDate ? new Date(displayDate).toLocaleString('pt-BR') : ''}
+                          </span>
+                          {isOpen ? (
+                            <ChevronUp className="w-4 h-4 text-[var(--crm-text-muted)]" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 text-[var(--crm-text-muted)]" />
+                          )}
+                        </div>
+                      </button>
+
+                      {isOpen && (
+                        <div className="border-t border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                          <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-3.5 space-y-1.5">
+                            <h4 className="font-semibold text-[var(--crm-text)]">Boas-vindas e Empresa</h4>
+                            <p className="text-[var(--crm-text-muted)]">
+                              <strong className="text-[var(--crm-text)]">País / Idioma:</strong>{' '}
+                              {w?.country || 'Não informado'} / {w?.language || 'Não informado'}
+                            </p>
+                            <p className="text-[var(--crm-text-muted)]">
+                              <strong className="text-[var(--crm-text)]">Fuso horário:</strong>{' '}
+                              {w?.timezone || 'Não informado'}
+                            </p>
+                            <p className="text-[var(--crm-text-muted)]">
+                              <strong className="text-[var(--crm-text)]">Faturamento anual:</strong>{' '}
+                              {w?.annualRevenue
+                                ? REVENUE_LABELS[w.annualRevenue] || w.annualRevenue
+                                : 'Não informado'}
+                            </p>
+                            <p className="text-[var(--crm-text-muted)]">
+                              <strong className="text-[var(--crm-text)]">Segmento:</strong>{' '}
+                              {w?.segment ? SEGMENT_LABELS[w.segment] || w.segment : 'Não informado'}
+                            </p>
+                            <p className="text-[var(--crm-text-muted)]">
+                              <strong className="text-[var(--crm-text)]">Objetivo:</strong>{' '}
+                              {w?.goal ? GOAL_LABELS[w.goal] || w.goal : 'Não informado'}
+                            </p>
+                            {w?.businessAddress && (
+                              <p className="text-[var(--crm-text-muted)]">
+                                <strong className="text-[var(--crm-text)]">Endereço:</strong>{' '}
+                                {w.businessAddress}
+                              </p>
+                            )}
+                            {w?.googleMapsUrl && (
+                              <p className="text-[var(--crm-text-muted)] break-all">
+                                <strong className="text-[var(--crm-text)]">Google Maps:</strong>{' '}
+                                {w.googleMapsUrl}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-3.5 space-y-1.5">
+                            <h4 className="font-semibold text-[var(--crm-text)]">Agente de IA</h4>
+                            <p className="text-[var(--crm-text-muted)]">
+                              <strong className="text-[var(--crm-text)]">Tom de voz:</strong>{' '}
+                              {k?.tone || 'Não informado'}
+                            </p>
+                            {k?.description && (
+                              <p className="text-[var(--crm-text-muted)]">
+                                <strong className="text-[var(--crm-text)]">Descrição:</strong>{' '}
+                                {k.description}
+                              </p>
+                            )}
+                            {k?.faqs && (
+                              <p className="text-[var(--crm-text-muted)] whitespace-pre-wrap">
+                                <strong className="text-[var(--crm-text)]">FAQs:</strong> {k.faqs}
+                              </p>
+                            )}
+                            {Array.isArray(k?.skills) && k.skills.length > 0 && (
+                              <p className="text-[var(--crm-text-muted)]">
+                                <strong className="text-[var(--crm-text)]">Skills:</strong>{' '}
+                                {k.skills.map((s) => s.nome).filter(Boolean).join(', ')}
+                              </p>
+                            )}
+                            {Array.isArray(k?.products) && k.products.length > 0 && (
+                              <p className="text-[var(--crm-text-muted)]">
+                                <strong className="text-[var(--crm-text)]">Produtos:</strong>{' '}
+                                {k.products
+                                  .map((p) =>
+                                    p.preco != null ? `${p.nome} (R$ ${p.preco})` : p.nome
+                                  )
+                                  .filter(Boolean)
+                                  .join(', ')}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-3.5 space-y-1.5">
+                            <h4 className="font-semibold text-[var(--crm-text)]">Qualificação</h4>
+                            {Array.isArray(q?.questions) && q.questions.length > 0 ? (
+                              <ul className="list-disc list-inside text-[var(--crm-text-muted)] space-y-1">
+                                {q.questions.map((question, idx) => (
+                                  <li key={idx}>{question}</li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p className="text-[var(--crm-text-subtle)]">Sem perguntas registradas.</p>
+                            )}
+                          </div>
+
+                          <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-3.5 space-y-1.5">
+                            <h4 className="font-semibold text-[var(--crm-text)]">Equipe</h4>
+                            {Array.isArray(tm?.invites) && tm.invites.length > 0 ? (
+                              <ul className="list-disc list-inside text-[var(--crm-text-muted)] space-y-1">
+                                {tm.invites.map((inv, idx) => (
+                                  <li key={idx}>
+                                    {inv.email} ({inv.role})
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p className="text-[var(--crm-text-subtle)]">
+                                {tm?.skipped
+                                  ? 'Etapa pulada pelo usuário.'
+                                  : 'Nenhum convite enviado no onboarding.'}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )
+      })()}
+
       {editingLimitsTenant && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <form

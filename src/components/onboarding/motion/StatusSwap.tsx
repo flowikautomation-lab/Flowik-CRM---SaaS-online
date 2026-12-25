@@ -8,11 +8,11 @@ import { useMotionPreferences } from "./useMotionPreferences";
 export type StatusSwapTone = "neutral" | "accent" | "success" | "warning" | "danger";
 
 const TONE_CLASSES: Record<StatusSwapTone, string> = {
-  neutral: "border-[#272835] bg-[#1A1B25] text-[#A4ABB8]",
-  accent: "border-[#2563EB]/35 bg-[rgba(37,99,235,0.14)] text-[#EFF8FF]",
-  success: "border-[#40C4AA]/35 bg-[rgba(64,196,170,0.14)] text-[#40C4AA]",
-  warning: "border-[#FFBD4C]/35 bg-[rgba(255,189,76,0.14)] text-[#FFBD4C]",
-  danger: "border-[#DF1C41]/40 bg-[rgba(223,28,65,0.14)] text-[#ED8296]",
+  neutral: "border-[var(--onb-border)] bg-[var(--onb-surface-2)] text-[var(--onb-text-muted)]",
+  accent: "border-[var(--onb-accent-border)] bg-[var(--onb-accent-soft)] text-[var(--onb-accent-text)]",
+  success: "border-[var(--onb-success)]/40 bg-[var(--onb-success-soft)] text-[var(--onb-success-text)]",
+  warning: "border-[var(--onb-warning-border)] bg-[var(--onb-warning-soft)] text-[var(--onb-warning-text)]",
+  danger: "border-[#DF1C41]/40 bg-[var(--onb-danger-soft)] text-[var(--onb-danger-text)]",
 };
 
 export interface StatusSwapProps {

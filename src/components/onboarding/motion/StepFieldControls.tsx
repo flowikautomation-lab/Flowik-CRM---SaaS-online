@@ -52,11 +52,7 @@ export function StepBlockItem({
   return (
     <m.div
       initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
-      animate={
-        shouldReduceMotion
-          ? { opacity: 1 }
-          : { opacity: 1, y: 0 }
-      }
+      animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
       transition={
         shouldReduceMotion
           ? { duration: MOTION_DURATIONS.reduced }
@@ -85,8 +81,8 @@ export interface AnimatedFieldProps {
 }
 
 /**
- * Sober Fintech field wrapper with animated token focus ring (border + subtle halo),
- * 4px error shake (0.25s), fadeIn alert copy, and AnimatedCheck when valid.
+ * Sober Fintech field wrapper using semantic onboarding theme tokens (--onb-*),
+ * animated focus ring, 4px error shake (0.25s), fadeIn alert copy, and AnimatedCheck when valid.
  */
 export function AnimatedField({
   label,
@@ -107,8 +103,8 @@ export function AnimatedField({
     : isFocused
       ? "#2563EB"
       : isValid
-        ? "#40C4AA"
-        : "#272835";
+        ? "var(--onb-success)"
+        : "var(--onb-border)";
 
   const ringHalo = hasError
     ? "0 0 0 3px rgba(223, 28, 65, 0.14)"
@@ -123,12 +119,12 @@ export function AnimatedField({
           {htmlFor ? (
             <label
               htmlFor={htmlFor}
-              className="block text-xs font-medium text-[#A4ABB8]"
+              className="block text-xs font-medium text-[var(--onb-text-muted)]"
             >
               {label}
             </label>
           ) : (
-            <span className="block text-xs font-medium text-[#A4ABB8]">{label}</span>
+            <span className="block text-xs font-medium text-[var(--onb-text-muted)]">{label}</span>
           )}
 
           <AnimatePresence initial={false}>
@@ -141,7 +137,7 @@ export function AnimatedField({
                 exit="exit"
                 className="inline-flex items-center"
               >
-                <AnimatedCheck size={14} strokeWidth={2.5} className="text-[#40C4AA]" />
+                <AnimatedCheck size={14} strokeWidth={2.5} className="text-[var(--onb-success)]" />
               </m.span>
             )}
           </AnimatePresence>
@@ -165,7 +161,7 @@ export function AnimatedField({
             duration: shouldReduceMotion ? MOTION_DURATIONS.reduced : MOTION_DURATIONS.instant,
             ease: MOTION_EASINGS.standard,
           }}
-          className="rounded-lg border bg-[#1A1B25] overflow-hidden"
+          className="rounded-lg border bg-[var(--onb-surface-2)] overflow-hidden"
         >
           {children}
         </m.div>
@@ -180,7 +176,7 @@ export function AnimatedField({
             initial="hidden"
             animate="visible"
             exit="exit"
-            className="text-xs text-[#ED8296]"
+            className="text-xs text-[var(--onb-danger-text)]"
           >
             {errorMessage}
           </m.p>
@@ -191,7 +187,7 @@ export function AnimatedField({
             initial="hidden"
             animate="visible"
             exit="exit"
-            className="text-xs text-[#808897]"
+            className="text-xs text-[var(--onb-text-subtle)]"
           >
             {hint}
           </m.p>

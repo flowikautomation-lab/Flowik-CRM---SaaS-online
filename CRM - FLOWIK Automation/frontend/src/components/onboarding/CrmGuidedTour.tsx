@@ -364,15 +364,15 @@ export function CrmGuidedTour({
         }
         className={
           useSpotlight
-            ? 'fixed w-[min(420px,calc(100vw-24px))] rounded-2xl border border-[#232636] bg-[#12141D]/95 backdrop-blur-xl text-[#F8F9FB] shadow-[0_24px_64px_rgba(0,0,0,0.65)]'
-            : 'fixed bottom-5 left-1/2 -translate-x-1/2 w-[min(420px,calc(100vw-24px))] rounded-2xl border border-[#232636] bg-[#12141D]/95 backdrop-blur-xl text-[#F8F9FB] shadow-[0_24px_64px_rgba(0,0,0,0.65)]'
+            ? 'fixed w-[min(420px,calc(100vw-24px))] rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] backdrop-blur-xl text-[var(--crm-text)] shadow-[0_24px_64px_rgba(0,0,0,0.28)]'
+            : 'fixed bottom-5 left-1/2 -translate-x-1/2 w-[min(420px,calc(100vw-24px))] rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] backdrop-blur-xl text-[var(--crm-text)] shadow-[0_24px_64px_rgba(0,0,0,0.28)]'
         }
       >
         {/* Pointer arrow toward active sidebar item */}
         {useSpotlight && (
           <div
             aria-hidden="true"
-            className="absolute -left-[7px] w-3.5 h-3.5 rotate-45 border-l border-b border-[#232636] bg-[#12141D]"
+            className="absolute -left-[7px] w-3.5 h-3.5 rotate-45 border-l border-b border-[var(--crm-border-strong)] bg-[var(--crm-surface)]"
             style={{ top: arrowTop }}
           />
         )}
@@ -388,14 +388,14 @@ export function CrmGuidedTour({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.72, y: -4 }}
                   transition={{ duration: 0.2 }}
-                  className="w-9 h-9 rounded-xl border border-white/10 bg-[#1B1E2B] flex items-center justify-center shrink-0"
+                  className="w-9 h-9 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] flex items-center justify-center shrink-0"
                   style={{ color: step.accent }}
                 >
                   <StepIcon className="w-4.5 h-4.5" />
                 </motion.span>
               </AnimatePresence>
               <div className="min-w-0">
-                <span className="inline-flex items-center rounded-full border border-[#2A2E42] bg-[#1A1D29] px-2.5 py-0.5 text-[11px] font-medium text-[#A4ABB8] whitespace-nowrap tabular-nums">
+                <span className="inline-flex items-center rounded-full border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--crm-text-muted)] whitespace-nowrap tabular-nums">
                   Passo {stepIndex + 1} de {CRM_TOUR_STEPS.length}
                 </span>
               </div>
@@ -405,7 +405,7 @@ export function CrmGuidedTour({
               type="button"
               onClick={onClose}
               aria-label="Fechar tour guiado"
-              className="w-8 h-8 rounded-lg text-[#808897] hover:text-[#F8F9FB] hover:bg-[#1E2231] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="w-8 h-8 rounded-lg text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -423,15 +423,15 @@ export function CrmGuidedTour({
             >
               <h2
                 id="crm-tour-title"
-                className="text-[17px] leading-[23px] font-semibold tracking-[-0.01em] text-[#F8F9FB]"
+                className="text-[17px] leading-[23px] font-semibold tracking-[-0.01em] text-[var(--crm-text)]"
               >
                 {step.title}
               </h2>
-              <p className="text-[13.5px] leading-[21px] text-[#A4ABB8]">
+              <p className="text-[13.5px] leading-[21px] text-[var(--crm-text-muted)]">
                 {step.description}
               </p>
               {step.tip && (
-                <div className="rounded-xl border border-[#25293B] bg-[#0D0F16] px-3.5 py-2.5 text-[12px] leading-[18px] text-[#A4ABB8]">
+                <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3.5 py-2.5 text-[12px] leading-[18px] text-[var(--crm-text)]">
                   {step.tip}
                 </div>
               )}
@@ -451,10 +451,10 @@ export function CrmGuidedTour({
                   animate={{
                     width: active ? 24 : 8,
                     backgroundColor: active
-                      ? '#2563EB'
+                      ? 'var(--crm-accent)'
                       : passed
-                      ? '#40C4AA'
-                      : '#2A2E42',
+                      ? 'var(--crm-success)'
+                      : 'var(--crm-border-strong)',
                   }}
                   transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }}
                   className="h-1.5 rounded-full cursor-pointer"
@@ -465,12 +465,12 @@ export function CrmGuidedTour({
           </div>
 
           {/* Spacious, single-line footer actions */}
-          <div className="flex items-center justify-between gap-3 pt-3 border-t border-[#232636]">
+          <div className="flex items-center justify-between gap-3 pt-3 border-t border-[var(--crm-border)]">
             {isFirst ? (
               <button
                 type="button"
                 onClick={onClose}
-                className="text-[12.5px] font-medium text-[#808897] hover:text-[#F8F9FB] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="text-[12.5px] font-medium text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 Pular tour
               </button>
@@ -478,7 +478,7 @@ export function CrmGuidedTour({
               <button
                 type="button"
                 onClick={handlePrev}
-                className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#A4ABB8] hover:text-[#F8F9FB] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Voltar</span>
@@ -490,7 +490,7 @@ export function CrmGuidedTour({
               whileHover={reduceMotion ? undefined : { y: -1 }}
               whileTap={reduceMotion ? undefined : { scale: 0.97 }}
               onClick={handleNext}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#F8F9FB] hover:bg-[#DFE1E6] px-4 py-2 text-[13px] font-semibold text-[#0B0C10] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--crm-primary-pill)] hover:opacity-90 px-4 py-2 text-[13px] font-semibold text-[var(--crm-primary-pill-fg)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               {isLast ? (
                 <>

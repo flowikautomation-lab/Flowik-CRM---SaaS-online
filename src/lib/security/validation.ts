@@ -5,9 +5,26 @@ import { z } from "zod";
  */
 export const checkoutRequestSchema = z
   .object({
-    planSlug: z.enum(["start", "starter", "professional", "business"]),
-    billingInterval: z.enum(["monthly", "annual", "biennial"]).default("annual"),
-    currency: z.enum(["usd", "brl", "eur"]).default("usd"),
+    planSlug: z.preprocess(
+      (v) => (typeof v === "string" ? v.trim().toLowerCase() : v),
+      z
+        .enum(["start", "starter", "professional", "pro", "business"])
+        .transform((v) => (v === "pro" ? "professional" : v))
+    ),
+    billingInterval: z
+      .preprocess(
+        (v) => (typeof v === "string" ? v.trim().toLowerCase() : v),
+        z
+          .enum(["monthly", "annual", "yearly", "biennial"])
+          .transform((v) => (v === "yearly" ? "annual" : v))
+      )
+      .default("annual"),
+    currency: z
+      .preprocess(
+        (v) => (typeof v === "string" ? v.trim().toLowerCase() : v),
+        z.enum(["usd", "brl", "eur"])
+      )
+      .default("brl"),
     turnstileToken: z.string().max(4096).optional(),
   })
   .strict();

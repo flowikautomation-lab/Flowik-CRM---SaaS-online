@@ -18,6 +18,7 @@ import {
   getWhatsAppSessionRepository,
   jsonNoStore,
 } from "@/lib/whatsapp/session-service";
+import { disconnectExpiredTrialSessionsForWorkspace } from "@/lib/whatsapp/trial-cleanup";
 
 function withNoStoreRateLimit(rl: Awaited<ReturnType<typeof checkRateLimit>>, msg: string) {
   const res = buildRateLimitResponse(rl, msg);
@@ -64,6 +65,14 @@ export async function GET(req: NextRequest) {
       { error: "Não foi possível consultar o status agora. Tente novamente em instantes.", code: "db_unavailable" },
       { status: 503 }
     );
+  }
+
+  const adminForCleanup = createSupabaseAdminClient();
+  if (adminForCleanup && auth.ctx.entitlements.isTrial) {
+    await disconnectExpiredTrialSessionsForWorkspace(
+      adminForCleanup,
+      auth.ctx.organizationId
+    ).catch(() => undefined);
   }
 
   const rawSessions = await repo.listWorkspaceSessions(auth.ctx.organizationId);

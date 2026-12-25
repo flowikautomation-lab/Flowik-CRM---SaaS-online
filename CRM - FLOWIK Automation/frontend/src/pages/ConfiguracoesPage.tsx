@@ -465,12 +465,24 @@ export function ConfiguracoesPage() {
     setCheckoutPlan(planSlugTarget)
     try {
       const normalizedCurrency = (locPrefs.currency || 'BRL').toLowerCase()
+      const cleanSlug = planSlugTarget.trim().toLowerCase()
+      const normalizedPlanSlug =
+        cleanSlug === 'start'
+          ? 'starter'
+          : cleanSlug === 'pro'
+          ? 'professional'
+          : cleanSlug
       const res = await fetch('/api/billing/checkout', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(currentTenant.organization_id
+            ? { 'x-organization-id': currentTenant.organization_id }
+            : {}),
+        },
         body: JSON.stringify({
-          planSlug: planSlugTarget === 'start' ? 'starter' : planSlugTarget,
+          planSlug: normalizedPlanSlug,
           billingInterval,
           currency: normalizedCurrency,
         }),
@@ -930,8 +942,24 @@ export function ConfiguracoesPage() {
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[var(--crm-text-muted)]">Status</span>
-                    <StatusBadge tone={subscription?.status === 'past_due' ? 'warning' : 'success'}>
-                      {subscription?.status === 'trialing'
+                    <StatusBadge
+                      tone={
+                        access?.acesso === 'bloqueado' ||
+                        access?.status === 'expired' ||
+                        subscription?.status === 'expired' ||
+                        subscription?.status === 'canceled'
+                          ? 'danger'
+                          : subscription?.status === 'past_due'
+                          ? 'warning'
+                          : 'success'
+                      }
+                    >
+                      {access?.acesso === 'bloqueado' ||
+                      access?.status === 'expired' ||
+                      subscription?.status === 'expired' ||
+                      subscription?.status === 'canceled'
+                        ? 'Expirado'
+                        : subscription?.status === 'trialing'
                         ? 'Teste'
                         : subscription?.status === 'past_due'
                         ? 'Pendente'

@@ -87,30 +87,30 @@ const REDUCE_MOTION_STORAGE_KEY = "flowik_reduce_motion";
 function renderStepMedallionIcon(stepKey: OnboardingStepKey, welcomeSubStep: "locale" | "revenue") {
   if (stepKey === "welcome") {
     return welcomeSubStep === "locale" ? (
-      <Globe className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />
+      <Globe className="w-6 h-6 text-[var(--onb-text)]" aria-hidden="true" />
     ) : (
-      <TrendingUp className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />
+      <TrendingUp className="w-6 h-6 text-[var(--onb-text)]" aria-hidden="true" />
     );
   }
   switch (stepKey) {
     case "whatsapp":
-      return <Smartphone className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+      return <Smartphone className="w-6 h-6 text-[var(--onb-text)]" aria-hidden="true" />;
     case "knowledge":
-      return <Bot className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+      return <Bot className="w-6 h-6 text-[var(--onb-text)]" aria-hidden="true" />;
     case "qualification":
-      return <SlidersHorizontal className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+      return <SlidersHorizontal className="w-6 h-6 text-[var(--onb-text)]" aria-hidden="true" />;
     case "funnel":
-      return <GitBranch className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+      return <GitBranch className="w-6 h-6 text-[var(--onb-text)]" aria-hidden="true" />;
     case "team":
-      return <Users className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+      return <Users className="w-6 h-6 text-[var(--onb-text)]" aria-hidden="true" />;
     case "sandbox":
-      return <MessageSquare className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+      return <MessageSquare className="w-6 h-6 text-[var(--onb-text)]" aria-hidden="true" />;
     case "launch":
-      return <Rocket className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+      return <Rocket className="w-6 h-6 text-[var(--onb-text)]" aria-hidden="true" />;
     case "bonus_flows":
-      return <Zap className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+      return <Zap className="w-6 h-6 text-[var(--onb-text)]" aria-hidden="true" />;
     case "bonus_hours":
-      return <Flag className="w-6 h-6 text-[#F8F9FB]" aria-hidden="true" />;
+      return <Flag className="w-6 h-6 text-[var(--onb-text)]" aria-hidden="true" />;
   }
 }
 
@@ -362,14 +362,140 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
   const handleRequestQr = async () => {
     setLoading(true);
     setErrorBanner(null);
+    const orgId = snapshot.workspaceId;
+    const isE2E = orgId.startsWith("e2e-");
+
+    const normalizeQr = (raw: string | null | undefined): string | null => {
+      if (!raw || typeof raw !== "string") return null;
+      const trimmed = raw.trim();
+      if (!trimmed) return null;
+      if (trimmed.startsWith("data:image/")) return trimmed;
+      return `data:image/png;base64,${trimmed}`;
+    };
+
     try {
-      const res = await requestWhatsappQrAction({ riskAcknowledged: true });
-      if (!res.ok) {
-        setErrorBanner(res.error || copy.controls.retry);
+      if (isE2E) {
+        const res = await requestWhatsappQrAction({ riskAcknowledged: true });
+        if (!res.ok) {
+          setErrorBanner(res.error || copy.controls.retry);
+          return;
+        }
+        if (res.data?.qrDataUrl) setQrDataUrl(res.data.qrDataUrl);
+        if (res.snapshot) setSnapshot(res.snapshot);
         return;
       }
-      if (res.data?.qrDataUrl) setQrDataUrl(res.data.qrDataUrl);
-      if (res.snapshot) setSnapshot(res.snapshot);
+
+      // 1) Create/start managed WAHA session via battle-tested API route
+      const sessionRes = await fetch("/api/integrations/whatsapp/session", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "x-organization-id": orgId,
+        },
+        body: JSON.stringify({
+          acceptRisk: true,
+          deviceName: "WhatsApp Principal",
+        }),
+      });
+
+      const sessionJson = (await sessionRes.json().catch(() => ({}))) as {
+        error?: string;
+        code?: string;
+        session?: { id?: string; status?: string; sessionName?: string };
+      };
+
+      if (!sessionRes.ok) {
+        setErrorBanner(
+          sessionJson.error ||
+            "Não foi possível iniciar a sessão do WhatsApp agora. Tente novamente em instantes."
+        );
+        return;
+      }
+
+      const sessionId = sessionJson.session?.id;
+      const sessionStatus = String(sessionJson.session?.status || "").toLowerCase();
+
+      if (sessionStatus === "connected" || sessionStatus === "working") {
+        setQrDataUrl(null);
+        setSnapshot((prev) => ({
+          ...prev,
+          whatsapp: { ...prev.whatsapp, status: "WORKING" },
+        }));
+        await handleSilentVerifyWhatsapp();
+        return;
+      }
+
+      setSnapshot((prev) => ({
+        ...prev,
+        whatsapp: { ...prev.whatsapp, status: "SCAN_QR_CODE" },
+      }));
+
+      // 2) Poll /api/integrations/whatsapp/qr up to 6 times while WAHA warms up
+      let fetchedQr: string | null = null;
+      let lastQrError: string | null = null;
+      const qrQuery = sessionId
+        ? `/api/integrations/whatsapp/qr?format=json&sessionId=${encodeURIComponent(sessionId)}`
+        : "/api/integrations/whatsapp/qr?format=json";
+
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const qrRes = await fetch(qrQuery, {
+          method: "GET",
+          credentials: "include",
+          headers: { "x-organization-id": orgId },
+          cache: "no-store",
+        });
+        const qrJson = (await qrRes.json().catch(() => ({}))) as {
+          qrDataUrl?: string;
+          qr?: string;
+          image?: string;
+          data?: string;
+          code?: string;
+          error?: string;
+          status?: string;
+        };
+
+        const candidate = normalizeQr(
+          qrJson.qrDataUrl || qrJson.qr || qrJson.image || qrJson.data
+        );
+        if (qrRes.ok && candidate) {
+          fetchedQr = candidate;
+          break;
+        }
+
+        const st = String(qrJson.status || "").toLowerCase();
+        if (st === "connected" || st === "working") {
+          setSnapshot((prev) => ({
+            ...prev,
+            whatsapp: { ...prev.whatsapp, status: "WORKING" },
+          }));
+          await handleSilentVerifyWhatsapp();
+          return;
+        }
+
+        if (qrRes.status === 202 || qrJson.code === "qr_not_ready" || qrRes.status === 409) {
+          lastQrError = qrJson.error || null;
+          await new Promise((r) => window.setTimeout(r, 2500));
+          continue;
+        }
+
+        lastQrError = qrJson.error || "Não foi possível obter o QR code agora.";
+        break;
+      }
+
+      if (fetchedQr) {
+        setQrDataUrl(fetchedQr);
+        setErrorBanner(null);
+      } else {
+        setErrorBanner(
+          lastQrError ||
+            "O servidor do WhatsApp ainda está inicializando. Aguarde alguns segundos e clique em Gerar QR code seguro novamente."
+        );
+      }
+    } catch {
+      setErrorBanner(
+        "Falha de conexão ao gerar o QR code do WhatsApp. Verifique sua internet e tente novamente."
+      );
     } finally {
       setLoading(false);
     }
@@ -377,6 +503,37 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
 
   const handleSilentVerifyWhatsapp = useCallback(async () => {
     const prevXp = snapshot.totalXp;
+    const orgId = snapshot.workspaceId;
+    if (!orgId.startsWith("e2e-")) {
+      try {
+        const statusRes = await fetch("/api/integrations/whatsapp/status?sync=1", {
+          method: "GET",
+          credentials: "include",
+          headers: { "x-organization-id": orgId },
+          cache: "no-store",
+        });
+        if (statusRes.ok) {
+          const json = (await statusRes.json().catch(() => ({}))) as {
+            session?: { status?: string; phoneLast4?: string | null };
+          };
+          const liveSt = String(json.session?.status || "").toLowerCase();
+          if (liveSt === "connected" || liveSt === "working") {
+            setSnapshot((prev) => ({
+              ...prev,
+              whatsapp: {
+                ...prev.whatsapp,
+                status: "WORKING",
+                phoneNumber: json.session?.phoneLast4 ?? prev.whatsapp.phoneNumber,
+              },
+            }));
+          } else {
+            return;
+          }
+        }
+      } catch {
+        // Fallback to server action check below
+      }
+    }
     const res = await verifyWhatsappStepAction();
     if (res.ok && res.snapshot) {
       syncAfterServerUpdate(
@@ -385,7 +542,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
         res.unlockedBadge ?? null
       );
     }
-  }, [snapshot.totalXp]);
+  }, [snapshot.totalXp, snapshot.workspaceId]);
 
   const handleUploadPdf = async (file: File) => {
     setUploadingPdf(true);
@@ -661,19 +818,16 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
       <div
         data-onboarding-theme={onboardingTheme}
         data-crm-theme={onboardingTheme}
-        className="onboarding-root crm-theme relative min-h-dvh bg-[#0B0C10] text-[#F8F9FB] flex flex-col justify-between overflow-x-clip transition-colors duration-200"
+        className="onboarding-root crm-theme relative min-h-dvh bg-[var(--onb-bg)] text-[var(--onb-text)] flex flex-col justify-between overflow-x-clip transition-colors duration-200"
       >
-        {/* Subtle hairline architectural grid backdrop (reference aesthetic) */}
+        {/* Subtle hairline architectural grid backdrop (visible in both light & dark modes) */}
         <div
           aria-hidden="true"
-          className="onboarding-grid-backdrop pointer-events-none fixed inset-0 opacity-[0.045]"
+          className="onboarding-grid-backdrop pointer-events-none fixed inset-0"
           style={{
-            backgroundImage:
-              "linear-gradient(to right, #F8F9FB 1px, transparent 1px), linear-gradient(to bottom, #F8F9FB 1px, transparent 1px)",
-            backgroundSize: "64px 64px",
-            maskImage: "radial-gradient(ellipse 65% 60% at 50% 48%, black 20%, transparent 100%)",
+            maskImage: "radial-gradient(ellipse 78% 72% at 50% 45%, black 35%, transparent 100%)",
             WebkitMaskImage:
-              "radial-gradient(ellipse 65% 60% at 50% 48%, black 20%, transparent 100%)",
+              "radial-gradient(ellipse 78% 72% at 50% 45%, black 35%, transparent 100%)",
           }}
         />
 
@@ -687,10 +841,10 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
 
         <BadgeToast event={toastEvent} copy={copy} reduceMotion={reduceMotion} />
 
-        {/* Minimal Top Header matching reference screenshots */}
+        {/* Minimal Top Header */}
         <header className="relative z-20 px-5 sm:px-8 py-4">
           <div className="mx-auto max-w-7xl flex items-center justify-between gap-4">
-            <FlowikLogo href="/crm/dashboard" size="sm" />
+            <FlowikLogo href="/crm/dashboard" size="sm" tone={onboardingTheme} />
 
             {/* Clean Centered Horizontal Pill Stepper */}
             <nav
@@ -707,28 +861,28 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                       onClick={() => void handleSelectStep(st.stepKey)}
                       className={`relative inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
                         isActive
-                          ? "border-[#F8F9FB]/60 text-[#F8F9FB]"
+                          ? "border-[var(--onb-border-strong)] text-[var(--onb-text)]"
                           : isDone
-                          ? "border-[#40C4AA]/40 bg-[rgba(64,196,170,0.08)] text-[#F8F9FB]"
-                          : "border-[#232636] bg-transparent text-[#808897] hover:text-[#F8F9FB]"
+                          ? "border-[var(--onb-success)]/45 bg-[var(--onb-success-soft)] text-[var(--onb-success-text)]"
+                          : "border-[var(--onb-border)] bg-transparent text-[var(--onb-text-subtle)] hover:text-[var(--onb-text)] hover:border-[var(--onb-border-strong)]"
                       }`}
                     >
                       {isActive && (
                         <m.span
                           layoutId="onboarding-header-pill"
                           transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                          className="absolute inset-0 rounded-full bg-[#161822]"
+                          className="absolute inset-0 rounded-full bg-[var(--onb-surface)] shadow-xs"
                         />
                       )}
                       <span className="relative z-10 inline-flex items-center gap-1.5">
                         {isDone ? (
-                          <span className="w-4 h-4 rounded-full bg-[#40C4AA] text-[#0B0C10] inline-flex items-center justify-center shrink-0">
+                          <span className="w-4 h-4 rounded-full bg-[var(--onb-success)] text-white inline-flex items-center justify-center shrink-0">
                             <Check className="w-2.5 h-2.5 stroke-[3]" />
                           </span>
                         ) : (
                           <span
                             className={`text-[11px] tabular-nums ${
-                              isActive ? "text-[#F8F9FB]" : "text-[#808897]"
+                              isActive ? "text-[var(--onb-text)] font-semibold" : "text-[var(--onb-text-subtle)]"
                             }`}
                           >
                             {idx + 1}.
@@ -738,7 +892,10 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                       </span>
                     </button>
                     {idx < pillSteps.length - 1 && (
-                      <ChevronRight className="w-3.5 h-3.5 text-[#3A3E52] shrink-0" aria-hidden="true" />
+                      <ChevronRight
+                        className="w-3.5 h-3.5 text-[var(--onb-border-strong)] shrink-0"
+                        aria-hidden="true"
+                      />
                     )}
                   </React.Fragment>
                 );
@@ -751,7 +908,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                 onClick={toggleOnboardingTheme}
                 aria-label={onboardingTheme === "light" ? "Ativar modo escuro" : "Ativar modo claro"}
                 title={onboardingTheme === "light" ? "Modo escuro" : "Modo claro"}
-                className="w-8 h-8 rounded-full border border-[#232636] bg-[#161822] text-[#A4ABB8] hover:text-[#F8F9FB] inline-flex items-center justify-center transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-full border border-[var(--onb-border)] bg-[var(--onb-surface)] text-[var(--onb-text-muted)] hover:text-[var(--onb-text)] hover:border-[var(--onb-border-strong)] inline-flex items-center justify-center transition-colors cursor-pointer shadow-xs"
               >
                 {onboardingTheme === "light" ? (
                   <Moon className="w-3.5 h-3.5" />
@@ -759,7 +916,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                   <Sun className="w-3.5 h-3.5" />
                 )}
               </button>
-              <LanguageSelector align="right" compact />
+              <LanguageSelector align="right" compact theme={onboardingTheme} />
             </div>
           </div>
         </header>
@@ -777,15 +934,33 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
               isWideCard ? "max-w-[660px]" : "max-w-[500px]"
             }`}
           >
-            {/* Mobile compact step counter */}
-            <p className="md:hidden text-center text-[12px] text-[#808897] mb-3 tabular-nums">
-              {currentIndex + 1} / {totalSteps} · {copy.steps[currentStepKey].navTitle}
-            </p>
+            {/* Mobile compact step counter + progress bar */}
+            <div className="md:hidden mb-4 space-y-2 px-1">
+              <div className="flex items-center justify-between text-[12px] text-[var(--onb-text-muted)] tabular-nums">
+                <span className="font-medium text-[var(--onb-text)]">
+                  {copy.steps[currentStepKey].navTitle}
+                </span>
+                <span>
+                  {currentIndex + 1} / {totalSteps}
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-[var(--onb-track)] overflow-hidden">
+                <m.div
+                  initial={false}
+                  animate={{
+                    scaleX: totalSteps > 0 ? (currentIndex + 1) / totalSteps : 0,
+                  }}
+                  transition={{ type: "spring", stiffness: 280, damping: 28 }}
+                  style={{ transformOrigin: "left" }}
+                  className="h-full w-full rounded-full bg-[#2563EB]"
+                />
+              </div>
+            </div>
 
-            <div className="onboarding-card-shell rounded-3xl border border-[#232636] bg-[#12141D]/95 backdrop-blur-sm p-6 sm:p-8 shadow-2xl space-y-6">
+            <div className="onboarding-card-shell rounded-3xl border border-[var(--onb-border)] bg-[var(--onb-surface)]/95 backdrop-blur-sm p-6 sm:p-8 shadow-2xl space-y-6">
               {/* Animated Icon Medallion with fade-in / fade-out */}
               <div className="flex justify-center">
-                <div className="onboarding-medallion w-14 h-14 rounded-full border border-[#272A38] bg-[#1A1D29] flex items-center justify-center overflow-hidden">
+                <div className="onboarding-medallion w-14 h-14 rounded-full border border-[var(--onb-border)] bg-[var(--onb-surface-2)] flex items-center justify-center overflow-hidden">
                   <AnimatePresence mode="wait" initial={false}>
                     <m.span
                       key={medallionKey}
@@ -819,7 +994,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                     initial="hidden"
                     animate="visible"
                     exit="exit"
-                    className="rounded-xl border border-[rgba(223,28,65,0.35)] bg-[rgba(223,28,65,0.12)] px-4 py-2.5 text-[12px] text-[#ED8296] text-center"
+                    className="rounded-xl border border-[#DF1C41]/35 bg-[var(--onb-danger-soft)] px-4 py-2.5 text-[12px] text-[var(--onb-danger-text)] text-center"
                   >
                     {errorBanner}
                   </m.div>
@@ -943,7 +1118,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                   whileHover={reduceMotion ? undefined : { y: -1 }}
                   whileTap={reduceMotion ? undefined : { scale: 0.985 }}
                   transition={{ duration: 0.14 }}
-                  className="w-full h-11 rounded-xl bg-[#F8F9FB] hover:bg-[#DFE1E6] disabled:opacity-50 text-[#0B0C10] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="w-full h-11 rounded-xl bg-[var(--onb-pill-bg)] hover:bg-[var(--onb-pill-hover)] disabled:opacity-50 text-[var(--onb-pill-fg)] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   {loading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -955,12 +1130,12 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                   )}
                 </m.button>
 
-                <div className="flex items-center justify-between gap-2 text-[12px] text-[#808897]">
+                <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--onb-text-subtle)]">
                   {canGoBack ? (
                     <button
                       type="button"
                       onClick={handleBack}
-                      className="inline-flex items-center gap-1 hover:text-[#F8F9FB] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 hover:text-[var(--onb-text)] transition-colors cursor-pointer"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
                       <span>Voltar</span>
@@ -974,7 +1149,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                       type="button"
                       disabled={loading}
                       onClick={() => void handleSkipStep()}
-                      className="hover:text-[#F8F9FB] transition-colors cursor-pointer disabled:opacity-50"
+                      className="hover:text-[var(--onb-text)] transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {copy.controls.skipStep}
                     </button>
@@ -985,20 +1160,20 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           </div>
         </m.main>
 
-        {/* Minimal Bottom Footer matching reference screenshots */}
+        {/* Minimal Bottom Footer */}
         <footer className="relative z-20 px-5 sm:px-8 py-4">
-          <div className="mx-auto max-w-7xl flex items-center justify-between gap-3 text-[12px] text-[#808897]">
+          <div className="mx-auto max-w-7xl flex items-center justify-between gap-3 text-[12px] text-[var(--onb-text-subtle)]">
             <span>© 2026 Flowik CRM</span>
             <div className="flex items-center gap-2.5">
               <Link
                 href="/crm/dashboard"
-                className="text-[#A4ABB8] hover:text-[#F8F9FB] transition-colors"
+                className="text-[var(--onb-text-muted)] hover:text-[var(--onb-text)] transition-colors"
               >
                 Ir para o CRM
               </Link>
               <a
                 href="mailto:support@flowik.online?subject=Suporte%20Onboarding%20Flowik%20CRM"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#232636] bg-[#12141D] hover:bg-[#1A1D29] px-3 py-1.5 text-[12px] text-[#A4ABB8] hover:text-[#F8F9FB] transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--onb-border)] bg-[var(--onb-surface)] hover:bg-[var(--onb-surface-2)] px-3 py-1.5 text-[12px] text-[var(--onb-text-muted)] hover:text-[var(--onb-text)] transition-colors shadow-xs"
               >
                 <HelpCircle className="w-3.5 h-3.5" />
                 <span>Precisa de ajuda?</span>

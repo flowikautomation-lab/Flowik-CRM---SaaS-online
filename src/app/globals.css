@@ -396,92 +396,125 @@ body {
   background: var(--crm-surface-2);
 }
 
-/* Onboarding light mode (default) — crisp white SaaS canvas synced with flowik:crm-theme */
+/* ============================================================================
+   Onboarding Semantic Theme Tokens (Dark & Light — full contrast guarantee)
+   ============================================================================ */
+.onboarding-root {
+  --onb-bg: #0b0c10;
+  --onb-surface: #12141d;
+  --onb-surface-2: #1a1b25;
+  --onb-surface-3: #242736;
+  --onb-border: #232636;
+  --onb-border-strong: #353849;
+  --onb-text: #f8f9fb;
+  --onb-text-muted: #a4abb8;
+  --onb-text-subtle: #808897;
+  --onb-pill-bg: #f8f9fb;
+  --onb-pill-fg: #0b0c10;
+  --onb-pill-hover: #dfe1e6;
+  --onb-accent: #2563eb;
+  --onb-accent-soft: rgba(37, 99, 235, 0.14);
+  --onb-accent-text: #93c5fd;
+  --onb-accent-border: rgba(37, 99, 235, 0.45);
+  --onb-success: #40c4aa;
+  --onb-success-soft: rgba(64, 196, 170, 0.14);
+  --onb-success-text: #40c4aa;
+  --onb-warning-soft: rgba(255, 189, 76, 0.12);
+  --onb-warning-border: rgba(255, 189, 76, 0.35);
+  --onb-warning-text: #ffbd4c;
+  --onb-danger-soft: rgba(223, 28, 65, 0.14);
+  --onb-danger-text: #ed8296;
+  --onb-track: #272835;
+  background-color: var(--onb-bg);
+  color: var(--onb-text);
+}
+
+.onboarding-root .onboarding-grid-backdrop {
+  opacity: 0.9;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.065) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
 .onboarding-root[data-onboarding-theme="light"] {
   color-scheme: light;
-  background-color: #f8f9fb !important;
-  color: #0d0d12 !important;
+  --onb-bg: #f5f7fb;
+  --onb-surface: #ffffff;
+  --onb-surface-2: #f8fafc;
+  --onb-surface-3: #eef2f7;
+  --onb-border: #d8dee9;
+  --onb-border-strong: #b8c2d3;
+  --onb-text: #0f172a;
+  --onb-text-muted: #475569;
+  --onb-text-subtle: #64748b;
+  --onb-pill-bg: #0f172a;
+  --onb-pill-fg: #ffffff;
+  --onb-pill-hover: #1e293b;
+  --onb-accent: #2563eb;
+  --onb-accent-soft: rgba(37, 99, 235, 0.1);
+  --onb-accent-text: #1d4ed8;
+  --onb-accent-border: rgba(37, 99, 235, 0.35);
+  --onb-success: #0d9488;
+  --onb-success-soft: #ecfdf5;
+  --onb-success-text: #0f766e;
+  --onb-warning-soft: #fffbeb;
+  --onb-warning-border: #fcd34d;
+  --onb-warning-text: #b45309;
+  --onb-danger-soft: #fef2f2;
+  --onb-danger-text: #be123c;
+  --onb-track: #e2e8f0;
+  background-color: var(--onb-bg);
+  color: var(--onb-text);
 }
 
 .onboarding-root[data-onboarding-theme="light"] .onboarding-grid-backdrop {
-  opacity: 0.55 !important;
+  opacity: 1 !important;
   background-image:
-    linear-gradient(to right, rgba(13, 13, 18, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(13, 13, 18, 0.05) 1px, transparent 1px) !important;
+    linear-gradient(to right, rgba(15, 23, 42, 0.095) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.095) 1px, transparent 1px) !important;
+  background-size: 48px 48px !important;
 }
 
 .onboarding-root[data-onboarding-theme="light"] .onboarding-card-shell {
-  background-color: rgba(255, 255, 255, 0.96) !important;
-  border-color: #dfe1e6 !important;
-  box-shadow: 0 22px 60px rgba(13, 13, 18, 0.08) !important;
+  background-color: rgba(255, 255, 255, 0.98) !important;
+  border-color: var(--onb-border) !important;
+  box-shadow: 0 22px 60px rgba(15, 23, 42, 0.08) !important;
 }
 
 .onboarding-root[data-onboarding-theme="light"] .onboarding-medallion {
-  background-color: #f6f8fa !important;
-  border-color: #dfe1e6 !important;
-  color: #0d0d12 !important;
+  background-color: var(--onb-surface-2) !important;
+  border-color: var(--onb-border) !important;
+  color: var(--onb-text) !important;
 }
 
-.onboarding-root[data-onboarding-theme="light"] [class*="bg-[#12141D]"],
-.onboarding-root[data-onboarding-theme="light"] [class*="bg-[#0B0C10]"] {
+.onboarding-root[data-onboarding-theme="light"] .flowik-logo-mark {
+  filter: brightness(0);
+}
+
+.onboarding-root[data-onboarding-theme="light"] .flowik-logo-word {
+  color: #0f172a !important;
+  background: none !important;
+  -webkit-text-fill-color: #0f172a !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] .flowik-logo-crm {
+  color: #6d28d9 !important;
+  font-weight: 700 !important;
+}
+
+.onboarding-root[data-onboarding-theme="light"] .flowik-lang-trigger {
   background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
-.onboarding-root[data-onboarding-theme="light"] [class*="bg-[#1A1D29]"],
-.onboarding-root[data-onboarding-theme="light"] [class*="bg-[#161822]"],
-.onboarding-root[data-onboarding-theme="light"] [class*="bg-[#14161F]"],
-.onboarding-root[data-onboarding-theme="light"] [class*="bg-[#0F111A]"] {
-  background-color: #f6f8fa !important;
-}
-
-.onboarding-root[data-onboarding-theme="light"] [class*="border-[#232636]"],
-.onboarding-root[data-onboarding-theme="light"] [class*="border-[#272A38]"],
-.onboarding-root[data-onboarding-theme="light"] [class*="border-[#2D3145]"],
-.onboarding-root[data-onboarding-theme="light"] [class*="border-[#353849]"] {
-  border-color: #dfe1e6 !important;
-}
-
-.onboarding-root[data-onboarding-theme="light"] [class*="text-[#F8F9FB]"] {
-  color: #0d0d12 !important;
-}
-
-.onboarding-root[data-onboarding-theme="light"] [class*="text-[#A4ABB8]"] {
-  color: #525866 !important;
-}
-
-.onboarding-root[data-onboarding-theme="light"] [class*="text-[#808897]"] {
-  color: #666d80 !important;
-}
-
-.onboarding-root[data-onboarding-theme="light"] [class*="text-[#3A3E52]"] {
-  color: #a4abb8 !important;
-}
-
-.onboarding-root[data-onboarding-theme="light"] [class*="bg-[#F8F9FB]"][class*="text-[#0B0C10]"] {
-  background-color: #0d0d12 !important;
-  color: #ffffff !important;
-}
-
-.onboarding-root[data-onboarding-theme="light"] [class*="hover:bg-[#DFE1E6]"]:hover {
-  background-color: #1e2230 !important;
-}
-
-.onboarding-root[data-onboarding-theme="light"] input,
-.onboarding-root[data-onboarding-theme="light"] textarea,
-.onboarding-root[data-onboarding-theme="light"] select {
-  background-color: #f6f8fa !important;
-  border-color: #dfe1e6 !important;
-  color: #0d0d12 !important;
+.onboarding-root[data-onboarding-theme="light"] .flowik-lang-menu {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
 .onboarding-root[data-onboarding-theme="light"] .crm-logo-mark-canvas {
   filter: brightness(0);
-}
-
-.onboarding-root[data-onboarding-theme="light"] [class*="text-[#EFF8FF]"] {
-  color: #1d4ed8 !important;
-}
-
-.onboarding-root[data-onboarding-theme="light"] [class*="border-[#F8F9FB]/60"] {
-  border-color: #0d0d12 !important;
 }

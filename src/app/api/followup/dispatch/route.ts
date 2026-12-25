@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { readServerEnv } from "@/lib/env";
+import { disconnectAllExpiredTrialSessions } from "@/lib/whatsapp/trial-cleanup";
 
 function eqConst(a: string, b: string): boolean {
   const ba = Buffer.from(a, "utf8");
@@ -200,6 +201,12 @@ export async function POST(req: NextRequest) {
   if (!admin) {
     return NextResponse.json({ error: "db_unavailable" }, { status: 503 });
   }
+
+  const expiredCleanup = await disconnectAllExpiredTrialSessions(admin).catch(() => ({
+    workspacesChecked: 0,
+    disconnected: 0,
+    errors: 1,
+  }));
 
   const wahaBase = (readServerEnv("WAHA_BASE_URL") || "").replace(/\/+$/, "");
   const wahaKey = readServerEnv("WAHA_API_KEY") || "";
@@ -450,5 +457,8 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true, ...summary }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(
+    { ok: true, expiredTrialsDisconnected: expiredCleanup.disconnected, ...summary },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
