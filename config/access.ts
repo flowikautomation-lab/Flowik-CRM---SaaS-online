@@ -633,6 +633,7 @@ export type IntegrationAppKey =
   | "google_calendar"
   | "google_sheets"
   | "google_business"
+  | "custom_email"
   | "whatsapp_waha"
   | "whatsapp_meta"
   | "notion"
@@ -653,6 +654,7 @@ export const INTEGRATION_PLAN_ACCESS: Record<IntegrationAppKey, IntegrationPlanR
   google_calendar: { minimumPlan: "start", availability: "active" },
   google_sheets: { minimumPlan: "start", availability: "active" },
   google_business: { minimumPlan: "start", availability: "active" },
+  custom_email: { minimumPlan: "start", availability: "active" },
   whatsapp_waha: { minimumPlan: "start", availability: "active" },
   whatsapp_meta: { minimumPlan: "start", availability: "active" },
 
@@ -674,6 +676,7 @@ export const TRIAL_ALLOWED_INTEGRATIONS: ReadonlySet<IntegrationAppKey> = new Se
   "google_calendar",
   "google_sheets",
   "google_business",
+  "custom_email",
   "webhooks",
 ]);
 

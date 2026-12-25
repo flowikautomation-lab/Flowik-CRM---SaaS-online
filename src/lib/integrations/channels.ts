@@ -11,6 +11,7 @@ export const CHANNEL_KEYS = [
   "google_calendar",
   "google_sheets",
   "google_business",
+  "custom_email",
   "notion",
   "webhooks",
   "telegram",
@@ -30,6 +31,7 @@ export interface ChannelMeta {
     | "google_calendar"
     | "google_sheets"
     | "google_business"
+    | "custom_email"
     | "notion"
     | "webhooks"
     | "telegram"
@@ -90,6 +92,13 @@ export const CHANNEL_CATALOG: Record<ChannelKey, ChannelMeta> = {
     providerLabel: "Google Business Profile API",
     supportsMetaChallenge: false,
   },
+  custom_email: {
+    key: "custom_email",
+    group: "webhooks",
+    label: "E-mail Personalizado",
+    providerLabel: "Resend / SMTP Domínio Próprio",
+    supportsMetaChallenge: false,
+  },
   notion: {
     key: "notion",
     group: "notion",
@@ -135,6 +144,7 @@ export const CHANNEL_SECRET_FIELDS: Record<ChannelKey, readonly string[]> = {
   google_calendar: ["accessToken"],
   google_sheets: ["accessToken"],
   google_business: ["accessToken"],
+  custom_email: ["apiKey", "smtpPassword"],
   notion: ["integrationToken"],
   webhooks: ["signingSecret"],
   telegram: ["botToken", "webhookSecret"],
@@ -196,6 +206,14 @@ export const googleBusinessSchema = z.object({
   accountName: z.string().trim().max(256).optional(),
   locationName: z.string().trim().max(256).optional(),
   accessToken: z.string().trim().min(10).max(4096).optional(),
+});
+
+export const customEmailSchema = z.object({
+  domainName: z.string().trim().min(3).max(255),
+  fromEmail: z.string().trim().email(),
+  fromName: z.string().trim().min(1).max(160),
+  apiKey: z.string().trim().min(8).max(512).optional(),
+  smtpPassword: z.string().trim().min(4).max(512).optional(),
 });
 
 export const notionSchema = z.object({
@@ -282,6 +300,9 @@ export function parseChannelConfig(
       break;
     case "google_business":
       parsed = googleBusinessSchema.parse(cleaned);
+      break;
+    case "custom_email":
+      parsed = customEmailSchema.parse(cleaned);
       break;
     case "notion":
       parsed = notionSchema.parse(cleaned);
@@ -526,6 +547,21 @@ export async function testChannelConnectionLive(
         break;
       }
 
+      case "custom_email": {
+        const apiKey = secrets.apiKey;
+        if (!apiKey) {
+          return {
+            ok: false,
+            status: "error",
+            error: "Configure sua chave API do provedor de e-mail na aba E-mail Personalizado.",
+            testedAt,
+          };
+        }
+        url = assertSafeExternalUrl("https://api.resend.com/domains");
+        headers["Authorization"] = `Bearer ${apiKey}`;
+        break;
+      }
+
       case "notion": {
         const integrationToken = secrets.integrationToken;
         if (!integrationToken) {
@@ -743,6 +779,7 @@ export function normalizeInboundLeadPayload(
     case "google_calendar":
     case "google_sheets":
     case "google_business":
+    case "custom_email":
     case "notion":
       return null;
 

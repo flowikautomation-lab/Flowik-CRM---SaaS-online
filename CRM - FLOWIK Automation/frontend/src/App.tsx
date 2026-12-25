@@ -16,6 +16,9 @@ const DashboardPage = lazy(() =>
 const InboxPage = lazy(() =>
   import('@/pages/InboxPage').then((m) => ({ default: m.InboxPage }))
 )
+const EmailsPage = lazy(() =>
+  import('@/pages/EmailsPage').then((m) => ({ default: m.EmailsPage }))
+)
 const ContatosPage = lazy(() =>
   import('@/pages/ContatosPage').then((m) => ({ default: m.ContatosPage }))
 )
@@ -280,6 +283,7 @@ export function App() {
                   >
                     <Route path="/dashboard" element={<RequirePage slug="dashboard"><DashboardPage /></RequirePage>} />
                     <Route path="/inbox" element={<RequirePage slug="inbox"><InboxPage /></RequirePage>} />
+                    <Route path="/emails" element={<RequirePage slug="emails"><EmailsPage /></RequirePage>} />
                     <Route path="/leads" element={<RequirePage slug="leads"><ContatosPage /></RequirePage>} />
                     <Route path="/contatos" element={<RequirePage slug="leads"><ContatosPage /></RequirePage>} />
                     <Route path="/pipeline" element={<RequirePage slug="pipeline"><PipelinePage /></RequirePage>} />

@@ -4,6 +4,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimit, buildRateLimitResponse } from "@/lib/security/rate-limit";
 import { normalizeEventName } from "@/lib/offers/funnel-metrics";
 import { triggerOfferAiOutreach } from "@/lib/offers/auto-outreach";
+import { triggerWelcomeEmailForLead } from "@/lib/email/ai-email-agent";
 
 const TRACKING_KEY_REGEX = /^[a-f0-9]{24,128}$/i;
 
@@ -351,6 +352,17 @@ export async function POST(request: NextRequest) {
     campaign: campaignId || utmCampaign,
     adId,
   }).catch(() => ({ triggered: false, status: "error" }));
+
+  if (leadEmail) {
+    void triggerWelcomeEmailForLead(supabase, offer.tenant_id, {
+      source: "form",
+      email: leadEmail,
+      nome: leadNome,
+      oferta: offer.nome || "Oferta",
+      contactId: matchedContactId,
+      origin: request.nextUrl.origin,
+    }).catch(() => undefined);
+  }
 
   const { data: insertedEvent, error: eventErr } = await supabase
     .from("offer_events")

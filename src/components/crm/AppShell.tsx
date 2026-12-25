@@ -22,6 +22,7 @@ import {
   LayoutDashboard,
   Lock,
   LogOut,
+  Mail,
   Menu,
   MessageSquare,
   Moon,
@@ -83,6 +84,7 @@ export interface AppContextData extends AccessVerificationResult {
 const NAV_ICON_MAP: Record<NavigationIconName, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard,
   MessageSquare,
+  Mail,
   Users,
   Kanban,
   SlidersHorizontal,

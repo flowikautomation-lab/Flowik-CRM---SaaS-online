@@ -42,6 +42,7 @@ import {
   LayoutDashboard,
   Lock,
   LogOut,
+  Mail,
   Menu,
   MessageSquare,
   Moon,
@@ -71,6 +72,7 @@ import {
 const ICON_MAP: Record<NavigationIconName, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard,
   MessageSquare,
+  Mail,
   Users,
   Kanban,
   SlidersHorizontal,

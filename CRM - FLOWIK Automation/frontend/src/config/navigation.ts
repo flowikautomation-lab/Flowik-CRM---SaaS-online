@@ -3,6 +3,7 @@ export type NavigationGroupId = 'PRINCIPAL' | 'OPERAÇÃO' | 'OUTROS' | 'ADMINIS
 export type NavigationIconName =
   | 'LayoutDashboard'
   | 'MessageSquare'
+  | 'Mail'
   | 'Users'
   | 'Kanban'
   | 'SlidersHorizontal'
@@ -62,6 +63,14 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     crmPath: '/inbox',
     nextPath: '/crm/inbox',
     icon: 'MessageSquare',
+    group: 'PRINCIPAL',
+  },
+  {
+    slug: 'emails',
+    label: 'E-mails',
+    crmPath: '/emails',
+    nextPath: '/crm/emails',
+    icon: 'Mail',
     group: 'PRINCIPAL',
   },
   {

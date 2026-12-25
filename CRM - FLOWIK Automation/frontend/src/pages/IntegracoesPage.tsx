@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase'
 import { WhatsAppQrModal } from '@/components/integrations/WhatsAppQrModal'
 import { ExtensionsSection } from '@/components/integrations/ExtensionsSection'
 import { GoogleBusinessPanel } from '@/components/integrations/GoogleBusinessPanel'
+import { CustomEmailPanel } from '@/components/integrations/CustomEmailPanel'
 import {
   FintechButton,
   FintechCard,
@@ -27,6 +28,7 @@ import {
   ExternalLink,
   FileText,
   Lock,
+  Mail,
   MessageCircle,
   MessagesSquare,
   Plus,
@@ -50,6 +52,7 @@ type ChannelKey =
   | 'google_calendar'
   | 'google_sheets'
   | 'google_business'
+  | 'custom_email'
   | 'notion'
   | 'webhooks'
   | 'telegram'
@@ -60,6 +63,7 @@ type CatalogId =
   | 'google_calendar'
   | 'google_sheets'
   | 'google_business'
+  | 'custom_email'
   | 'whatsapp'
   | 'notion'
   | 'webhooks'
@@ -113,6 +117,7 @@ const TRIAL_ALLOWED_APPS = new Set<CatalogId>([
   'google_calendar',
   'google_sheets',
   'google_business',
+  'custom_email',
   'webhooks',
 ])
 
@@ -158,6 +163,20 @@ const CATALOG_APPS: CatalogApp[] = [
     tileFg: '#FFFFFF',
     icon: Store,
     scopes: 'business.manage',
+  },
+  {
+    id: 'custom_email',
+    channels: ['custom_email'],
+    name: 'E-mail Personalizado',
+    description: 'Conecte seu domínio próprio (SPF/DKIM/DMARC), dispare campanhas e ative o Agente de IA de e-mail.',
+    category: 'canais',
+    minimumPlan: 'start',
+    availability: 'active',
+    docsUrl: 'https://resend.com/docs',
+    tileBg: '#2563EB',
+    tileFg: '#FFFFFF',
+    icon: Mail,
+    scopes: 'Resend / SMTP',
   },
   {
     id: 'whatsapp',
@@ -535,6 +554,7 @@ export function IntegracoesPage() {
   } | null>(null)
   const [disconnecting, setDisconnecting] = useState(false)
   const [gbpPanelOpen, setGbpPanelOpen] = useState(false)
+  const [emailPanelOpen, setEmailPanelOpen] = useState(false)
 
   useEffect(() => {
     const prefs = (currentTenant?.crm_preferences || {}) as Record<string, unknown>
@@ -751,6 +771,10 @@ export function IntegracoesPage() {
     }
     if (app.id === 'google_business') {
       setGbpPanelOpen(true)
+      return
+    }
+    if (app.id === 'custom_email') {
+      setEmailPanelOpen(true)
       return
     }
     const initialChannel =
@@ -1545,6 +1569,11 @@ export function IntegracoesPage() {
       {/* Google Business Profile Panel */}
       {gbpPanelOpen && (
         <GoogleBusinessPanel onClose={() => setGbpPanelOpen(false)} />
+      )}
+
+      {/* Custom Email Domain Panel */}
+      {emailPanelOpen && (
+        <CustomEmailPanel onClose={() => setEmailPanelOpen(false)} />
       )}
 
       {/* Disconnect Confirmation Modal */}

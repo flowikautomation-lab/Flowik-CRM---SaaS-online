@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { extractEmailFromText } from "@/lib/email/provider";
+import { triggerWelcomeEmailForLead } from "@/lib/email/ai-email-agent";
 
 export type NormalizedInboundType = "texto" | "audio" | "imagem" | "pdf" | "outro";
 
@@ -202,6 +204,22 @@ export async function ingestWahaInboundMessage(opts: {
             ...(wsSess?.assigned_team_id ? { p_team_id: wsSess.assigned_team_id } : {}),
           });
         }
+      }
+      // Auto-extract e-mail shared in WhatsApp message and save to contact + optional welcome flow
+      const foundEmail = extractEmailFromText(extracted.conteudo);
+      if (foundEmail) {
+        await opts.admin
+          .from("contacts")
+          .update({ email: foundEmail })
+          .eq("id", contactId)
+          .eq("tenant_id", opts.tenantId)
+          .is("email", null);
+        void triggerWelcomeEmailForLead(opts.admin, opts.tenantId, {
+          source: "whatsapp",
+          email: foundEmail,
+          nome: extracted.nome,
+          contactId,
+        }).catch(() => undefined);
       }
     } catch {
       // Non-blocking best-effort lead distribution
