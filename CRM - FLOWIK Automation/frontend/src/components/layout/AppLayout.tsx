@@ -57,6 +57,7 @@ import {
   SlidersHorizontal,
   StickyNote,
   Sun,
+  Target,
   User,
   UserCheck,
   Users,
@@ -83,6 +84,7 @@ const ICON_MAP: Record<NavigationIconName, React.ComponentType<{ className?: str
   Radio,
   Plug,
   Package,
+  Target,
   UserCheck,
   BarChart3,
   Gauge,
@@ -472,6 +474,10 @@ export function AppLayout() {
   }, [allNavItems, searchQuery])
 
   const currentModuleTitle = getRouteTitle(location.pathname)
+
+  useEffect(() => {
+    document.title = `${currentModuleTitle} | FLOWIK CRM`
+  }, [currentModuleTitle])
   const displayName =
     profile?.nome || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Usuário'
   const displayEmail = user?.email || currentTenant?.nome || ''

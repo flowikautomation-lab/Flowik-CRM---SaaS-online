@@ -50,7 +50,7 @@ const marketingUrl = process.env.NEXT_PUBLIC_MARKETING_URL || "https://flowik.on
 export const metadata: Metadata = {
   metadataBase: new URL(marketingUrl),
   title: {
-    default: "FLOWIK CRM — AI-Powered Lead Qualification & Sales Automation",
+    default: "FLOWIK CRM | AI-Powered Lead Qualification & Sales Automation",
     template: "%s | FLOWIK CRM",
   },
   description:
@@ -66,14 +66,14 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     siteName: "FLOWIK CRM",
-    title: "FLOWIK CRM — AI-Powered Lead Qualification & Sales Automation",
+    title: "FLOWIK CRM | AI-Powered Lead Qualification & Sales Automation",
     description:
       "Meet the CRM that turns incoming leads into qualified opportunities through intelligent automation and AI.",
     url: marketingUrl,
   },
   twitter: {
     card: "summary_large_image",
-    title: "FLOWIK CRM — AI-Powered Lead Qualification & Sales Automation",
+    title: "FLOWIK CRM | AI-Powered Lead Qualification & Sales Automation",
     description:
       "Meet the CRM that turns incoming leads into qualified opportunities through intelligent automation and AI.",
   },

@@ -88,6 +88,19 @@ function applySecurityHeaders(
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
 
+  const isPublicOfferEndpoint =
+    request.nextUrl.pathname === "/api/offers/events" ||
+    request.nextUrl.pathname === "/api/offers/pixel.js";
+  if (isPublicOfferEndpoint) {
+    response.headers.set("Access-Control-Allow-Origin", "*");
+    response.headers.set("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+    response.headers.set("Access-Control-Allow-Headers", "Content-Type, x-offer-key");
+    if (request.nextUrl.pathname === "/api/offers/pixel.js") {
+      response.headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+    }
+    return response;
+  }
+
   // Strict CORS allowlist for API endpoints
   if (request.nextUrl.pathname.startsWith("/api/")) {
     const reqOrigin = request.headers.get("origin");
@@ -126,10 +139,12 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  // Enforce CSRF Origin check on mutating browser requests to /api/* (webhooks excluded)
+  // Enforce CSRF Origin check on mutating browser requests to /api/* (webhooks & public offer endpoints excluded)
   const isWebhook = pathname.startsWith("/api/webhooks/");
+  const isPublicOfferEndpoint =
+    pathname === "/api/offers/events" || pathname === "/api/offers/pixel.js";
   const isMutating = ["POST", "PUT", "PATCH", "DELETE"].includes(request.method.toUpperCase());
-  if (pathname.startsWith("/api/") && !isWebhook && isMutating) {
+  if (pathname.startsWith("/api/") && !isWebhook && !isPublicOfferEndpoint && isMutating) {
     const reqOrigin = request.headers.get("origin");
     if (reqOrigin && !getAllowedOrigins(request).includes(reqOrigin)) {
       return applySecurityHeaders(

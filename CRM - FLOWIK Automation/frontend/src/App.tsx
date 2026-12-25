@@ -55,6 +55,9 @@ const PipelinePage = lazy(() =>
 const FunilPage = lazy(() =>
   import('@/pages/FunilPage').then((m) => ({ default: m.FunilPage }))
 )
+const OfertasPage = lazy(() =>
+  import('@/pages/OfertasPage').then((m) => ({ default: m.OfertasPage }))
+)
 const FluxosPage = lazy(() =>
   import('@/pages/FluxosPage').then((m) => ({ default: m.FluxosPage }))
 )
@@ -278,6 +281,7 @@ export function App() {
                     <Route path="/contatos" element={<RequirePage slug="leads"><ContatosPage /></RequirePage>} />
                     <Route path="/pipeline" element={<RequirePage slug="pipeline"><PipelinePage /></RequirePage>} />
                     <Route path="/funil" element={<RequirePage slug="funil"><FunilPage /></RequirePage>} />
+                    <Route path="/ofertas" element={<RequirePage slug="ofertas"><OfertasPage /></RequirePage>} />
                     <Route path="/agenda" element={<RequirePage slug="agenda"><AgendaPage /></RequirePage>} />
                     <Route path="/lembretes" element={<RequirePage slug="lembretes"><LembretesPage /></RequirePage>} />
                     <Route path="/followup" element={<RequirePage slug="followup"><FollowUpPage /></RequirePage>} />

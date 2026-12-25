@@ -6,6 +6,7 @@ export type NavigationIconName =
   | 'Users'
   | 'Kanban'
   | 'SlidersHorizontal'
+  | 'Target'
   | 'Calendar'
   | 'StickyNote'
   | 'Repeat'
@@ -83,6 +84,14 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     crmPath: '/funil',
     nextPath: '/crm/funil',
     icon: 'SlidersHorizontal',
+    group: 'PRINCIPAL',
+  },
+  {
+    slug: 'ofertas',
+    label: 'Ofertas',
+    crmPath: '/ofertas',
+    nextPath: '/crm/ofertas',
+    icon: 'Target',
     group: 'PRINCIPAL',
   },
   {

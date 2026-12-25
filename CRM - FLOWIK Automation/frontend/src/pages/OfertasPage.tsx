@@ -1,0 +1,1928 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  DndContext,
+  PointerSensor,
+  KeyboardSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import {
+  Activity,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Code2,
+  Copy,
+  CreditCard,
+  Eye,
+  FileText,
+  Filter,
+  Flame,
+  GripVertical,
+  Layers,
+  MousePointerClick,
+  PlayCircle,
+  Plus,
+  Radio,
+  RefreshCw,
+  Save,
+  Send,
+  ShoppingCart,
+  Sparkles,
+  Target,
+  Trash2,
+  TrendingDown,
+  TrendingUp,
+  UserCheck,
+  X,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { supabase } from '@/lib/supabase'
+import { useTenant } from '@/contexts/TenantContext'
+import {
+  EmptyStateCard,
+  ErrorStateCard,
+  FintechButton,
+  FintechCard,
+  PageHeader,
+  SkeletonBlock,
+  StatusBadge,
+  ToggleSwitch,
+  UnderlineTabs,
+} from '@/components/ui/fintech'
+
+interface OfferRow {
+  id: string
+  tenant_id: string
+  nome: string
+  descricao: string | null
+  dominio: string | null
+  ativo: boolean
+  tracking_key: string
+  created_at: string
+  updated_at: string
+}
+
+interface OfferStageRow {
+  id: string
+  tenant_id: string
+  offer_id: string
+  nome: string
+  cor: string
+  icone: string
+  event_name: string
+  url_match: string | null
+  ordem: number
+  is_conversao: boolean
+  created_at: string
+  updated_at: string
+}
+
+interface OfferSessionRow {
+  id: string
+  tenant_id: string
+  offer_id: string
+  visitor_id: string
+  contact_id: string | null
+  lead_nome: string | null
+  lead_email: string | null
+  lead_telefone: string | null
+  current_stage_id: string | null
+  current_stage_ordem: number
+  max_stage_ordem: number
+  reached_stage_ids: string[]
+  stage_timestamps: Record<string, string>
+  utm_source: string | null
+  utm_medium: string | null
+  utm_campaign: string | null
+  utm_content: string | null
+  utm_term: string | null
+  ad_id: string | null
+  adset_id: string | null
+  campaign_id: string | null
+  fbclid: string | null
+  referrer: string | null
+  landing_url: string | null
+  user_agent: string | null
+  first_seen_at: string
+  last_seen_at: string
+  converted_at: string | null
+}
+
+interface OfferEventRow {
+  id: string
+  tenant_id: string
+  offer_id: string
+  session_id: string
+  stage_id: string | null
+  event_name: string
+  page_url: string | null
+  created_at: string
+}
+
+interface EditableStage {
+  id: string
+  isNew?: boolean
+  nome: string
+  cor: string
+  icone: string
+  event_name: string
+  url_match: string
+  ordem: number
+  is_conversao: boolean
+}
+
+type TabId = 'funil' | 'editor' | 'instalacao'
+type PeriodFilter = '7d' | '30d' | '90d' | 'all'
+
+const STAGE_ICON_OPTIONS = [
+  { id: 'PlayCircle', label: 'Vídeo / VSL', Icon: PlayCircle },
+  { id: 'Eye', label: 'Visualização', Icon: Eye },
+  { id: 'FileText', label: 'Formulário', Icon: FileText },
+  { id: 'ShoppingCart', label: 'Checkout', Icon: ShoppingCart },
+  { id: 'CheckCircle2', label: 'Compra', Icon: CheckCircle2 },
+  { id: 'MousePointerClick', label: 'Clique', Icon: MousePointerClick },
+  { id: 'CreditCard', label: 'Pagamento', Icon: CreditCard },
+  { id: 'Flame', label: 'Interesse', Icon: Flame },
+  { id: 'Target', label: 'Meta', Icon: Target },
+  { id: 'UserCheck', label: 'Lead Qualificado', Icon: UserCheck },
+  { id: 'Sparkles', label: 'Conversão', Icon: Sparkles },
+  { id: 'Activity', label: 'Evento', Icon: Activity },
+] as const
+
+const STAGE_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> =
+  STAGE_ICON_OPTIONS.reduce(
+    (acc, item) => {
+      acc[item.id] = item.Icon
+      return acc
+    },
+    {} as Record<string, React.ComponentType<{ className?: string }>>
+  )
+
+const COLOR_PRESETS = ['#6366F1', '#3B82F6', '#06B6D4', '#F59E0B', '#EC4899', '#10B981', '#EF4444', '#8B5CF6']
+
+const DEFAULT_STAGES: Array<Omit<EditableStage, 'id' | 'isNew' | 'ordem'>> = [
+  {
+    nome: 'Viu a VSL',
+    cor: '#6366F1',
+    icone: 'PlayCircle',
+    event_name: 'view_vsl',
+    url_match: '',
+    is_conversao: false,
+  },
+  {
+    nome: 'Viu a Oferta',
+    cor: '#3B82F6',
+    icone: 'Eye',
+    event_name: 'view_offer',
+    url_match: '',
+    is_conversao: false,
+  },
+  {
+    nome: 'Preencheu o Formulário',
+    cor: '#F59E0B',
+    icone: 'FileText',
+    event_name: 'lead_form',
+    url_match: '',
+    is_conversao: false,
+  },
+  {
+    nome: 'Checkout',
+    cor: '#EC4899',
+    icone: 'ShoppingCart',
+    event_name: 'initiate_checkout',
+    url_match: '',
+    is_conversao: false,
+  },
+  {
+    nome: 'Comprou',
+    cor: '#10B981',
+    icone: 'CheckCircle2',
+    event_name: 'purchase',
+    url_match: '',
+    is_conversao: true,
+  },
+]
+
+function normalizeEventName(input: string): string {
+  return String(input || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64)
+}
+
+function generateTrackingKeyHex(): string {
+  const bytes = new Uint8Array(32)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  try {
+    return new Intl.DateTimeFormat('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(iso))
+  } catch {
+    return iso
+  }
+}
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10
+}
+
+// Untyped helper for tables introduced by migration 202612250003
+// (avoids touching the large generated database.ts file).
+function offersDb() {
+  return supabase as unknown as {
+    from: (table: string) => any
+  }
+}
+
+function SortableStageEditorCard({
+  stage,
+  index,
+  onChange,
+  onRemove,
+  canRemove,
+}: {
+  stage: EditableStage
+  index: number
+  onChange: (id: string, patch: Partial<EditableStage>) => void
+  onRemove: (id: string) => void
+  canRemove: boolean
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: stage.id,
+  })
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 30 : 'auto',
+    opacity: isDragging ? 0.92 : 1,
+  }
+  const Icon = STAGE_ICON_MAP[stage.icone] || Eye
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`rounded-2xl border bg-[var(--crm-surface)] p-4 transition-colors ${
+        isDragging
+          ? 'border-[var(--crm-accent)] shadow-lg'
+          : 'border-[var(--crm-border)] hover:border-[var(--crm-border-strong)]'
+      }`}
+    >
+      <div className="flex flex-col lg:flex-row lg:items-start gap-4">
+        <div className="flex items-center gap-2 shrink-0 pt-1">
+          <button
+            type="button"
+            {...attributes}
+            {...listeners}
+            aria-label="Reordenar etapa"
+            className="p-1.5 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-grab active:cursor-grabbing"
+          >
+            <GripVertical className="w-4 h-4" />
+          </button>
+          <span
+            className="w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0"
+            style={{ backgroundColor: stage.cor }}
+          >
+            <Icon className="w-4 h-4" />
+          </span>
+          <span className="text-[12px] font-semibold tabular-nums text-[var(--crm-text-subtle)] w-5">
+            {index + 1}
+          </span>
+        </div>
+
+        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+          <div>
+            <label className="block text-[11px] font-medium text-[var(--crm-text-subtle)] mb-1">
+              Nome da etapa
+            </label>
+            <input
+              type="text"
+              value={stage.nome}
+              onChange={(e) => onChange(stage.id, { nome: e.target.value })}
+              placeholder="Ex.: Viu a VSL"
+              className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-medium text-[var(--crm-text-subtle)] mb-1">
+              Evento gatilho (event_name)
+            </label>
+            <input
+              type="text"
+              value={stage.event_name}
+              onChange={(e) =>
+                onChange(stage.id, { event_name: e.target.value.toLowerCase().replace(/\s+/g, '_') })
+              }
+              onBlur={(e) =>
+                onChange(stage.id, {
+                  event_name: normalizeEventName(e.target.value) || `etapa_${index + 1}`,
+                })
+              }
+              placeholder="Ex.: view_vsl"
+              className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] font-mono text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-medium text-[var(--crm-text-subtle)] mb-1">
+              Match por URL (opcional)
+            </label>
+            <input
+              type="text"
+              value={stage.url_match}
+              onChange={(e) => onChange(stage.id, { url_match: e.target.value })}
+              placeholder="Ex.: /checkout"
+              className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] font-mono text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-medium text-[var(--crm-text-subtle)] mb-1">
+              Ícone
+            </label>
+            <select
+              value={stage.icone}
+              onChange={(e) => onChange(stage.id, { icone: e.target.value })}
+              className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+            >
+              {STAGE_ICON_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap lg:flex-col items-center lg:items-end justify-between gap-2 shrink-0 pt-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {COLOR_PRESETS.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                aria-label={`Cor ${hex}`}
+                onClick={() => onChange(stage.id, { cor: hex })}
+                className={`w-5 h-5 rounded-full cursor-pointer transition-transform ${
+                  stage.cor === hex
+                    ? 'scale-110 ring-2 ring-offset-2 ring-[var(--crm-text)] ring-offset-[var(--crm-surface)]'
+                    : 'hover:scale-110'
+                }`}
+                style={{ backgroundColor: hex }}
+              />
+            ))}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <label className="inline-flex items-center gap-2 text-[12px] text-[var(--crm-text-muted)] cursor-pointer select-none">
+              <ToggleSwitch
+                checked={stage.is_conversao}
+                onChange={(val) => onChange(stage.id, { is_conversao: val })}
+                label="Marcar como conversão final"
+              />
+              <span>Conversão</span>
+            </label>
+            <button
+              type="button"
+              disabled={!canRemove}
+              onClick={() => onRemove(stage.id)}
+              title={canRemove ? 'Remover etapa' : 'Mantenha ao menos 1 etapa'}
+              className="p-1.5 rounded-lg text-[var(--crm-danger-text)] hover:bg-[var(--crm-danger-soft)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function OfertasPage() {
+  const { currentTenant } = useTenant()
+  const tenantId = currentTenant?.id
+
+  const [offers, setOffers] = useState<OfferRow[]>([])
+  const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null)
+  const [stages, setStages] = useState<OfferStageRow[]>([])
+  const [editableStages, setEditableStages] = useState<EditableStage[]>([])
+  const [sessions, setSessions] = useState<OfferSessionRow[]>([])
+  const [loadingOffers, setLoadingOffers] = useState(true)
+  const [loadingDetails, setLoadingDetails] = useState(false)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+
+  const [activeTab, setActiveTab] = useState<TabId>('funil')
+  const [period, setPeriod] = useState<PeriodFilter>('30d')
+  const [stageFilterId, setStageFilterId] = useState<string | null>(null)
+  const [adFilterKey, setAdFilterKey] = useState<string | null>(null)
+  const [realtimeLive, setRealtimeLive] = useState(false)
+
+  const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null)
+  const [sessionEventsMap, setSessionEventsMap] = useState<Record<string, OfferEventRow[]>>({})
+  const [loadingSessionEvents, setLoadingSessionEvents] = useState<string | null>(null)
+
+  const [savingStages, setSavingStages] = useState(false)
+  const [sendingTest, setSendingTest] = useState(false)
+  const [rotatingKey, setRotatingKey] = useState(false)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  const [offerModalOpen, setOfferModalOpen] = useState(false)
+  const [editingOffer, setEditingOffer] = useState<OfferRow | null>(null)
+  const [formNome, setFormNome] = useState('')
+  const [formDescricao, setFormDescricao] = useState('')
+  const [formDominio, setFormDominio] = useState('')
+  const [savingOffer, setSavingOffer] = useState(false)
+
+  const reloadTimerRef = useRef<number | null>(null)
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  )
+
+  const selectedOffer = useMemo(
+    () => offers.find((o) => o.id === selectedOfferId) || null,
+    [offers, selectedOfferId]
+  )
+
+  const loadOffers = useCallback(async () => {
+    if (!tenantId) {
+      setLoadingOffers(false)
+      return
+    }
+    setLoadingOffers(true)
+    setErrorMsg(null)
+    try {
+      const { data, error } = await offersDb()
+        .from('offers')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .order('created_at', { ascending: false })
+
+      if (error) throw error
+      const rows = (data || []) as OfferRow[]
+      setOffers(rows)
+      setSelectedOfferId((prev) => {
+        if (prev && rows.some((r) => r.id === prev)) return prev
+        return rows[0]?.id || null
+      })
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao carregar ofertas.')
+    } finally {
+      setLoadingOffers(false)
+    }
+  }, [tenantId])
+
+  const loadOfferDetails = useCallback(
+    async (offerId: string, silent = false) => {
+      if (!tenantId || !offerId) return
+      if (!silent) setLoadingDetails(true)
+      try {
+        let sessionsQuery = offersDb()
+          .from('offer_sessions')
+          .select('*')
+          .eq('tenant_id', tenantId)
+          .eq('offer_id', offerId)
+          .order('last_seen_at', { ascending: false })
+          .limit(500)
+
+        if (period !== 'all') {
+          const days = period === '7d' ? 7 : period === '30d' ? 30 : 90
+          const sinceIso = new Date(Date.now() - days * 86400000).toISOString()
+          sessionsQuery = sessionsQuery.gte('last_seen_at', sinceIso)
+        }
+
+        const [stagesRes, sessionsRes] = await Promise.all([
+          offersDb()
+            .from('offer_stages')
+            .select('*')
+            .eq('tenant_id', tenantId)
+            .eq('offer_id', offerId)
+            .order('ordem', { ascending: true }),
+          sessionsQuery,
+        ])
+
+        if (stagesRes.error) throw stagesRes.error
+        if (sessionsRes.error) throw sessionsRes.error
+
+        const stageRows = (stagesRes.data || []) as OfferStageRow[]
+        setStages(stageRows)
+        if (!silent) {
+          setEditableStages(
+            stageRows.map((s) => ({
+              id: s.id,
+              nome: s.nome,
+              cor: s.cor,
+              icone: s.icone,
+              event_name: s.event_name,
+              url_match: s.url_match || '',
+              ordem: s.ordem,
+              is_conversao: s.is_conversao,
+            }))
+          )
+        }
+        setSessions((sessionsRes.data || []) as OfferSessionRow[])
+      } catch (err) {
+        if (!silent) {
+          toast.error(err instanceof Error ? err.message : 'Erro ao carregar dados do funil.')
+        }
+      } finally {
+        if (!silent) setLoadingDetails(false)
+      }
+    },
+    [tenantId, period]
+  )
+
+  useEffect(() => {
+    void loadOffers()
+  }, [loadOffers])
+
+  useEffect(() => {
+    if (!selectedOfferId) {
+      setStages([])
+      setEditableStages([])
+      setSessions([])
+      return
+    }
+    setStageFilterId(null)
+    setAdFilterKey(null)
+    setExpandedSessionId(null)
+    void loadOfferDetails(selectedOfferId)
+  }, [selectedOfferId, loadOfferDetails])
+
+  // Supabase Realtime subscription for live funnel monitoring
+  useEffect(() => {
+    if (!tenantId || !selectedOfferId) {
+      setRealtimeLive(false)
+      return
+    }
+
+    const scheduleReload = () => {
+      if (reloadTimerRef.current !== null) {
+        window.clearTimeout(reloadTimerRef.current)
+      }
+      reloadTimerRef.current = window.setTimeout(() => {
+        void loadOfferDetails(selectedOfferId, true)
+      }, 350)
+    }
+
+    const channel = supabase
+      .channel(`offers-live-${selectedOfferId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'offer_sessions',
+          filter: `offer_id=eq.${selectedOfferId}`,
+        },
+        () => scheduleReload()
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'offer_events',
+          filter: `offer_id=eq.${selectedOfferId}`,
+        },
+        (payload) => {
+          scheduleReload()
+          const row = payload.new as OfferEventRow | undefined
+          if (row?.session_id && expandedSessionId === row.session_id) {
+            setSessionEventsMap((prev) => ({
+              ...prev,
+              [row.session_id]: [...(prev[row.session_id] || []), row],
+            }))
+          }
+        }
+      )
+      .subscribe((status) => {
+        setRealtimeLive(status === 'SUBSCRIBED')
+      })
+
+    return () => {
+      if (reloadTimerRef.current !== null) {
+        window.clearTimeout(reloadTimerRef.current)
+        reloadTimerRef.current = null
+      }
+      setRealtimeLive(false)
+      void supabase.removeChannel(channel)
+    }
+  }, [tenantId, selectedOfferId, loadOfferDetails, expandedSessionId])
+
+  const metrics = useMemo(() => {
+    const ordered = [...stages].sort((a, b) => a.ordem - b.ordem)
+    const conversionIds = new Set(ordered.filter((s) => s.is_conversao).map((s) => s.id))
+    const reachedMap = new Map<string, number>()
+    const currentMap = new Map<string, number>()
+    for (const s of ordered) {
+      reachedMap.set(s.id, 0)
+      currentMap.set(s.id, 0)
+    }
+
+    let totalConversions = 0
+    const adMap = new Map<
+      string,
+      {
+        key: string
+        campaign: string
+        adset: string
+        ad: string
+        utmSource: string
+        sessions: number
+        conversions: number
+      }
+    >()
+
+    for (const session of sessions) {
+      const reachedSet = new Set(session.reached_stage_ids || [])
+      if (session.current_stage_id) {
+        reachedSet.add(session.current_stage_id)
+        currentMap.set(
+          session.current_stage_id,
+          (currentMap.get(session.current_stage_id) || 0) + 1
+        )
+      }
+      for (const sid of reachedSet) {
+        if (reachedMap.has(sid)) {
+          reachedMap.set(sid, (reachedMap.get(sid) || 0) + 1)
+        }
+      }
+      const isConverted =
+        Boolean(session.converted_at) || Array.from(reachedSet).some((id) => conversionIds.has(id))
+      if (isConverted) totalConversions += 1
+
+      const campaign = (session.campaign_id || session.utm_campaign || 'Sem campanha').trim()
+      const adset = (session.adset_id || session.utm_term || 'Sem conjunto').trim()
+      const ad = (session.ad_id || session.utm_content || 'Sem anúncio').trim()
+      const utmSource = (session.utm_source || 'direto').trim()
+      const key = `${campaign}||${adset}||${ad}`
+      const existing = adMap.get(key)
+      if (existing) {
+        existing.sessions += 1
+        if (isConverted) existing.conversions += 1
+      } else {
+        adMap.set(key, {
+          key,
+          campaign,
+          adset,
+          ad,
+          utmSource,
+          sessions: 1,
+          conversions: isConverted ? 1 : 0,
+        })
+      }
+    }
+
+    const firstCount = ordered.length > 0 ? reachedMap.get(ordered[0].id) || 0 : 0
+    const baseline = firstCount > 0 ? firstCount : sessions.length
+
+    const stageMetrics = ordered.map((stage, idx) => {
+      const reachedCount = reachedMap.get(stage.id) || 0
+      const currentCount = currentMap.get(stage.id) || 0
+      if (idx === 0) {
+        return {
+          stage,
+          reachedCount,
+          currentCount,
+          advanceRate: reachedCount > 0 ? 100 : 0,
+          dropoffCount: 0,
+          dropoffRate: 0,
+          overallRate: baseline > 0 ? round1((reachedCount / baseline) * 100) : 0,
+        }
+      }
+      const prevReached = reachedMap.get(ordered[idx - 1].id) || 0
+      const advanceRate = prevReached > 0 ? round1((reachedCount / prevReached) * 100) : 0
+      const dropoffCount = Math.max(0, prevReached - reachedCount)
+      const dropoffRate = prevReached > 0 ? round1((dropoffCount / prevReached) * 100) : 0
+      const overallRate = baseline > 0 ? round1((reachedCount / baseline) * 100) : 0
+      return {
+        stage,
+        reachedCount,
+        currentCount,
+        advanceRate,
+        dropoffCount,
+        dropoffRate,
+        overallRate,
+      }
+    })
+
+    const attribution = Array.from(adMap.values())
+      .map((r) => ({
+        ...r,
+        conversionRate: r.sessions > 0 ? round1((r.conversions / r.sessions) * 100) : 0,
+      }))
+      .sort((a, b) => b.sessions - a.sessions || b.conversions - a.conversions)
+
+    return {
+      stageMetrics,
+      totalSessions: sessions.length,
+      totalConversions,
+      overallConversionRate:
+        sessions.length > 0 ? round1((totalConversions / sessions.length) * 100) : 0,
+      attribution,
+    }
+  }, [stages, sessions])
+
+  const filteredSessions = useMemo(() => {
+    return sessions.filter((s) => {
+      if (stageFilterId) {
+        const inStage =
+          s.current_stage_id === stageFilterId || (s.reached_stage_ids || []).includes(stageFilterId)
+        if (!inStage) return false
+      }
+      if (adFilterKey) {
+        const campaign = (s.campaign_id || s.utm_campaign || 'Sem campanha').trim()
+        const adset = (s.adset_id || s.utm_term || 'Sem conjunto').trim()
+        const ad = (s.ad_id || s.utm_content || 'Sem anúncio').trim()
+        if (`${campaign}||${adset}||${ad}` !== adFilterKey) return false
+      }
+      return true
+    })
+  }, [sessions, stageFilterId, adFilterKey])
+
+  const stageById = useMemo(() => {
+    const map = new Map<string, OfferStageRow>()
+    for (const s of stages) map.set(s.id, s)
+    return map
+  }, [stages])
+
+  const handleCopy = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopiedId(id)
+      toast.success('Copiado para a área de transferência!')
+      window.setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2000)
+    } catch {
+      toast.error('Não foi possível copiar.')
+    }
+  }
+
+  const openCreateOfferModal = () => {
+    setEditingOffer(null)
+    setFormNome('')
+    setFormDescricao('')
+    setFormDominio('')
+    setOfferModalOpen(true)
+  }
+
+  const openEditOfferModal = (offer: OfferRow) => {
+    setEditingOffer(offer)
+    setFormNome(offer.nome)
+    setFormDescricao(offer.descricao || '')
+    setFormDominio(offer.dominio || '')
+    setOfferModalOpen(true)
+  }
+
+  const handleSaveOffer = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!tenantId) return
+    const nome = formNome.trim()
+    if (!nome) {
+      toast.error('Informe o nome da oferta.')
+      return
+    }
+    setSavingOffer(true)
+    try {
+      if (editingOffer) {
+        const { error } = await offersDb()
+          .from('offers')
+          .update({
+            nome,
+            descricao: formDescricao.trim() || null,
+            dominio: formDominio.trim() || null,
+          })
+          .eq('id', editingOffer.id)
+          .eq('tenant_id', tenantId)
+        if (error) throw error
+        toast.success('Oferta atualizada.')
+        setOfferModalOpen(false)
+        await loadOffers()
+      } else {
+        const { data: created, error } = await offersDb()
+          .from('offers')
+          .insert({
+            tenant_id: tenantId,
+            nome,
+            descricao: formDescricao.trim() || null,
+            dominio: formDominio.trim() || null,
+            ativo: true,
+          })
+          .select('*')
+          .single()
+
+        if (error || !created) throw error || new Error('Falha ao criar oferta.')
+        const offerRow = created as OfferRow
+
+        const defaultRows = DEFAULT_STAGES.map((st, idx) => ({
+          tenant_id: tenantId,
+          offer_id: offerRow.id,
+          nome: st.nome,
+          cor: st.cor,
+          icone: st.icone,
+          event_name: st.event_name,
+          url_match: st.url_match || null,
+          ordem: idx,
+          is_conversao: st.is_conversao,
+        }))
+
+        const { error: stageErr } = await offersDb().from('offer_stages').insert(defaultRows)
+        if (stageErr) throw stageErr
+
+        toast.success('Oferta criada com 5 etapas iniciais!')
+        setOfferModalOpen(false)
+        setSelectedOfferId(offerRow.id)
+        await loadOffers()
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao salvar oferta.')
+    } finally {
+      setSavingOffer(false)
+    }
+  }
+
+  const handleDeleteOffer = async (offer: OfferRow) => {
+    if (!tenantId) return
+    if (!window.confirm(`Excluir a oferta "${offer.nome}" e todo o histórico de sessões/eventos?`)) {
+      return
+    }
+    try {
+      const { error } = await offersDb()
+        .from('offers')
+        .delete()
+        .eq('id', offer.id)
+        .eq('tenant_id', tenantId)
+      if (error) throw error
+      toast.success('Oferta removida.')
+      await loadOffers()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao excluir oferta.')
+    }
+  }
+
+  const handleStageDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    setEditableStages((prev) => {
+      const oldIdx = prev.findIndex((item) => item.id === active.id)
+      const newIdx = prev.findIndex((item) => item.id === over.id)
+      if (oldIdx < 0 || newIdx < 0) return prev
+      return arrayMove(prev, oldIdx, newIdx).map((item, idx) => ({ ...item, ordem: idx }))
+    })
+  }
+
+  const handleUpdateEditableStage = (id: string, patch: Partial<EditableStage>) => {
+    setEditableStages((prev) => prev.map((st) => (st.id === id ? { ...st, ...patch } : st)))
+  }
+
+  const handleAddStage = () => {
+    const idx = editableStages.length
+    const tempId = `new-${crypto.randomUUID()}`
+    setEditableStages((prev) => [
+      ...prev,
+      {
+        id: tempId,
+        isNew: true,
+        nome: `Etapa ${idx + 1}`,
+        cor: COLOR_PRESETS[idx % COLOR_PRESETS.length],
+        icone: 'Activity',
+        event_name: `etapa_${idx + 1}`,
+        url_match: '',
+        ordem: idx,
+        is_conversao: false,
+      },
+    ])
+  }
+
+  const handleRemoveEditableStage = (id: string) => {
+    if (editableStages.length <= 1) return
+    setEditableStages((prev) => prev.filter((s) => s.id !== id).map((s, idx) => ({ ...s, ordem: idx })))
+  }
+
+  const handleSaveStages = async () => {
+    if (!tenantId || !selectedOfferId) return
+    const normalized = editableStages.map((s, idx) => ({
+      ...s,
+      nome: s.nome.trim() || `Etapa ${idx + 1}`,
+      event_name: normalizeEventName(s.event_name) || `etapa_${idx + 1}`,
+      ordem: idx,
+    }))
+
+    const seenEvents = new Set<string>()
+    for (const s of normalized) {
+      if (seenEvents.has(s.event_name)) {
+        toast.error(`Evento duplicado: "${s.event_name}". Cada etapa precisa de um event_name único.`)
+        return
+      }
+      seenEvents.add(s.event_name)
+    }
+
+    setSavingStages(true)
+    try {
+      const existingIds = new Set(stages.map((s) => s.id))
+      const keepIds = new Set(normalized.filter((s) => !s.isNew).map((s) => s.id))
+      const toDelete = Array.from(existingIds).filter((id) => !keepIds.has(id))
+
+      if (toDelete.length > 0) {
+        const { error: delErr } = await offersDb()
+          .from('offer_stages')
+          .delete()
+          .in('id', toDelete)
+          .eq('tenant_id', tenantId)
+        if (delErr) throw delErr
+      }
+
+      for (const s of normalized) {
+        if (s.isNew) {
+          const { error: insErr } = await offersDb().from('offer_stages').insert({
+            tenant_id: tenantId,
+            offer_id: selectedOfferId,
+            nome: s.nome,
+            cor: s.cor,
+            icone: s.icone,
+            event_name: s.event_name,
+            url_match: s.url_match.trim() || null,
+            ordem: s.ordem,
+            is_conversao: s.is_conversao,
+          })
+          if (insErr) throw insErr
+        } else {
+          const { error: updErr } = await offersDb()
+            .from('offer_stages')
+            .update({
+              nome: s.nome,
+              cor: s.cor,
+              icone: s.icone,
+              event_name: s.event_name,
+              url_match: s.url_match.trim() || null,
+              ordem: s.ordem,
+              is_conversao: s.is_conversao,
+            })
+            .eq('id', s.id)
+            .eq('tenant_id', tenantId)
+          if (updErr) throw updErr
+        }
+      }
+
+      toast.success('Etapas do funil salvas com sucesso!')
+      await loadOfferDetails(selectedOfferId)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao salvar etapas.')
+    } finally {
+      setSavingStages(false)
+    }
+  }
+
+  const handleToggleSessionExpand = async (sessionId: string) => {
+    if (expandedSessionId === sessionId) {
+      setExpandedSessionId(null)
+      return
+    }
+    setExpandedSessionId(sessionId)
+    if (!tenantId || sessionEventsMap[sessionId]) return
+    setLoadingSessionEvents(sessionId)
+    try {
+      const { data, error } = await offersDb()
+        .from('offer_events')
+        .select('id, tenant_id, offer_id, session_id, stage_id, event_name, page_url, created_at')
+        .eq('tenant_id', tenantId)
+        .eq('session_id', sessionId)
+        .order('created_at', { ascending: true })
+      if (error) throw error
+      setSessionEventsMap((prev) => ({
+        ...prev,
+        [sessionId]: (data || []) as OfferEventRow[],
+      }))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao carregar eventos da sessão.')
+    } finally {
+      setLoadingSessionEvents(null)
+    }
+  }
+
+  const handleSendTestEvent = async () => {
+    if (!selectedOffer) return
+    const firstStageEvent = stages[0]?.event_name || 'view_vsl'
+    setSendingTest(true)
+    try {
+      const res = await fetch('/api/offers/events', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-offer-key': selectedOffer.tracking_key,
+        },
+        body: JSON.stringify({
+          visitor_id: `teste_${Date.now().toString(36)}`,
+          event_name: firstStageEvent,
+          page_url: selectedOffer.dominio
+            ? `https://${selectedOffer.dominio.replace(/^https?:\/\//, '')}`
+            : window.location.origin,
+          utm_source: 'meta',
+          utm_medium: 'paid_social',
+          utm_campaign: 'campanha_teste_flowik',
+          utm_content: 'criativo_01',
+          ad_id: 'TEST_AD_001',
+          campaign_id: 'TEST_CAMP_001',
+          lead_nome: 'Lead Teste (Pixel)',
+          properties: { origem: 'painel_ofertas_teste' },
+        }),
+      })
+      const json = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) {
+        throw new Error(json.error || `HTTP ${res.status}`)
+      }
+      toast.success(`Evento "${firstStageEvent}" enviado com sucesso!`)
+      await loadOfferDetails(selectedOffer.id)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao enviar evento de teste.')
+    } finally {
+      setSendingTest(false)
+    }
+  }
+
+  const handleRotateKey = async () => {
+    if (!tenantId || !selectedOffer) return
+    if (
+      !window.confirm(
+        'Rotacionar a chave de rastreamento invalidará imediatamente o pixel/webhook atual. Deseja continuar?'
+      )
+    ) {
+      return
+    }
+    setRotatingKey(true)
+    try {
+      const nextKey = generateTrackingKeyHex()
+      const { error } = await offersDb()
+        .from('offers')
+        .update({ tracking_key: nextKey })
+        .eq('id', selectedOffer.id)
+        .eq('tenant_id', tenantId)
+      if (error) throw error
+      setOffers((prev) =>
+        prev.map((o) => (o.id === selectedOffer.id ? { ...o, tracking_key: nextKey } : o))
+      )
+      toast.success('Nova chave gerada! Atualize o script nas suas páginas.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao rotacionar chave.')
+    } finally {
+      setRotatingKey(false)
+    }
+  }
+
+  const baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://flowik.online'
+  const pixelSnippet = selectedOffer
+    ? `<script async src="${baseOrigin}/api/offers/pixel.js?key=${selectedOffer.tracking_key}"></script>`
+    : ''
+  const customTrackSnippet = `// Disparar uma etapa do funil
+window.flowikTrack('view_vsl');
+window.flowikTrack('initiate_checkout');
+
+// Identificar lead (ex.: ao enviar formulário)
+window.flowikIdentify({
+  nome: 'Maria Silva',
+  email: 'maria@exemplo.com',
+  telefone: '5511999999999'
+});`
+  const webhookSnippet = selectedOffer
+    ? `curl -X POST "${baseOrigin}/api/offers/events" \\
+  -H "Content-Type: application/json" \\
+  -H "x-offer-key: ${selectedOffer.tracking_key}" \\
+  -d '{
+    "visitor_id": "cliente_123",
+    "event_name": "purchase",
+    "utm_source": "meta",
+    "utm_campaign": "black_friday",
+    "ad_id": "120208123456",
+    "campaign_id": "120208000001",
+    "fbclid": "IwAR...",
+    "lead_nome": "João Souza",
+    "lead_email": "joao@exemplo.com",
+    "lead_telefone": "5511988887777"
+  }'`
+    : ''
+
+  if (loadingOffers) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title="Ofertas" subtitle="Rastreamento de funil e atribuição Meta Ads em tempo real" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <SkeletonBlock className="h-28 rounded-2xl" />
+          <SkeletonBlock className="h-28 rounded-2xl" />
+          <SkeletonBlock className="h-28 rounded-2xl" />
+        </div>
+        <SkeletonBlock className="h-64 rounded-2xl" />
+      </div>
+    )
+  }
+
+  if (errorMsg) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title="Ofertas" subtitle="Rastreamento de funil e atribuição Meta Ads em tempo real" />
+        <ErrorStateCard description={errorMsg} onRetry={() => void loadOffers()} />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Ofertas"
+        subtitle="Rastreie campanhas do Meta Ads ponta a ponta, visualize drop-off em tempo real e edite etapas sem código."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedOffer && (
+              <StatusBadge tone={realtimeLive ? 'success' : 'neutral'} dot>
+                {realtimeLive ? 'Tempo real ativo' : 'Reconectando'}
+              </StatusBadge>
+            )}
+            <FintechButton variant="primary" size="md" onClick={openCreateOfferModal}>
+              <Plus className="w-4 h-4" />
+              Nova Oferta
+            </FintechButton>
+          </div>
+        }
+      />
+
+      {offers.length === 0 ? (
+        <EmptyStateCard
+          icon={Target}
+          title="Nenhuma oferta criada ainda"
+          description="Crie sua primeira oferta para gerar um pixel exclusivo, acompanhar cada clique vindo do Meta Ads e medir exatamente onde os leads avançam ou abandonam seu funil."
+          action={
+            <FintechButton variant="primary" onClick={openCreateOfferModal}>
+              <Plus className="w-4 h-4" />
+              Criar primeira oferta
+            </FintechButton>
+          }
+        />
+      ) : (
+        <>
+          {/* Offer Selector Bar */}
+          <FintechCard padding="p-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex items-center gap-2 flex-wrap">
+                {offers.map((offer) => {
+                  const active = offer.id === selectedOfferId
+                  return (
+                    <button
+                      key={offer.id}
+                      type="button"
+                      onClick={() => setSelectedOfferId(offer.id)}
+                      className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-[13px] font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] border-transparent'
+                          : 'bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] border-[var(--crm-border)] hover:text-[var(--crm-text)] hover:border-[var(--crm-border-strong)]'
+                      }`}
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      <span>{offer.nome}</span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              {selectedOffer && (
+                <div className="flex items-center gap-2 flex-wrap">
+                  <select
+                    value={period}
+                    onChange={(e) => setPeriod(e.target.value as PeriodFilter)}
+                    className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-1.5 text-[12px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+                  >
+                    <option value="7d">Últimos 7 dias</option>
+                    <option value="30d">Últimos 30 dias</option>
+                    <option value="90d">Últimos 90 dias</option>
+                    <option value="all">Todo o período</option>
+                  </select>
+                  <FintechButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void loadOfferDetails(selectedOffer.id)}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Atualizar
+                  </FintechButton>
+                  <FintechButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => openEditOfferModal(selectedOffer)}
+                  >
+                    Editar
+                  </FintechButton>
+                  <FintechButton
+                    variant="dangerOutline"
+                    size="sm"
+                    onClick={() => void handleDeleteOffer(selectedOffer)}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </FintechButton>
+                </div>
+              )}
+            </div>
+          </FintechCard>
+
+          {selectedOffer && (
+            <>
+              <UnderlineTabs
+                activeId={activeTab}
+                onChange={(id) => setActiveTab(id as TabId)}
+                tabs={[
+                  { id: 'funil', label: 'Funil em Tempo Real', count: metrics.totalSessions },
+                  { id: 'editor', label: 'Editor de Etapas (No-Code)', count: editableStages.length },
+                  { id: 'instalacao', label: 'Instalação (Pixel & Webhook)' },
+                ]}
+              />
+
+              {activeTab === 'funil' && (
+                <div className="space-y-6">
+                  {/* KPI Summary */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <FintechCard>
+                      <p className="text-[12px] font-medium text-[var(--crm-text-subtle)]">
+                        Sessões / Visitantes únicos
+                      </p>
+                      <p className="mt-2 text-[28px] font-semibold tracking-tight tabular-nums text-[var(--crm-text)]">
+                        {metrics.totalSessions.toLocaleString('pt-BR')}
+                      </p>
+                      <p className="mt-1 text-[12px] text-[var(--crm-text-muted)]">
+                        Atribuídas a esta oferta no período selecionado
+                      </p>
+                    </FintechCard>
+
+                    <FintechCard>
+                      <p className="text-[12px] font-medium text-[var(--crm-text-subtle)]">
+                        Conversões finais
+                      </p>
+                      <p className="mt-2 text-[28px] font-semibold tracking-tight tabular-nums text-[var(--crm-success-text)]">
+                        {metrics.totalConversions.toLocaleString('pt-BR')}
+                      </p>
+                      <p className="mt-1 text-[12px] text-[var(--crm-text-muted)]">
+                        Leads que atingiram etapa marcada como conversão
+                      </p>
+                    </FintechCard>
+
+                    <FintechCard>
+                      <p className="text-[12px] font-medium text-[var(--crm-text-subtle)]">
+                        Taxa de conversão global
+                      </p>
+                      <p className="mt-2 text-[28px] font-semibold tracking-tight tabular-nums text-[var(--crm-text)]">
+                        {metrics.overallConversionRate.toFixed(1)}%
+                      </p>
+                      <p className="mt-1 text-[12px] text-[var(--crm-text-muted)]">
+                        De todos os visitantes únicos rastreados
+                      </p>
+                    </FintechCard>
+                  </div>
+
+                  {/* Interactive Funnel Timeline */}
+                  <FintechCard className="space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                          Linha do tempo do funil
+                        </h2>
+                        <p className="text-[12px] text-[var(--crm-text-muted)]">
+                          Clique em qualquer etapa para filtrar os leads abaixo.
+                        </p>
+                      </div>
+                      {(stageFilterId || adFilterKey) && (
+                        <FintechButton
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setStageFilterId(null)
+                            setAdFilterKey(null)
+                          }}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Limpar filtros
+                        </FintechButton>
+                      )}
+                    </div>
+
+                    {loadingDetails ? (
+                      <SkeletonBlock className="h-44 rounded-xl" />
+                    ) : metrics.stageMetrics.length === 0 ? (
+                      <div className="text-center py-8 text-[13px] text-[var(--crm-text-muted)]">
+                        Nenhuma etapa configurada. Use a aba &quot;Editor de Etapas (No-Code)&quot;.
+                      </div>
+                    ) : (
+                      <div className="flex items-stretch gap-3 overflow-x-auto pb-2">
+                        {metrics.stageMetrics.map((item, idx) => {
+                          const Icon = STAGE_ICON_MAP[item.stage.icone] || Eye
+                          const selected = stageFilterId === item.stage.id
+                          return (
+                            <React.Fragment key={item.stage.id}>
+                              {idx > 0 && (
+                                <div className="flex flex-col items-center justify-center shrink-0 min-w-[74px] px-1">
+                                  <div className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold bg-[var(--crm-success-soft)] text-[var(--crm-success-text)] tabular-nums">
+                                    <TrendingUp className="w-3 h-3" />
+                                    {item.advanceRate}%
+                                  </div>
+                                  <ArrowRight className="w-4 h-4 my-1.5 text-[var(--crm-text-subtle)]" />
+                                  <div className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium bg-[var(--crm-danger-soft)] text-[var(--crm-danger-text)] tabular-nums">
+                                    <TrendingDown className="w-3 h-3" />
+                                    -{item.dropoffRate}%
+                                  </div>
+                                </div>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setStageFilterId((prev) =>
+                                    prev === item.stage.id ? null : item.stage.id
+                                  )
+                                }
+                                className={`min-w-[205px] flex-1 text-left rounded-2xl border p-4 transition-all cursor-pointer ${
+                                  selected
+                                    ? 'border-[var(--crm-accent)] bg-[var(--crm-surface-2)] ring-2 ring-[var(--crm-accent)]/25'
+                                    : 'border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 hover:border-[var(--crm-border-strong)]'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2 mb-3">
+                                  <span
+                                    className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0"
+                                    style={{ backgroundColor: item.stage.cor }}
+                                  >
+                                    <Icon className="w-4 h-4" />
+                                  </span>
+                                  {item.stage.is_conversao && (
+                                    <StatusBadge tone="success">Conversão</StatusBadge>
+                                  )}
+                                </div>
+                                <p className="text-[13px] font-semibold text-[var(--crm-text)] truncate">
+                                  {item.stage.nome}
+                                </p>
+                                <p className="text-[11px] font-mono text-[var(--crm-text-subtle)] truncate">
+                                  {item.stage.event_name}
+                                </p>
+                                <div className="mt-3 pt-3 border-t border-[var(--crm-border)] flex items-end justify-between gap-2">
+                                  <div>
+                                    <p className="text-[24px] leading-none font-semibold tabular-nums text-[var(--crm-text)]">
+                                      {item.reachedCount.toLocaleString('pt-BR')}
+                                    </p>
+                                    <p className="mt-1 text-[11px] text-[var(--crm-text-muted)]">
+                                      atingiram ({item.overallRate}%)
+                                    </p>
+                                  </div>
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-lg bg-[var(--crm-surface)] border border-[var(--crm-border)] text-[var(--crm-text-muted)] tabular-nums">
+                                    <Radio className="w-3 h-3 text-[var(--crm-success)]" />
+                                    {item.currentCount} aqui
+                                  </span>
+                                </div>
+                              </button>
+                            </React.Fragment>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </FintechCard>
+
+                  {/* Empty events onboarding guide */}
+                  {!loadingDetails && sessions.length === 0 ? (
+                    <EmptyStateCard
+                      icon={Code2}
+                      title="Nenhum evento recebido para esta oferta ainda"
+                      description="Instale o snippet do pixel na sua página de vendas/VSL ou envie um evento de teste para ver o funil ganhando vida em tempo real."
+                      action={
+                        <div className="flex flex-wrap justify-center gap-2">
+                          <FintechButton
+                            variant="primary"
+                            onClick={() => setActiveTab('instalacao')}
+                          >
+                            Ver instruções de instalação
+                          </FintechButton>
+                          <FintechButton
+                            variant="secondary"
+                            loading={sendingTest}
+                            onClick={() => void handleSendTestEvent()}
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            Enviar evento de teste
+                          </FintechButton>
+                        </div>
+                      }
+                    />
+                  ) : (
+                    <>
+                      {/* Meta Ads Attribution Breakdown */}
+                      <FintechCard className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                              Atribuição por Campanha / Anúncio
+                            </h2>
+                            <p className="text-[12px] text-[var(--crm-text-muted)]">
+                              Clique em uma linha para filtrar os leads daquele criativo.
+                            </p>
+                          </div>
+                          {adFilterKey && (
+                            <StatusBadge tone="info">
+                              <Filter className="w-3 h-3" /> Filtro de anúncio ativo
+                            </StatusBadge>
+                          )}
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse text-[13px]">
+                            <thead>
+                              <tr className="border-b border-[var(--crm-border)] text-[11px] uppercase tracking-wider text-[var(--crm-text-subtle)]">
+                                <th className="py-2.5 pr-4 font-medium">Campanha</th>
+                                <th className="py-2.5 px-3 font-medium">Conjunto / Termo</th>
+                                <th className="py-2.5 px-3 font-medium">Anúncio / Criativo</th>
+                                <th className="py-2.5 px-3 font-medium">Fonte</th>
+                                <th className="py-2.5 px-3 font-medium text-right">Sessões</th>
+                                <th className="py-2.5 px-3 font-medium text-right">Conversões</th>
+                                <th className="py-2.5 pl-3 font-medium text-right">Taxa</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {metrics.attribution.map((row) => {
+                                const selected = adFilterKey === row.key
+                                return (
+                                  <tr
+                                    key={row.key}
+                                    onClick={() =>
+                                      setAdFilterKey((prev) => (prev === row.key ? null : row.key))
+                                    }
+                                    className={`border-b border-[var(--crm-border)]/60 cursor-pointer transition-colors ${
+                                      selected
+                                        ? 'bg-[var(--crm-accent)]/10'
+                                        : 'hover:bg-[var(--crm-surface-2)]'
+                                    }`}
+                                  >
+                                    <td className="py-2.5 pr-4 font-medium text-[var(--crm-text)]">
+                                      {row.campaign}
+                                    </td>
+                                    <td className="py-2.5 px-3 text-[var(--crm-text-muted)]">
+                                      {row.adset}
+                                    </td>
+                                    <td className="py-2.5 px-3 text-[var(--crm-text-muted)]">
+                                      {row.ad}
+                                    </td>
+                                    <td className="py-2.5 px-3">
+                                      <StatusBadge tone="neutral">{row.utmSource}</StatusBadge>
+                                    </td>
+                                    <td className="py-2.5 px-3 text-right tabular-nums text-[var(--crm-text)]">
+                                      {row.sessions}
+                                    </td>
+                                    <td className="py-2.5 px-3 text-right tabular-nums text-[var(--crm-success-text)] font-medium">
+                                      {row.conversions}
+                                    </td>
+                                    <td className="py-2.5 pl-3 text-right tabular-nums font-semibold text-[var(--crm-text)]">
+                                      {row.conversionRate.toFixed(1)}%
+                                    </td>
+                                  </tr>
+                                )
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </FintechCard>
+
+                      {/* Real-time Leads Table */}
+                      <FintechCard className="space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div>
+                            <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                              Leads e sessões em tempo real ({filteredSessions.length})
+                            </h2>
+                            <p className="text-[12px] text-[var(--crm-text-muted)]">
+                              Clique em uma sessão para expandir o histórico completo de eventos e timestamps.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse text-[13px]">
+                            <thead>
+                              <tr className="border-b border-[var(--crm-border)] text-[11px] uppercase tracking-wider text-[var(--crm-text-subtle)]">
+                                <th className="py-2.5 pr-3 w-8" />
+                                <th className="py-2.5 pr-4 font-medium">Lead / Visitante</th>
+                                <th className="py-2.5 px-3 font-medium">Etapa atual</th>
+                                <th className="py-2.5 px-3 font-medium">Origem / Anúncio</th>
+                                <th className="py-2.5 px-3 font-medium">Contato</th>
+                                <th className="py-2.5 pl-3 font-medium text-right">Último evento</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filteredSessions.map((session) => {
+                                const stage = session.current_stage_id
+                                  ? stageById.get(session.current_stage_id)
+                                  : undefined
+                                const expanded = expandedSessionId === session.id
+                                const evs = sessionEventsMap[session.id] || []
+                                return (
+                                  <React.Fragment key={session.id}>
+                                    <tr
+                                      onClick={() => void handleToggleSessionExpand(session.id)}
+                                      className="border-b border-[var(--crm-border)]/60 hover:bg-[var(--crm-surface-2)] cursor-pointer transition-colors"
+                                    >
+                                      <td className="py-3 pr-2 text-[var(--crm-text-subtle)]">
+                                        {expanded ? (
+                                          <ChevronDown className="w-4 h-4" />
+                                        ) : (
+                                          <ChevronRight className="w-4 h-4" />
+                                        )}
+                                      </td>
+                                      <td className="py-3 pr-4">
+                                        <p className="font-medium text-[var(--crm-text)]">
+                                          {session.lead_nome || `Visitante ${session.visitor_id.slice(-8)}`}
+                                        </p>
+                                        <p className="text-[11px] font-mono text-[var(--crm-text-subtle)]">
+                                          {session.visitor_id}
+                                        </p>
+                                      </td>
+                                      <td className="py-3 px-3">
+                                        {stage ? (
+                                          <span
+                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-medium text-white"
+                                            style={{ backgroundColor: stage.cor }}
+                                          >
+                                            {stage.nome}
+                                          </span>
+                                        ) : (
+                                          <StatusBadge tone="neutral">Sem etapa</StatusBadge>
+                                        )}
+                                      </td>
+                                      <td className="py-3 px-3 text-[12px] text-[var(--crm-text-muted)]">
+                                        <p className="font-medium text-[var(--crm-text)]">
+                                          {session.campaign_id || session.utm_campaign || 'Sem campanha'}
+                                        </p>
+                                        <p className="text-[11px]">
+                                          {session.ad_id || session.utm_content || '—'}
+                                          {session.fbclid ? ' · fbclid' : ''}
+                                        </p>
+                                      </td>
+                                      <td className="py-3 px-3 text-[12px] text-[var(--crm-text-muted)]">
+                                        <p>{session.lead_email || '—'}</p>
+                                        <p>{session.lead_telefone || ''}</p>
+                                      </td>
+                                      <td className="py-3 pl-3 text-right text-[12px] tabular-nums text-[var(--crm-text-muted)] whitespace-nowrap">
+                                        {formatDateTime(session.last_seen_at)}
+                                      </td>
+                                    </tr>
+
+                                    {expanded && (
+                                      <tr className="bg-[var(--crm-surface-2)]/70 border-b border-[var(--crm-border)]">
+                                        <td colSpan={6} className="px-6 py-4">
+                                          {loadingSessionEvents === session.id ? (
+                                            <SkeletonBlock className="h-16 rounded-xl" />
+                                          ) : evs.length === 0 ? (
+                                            <p className="text-[12px] text-[var(--crm-text-muted)]">
+                                              Nenhum evento detalhado encontrado.
+                                            </p>
+                                          ) : (
+                                            <div className="space-y-2">
+                                              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--crm-text-subtle)]">
+                                                Jornada do lead ({evs.length} eventos)
+                                              </p>
+                                              <div className="flex flex-col gap-2 pl-2 border-l-2 border-[var(--crm-border-strong)]">
+                                                {evs.map((ev) => {
+                                                  const evStage = ev.stage_id
+                                                    ? stageById.get(ev.stage_id)
+                                                    : undefined
+                                                  return (
+                                                    <div
+                                                      key={ev.id}
+                                                      className="flex flex-wrap items-center justify-between gap-2 pl-3 text-[12px]"
+                                                    >
+                                                      <div className="flex items-center gap-2">
+                                                        <span
+                                                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                                                          style={{
+                                                            backgroundColor: evStage?.cor || '#64748B',
+                                                          }}
+                                                        />
+                                                        <span className="font-semibold text-[var(--crm-text)]">
+                                                          {evStage?.nome || ev.event_name}
+                                                        </span>
+                                                        <span className="font-mono text-[11px] text-[var(--crm-text-subtle)]">
+                                                          ({ev.event_name})
+                                                        </span>
+                                                        {ev.page_url && (
+                                                          <span className="text-[11px] text-[var(--crm-text-muted)] truncate max-w-[300px]">
+                                                            {ev.page_url}
+                                                          </span>
+                                                        )}
+                                                      </div>
+                                                      <span className="tabular-nums text-[11px] text-[var(--crm-text-subtle)]">
+                                                        {formatDateTime(ev.created_at)}
+                                                      </span>
+                                                    </div>
+                                                  )
+                                                })}
+                                              </div>
+                                            </div>
+                                          )}
+                                        </td>
+                                      </tr>
+                                    )}
+                                  </React.Fragment>
+                                )
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </FintechCard>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {activeTab === 'editor' && (
+                <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                        Construtor de Etapas (Drag-and-Drop)
+                      </h2>
+                      <p className="text-[12px] text-[var(--crm-text-muted)]">
+                        Arraste para reordenar, personalize cor, ícone, gatilho (event_name) ou match por URL.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <FintechButton variant="secondary" size="sm" onClick={handleAddStage}>
+                        <Plus className="w-4 h-4" />
+                        Adicionar etapa
+                      </FintechButton>
+                      <FintechButton
+                        variant="primary"
+                        size="sm"
+                        loading={savingStages}
+                        onClick={() => void handleSaveStages()}
+                      >
+                        <Save className="w-4 h-4" />
+                        Salvar etapas
+                      </FintechButton>
+                    </div>
+                  </div>
+
+                  <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={handleStageDragEnd}
+                  >
+                    <SortableContext
+                      items={editableStages.map((s) => s.id)}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      <div className="space-y-3">
+                        {editableStages.map((stage, idx) => (
+                          <SortableStageEditorCard
+                            key={stage.id}
+                            stage={stage}
+                            index={idx}
+                            onChange={handleUpdateEditableStage}
+                            onRemove={handleRemoveEditableStage}
+                            canRemove={editableStages.length > 1}
+                          />
+                        ))}
+                      </div>
+                    </SortableContext>
+                  </DndContext>
+                </div>
+              )}
+
+              {activeTab === 'instalacao' && (
+                <div className="space-y-5">
+                  <FintechCard className="space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                          1. Pixel leve de rastreamento (JavaScript)
+                        </h2>
+                        <p className="text-[12px] text-[var(--crm-text-muted)]">
+                          Cole dentro do <code className="font-mono">&lt;head&gt;</code> de todas as páginas da oferta (landing, VSL, formulário, checkout e obrigado). Captura UTMs, ad_id, adset_id, campaign_id e fbclid automaticamente.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <FintechButton
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void handleCopy('pixel', pixelSnippet)}
+                        >
+                          {copiedId === 'pixel' ? (
+                            <Check className="w-3.5 h-3.5 text-[var(--crm-success)]" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          Copiar script
+                        </FintechButton>
+                      </div>
+                    </div>
+                    <pre className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 text-[12px] font-mono text-[var(--crm-text)] overflow-x-auto whitespace-pre-wrap break-all">
+                      {pixelSnippet}
+                    </pre>
+                  </FintechCard>
+
+                  <FintechCard className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                          2. Disparar eventos e identificar leads
+                        </h2>
+                        <p className="text-[12px] text-[var(--crm-text-muted)]">
+                          Chame estas funções quando o lead assistir à VSL, enviar um formulário ou concluir o checkout.
+                        </p>
+                      </div>
+                      <FintechButton
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void handleCopy('track', customTrackSnippet)}
+                      >
+                        {copiedId === 'track' ? (
+                          <Check className="w-3.5 h-3.5 text-[var(--crm-success)]" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        Copiar exemplo
+                      </FintechButton>
+                    </div>
+                    <pre className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 text-[12px] font-mono text-[var(--crm-text)] overflow-x-auto">
+                      {customTrackSnippet}
+                    </pre>
+                  </FintechCard>
+
+                  <FintechCard className="space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                          3. Webhook / API Server-to-Server (Checkout, Hotmart, Kiwify, n8n)
+                        </h2>
+                        <p className="text-[12px] text-[var(--crm-text-muted)]">
+                          Envie eventos diretamente do seu servidor ou gateway de pagamento autenticando via header <code className="font-mono">x-offer-key</code>.
+                        </p>
+                      </div>
+                      <FintechButton
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void handleCopy('webhook', webhookSnippet)}
+                      >
+                        {copiedId === 'webhook' ? (
+                          <Check className="w-3.5 h-3.5 text-[var(--crm-success)]" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        Copiar cURL
+                      </FintechButton>
+                    </div>
+                    <pre className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 text-[12px] font-mono text-[var(--crm-text)] overflow-x-auto">
+                      {webhookSnippet}
+                    </pre>
+                  </FintechCard>
+
+                  <FintechCard className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h3 className="text-[14px] font-semibold text-[var(--crm-text)]">
+                        Testar integração e segurança da chave
+                      </h3>
+                      <p className="text-[12px] text-[var(--crm-text-muted)]">
+                        Envie um evento real para validar o recebimento em tempo real ou rotacione a chave se ela foi exposta.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <FintechButton
+                        variant="primary"
+                        size="sm"
+                        loading={sendingTest}
+                        onClick={() => void handleSendTestEvent()}
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        Enviar evento de teste
+                      </FintechButton>
+                      <FintechButton
+                        variant="dangerOutline"
+                        size="sm"
+                        loading={rotatingKey}
+                        onClick={() => void handleRotateKey()}
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        Rotacionar chave
+                      </FintechButton>
+                    </div>
+                  </FintechCard>
+                </div>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {/* Create / Edit Offer Modal */}
+      {offerModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] shadow-2xl p-6 space-y-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[18px] font-semibold text-[var(--crm-text)]">
+                  {editingOffer ? 'Editar oferta' : 'Nova oferta'}
+                </h2>
+                <p className="text-[12px] text-[var(--crm-text-muted)]">
+                  {editingOffer
+                    ? 'Atualize os dados da oferta.'
+                    : 'As 5 etapas padrão (VSL → Oferta → Formulário → Checkout → Comprou) serão criadas automaticamente e podem ser editadas.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOfferModalOpen(false)}
+                className="p-1.5 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-pointer"
+                aria-label="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleSaveOffer(e)} className="space-y-4">
+              <div>
+                <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                  Nome da oferta *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={formNome}
+                  onChange={(e) => setFormNome(e.target.value)}
+                  placeholder="Ex.: Lançamento Dezembro - Meta Ads"
+                  className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3.5 py-2.5 text-[13px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                  Domínio da página (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={formDominio}
+                  onChange={(e) => setFormDominio(e.target.value)}
+                  placeholder="Ex.: oferta.suaempresa.com.br"
+                  className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3.5 py-2.5 text-[13px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                  Descrição (opcional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={formDescricao}
+                  onChange={(e) => setFormDescricao(e.target.value)}
+                  placeholder="Notas sobre o produto, público ou campanha."
+                  className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3.5 py-2.5 text-[13px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)] resize-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <FintechButton
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setOfferModalOpen(false)}
+                >
+                  Cancelar
+                </FintechButton>
+                <FintechButton type="submit" variant="primary" loading={savingOffer}>
+                  {editingOffer ? 'Salvar alterações' : 'Criar oferta'}
+                </FintechButton>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default OfertasPage

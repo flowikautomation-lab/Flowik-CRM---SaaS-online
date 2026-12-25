@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CrmBrandLogo } from "@/components/crm/CrmBrandLogo";
 
 export const metadata = {
-  title: "Política de Privacidade das Extensões — Flowik CRM",
+  title: "Política de Privacidade das Extensões | Flowik CRM",
   description:
     "Informações de privacidade, segurança e governança de dados para extensões compatíveis com o Flowik CRM.",
 };
@@ -20,7 +20,7 @@ export default function PrivacidadeExtensoesPage() {
 
         <header className="space-y-2">
           <h1 className="text-3xl font-semibold">
-            Política de Privacidade — Extensões Chrome Flowik CRM
+            Política de Privacidade | Extensões Chrome Flowik CRM
           </h1>
           <p className="text-sm text-[#A4ABB8]">
             Última atualização: 22 de dezembro de 2026

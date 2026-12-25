@@ -24,6 +24,7 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       "leads",
       "pipeline",
       "funil",
+      "ofertas",
       "agenda",
       "fluxos",
       "activities",
@@ -72,7 +73,11 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       path.resolve("supabase/migrations/202612230001_trial_rls_fix_reminders_followup_routing.sql"),
       "utf8"
     );
-    const combined = `${mig3}\n${mig7}\n${mig11}`;
+    const migOffers = fs.readFileSync(
+      path.resolve("supabase/migrations/202612250003_offers_meta_ads_funnel_tracker.sql"),
+      "utf8"
+    );
+    const combined = `${mig3}\n${mig7}\n${mig11}\n${migOffers}`;
     for (const item of NAVIGATION_ITEMS) {
       if (item.superAdminOnly) continue;
       expect(
@@ -91,6 +96,7 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       ["/leads", 'slug="leads"'],
       ["/pipeline", 'slug="pipeline"'],
       ["/funil", 'slug="funil"'],
+      ["/ofertas", 'slug="ofertas"'],
       ["/fluxos", 'slug="fluxos"'],
       ["/activities", 'slug="activities"'],
       ["/equipe", 'slug="equipe"'],
