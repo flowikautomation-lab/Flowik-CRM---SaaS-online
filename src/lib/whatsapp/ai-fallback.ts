@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { readServerEnv } from "@/lib/env";
 import { buildCfAccessHeaders, getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
 import { extractWahaInboundMessage } from "@/lib/whatsapp/inbound-ingest";
+import { resolveWahaOutboundChatId } from "@/lib/whatsapp/types";
 
 export interface DirectAiFallbackResult {
   handled: boolean;
@@ -370,7 +371,7 @@ export async function runDirectAiReplyFallback(params: {
   const replyText = llmReply.text;
   const provider = llmReply.provider;
 
-  // Send via WAHA directly
+  // Send via WAHA directly (resolving @lid to canonical @c.us via telefone)
   let sent = false;
   try {
     const config = getWahaRuntimeConfig();
@@ -380,7 +381,10 @@ export async function runDirectAiReplyFallback(params: {
     };
     if (config.apiKey) headers["X-Api-Key"] = config.apiKey;
 
-    const targetChatId = contact.chat_id || extracted.chatId;
+    const targetChatId = resolveWahaOutboundChatId(
+      contact.chat_id || extracted.chatId,
+      contact.telefone || extracted.telefone
+    );
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), WAHA_TIMEOUT_MS);
     try {
@@ -395,6 +399,24 @@ export async function runDirectAiReplyFallback(params: {
         signal: controller.signal,
       });
       sent = sendRes.ok;
+      if (!sendRes.ok) {
+        try {
+          await params.admin.from("security_events").insert({
+            event_type: "waha_fallback_send_failed",
+            resource: "ai:fallback",
+            severity: "warning",
+            actor_type: "system",
+            metadata: {
+              tenant_id: params.tenantId,
+              contact_id: params.contactId,
+              status: sendRes.status,
+              used_cus_jid: targetChatId.endsWith("@c.us"),
+            },
+          });
+        } catch {
+          // Non-fatal diagnostic log
+        }
+      }
     } finally {
       clearTimeout(timer);
     }

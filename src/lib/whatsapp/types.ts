@@ -167,3 +167,35 @@ export function mapManagedStatusToLegacyEnum(status: WhatsAppSessionStatus): Leg
 export function isActiveWhatsAppStatus(status: WhatsAppSessionStatus): boolean {
   return ACTIVE_WHATSAPP_STATUSES.includes(status);
 }
+
+/**
+ * Resolves the canonical outbound WAHA chatId so WhatsApp GOWS delivers messages reliably
+ * even when inbound webhooks arrived with an @lid identifier.
+ */
+export function resolveWahaOutboundChatId(
+  chatId?: string | null,
+  telefone?: string | null
+): string {
+  const cleanChatId = String(chatId ?? "").trim();
+  if (cleanChatId.endsWith("@g.us")) {
+    return cleanChatId;
+  }
+
+  const digits = String(telefone ?? "").replace(/\D/g, "");
+  if ((!cleanChatId || cleanChatId.endsWith("@lid")) && digits.length >= 8) {
+    return `${digits}@c.us`;
+  }
+
+  if (cleanChatId.endsWith("@s.whatsapp.net") || cleanChatId.endsWith("@c.us")) {
+    const jidDigits = cleanChatId.split("@")[0].split(":")[0].replace(/\D/g, "");
+    if (jidDigits.length >= 8) {
+      return `${jidDigits}@c.us`;
+    }
+  }
+
+  if (digits.length >= 8) {
+    return `${digits}@c.us`;
+  }
+
+  return cleanChatId;
+}

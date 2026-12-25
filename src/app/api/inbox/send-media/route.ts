@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { assertPinnedWahaUrl, buildCfAccessHeaders, getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
+import { resolveWahaOutboundChatId } from "@/lib/whatsapp/types";
 import { verifyCsrfOrigin } from "@/lib/security/session";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 
@@ -201,7 +202,7 @@ export async function POST(req: NextRequest) {
   const [{ data: contact }, { data: primarySession }] = await Promise.all([
     admin
       .from("contacts")
-      .select("id, chat_id")
+      .select("id, chat_id, telefone")
       .eq("id", contactId)
       .eq("tenant_id", tenantId)
       .maybeSingle(),
@@ -264,6 +265,7 @@ export async function POST(req: NextRequest) {
   }
 
   const wahaSessionName = session.waha_session_name || session.session_name;
+  const targetChatId = resolveWahaOutboundChatId(contact.chat_id, contact.telefone);
   const cfHeaders = buildCfAccessHeaders(wahaConfig);
   const base64Data = buffer.toString("base64");
   const fileObj = {
@@ -279,7 +281,7 @@ export async function POST(req: NextRequest) {
         "/api/sendImage",
         {
           session: wahaSessionName,
-          chatId: contact.chat_id,
+          chatId: targetChatId,
           file: fileObj,
           ...(caption ? { caption } : {}),
         },
@@ -292,7 +294,7 @@ export async function POST(req: NextRequest) {
         "/api/sendVoice",
         {
           session: wahaSessionName,
-          chatId: contact.chat_id,
+          chatId: targetChatId,
           file: fileObj,
           convert: true,
         },
@@ -310,7 +312,7 @@ export async function POST(req: NextRequest) {
           "/api/sendFile",
           {
             session: wahaSessionName,
-            chatId: contact.chat_id,
+            chatId: targetChatId,
             file: fileObj,
             ...(caption ? { caption } : {}),
           },
@@ -324,7 +326,7 @@ export async function POST(req: NextRequest) {
         "/api/sendFile",
         {
           session: wahaSessionName,
-          chatId: contact.chat_id,
+          chatId: targetChatId,
           file: fileObj,
           ...(caption ? { caption } : {}),
         },

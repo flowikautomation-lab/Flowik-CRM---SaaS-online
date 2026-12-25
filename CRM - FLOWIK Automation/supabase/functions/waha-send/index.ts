@@ -1,6 +1,24 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
 
+function resolveWahaOutboundChatId(
+  chatId?: string | null,
+  telefone?: string | null
+): string {
+  const cleanChatId = String(chatId ?? '').trim()
+  if (cleanChatId.endsWith('@g.us')) return cleanChatId
+  const digits = String(telefone ?? '').replace(/\D/g, '')
+  if ((!cleanChatId || cleanChatId.endsWith('@lid')) && digits.length >= 8) {
+    return `${digits}@c.us`
+  }
+  if (cleanChatId.endsWith('@s.whatsapp.net') || cleanChatId.endsWith('@c.us')) {
+    const jidDigits = cleanChatId.split('@')[0].split(':')[0].replace(/\D/g, '')
+    if (jidDigits.length >= 8) return `${jidDigits}@c.us`
+  }
+  if (digits.length >= 8) return `${digits}@c.us`
+  return cleanChatId
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
@@ -61,7 +79,7 @@ Deno.serve(async (req) => {
 
     const { data: contact } = await admin
       .from('contacts')
-      .select('id, chat_id, session_id')
+      .select('id, chat_id, telefone, session_id')
       .eq('id', contact_id)
       .eq('tenant_id', tenant_id)
       .maybeSingle()
@@ -82,6 +100,7 @@ Deno.serve(async (req) => {
     }
 
     const wahaSessionName = session.waha_session_name || session.session_name
+    const targetChatId = resolveWahaOutboundChatId(contact.chat_id, contact.telefone)
     const sendRes = await fetch(`${wahaUrl}/api/sendText`, {
       method: 'POST',
       headers: {
@@ -89,7 +108,7 @@ Deno.serve(async (req) => {
         ...(wahaKey ? { 'X-Api-Key': wahaKey } : {}),
       },
       body: JSON.stringify({
-        chatId: contact.chat_id,
+        chatId: targetChatId,
         text,
         session: wahaSessionName,
       }),
