@@ -364,7 +364,7 @@ export function AutomacoesSociaisPage() {
 
   if (loading) {
     return (
-      <div className="space-y-5">
+      <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5">
         <PageHeader title="Automações Sociais" subtitle="Instagram, Facebook e Lembretes de Aniversário com IA" />
         <SkeletonBlock className="h-44 rounded-2xl" />
       </div>
@@ -374,7 +374,7 @@ export function AutomacoesSociaisPage() {
   const anySocialConnected = igConnected || fbConnected
 
   return (
-    <div className="space-y-6">
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
       <PageHeader
         title="Automações Sociais"
         subtitle="Automatize comentários, Direct/Inbox no Instagram e Facebook e felicitações de aniversário com IA."

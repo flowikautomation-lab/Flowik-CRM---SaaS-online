@@ -28,8 +28,19 @@ function getAllowedOrigins(request: NextRequest): string[] {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  const selfOrigin = request.nextUrl.origin;
-  return Array.from(new Set([selfOrigin, ...configured]));
+  const origins = new Set<string>([request.nextUrl.origin, ...configured]);
+  const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "").split(",")[0].trim();
+  if (host) {
+    const proto = (
+      request.headers.get("x-forwarded-proto") ||
+      request.nextUrl.protocol.replace(/:$/, "") ||
+      "https"
+    )
+      .split(",")[0]
+      .trim();
+    origins.add(`${proto}://${host}`);
+  }
+  return Array.from(origins);
 }
 
 function buildCspHeader(nonce: string): string {

@@ -886,7 +886,7 @@ export function OSIntelligencePage() {
   )
 
   return (
-    <div className="h-full w-full flex overflow-hidden bg-[var(--crm-bg)] text-[var(--crm-text)]">
+    <div className="h-full w-full min-w-0 flex overflow-hidden overflow-x-hidden bg-[var(--crm-bg)] text-[var(--crm-text)]">
       <aside className="hidden md:block w-[260px] shrink-0 h-full">{historySidebarContent}</aside>
 
       {mobileHistoryOpen && (
@@ -899,7 +899,7 @@ export function OSIntelligencePage() {
         </div>
       )}
 
-      <div className="flex-1 min-w-0 h-full flex flex-col relative">
+      <div className="flex-1 min-w-0 h-full flex flex-col relative overflow-x-hidden">
         <div className="md:hidden flex items-center justify-between px-4 py-3 border-b border-[var(--crm-border)] bg-[var(--crm-surface)]">
           <button
             type="button"
@@ -1280,7 +1280,7 @@ export function OSIntelligencePage() {
                   ? 'Cota semanal atingida...'
                   : 'Peça para editar um agente, criar um fluxo, ajustar o CRM ou conectar integrações...'
               }
-              className="flex-1 bg-transparent resize-none border-0 outline-none text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] py-1.5 max-h-32 leading-relaxed disabled:opacity-60"
+              className="flex-1 min-w-0 bg-transparent resize-none border-0 outline-none text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] py-1.5 max-h-32 leading-relaxed disabled:opacity-60"
             />
 
             <div className="flex items-center gap-2 pb-0.5 shrink-0">
@@ -1317,7 +1317,7 @@ export function OSIntelligencePage() {
               ) : (
                 <>
                   <span
-                    className={`text-[12px] tabular-nums ${
+                    className={`hidden sm:inline text-[12px] tabular-nums ${
                       exceedsQuota
                         ? 'text-[var(--crm-danger-text)] font-semibold'
                         : 'text-[var(--crm-text-subtle)]'

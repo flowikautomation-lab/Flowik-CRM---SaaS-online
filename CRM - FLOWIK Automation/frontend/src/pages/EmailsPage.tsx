@@ -524,7 +524,7 @@ export function EmailsPage() {
 
   if (loading) {
     return (
-      <div className="space-y-5">
+      <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5">
         <PageHeader title="E-mails" subtitle="E-mail Marketing, Inbox, Agente de IA e Resumo Diário" />
         <SkeletonBlock className="h-64 rounded-2xl" />
       </div>
@@ -532,7 +532,7 @@ export function EmailsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
       <PageHeader
         title="E-mails"
         subtitle="Domínio próprio, caixa de entrada unificada, campanhas segmentadas, respostas com IA e resumo diário."

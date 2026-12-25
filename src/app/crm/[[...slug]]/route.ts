@@ -6,6 +6,21 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 export const dynamic = "force-dynamic";
 
 async function loadCrmIndexHtml(request: NextRequest): Promise<string | null> {
+  const isWorkersOrTest =
+    process.env.NODE_ENV === "test" ||
+    (typeof navigator !== "undefined" && navigator.userAgent?.includes("Cloudflare-Workers"));
+
+  if (!isWorkersOrTest) {
+    // On local Node runtime (`next dev` / `next start`), read fresh public/crm/index.html
+    // so a stale local `.open-next/assets/` directory never masks new Vite builds.
+    try {
+      const indexPath = path.join(process.cwd(), "public", "crm", "index.html");
+      return await readFile(indexPath, "utf-8");
+    } catch {
+      // Fallback to ASSETS binding below
+    }
+  }
+
   try {
     const { env } = await getCloudflareContext({ async: true });
     if (env?.ASSETS?.fetch) {
@@ -18,7 +33,7 @@ async function loadCrmIndexHtml(request: NextRequest): Promise<string | null> {
       }
     }
   } catch {
-    // Fallback to local filesystem when running outside Cloudflare Workers (e.g. Node dev / tests)
+    // Fallback to local filesystem when running outside Cloudflare Workers
   }
 
   try {

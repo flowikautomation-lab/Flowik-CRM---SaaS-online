@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   DndContext,
   PointerSensor,
@@ -19,6 +20,7 @@ import { CSS } from '@dnd-kit/utilities'
 import {
   Activity,
   ArrowRight,
+  ArrowUpRight,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -32,6 +34,8 @@ import {
   Flame,
   GripVertical,
   Layers,
+  Mail,
+  MessageCircle,
   MousePointerClick,
   PlayCircle,
   Plus,
@@ -462,6 +466,9 @@ export function OfertasPage() {
   const [autoOutreachStageId, setAutoOutreachStageId] = useState('')
   const [autoOutreachPrompt, setAutoOutreachPrompt] = useState('')
   const [savingOutreach, setSavingOutreach] = useState(false)
+  const [waConnected, setWaConnected] = useState(false)
+  const [emailConnected, setEmailConnected] = useState(false)
+  const [metaConnected, setMetaConnected] = useState(false)
 
   const [offerModalOpen, setOfferModalOpen] = useState(false)
   const [editingOffer, setEditingOffer] = useState<OfferRow | null>(null)
@@ -573,6 +580,41 @@ export function OfertasPage() {
   useEffect(() => {
     void loadOffers()
   }, [loadOffers])
+
+  useEffect(() => {
+    if (!currentTenant?.organization_id) return
+    let active = true
+    const headers = { 'x-organization-id': currentTenant.organization_id }
+    Promise.all([
+      fetch('/api/integrations/whatsapp/status', { credentials: 'same-origin', headers })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch('/api/integrations/channels', { credentials: 'same-origin', headers })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ]).then(([waData, chData]) => {
+      if (!active) return
+      const sessionsList = Array.isArray(waData?.sessions) ? waData.sessions : []
+      const hasWa =
+        waData?.session?.status === 'connected' ||
+        sessionsList.some((s: { status?: string }) => s?.status === 'connected' || s?.status === 'WORKING')
+      setWaConnected(Boolean(hasWa))
+      const chList = Array.isArray(chData?.channels) ? chData.channels : []
+      setEmailConnected(
+        chList.some((c: { channel?: string; status?: string }) => c.channel === 'custom_email' && c.status === 'connected')
+      )
+      setMetaConnected(
+        chList.some(
+          (c: { channel?: string; status?: string }) =>
+            (c.channel === 'instagram_direct' || c.channel === 'facebook_messenger') &&
+            c.status === 'connected'
+        )
+      )
+    })
+    return () => {
+      active = false
+    }
+  }, [currentTenant?.organization_id])
 
   useEffect(() => {
     if (!selectedOfferId) {
@@ -1185,23 +1227,26 @@ window.flowikIdentify({
   }'`
     : ''
 
+  const metaUtmTemplate =
+    'utm_source=meta&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_content={{ad.name}}&campaign_id={{campaign.id}}&adset_id={{adset.id}}&ad_id={{ad.id}}'
+
   if (loadingOffers) {
     return (
-      <div className="space-y-5">
+      <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
         <PageHeader title="Ofertas" subtitle="Rastreamento de funil e atribuição Meta Ads em tempo real" />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <SkeletonBlock className="h-28 rounded-2xl" />
-          <SkeletonBlock className="h-28 rounded-2xl" />
-          <SkeletonBlock className="h-28 rounded-2xl" />
+          <SkeletonBlock className="h-24 rounded-xl" />
+          <SkeletonBlock className="h-24 rounded-xl" />
+          <SkeletonBlock className="h-24 rounded-xl" />
         </div>
-        <SkeletonBlock className="h-64 rounded-2xl" />
+        <SkeletonBlock className="h-64 rounded-xl" />
       </div>
     )
   }
 
   if (errorMsg) {
     return (
-      <div className="space-y-5">
+      <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
         <PageHeader title="Ofertas" subtitle="Rastreamento de funil e atribuição Meta Ads em tempo real" />
         <ErrorStateCard description={errorMsg} onRetry={() => void loadOffers()} />
       </div>
@@ -1209,10 +1254,10 @@ window.flowikIdentify({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
       <PageHeader
         title="Ofertas"
-        subtitle="Rastreie campanhas do Meta Ads ponta a ponta, visualize drop-off em tempo real e edite etapas sem código."
+        subtitle="Rastreie campanhas do Meta Ads ponta a ponta, visualize drop-off por etapa e acompanhe leads ao vivo."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {selectedOffer && (
@@ -1220,7 +1265,7 @@ window.flowikIdentify({
                 {realtimeLive ? 'Tempo real ativo' : 'Reconectando'}
               </StatusBadge>
             )}
-            <FintechButton variant="primary" size="md" onClick={openCreateOfferModal}>
+            <FintechButton variant="contrast" size="md" onClick={openCreateOfferModal}>
               <Plus className="w-4 h-4" />
               Nova Oferta
             </FintechButton>
@@ -1229,17 +1274,178 @@ window.flowikIdentify({
       />
 
       {offers.length === 0 ? (
-        <EmptyStateCard
-          icon={Target}
-          title="Nenhuma oferta criada ainda"
-          description="Crie sua primeira oferta para gerar um pixel exclusivo, acompanhar cada clique vindo do Meta Ads e medir exatamente onde os leads avançam ou abandonam seu funil."
-          action={
-            <FintechButton variant="primary" onClick={openCreateOfferModal}>
-              <Plus className="w-4 h-4" />
-              Criar primeira oferta
-            </FintechButton>
-          }
-        />
+        <div className="space-y-5">
+          <FintechCard padding="p-6 sm:p-8" className="space-y-6">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-6 border-b border-[var(--crm-border)]">
+              <div className="space-y-2 max-w-2xl">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--crm-text-subtle)]">
+                  <Target className="w-3.5 h-3.5" />
+                  Rastreamento Meta Ads & Funis
+                </span>
+                <h2 className="text-[22px] leading-[28px] font-semibold tracking-[-0.02em] text-[var(--crm-text)]">
+                  Configure seu primeiro funil de ofertas em 3 passos
+                </h2>
+                <p className="text-[14px] leading-[22px] text-[var(--crm-text-muted)]">
+                  Conecte seus canais para automação, gere um pixel exclusivo por oferta e saiba exatamente de qual anúncio cada venda ou abandono veio.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <FintechButton variant="contrast" size="md" onClick={openCreateOfferModal}>
+                  <Plus className="w-4 h-4" />
+                  Criar primeira oferta
+                </FintechButton>
+                <Link to="/integracoes">
+                  <FintechButton variant="secondary" size="md">
+                    Configurar integrações
+                  </FintechButton>
+                </Link>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {/* Step 1: Connect integrations */}
+              <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/50 p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--crm-text-subtle)] tabular-nums">
+                      Passo 01
+                    </span>
+                    <StatusBadge tone={waConnected || emailConnected ? 'success' : 'neutral'}>
+                      {waConnected && emailConnected
+                        ? 'Tudo pronto'
+                        : waConnected || emailConnected
+                          ? 'Parcial'
+                          : 'Opcional'}
+                    </StatusBadge>
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                      Conecte suas integrações
+                    </h3>
+                    <p className="text-[13px] leading-[19px] text-[var(--crm-text-muted)]">
+                      Habilite abordagem automática por IA no WhatsApp e e-mail de boas-vindas ao capturar leads.
+                    </p>
+                  </div>
+                  <div className="space-y-2 pt-1">
+                    <Link
+                      to="/conexoes"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] px-3 py-2 text-[12px] hover:border-[var(--crm-border-strong)] transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-2 font-medium text-[var(--crm-text)]">
+                        <MessageCircle className="w-3.5 h-3.5 text-[#25D366]" />
+                        WhatsApp (WAHA)
+                      </span>
+                      <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${waConnected ? 'text-[var(--crm-success-text)]' : 'text-[var(--crm-text-subtle)]'}`}>
+                        {waConnected ? 'Conectado' : 'Conectar'}
+                        <ArrowUpRight className="w-3 h-3" />
+                      </span>
+                    </Link>
+                    <Link
+                      to="/integracoes"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] px-3 py-2 text-[12px] hover:border-[var(--crm-border-strong)] transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-2 font-medium text-[var(--crm-text)]">
+                        <Mail className="w-3.5 h-3.5 text-[#2563EB]" />
+                        E-mail Personalizado
+                      </span>
+                      <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${emailConnected ? 'text-[var(--crm-success-text)]' : 'text-[var(--crm-text-subtle)]'}`}>
+                        {emailConnected ? 'Conectado' : 'Configurar'}
+                        <ArrowUpRight className="w-3 h-3" />
+                      </span>
+                    </Link>
+                    <Link
+                      to="/integracoes"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] px-3 py-2 text-[12px] hover:border-[var(--crm-border-strong)] transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-2 font-medium text-[var(--crm-text)]">
+                        <Layers className="w-3.5 h-3.5 text-[#1877F2]" />
+                        Instagram / Facebook
+                      </span>
+                      <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${metaConnected ? 'text-[var(--crm-success-text)]' : 'text-[var(--crm-text-subtle)]'}`}>
+                        {metaConnected ? 'Conectado' : 'Configurar'}
+                        <ArrowUpRight className="w-3 h-3" />
+                      </span>
+                    </Link>
+                  </div>
+                </div>
+              </div>
+
+              {/* Step 2: Create offer & install pixel */}
+              <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/50 p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-3">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--crm-text-subtle)] tabular-nums">
+                    Passo 02
+                  </span>
+                  <div className="space-y-1">
+                    <h3 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                      Instale o Pixel e as UTMs
+                    </h3>
+                    <p className="text-[13px] leading-[19px] text-[var(--crm-text-muted)]">
+                      Ao criar a oferta, copie 1 linha de <code className="font-mono text-[12px]">&lt;script&gt;</code> para a sua página de vendas/VSL e cole os parâmetros abaixo no Gerenciador de Anúncios da Meta.
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] p-3">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--crm-text-subtle)] mb-1">
+                      Parâmetros de URL (Meta Ads)
+                    </p>
+                    <p className="font-mono text-[11px] text-[var(--crm-text-muted)] break-all leading-relaxed">
+                      {metaUtmTemplate}
+                    </p>
+                  </div>
+                </div>
+                <FintechButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleCopy('empty-utm', metaUtmTemplate)}
+                  className="self-start"
+                >
+                  {copiedId === 'empty-utm' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  Copiar parâmetros UTM
+                </FintechButton>
+              </div>
+
+              {/* Step 3: Monitor timeline */}
+              <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/50 p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-3">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--crm-text-subtle)] tabular-nums">
+                    Passo 03
+                  </span>
+                  <div className="space-y-1">
+                    <h3 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                      Analise avanço e abandono ao vivo
+                    </h3>
+                    <p className="text-[13px] leading-[19px] text-[var(--crm-text-muted)]">
+                      As etapas chegam pré-configuradas (VSL → Oferta → Formulário → Checkout → Comprou) e você pode editar, reordenar e testar em segundos.
+                    </p>
+                  </div>
+                  <ul className="space-y-1.5 text-[12px] text-[var(--crm-text-muted)] pt-1">
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[var(--crm-success)] shrink-0" />
+                      Clique em qualquer etapa para listar os leads nela
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[var(--crm-success)] shrink-0" />
+                      Atribuição exata por campanha, conjunto e ad_id
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[var(--crm-success)] shrink-0" />
+                      Atualização em tempo real sem recarregar a página
+                    </li>
+                  </ul>
+                </div>
+                <FintechButton
+                  variant="contrast"
+                  size="sm"
+                  onClick={openCreateOfferModal}
+                  className="self-start"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Criar oferta agora
+                </FintechButton>
+              </div>
+            </div>
+          </FintechCard>
+        </div>
       ) : (
         <>
           {/* Offer Selector Bar */}
@@ -1391,23 +1597,35 @@ window.flowikIdentify({
                         Nenhuma etapa configurada. Use a aba &quot;Editor de Etapas (No-Code)&quot;.
                       </div>
                     ) : (
-                      <div className="flex items-stretch gap-3 overflow-x-auto pb-2">
+                      <div className="flex items-stretch gap-2.5 overflow-x-auto pb-2">
                         {metrics.stageMetrics.map((item, idx) => {
                           const Icon = STAGE_ICON_MAP[item.stage.icone] || Eye
                           const selected = stageFilterId === item.stage.id
+                          const prevReached =
+                            idx > 0 ? metrics.stageMetrics[idx - 1].reachedCount : 0
+                          const hasFlowData = prevReached > 0
                           return (
                             <React.Fragment key={item.stage.id}>
                               {idx > 0 && (
-                                <div className="flex flex-col items-center justify-center shrink-0 min-w-[74px] px-1">
-                                  <div className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold bg-[var(--crm-success-soft)] text-[var(--crm-success-text)] tabular-nums">
-                                    <TrendingUp className="w-3 h-3" />
-                                    {item.advanceRate}%
-                                  </div>
-                                  <ArrowRight className="w-4 h-4 my-1.5 text-[var(--crm-text-subtle)]" />
-                                  <div className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium bg-[var(--crm-danger-soft)] text-[var(--crm-danger-text)] tabular-nums">
-                                    <TrendingDown className="w-3 h-3" />
-                                    -{item.dropoffRate}%
-                                  </div>
+                                <div className="flex flex-col items-center justify-center shrink-0 min-w-[68px] px-0.5">
+                                  {hasFlowData ? (
+                                    <>
+                                      <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--crm-success-text)] tabular-nums">
+                                        <TrendingUp className="w-3 h-3" />
+                                        {item.advanceRate}%
+                                      </span>
+                                      <ArrowRight className="w-4 h-4 my-1 text-[var(--crm-text-subtle)]" />
+                                      <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[var(--crm-danger-text)] tabular-nums">
+                                        <TrendingDown className="w-3 h-3" />
+                                        -{item.dropoffRate}%
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ArrowRight className="w-4 h-4 text-[var(--crm-border-strong)]" />
+                                      <span className="mt-1 text-[10px] text-[var(--crm-text-subtle)]">—</span>
+                                    </>
+                                  )}
                                 </div>
                               )}
 
@@ -1418,41 +1636,56 @@ window.flowikIdentify({
                                     prev === item.stage.id ? null : item.stage.id
                                   )
                                 }
-                                className={`min-w-[205px] flex-1 text-left rounded-2xl border p-4 transition-all cursor-pointer ${
+                                style={{ borderTopColor: item.stage.cor }}
+                                className={`min-w-[196px] flex-1 text-left rounded-xl border border-t-[3px] p-4 transition-colors cursor-pointer bg-[var(--crm-surface)] ${
                                   selected
-                                    ? 'border-[var(--crm-accent)] bg-[var(--crm-surface-2)] ring-2 ring-[var(--crm-accent)]/25'
-                                    : 'border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 hover:border-[var(--crm-border-strong)]'
+                                    ? 'border-[var(--crm-accent)] ring-1 ring-[var(--crm-accent)]/30'
+                                    : 'border-[var(--crm-border)] hover:border-[var(--crm-border-strong)]'
                                 }`}
                               >
-                                <div className="flex items-center justify-between gap-2 mb-3">
+                                <div className="flex items-center justify-between gap-2 mb-2.5">
                                   <span
-                                    className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0"
-                                    style={{ backgroundColor: item.stage.cor }}
+                                    className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                                    style={{
+                                      backgroundColor: `${item.stage.cor}1A`,
+                                      color: item.stage.cor,
+                                    }}
                                   >
-                                    <Icon className="w-4 h-4" />
+                                    <Icon className="w-3.5 h-3.5" />
                                   </span>
                                   {item.stage.is_conversao && (
-                                    <StatusBadge tone="success">Conversão</StatusBadge>
+                                    <span className="text-[10px] font-semibold uppercase tracking-[0.04em] px-1.5 py-0.5 rounded bg-[var(--crm-success-soft)] text-[var(--crm-success-text)]">
+                                      Meta
+                                    </span>
                                   )}
                                 </div>
                                 <p className="text-[13px] font-semibold text-[var(--crm-text)] truncate">
                                   {item.stage.nome}
                                 </p>
-                                <p className="text-[11px] font-mono text-[var(--crm-text-subtle)] truncate">
+                                <p className="text-[11px] font-mono text-[var(--crm-text-subtle)] truncate mt-0.5">
                                   {item.stage.event_name}
                                 </p>
-                                <div className="mt-3 pt-3 border-t border-[var(--crm-border)] flex items-end justify-between gap-2">
+                                <div className="mt-3 h-1.5 w-full rounded-full bg-[var(--crm-surface-2)] overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full transition-all duration-300"
+                                    style={{
+                                      width: `${Math.min(100, item.overallRate)}%`,
+                                      backgroundColor: item.stage.cor,
+                                    }}
+                                  />
+                                </div>
+                                <div className="mt-2.5 flex items-end justify-between gap-2">
                                   <div>
-                                    <p className="text-[24px] leading-none font-semibold tabular-nums text-[var(--crm-text)]">
+                                    <p className="text-[22px] leading-none font-semibold tabular-nums text-[var(--crm-text)]">
                                       {item.reachedCount.toLocaleString('pt-BR')}
                                     </p>
-                                    <p className="mt-1 text-[11px] text-[var(--crm-text-muted)]">
-                                      atingiram ({item.overallRate}%)
+                                    <p className="mt-1 text-[11px] text-[var(--crm-text-muted)] tabular-nums">
+                                      {item.overallRate}% do total
                                     </p>
                                   </div>
-                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-lg bg-[var(--crm-surface)] border border-[var(--crm-border)] text-[var(--crm-text-muted)] tabular-nums">
-                                    <Radio className="w-3 h-3 text-[var(--crm-success)]" />
-                                    {item.currentCount} aqui
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] tabular-nums">
+                                    <Radio className="w-3 h-3 text-[var(--crm-text-subtle)]" />
+                                    {item.currentCount}
                                   </span>
                                 </div>
                               </button>
@@ -1918,6 +2151,34 @@ window.flowikIdentify({
                     </div>
                     <pre className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 text-[12px] font-mono text-[var(--crm-text)] overflow-x-auto">
                       {webhookSnippet}
+                    </pre>
+                  </FintechCard>
+
+                  <FintechCard className="space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                          4. Parâmetros de URL para Meta Ads (Gerenciador de Anúncios)
+                        </h2>
+                        <p className="text-[12px] text-[var(--crm-text-muted)]">
+                          Cole no campo &quot;Parâmetros de URL&quot; de cada anúncio na Meta para rastrear campanha, conjunto e criativo automaticamente.
+                        </p>
+                      </div>
+                      <FintechButton
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void handleCopy('meta-utm', metaUtmTemplate)}
+                      >
+                        {copiedId === 'meta-utm' ? (
+                          <Check className="w-3.5 h-3.5 text-[var(--crm-success)]" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        Copiar UTMs
+                      </FintechButton>
+                    </div>
+                    <pre className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 text-[12px] font-mono text-[var(--crm-text)] overflow-x-auto whitespace-pre-wrap break-all">
+                      {metaUtmTemplate}
                     </pre>
                   </FintechCard>
 
