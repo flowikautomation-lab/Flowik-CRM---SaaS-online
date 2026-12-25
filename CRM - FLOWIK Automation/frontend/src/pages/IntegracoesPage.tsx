@@ -7,6 +7,7 @@ import { useAccess } from '@/contexts/AccessContext'
 import { supabase } from '@/lib/supabase'
 import { WhatsAppQrModal } from '@/components/integrations/WhatsAppQrModal'
 import { ExtensionsSection } from '@/components/integrations/ExtensionsSection'
+import { GoogleBusinessPanel } from '@/components/integrations/GoogleBusinessPanel'
 import {
   FintechButton,
   FintechCard,
@@ -34,6 +35,7 @@ import {
   Send,
   ShoppingBag,
   SlidersHorizontal,
+  Store,
   Table2,
   Webhook,
   X,
@@ -47,6 +49,7 @@ type ChannelKey =
   | 'facebook_messenger'
   | 'google_calendar'
   | 'google_sheets'
+  | 'google_business'
   | 'notion'
   | 'webhooks'
   | 'telegram'
@@ -56,6 +59,7 @@ type ChannelKey =
 type CatalogId =
   | 'google_calendar'
   | 'google_sheets'
+  | 'google_business'
   | 'whatsapp'
   | 'notion'
   | 'webhooks'
@@ -108,6 +112,7 @@ const TRIAL_ALLOWED_APPS = new Set<CatalogId>([
   'whatsapp',
   'google_calendar',
   'google_sheets',
+  'google_business',
   'webhooks',
 ])
 
@@ -139,6 +144,20 @@ const CATALOG_APPS: CatalogApp[] = [
     tileFg: '#FFFFFF',
     icon: Table2,
     scopes: 'spreadsheets',
+  },
+  {
+    id: 'google_business',
+    channels: ['google_business'],
+    name: 'Google Meu Negócio',
+    description: 'Gerencie perfil da empresa, veja avaliações reais e responda clientes automaticamente com IA.',
+    category: 'produtividade',
+    minimumPlan: 'start',
+    availability: 'active',
+    docsUrl: 'https://developers.google.com/my-business',
+    tileBg: '#1A73E8',
+    tileFg: '#FFFFFF',
+    icon: Store,
+    scopes: 'business.manage',
   },
   {
     id: 'whatsapp',
@@ -515,6 +534,7 @@ export function IntegracoesPage() {
     channel: ChannelKey
   } | null>(null)
   const [disconnecting, setDisconnecting] = useState(false)
+  const [gbpPanelOpen, setGbpPanelOpen] = useState(false)
 
   useEffect(() => {
     const prefs = (currentTenant?.crm_preferences || {}) as Record<string, unknown>
@@ -729,6 +749,10 @@ export function IntegracoesPage() {
       setWhatsappModalOpen(true)
       return
     }
+    if (app.id === 'google_business') {
+      setGbpPanelOpen(true)
+      return
+    }
     const initialChannel =
       app.channels.find((ch) => serverChannels.get(ch)?.status === 'connected') ||
       app.channels[0]
@@ -904,6 +928,7 @@ export function IntegracoesPage() {
         throw new Error(data.error || 'Não foi possível salvar a integração.')
       }
       await loadIntegrations()
+      window.dispatchEvent(new Event('flowik:integrations-changed'))
       if (data.integration?.status === 'connected') {
         toast.success(`${activeApp?.name} conectado com sucesso!`)
         setActiveApp(null)
@@ -945,6 +970,7 @@ export function IntegracoesPage() {
       setDisconnectTarget(null)
       setActiveApp(null)
       await loadIntegrations()
+      window.dispatchEvent(new Event('flowik:integrations-changed'))
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Erro ao desconectar.')
     } finally {
@@ -1242,7 +1268,15 @@ export function IntegracoesPage() {
                         }`}
                       >
                         {state.connected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        <span>{state.connected ? 'Conectado' : 'Conectar'}</span>
+                        <span>
+                          {app.id === 'google_business'
+                            ? state.connected
+                              ? 'Gerenciar perfil e avaliações'
+                              : 'Conectar'
+                            : state.connected
+                              ? 'Conectado'
+                              : 'Conectar'}
+                        </span>
                       </button>
 
                       <ToggleSwitch
@@ -1507,6 +1541,11 @@ export function IntegracoesPage() {
         }}
         onOpenStaffMetaApi={openStaffMetaModal}
       />
+
+      {/* Google Business Profile Panel */}
+      {gbpPanelOpen && (
+        <GoogleBusinessPanel onClose={() => setGbpPanelOpen(false)} />
+      )}
 
       {/* Disconnect Confirmation Modal */}
       {disconnectTarget && (

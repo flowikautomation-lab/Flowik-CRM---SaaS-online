@@ -10,6 +10,7 @@ import {
 import { timingSafeEqualHex } from "@/lib/security/crypto";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import { extractClientIp } from "@/lib/security/session";
+import { processMetaCommentWebhook } from "@/lib/social/meta-automations";
 
 const MAX_CHANNEL_WEBHOOK_BYTES = 256 * 1024;
 
@@ -109,7 +110,7 @@ export async function POST(
 
   const { data: integration } = await admin
     .from("channel_integrations")
-    .select("id, organization_id, tenant_id, channel, webhook_token, secrets_encrypted, sync_enabled")
+    .select("id, organization_id, tenant_id, channel, webhook_token, public_config, secrets_encrypted, sync_enabled")
     .eq("channel", channel)
     .eq("webhook_token", token)
     .maybeSingle();
@@ -185,6 +186,43 @@ export async function POST(
 
   const normalized = normalizeInboundLeadPayload(channel, payload);
   const nowIso = new Date().toISOString();
+
+  if (channel === "instagram_direct" || channel === "facebook_messenger") {
+    const commentResult = await processMetaCommentWebhook({
+      admin,
+      integration: {
+        id: integration.id,
+        organization_id: integration.organization_id,
+        tenant_id: integration.tenant_id,
+        channel,
+        public_config: (integration.public_config as Record<string, unknown> | null) || {},
+      },
+      secrets,
+      payload,
+    }).catch(() => ({ commentsProcessed: 0, actionsSent: 0 }));
+
+    if (commentResult.commentsProcessed > 0) {
+      await admin
+        .from("channel_integrations")
+        .update({ last_synced_at: nowIso, status: "connected", last_error: null, updated_at: nowIso })
+        .eq("id", integration.id);
+
+      await admin.from("channel_webhook_events").insert({
+        organization_id: integration.organization_id,
+        integration_id: integration.id,
+        channel,
+        event_type: "comment_automation",
+        status: "processed",
+        payload_summary: commentResult,
+      });
+
+      return NextResponse.json({
+        received: true,
+        leadCreated: false,
+        ...commentResult,
+      });
+    }
+  }
 
   if (!normalized) {
     await admin.from("channel_webhook_events").insert({

@@ -73,6 +73,9 @@ interface OfferRow {
   tracking_key: string
   created_at: string
   updated_at: string
+  auto_ai_outreach_enabled?: boolean | null
+  auto_ai_outreach_stage_id?: string | null
+  auto_ai_outreach_prompt?: string | null
 }
 
 interface OfferStageRow {
@@ -88,6 +91,9 @@ interface OfferStageRow {
   is_conversao: boolean
   created_at: string
   updated_at: string
+  auto_ai_outreach_enabled?: boolean | null
+  auto_ai_outreach_stage_id?: string | null
+  auto_ai_outreach_prompt?: string | null
 }
 
 interface OfferSessionRow {
@@ -119,6 +125,8 @@ interface OfferSessionRow {
   first_seen_at: string
   last_seen_at: string
   converted_at: string | null
+  auto_outreach_sent_at?: string | null
+  auto_outreach_status?: string | null
 }
 
 interface OfferEventRow {
@@ -450,6 +458,10 @@ export function OfertasPage() {
   const [sendingTest, setSendingTest] = useState(false)
   const [rotatingKey, setRotatingKey] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [autoOutreachEnabled, setAutoOutreachEnabled] = useState(false)
+  const [autoOutreachStageId, setAutoOutreachStageId] = useState('')
+  const [autoOutreachPrompt, setAutoOutreachPrompt] = useState('')
+  const [savingOutreach, setSavingOutreach] = useState(false)
 
   const [offerModalOpen, setOfferModalOpen] = useState(false)
   const [editingOffer, setEditingOffer] = useState<OfferRow | null>(null)
@@ -996,6 +1008,52 @@ export function OfertasPage() {
       toast.error(err instanceof Error ? err.message : 'Erro ao salvar etapas.')
     } finally {
       setSavingStages(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!selectedOffer) {
+      setAutoOutreachEnabled(false)
+      setAutoOutreachStageId('')
+      setAutoOutreachPrompt('')
+      return
+    }
+    setAutoOutreachEnabled(Boolean(selectedOffer.auto_ai_outreach_enabled))
+    setAutoOutreachStageId(selectedOffer.auto_ai_outreach_stage_id || '')
+    setAutoOutreachPrompt(selectedOffer.auto_ai_outreach_prompt || '')
+  }, [selectedOffer])
+
+  const handleSaveOutreachSettings = async () => {
+    if (!tenantId || !selectedOffer) return
+    setSavingOutreach(true)
+    try {
+      const { error } = await offersDb()
+        .from('offers')
+        .update({
+          auto_ai_outreach_enabled: autoOutreachEnabled,
+          auto_ai_outreach_stage_id: autoOutreachStageId || null,
+          auto_ai_outreach_prompt: autoOutreachPrompt.trim() || null,
+        })
+        .eq('id', selectedOffer.id)
+        .eq('tenant_id', tenantId)
+      if (error) throw error
+      setOffers((prev) =>
+        prev.map((o) =>
+          o.id === selectedOffer.id
+            ? {
+                ...o,
+                auto_ai_outreach_enabled: autoOutreachEnabled,
+                auto_ai_outreach_stage_id: autoOutreachStageId || null,
+                auto_ai_outreach_prompt: autoOutreachPrompt.trim() || null,
+              }
+            : o
+        )
+      )
+      toast.success('Configuração de contato automático por IA salva!')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao salvar configuração de IA.')
+    } finally {
+      setSavingOutreach(false)
     }
   }
 
@@ -1552,8 +1610,11 @@ window.flowikIdentify({
                                         )}
                                       </td>
                                       <td className="py-3 pr-4">
-                                        <p className="font-medium text-[var(--crm-text)]">
-                                          {session.lead_nome || `Visitante ${session.visitor_id.slice(-8)}`}
+                                        <p className="font-medium text-[var(--crm-text)] flex items-center gap-1.5 flex-wrap">
+                                          <span>{session.lead_nome || `Visitante ${session.visitor_id.slice(-8)}`}</span>
+                                          {session.auto_outreach_sent_at && (
+                                            <StatusBadge tone="success">IA contatou</StatusBadge>
+                                          )}
                                         </p>
                                         <p className="text-[11px] font-mono text-[var(--crm-text-subtle)]">
                                           {session.visitor_id}
@@ -1707,6 +1768,68 @@ window.flowikIdentify({
                       </div>
                     </SortableContext>
                   </DndContext>
+
+                  <FintechCard className="space-y-4 mt-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                          Contato Automático por IA (Opt-in via WhatsApp)
+                        </h3>
+                        <p className="text-[12px] text-[var(--crm-text-muted)]">
+                          Quando ativado, assim que um lead preencher o telefone na etapa escolhida, o Agente de IA inicia o atendimento automaticamente pelo WhatsApp conectado.
+                        </p>
+                      </div>
+                      <ToggleSwitch
+                        checked={autoOutreachEnabled}
+                        onChange={setAutoOutreachEnabled}
+                        label="Ativar contato automático por IA"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                          Etapa gatilho
+                        </label>
+                        <select
+                          value={autoOutreachStageId}
+                          onChange={(e) => setAutoOutreachStageId(e.target.value)}
+                          className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
+                        >
+                          <option value="">Qualquer etapa com telefone capturado</option>
+                          {stages.map((st) => (
+                            <option key={st.id} value={st.id}>
+                              {st.nome} ({st.event_name})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                          Instrução da primeira mensagem (opcional)
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={autoOutreachPrompt}
+                          onChange={(e) => setAutoOutreachPrompt(e.target.value)}
+                          placeholder="Ex.: Pergunte qual horário é melhor para agendar uma demonstração rápida."
+                          className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)] resize-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <FintechButton
+                        variant="primary"
+                        size="sm"
+                        loading={savingOutreach}
+                        onClick={() => void handleSaveOutreachSettings()}
+                      >
+                        <Save className="w-4 h-4" />
+                        Salvar contato automático
+                      </FintechButton>
+                    </div>
+                  </FintechCard>
                 </div>
               )}
 

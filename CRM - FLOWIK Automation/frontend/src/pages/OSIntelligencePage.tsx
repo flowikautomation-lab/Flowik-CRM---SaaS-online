@@ -20,12 +20,15 @@ import {
   FileText,
   Gauge,
   History,
+  Loader2,
   MessageCircle,
   MessagesSquare,
+  Mic,
   Plug,
   Plus,
   Send,
   ShieldCheck,
+  Square,
   Table2,
   Trash2,
   Webhook,
@@ -202,6 +205,17 @@ export function OSIntelligencePage() {
   const [sending, setSending] = useState(false)
   const [errorBanner, setErrorBanner] = useState<string | null>(null)
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false)
+
+  // Voice input (Speech-to-Text) state
+  const [recording, setRecording] = useState(false)
+  const [transcribing, setTranscribing] = useState(false)
+  const [recordingSeconds, setRecordingSeconds] = useState(0)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const mediaStreamRef = useRef<MediaStream | null>(null)
+  const audioChunksRef = useRef<Blob[]>([])
+  const recordingTimerRef = useRef<number | null>(null)
+  const cancelRecordingRef = useRef(false)
+  const recordingSecondsRef = useRef(0)
 
   const [usage, setUsage] = useState<WeeklyUsage>({
     chars_used: 0,
@@ -626,6 +640,140 @@ export function OSIntelligencePage() {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       void sendMessage()
+    }
+  }
+
+  const cleanupRecordingResources = useCallback(() => {
+    if (recordingTimerRef.current !== null) {
+      window.clearInterval(recordingTimerRef.current)
+      recordingTimerRef.current = null
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop())
+      mediaStreamRef.current = null
+    }
+    mediaRecorderRef.current = null
+    audioChunksRef.current = []
+    setRecording(false)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      cancelRecordingRef.current = true
+      cleanupRecordingResources()
+    }
+  }, [cleanupRecordingResources])
+
+  const formatTimer = (sec: number) => {
+    const m = String(Math.floor(sec / 60)).padStart(2, '0')
+    const s = String(sec % 60).padStart(2, '0')
+    return `${m}:${s}`
+  }
+
+  const handleStartRecording = async () => {
+    if (recording || transcribing || sending || quotaDepleted) return
+    if (!currentTenant?.id) return
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      toast.error('Seu navegador não suporta gravação de áudio.')
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      mediaStreamRef.current = stream
+      const mimeType =
+        typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('audio/webm')
+          ? 'audio/webm'
+          : undefined
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream)
+      mediaRecorderRef.current = recorder
+      audioChunksRef.current = []
+      cancelRecordingRef.current = false
+      recordingSecondsRef.current = 0
+      setRecordingSeconds(0)
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data)
+        }
+      }
+
+      recorder.onstop = () => {
+        const shouldCancel = cancelRecordingRef.current
+        const durationSec = recordingSecondsRef.current
+        const chunks = [...audioChunksRef.current]
+        const blobType = recorder.mimeType || 'audio/webm'
+        cleanupRecordingResources()
+
+        if (shouldCancel || chunks.length === 0) return
+        const blob = new Blob(chunks, { type: blobType })
+        void (async () => {
+          setTranscribing(true)
+          setErrorBanner(null)
+          try {
+            const form = new FormData()
+            form.append('audio', blob, 'assistant-voice.webm')
+            form.append('tenant_id', currentTenant.id)
+            form.append('duration_seconds', String(durationSec))
+
+            const res = await fetch('/api/assistant/transcribe', {
+              method: 'POST',
+              credentials: 'same-origin',
+              body: form,
+            })
+            const json = (await res.json().catch(() => ({}))) as {
+              ok?: boolean
+              text?: string
+              error?: string
+            }
+            if (!res.ok || !json.ok || !json.text) {
+              throw new Error(json.error || 'Não foi possível transcrever o áudio.')
+            }
+            await sendMessage(json.text)
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Erro ao transcrever áudio.'
+            setErrorBanner(msg)
+            toast.error(msg)
+          } finally {
+            setTranscribing(false)
+          }
+        })()
+      }
+
+      recorder.start()
+      setRecording(true)
+      recordingTimerRef.current = window.setInterval(() => {
+        recordingSecondsRef.current += 1
+        setRecordingSeconds(recordingSecondsRef.current)
+      }, 1000)
+    } catch (err) {
+      cleanupRecordingResources()
+      const domErr = err as { name?: string }
+      if (domErr?.name === 'NotAllowedError' || domErr?.name === 'PermissionDeniedError') {
+        const msg =
+          'Permissão do microfone negada. Libere o acesso ao microfone no navegador para enviar áudio.'
+        setErrorBanner(msg)
+        toast.error(msg)
+      } else {
+        toast.error('Não foi possível iniciar a gravação de áudio.')
+      }
+    }
+  }
+
+  const handleStopRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      cancelRecordingRef.current = false
+      mediaRecorderRef.current.stop()
+    }
+  }
+
+  const handleCancelRecording = () => {
+    cancelRecordingRef.current = true
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop()
+    } else {
+      cleanupRecordingResources()
     }
   }
 
@@ -1135,29 +1283,74 @@ export function OSIntelligencePage() {
               className="flex-1 bg-transparent resize-none border-0 outline-none text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] py-1.5 max-h-32 leading-relaxed disabled:opacity-60"
             />
 
-            <div className="flex items-center gap-2.5 pb-0.5 shrink-0">
-              <span
-                className={`text-[12px] tabular-nums ${
-                  exceedsQuota
-                    ? 'text-[var(--crm-danger-text)] font-semibold'
-                    : 'text-[var(--crm-text-subtle)]'
-                }`}
-                title="Caracteres desta mensagem / limite disponível agora"
-              >
-                {draftChars}/{maxAllowedNow}
-              </span>
+            <div className="flex items-center gap-2 pb-0.5 shrink-0">
+              {recording ? (
+                <div className="flex items-center gap-2 rounded-full border border-[var(--crm-danger)]/40 bg-[var(--crm-danger-soft)] px-2.5 py-1">
+                  <span className="w-2 h-2 rounded-full bg-[var(--crm-danger)] animate-pulse" />
+                  <span className="text-[12px] font-semibold tabular-nums text-[var(--crm-danger-text)]">
+                    {formatTimer(recordingSeconds)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCancelRecording}
+                    aria-label="Cancelar gravação"
+                    title="Cancelar gravação"
+                    className="p-1 rounded-full text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleStopRecording}
+                    aria-label="Enviar áudio para transcrição"
+                    title="Parar e enviar áudio"
+                    className="h-7 w-7 rounded-full bg-[var(--crm-danger)] text-white flex items-center justify-center cursor-pointer hover:brightness-95"
+                  >
+                    <Square className="w-3 h-3 fill-white" />
+                  </button>
+                </div>
+              ) : transcribing ? (
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--crm-accent)] px-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Transcrevendo áudio...
+                </span>
+              ) : (
+                <>
+                  <span
+                    className={`text-[12px] tabular-nums ${
+                      exceedsQuota
+                        ? 'text-[var(--crm-danger-text)] font-semibold'
+                        : 'text-[var(--crm-text-subtle)]'
+                    }`}
+                    title="Caracteres desta mensagem / limite disponível agora"
+                  >
+                    {draftChars}/{maxAllowedNow}
+                  </span>
 
-              <FintechButton
-                type="submit"
-                variant="contrast"
-                size="sm"
-                loading={sending}
-                disabled={sending || quotaDepleted || draftChars === 0 || exceedsQuota}
-                aria-label="Enviar mensagem"
-                className="h-9 w-9 p-0 rounded-full"
-              >
-                {!sending && <Send className="w-4 h-4" />}
-              </FintechButton>
+                  <button
+                    type="button"
+                    disabled={sending || quotaDepleted}
+                    onClick={() => void handleStartRecording()}
+                    aria-label="Gravar mensagem de voz"
+                    title="Falar com o Assistente (áudio → texto)"
+                    className="h-9 w-9 rounded-full border border-[var(--crm-border)] bg-[var(--crm-surface-2)] hover:bg-[var(--crm-surface-3)] text-[var(--crm-text)] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Mic className="w-4 h-4" />
+                  </button>
+
+                  <FintechButton
+                    type="submit"
+                    variant="contrast"
+                    size="sm"
+                    loading={sending}
+                    disabled={sending || quotaDepleted || draftChars === 0 || exceedsQuota}
+                    aria-label="Enviar mensagem"
+                    className="h-9 w-9 p-0 rounded-full"
+                  >
+                    {!sending && <Send className="w-4 h-4" />}
+                  </FintechButton>
+                </>
+              )}
             </div>
           </form>
 

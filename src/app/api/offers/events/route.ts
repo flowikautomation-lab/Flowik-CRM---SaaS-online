@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimit, buildRateLimitResponse } from "@/lib/security/rate-limit";
 import { normalizeEventName } from "@/lib/offers/funnel-metrics";
+import { triggerOfferAiOutreach } from "@/lib/offers/auto-outreach";
 
 const TRACKING_KEY_REGEX = /^[a-f0-9]{24,128}$/i;
 
@@ -121,7 +122,9 @@ export async function POST(request: NextRequest) {
 
   const { data: offer, error: offerError } = await supabase
     .from("offers")
-    .select("id, tenant_id, ativo")
+    .select(
+      "id, tenant_id, nome, ativo, auto_ai_outreach_enabled, auto_ai_outreach_stage_id, auto_ai_outreach_prompt"
+    )
     .eq("tracking_key", trackingKey)
     .maybeSingle();
 
@@ -214,6 +217,7 @@ export async function POST(request: NextRequest) {
     .maybeSingle();
 
   let sessionId: string;
+  let existingAutoOutreachSentAt: string | null = null;
 
   if (!existingSession) {
     const reachedIds = matchedStage ? [matchedStage.id] : [];
@@ -324,7 +328,29 @@ export async function POST(request: NextRequest) {
       );
     }
     sessionId = existingSession.id;
+    existingAutoOutreachSentAt =
+      (existingSession.auto_outreach_sent_at as string | null) || null;
   }
+
+  const outreachResult = await triggerOfferAiOutreach({
+    admin: supabase,
+    offer: {
+      id: offer.id,
+      tenant_id: offer.tenant_id,
+      nome: offer.nome || "Oferta",
+      auto_ai_outreach_enabled: offer.auto_ai_outreach_enabled,
+      auto_ai_outreach_stage_id: offer.auto_ai_outreach_stage_id,
+      auto_ai_outreach_prompt: offer.auto_ai_outreach_prompt,
+    },
+    sessionId,
+    alreadySentAt: existingAutoOutreachSentAt,
+    matchedStageId: matchedStage?.id || null,
+    leadNome,
+    leadEmail,
+    leadTelefone,
+    campaign: campaignId || utmCampaign,
+    adId,
+  }).catch(() => ({ triggered: false, status: "error" }));
 
   const { data: insertedEvent, error: eventErr } = await supabase
     .from("offer_events")
@@ -365,6 +391,7 @@ export async function POST(request: NextRequest) {
       event_id: insertedEvent.id,
       stage_id: matchedStage?.id || null,
       matched_stage_name: matchedStage?.nome || null,
+      auto_outreach_status: outreachResult.status,
     },
     { status: 201, headers: CORS_HEADERS }
   );

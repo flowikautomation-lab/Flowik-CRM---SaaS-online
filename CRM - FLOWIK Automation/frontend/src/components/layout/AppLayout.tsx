@@ -52,6 +52,7 @@ import {
   RotateCcw,
   Search,
   Settings,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
@@ -79,6 +80,7 @@ const ICON_MAP: Record<NavigationIconName, React.ComponentType<{ className?: str
   Bot,
   GitMerge,
   Workflow,
+  Share2,
   Clock,
   Activity,
   Radio,
@@ -124,6 +126,7 @@ export function AppLayout() {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [supportModalOpen, setSupportModalOpen] = useState(false)
   const [tourOpen, setTourOpen] = useState(false)
+  const [hasSocialChannelConnected, setHasSocialChannelConnected] = useState(false)
   const sidebarOrderStorageKey = `flowik:sidebar-order:${user?.id || 'anonymous'}`
   const [sidebarOrder, setSidebarOrder] = useState<SidebarOrderMap>(() => {
     try {
@@ -356,15 +359,61 @@ export function AppLayout() {
     return () => clearHoldTimers()
   }, [clearHoldTimers])
 
+  useEffect(() => {
+    let active = true
+    const checkSocialConnection = async () => {
+      if (!currentTenant?.organization_id) {
+        if (active) setHasSocialChannelConnected(false)
+        return
+      }
+      try {
+        const res = await fetch('/api/integrations/channels', {
+          credentials: 'same-origin',
+          headers: { 'x-organization-id': currentTenant.organization_id },
+        })
+        if (!res.ok) return
+        const data = (await res.json()) as {
+          channels?: Array<{ channel?: string; status?: string }>
+        }
+        const connected = Boolean(
+          (data.channels || []).some(
+            (c) =>
+              (c.channel === 'instagram_direct' || c.channel === 'facebook_messenger') &&
+              c.status === 'connected'
+          )
+        )
+        if (active) setHasSocialChannelConnected(connected)
+      } catch {
+        // non-blocking sidebar probe
+      }
+    }
+    void checkSocialConnection()
+    const onChanged = () => {
+      void checkSocialConnection()
+    }
+    window.addEventListener('flowik:integrations-changed', onChanged)
+    return () => {
+      active = false
+      window.removeEventListener('flowik:integrations-changed', onChanged)
+    }
+  }, [currentTenant?.organization_id])
+
   const navGroups = useMemo(
     () =>
       getVisibleNavigationGroups(Boolean(profile?.is_super_admin)).map((group) => {
-        const mappedItems = group.items.map((item) => ({
-          slug: item.slug,
-          label: item.label,
-          path: item.crmPath,
-          icon: ICON_MAP[item.icon],
-        }))
+        const mappedItems = group.items
+          .filter(
+            (item) =>
+              !item.requiresSocialConnection ||
+              hasSocialChannelConnected ||
+              location.pathname === item.crmPath
+          )
+          .map((item) => ({
+            slug: item.slug,
+            label: item.label,
+            path: item.crmPath,
+            icon: ICON_MAP[item.icon],
+          }))
         const orderedItems =
           group.title === 'ADMINISTRAÇÃO'
             ? mappedItems
@@ -374,7 +423,7 @@ export function AppLayout() {
           items: orderedItems,
         }
       }),
-    [profile?.is_super_admin, sidebarOrder]
+    [profile?.is_super_admin, sidebarOrder, hasSocialChannelConnected, location.pathname]
   )
 
   useEffect(() => {

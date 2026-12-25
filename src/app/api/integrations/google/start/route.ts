@@ -15,7 +15,11 @@ import {
  */
 export async function GET(req: NextRequest) {
   const appParam = req.nextUrl.searchParams.get("app");
-  if (appParam !== "google_calendar" && appParam !== "google_sheets") {
+  if (
+    appParam !== "google_calendar" &&
+    appParam !== "google_sheets" &&
+    appParam !== "google_business"
+  ) {
     return NextResponse.json({ error: "Aplicativo Google inválido." }, { status: 400 });
   }
   const app: GoogleOAuthApp = appParam;

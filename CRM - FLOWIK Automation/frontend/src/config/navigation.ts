@@ -13,6 +13,7 @@ export type NavigationIconName =
   | 'Bot'
   | 'GitMerge'
   | 'Workflow'
+  | 'Share2'
   | 'Clock'
   | 'Activity'
   | 'Radio'
@@ -35,6 +36,7 @@ export interface NavigationItem {
   icon: NavigationIconName
   group: NavigationGroupId
   superAdminOnly?: boolean
+  requiresSocialConnection?: boolean
 }
 
 export interface NavigationGroup {
@@ -135,6 +137,15 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     nextPath: '/crm/fluxos',
     icon: 'Workflow',
     group: 'OPERAÇÃO',
+  },
+  {
+    slug: 'automacoes-sociais',
+    label: 'Automações Sociais',
+    crmPath: '/automacoes-sociais',
+    nextPath: '/crm/automacoes-sociais',
+    icon: 'Share2',
+    group: 'OPERAÇÃO',
+    requiresSocialConnection: true,
   },
   {
     slug: 'followup',

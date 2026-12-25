@@ -61,6 +61,9 @@ const OfertasPage = lazy(() =>
 const FluxosPage = lazy(() =>
   import('@/pages/FluxosPage').then((m) => ({ default: m.FluxosPage }))
 )
+const AutomacoesSociaisPage = lazy(() =>
+  import('@/pages/AutomacoesSociaisPage').then((m) => ({ default: m.AutomacoesSociaisPage }))
+)
 const ActivitiesPage = lazy(() =>
   import('@/pages/ActivitiesPage').then((m) => ({ default: m.ActivitiesPage }))
 )
@@ -286,6 +289,7 @@ export function App() {
                     <Route path="/lembretes" element={<RequirePage slug="lembretes"><LembretesPage /></RequirePage>} />
                     <Route path="/followup" element={<RequirePage slug="followup"><FollowUpPage /></RequirePage>} />
                     <Route path="/fluxos" element={<RequirePage slug="fluxos"><FluxosPage /></RequirePage>} />
+                    <Route path="/automacoes-sociais" element={<RequirePage slug="automacoes-sociais"><AutomacoesSociaisPage /></RequirePage>} />
                     <Route path="/horarios" element={<Navigate to="/roteadores" replace />} />
                     <Route path="/activities" element={<RequirePage slug="activities"><ActivitiesPage /></RequirePage>} />
                     <Route path="/conexoes" element={<RequirePage slug="conexoes"><ConexoesPage /></RequirePage>} />

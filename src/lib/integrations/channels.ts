@@ -10,6 +10,7 @@ export const CHANNEL_KEYS = [
   "facebook_messenger",
   "google_calendar",
   "google_sheets",
+  "google_business",
   "notion",
   "webhooks",
   "telegram",
@@ -28,6 +29,7 @@ export interface ChannelMeta {
     | "facebook"
     | "google_calendar"
     | "google_sheets"
+    | "google_business"
     | "notion"
     | "webhooks"
     | "telegram"
@@ -81,6 +83,13 @@ export const CHANNEL_CATALOG: Record<ChannelKey, ChannelMeta> = {
     providerLabel: "Google Sheets API v4",
     supportsMetaChallenge: false,
   },
+  google_business: {
+    key: "google_business",
+    group: "google_business",
+    label: "Google Meu Negócio",
+    providerLabel: "Google Business Profile API",
+    supportsMetaChallenge: false,
+  },
   notion: {
     key: "notion",
     group: "notion",
@@ -125,6 +134,7 @@ export const CHANNEL_SECRET_FIELDS: Record<ChannelKey, readonly string[]> = {
   facebook_messenger: ["pageAccessToken", "appSecret"],
   google_calendar: ["accessToken"],
   google_sheets: ["accessToken"],
+  google_business: ["accessToken"],
   notion: ["integrationToken"],
   webhooks: ["signingSecret"],
   telegram: ["botToken", "webhookSecret"],
@@ -179,6 +189,12 @@ export const googleCalendarSchema = z.object({
 export const googleSheetsSchema = z.object({
   spreadsheetId: z.string().trim().min(10, "Informe o Spreadsheet ID do Google Sheets.").max(256),
   sheetName: z.string().trim().max(128).optional(),
+  accessToken: z.string().trim().min(10).max(4096).optional(),
+});
+
+export const googleBusinessSchema = z.object({
+  accountName: z.string().trim().max(256).optional(),
+  locationName: z.string().trim().max(256).optional(),
   accessToken: z.string().trim().min(10).max(4096).optional(),
 });
 
@@ -263,6 +279,9 @@ export function parseChannelConfig(
       break;
     case "google_sheets":
       parsed = googleSheetsSchema.parse(cleaned);
+      break;
+    case "google_business":
+      parsed = googleBusinessSchema.parse(cleaned);
       break;
     case "notion":
       parsed = notionSchema.parse(cleaned);
@@ -490,6 +509,23 @@ export async function testChannelConnectionLive(
         break;
       }
 
+      case "google_business": {
+        const accessToken = secrets.accessToken;
+        if (!accessToken) {
+          return {
+            ok: false,
+            status: "error",
+            error: "Conecte sua conta pelo botão OAuth do Google Meu Negócio.",
+            testedAt,
+          };
+        }
+        url = assertSafeExternalUrl(
+          "https://mybusinessaccountmanagement.googleapis.com/v1/accounts"
+        );
+        headers["Authorization"] = `Bearer ${accessToken}`;
+        break;
+      }
+
       case "notion": {
         const integrationToken = secrets.integrationToken;
         if (!integrationToken) {
@@ -706,6 +742,7 @@ export function normalizeInboundLeadPayload(
   switch (channel) {
     case "google_calendar":
     case "google_sheets":
+    case "google_business":
     case "notion":
       return null;
 

@@ -7,7 +7,7 @@ import {
 } from "@/lib/integrations/channels";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type GoogleOAuthApp = "google_calendar" | "google_sheets";
+export type GoogleOAuthApp = "google_calendar" | "google_sheets" | "google_business";
 export type GoogleOAuthReturnTo = "/crm/integracoes" | "/onboarding";
 
 export interface GoogleOAuthState {
@@ -25,6 +25,7 @@ const FETCH_TIMEOUT_MS = 15_000;
 const GOOGLE_SCOPES: Record<GoogleOAuthApp, string> = {
   google_calendar: "openid email https://www.googleapis.com/auth/calendar.events",
   google_sheets: "openid email https://www.googleapis.com/auth/spreadsheets",
+  google_business: "openid email https://www.googleapis.com/auth/business.manage",
 };
 
 function getGoogleClientConfig(): { clientId: string; clientSecret: string } | null {
@@ -107,7 +108,9 @@ export function verifyGoogleOAuthState(rawState: string): GoogleOAuthState | nul
       !parsed ||
       typeof parsed.organizationId !== "string" ||
       typeof parsed.userId !== "string" ||
-      (parsed.app !== "google_calendar" && parsed.app !== "google_sheets") ||
+      (parsed.app !== "google_calendar" &&
+        parsed.app !== "google_sheets" &&
+        parsed.app !== "google_business") ||
       typeof parsed.ts !== "number"
     ) {
       return null;
