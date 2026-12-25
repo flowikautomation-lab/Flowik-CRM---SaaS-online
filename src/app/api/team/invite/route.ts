@@ -54,7 +54,7 @@ async function requireManager(tenantId: string) {
       .maybeSingle(),
     admin
       .from("tenants")
-      .select("id, nome, organization_id, plano")
+      .select("id, nome, organization_id, plano, is_custom_plan, custom_limits")
       .eq("id", tenantId)
       .maybeSingle(),
   ]);
@@ -162,7 +162,9 @@ export async function POST(req: NextRequest) {
       ]);
 
     const subStatus = String(subRes?.data?.status || "").toLowerCase();
-    const isTrial = subStatus === "trialing" || subStatus === "trial";
+    const isCustomPlan = Boolean((ctx.tenant as { is_custom_plan?: boolean }).is_custom_plan);
+    const customLimits = (ctx.tenant as { custom_limits?: { maxUsers?: number } | null }).custom_limits;
+    const isTrial = !isCustomPlan && (subStatus === "trialing" || subStatus === "trial");
     if (isTrial) {
       const usedInvites = (nonOwnerCount || 0) + (pendingCount || 0);
       if (usedInvites >= TRIAL_MAX_INVITES) {
@@ -176,7 +178,12 @@ export async function POST(req: NextRequest) {
         );
       }
     } else {
-      const maxUsers = PLAN_MAX_USERS[(ctx.tenant.plano || "start").toLowerCase()] ?? 3;
+      const customMax =
+        typeof customLimits?.maxUsers === "number" && customLimits.maxUsers > 0
+          ? customLimits.maxUsers
+          : null;
+      const maxUsers =
+        customMax ?? PLAN_MAX_USERS[(ctx.tenant.plano || "start").toLowerCase()] ?? 3;
       if ((memberCount || 0) + (pendingCount || 0) >= maxUsers) {
         return NextResponse.json(
           { error: `Limite de ${maxUsers} usuários atingido no plano atual.` },

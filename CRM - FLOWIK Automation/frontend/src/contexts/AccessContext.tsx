@@ -17,6 +17,9 @@ export interface AccessState {
   acesso: 'pago' | 'trial' | 'bloqueado'
   status: string | null
   plano: string | null
+  is_custom_plan?: boolean
+  custom_plan_name?: string | null
+  custom_limits?: Record<string, number | null> | null
   trial_inicio: string | null
   trial_fim: string | null
   valido_ate: string | null

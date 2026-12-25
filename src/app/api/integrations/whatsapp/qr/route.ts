@@ -4,6 +4,7 @@ import { authorizeWorkspaceRequest } from "@/lib/security/authorize";
 import { emitSecurityEvent } from "@/lib/security/audit";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   WahaQrNotReadyError,
   WahaSessionNotFoundError,
@@ -43,22 +44,71 @@ function attachNoStore(res: Response) {
  */
 export async function GET(req: NextRequest) {
   const auth = await authorizeWorkspaceRequest(req, "api:whatsapp:read", { skipCsrf: true });
-  if (!auth.ok) return attachNoStore(auth.response);
+  let ctxOrganizationId: string;
+  let ctxUserId: string;
+  let ctxRequestId: string;
+  let ctxIpAddress: string;
+  let isMemberFallback = false;
+
+  if (auth.ok) {
+    ctxOrganizationId = auth.ctx.organizationId;
+    ctxUserId = auth.ctx.userId;
+    ctxRequestId = auth.ctx.requestId;
+    ctxIpAddress = auth.ctx.ipAddress;
+  } else {
+    // Allow active team members to fetch the QR ONLY for a session they own/were delegated
+    const requestedOrgId = req.headers.get("x-organization-id");
+    const requestedSessionCheck = req.nextUrl.searchParams.get("sessionId");
+    if (
+      auth.response.status !== 403 ||
+      !requestedOrgId ||
+      !requestedSessionCheck ||
+      !sessionIdParamSchema.safeParse(requestedSessionCheck).success
+    ) {
+      return attachNoStore(auth.response);
+    }
+    const supabase = await createSupabaseServerClient();
+    const admin = createSupabaseAdminClient();
+    if (!supabase || !admin) return attachNoStore(auth.response);
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return attachNoStore(auth.response);
+    const { data: tenantRow } = await admin
+      .from("tenants")
+      .select("id")
+      .eq("organization_id", requestedOrgId)
+      .limit(1)
+      .maybeSingle();
+    if (!tenantRow?.id) return attachNoStore(auth.response);
+    const { data: memberRow } = await admin
+      .from("tenant_members")
+      .select("role, ativo")
+      .eq("tenant_id", tenantRow.id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!memberRow || memberRow.ativo === false) return attachNoStore(auth.response);
+    ctxOrganizationId = requestedOrgId;
+    ctxUserId = user.id;
+    ctxRequestId = req.headers.get("x-request-id") || crypto.randomUUID();
+    ctxIpAddress = req.headers.get("cf-connecting-ip") || "0.0.0.0";
+    isMemberFallback = true;
+  }
 
   // Dual rate limit: 1 QR per 3s AND 10 QR per minute, scoped to both user and workspace
-  const userBurst = await checkRateLimit("whatsapp_qr_burst", `user:${auth.ctx.userId}`);
+  const userBurst = await checkRateLimit("whatsapp_qr_burst", `user:${ctxUserId}`);
   if (!userBurst.allowed) {
     return withNoStoreRateLimit(userBurst, "Aguarde alguns segundos antes de gerar outro QR.");
   }
-  const wsBurst = await checkRateLimit("whatsapp_qr_burst", `ws:${auth.ctx.organizationId}`);
+  const wsBurst = await checkRateLimit("whatsapp_qr_burst", `ws:${ctxOrganizationId}`);
   if (!wsBurst.allowed) {
     return withNoStoreRateLimit(wsBurst, "Aguarde alguns segundos antes de gerar outro QR.");
   }
-  const userMin = await checkRateLimit("whatsapp_qr_minute", `user:${auth.ctx.userId}`);
+  const userMin = await checkRateLimit("whatsapp_qr_minute", `user:${ctxUserId}`);
   if (!userMin.allowed) {
     return withNoStoreRateLimit(userMin, "Limite de atualizações do QR atingido. Tente em 1 minuto.");
   }
-  const wsMin = await checkRateLimit("whatsapp_qr_minute", `ws:${auth.ctx.organizationId}`);
+  const wsMin = await checkRateLimit("whatsapp_qr_minute", `ws:${ctxOrganizationId}`);
   if (!wsMin.allowed) {
     return withNoStoreRateLimit(wsMin, "Limite de atualizações do QR no workspace atingido.");
   }
@@ -85,8 +135,18 @@ export async function GET(req: NextRequest) {
   }
 
   const session = requestedSessionId
-    ? await repo.findWorkspaceSessionById(auth.ctx.organizationId, requestedSessionId)
-    : (await repo.listWorkspaceSessions(auth.ctx.organizationId))[0] ?? null;
+    ? await repo.findWorkspaceSessionById(ctxOrganizationId, requestedSessionId)
+    : (await repo.listWorkspaceSessions(ctxOrganizationId))[0] ?? null;
+
+  if (
+    isMemberFallback &&
+    session &&
+    session.created_by_user_id !== ctxUserId &&
+    session.assigned_user_id !== ctxUserId &&
+    session.user_id !== ctxUserId
+  ) {
+    return jsonNoStore({ error: "Sem permissão para esta conexão." }, { status: 403 });
+  }
 
   if (!session || !session.risk_ack_at) {
     return jsonNoStore(
@@ -117,10 +177,10 @@ export async function GET(req: NextRequest) {
         phoneLast4: null,
       });
       await repo.syncChannelIntegrationStatus({
-        workspaceId: auth.ctx.organizationId,
+        workspaceId: ctxOrganizationId,
         tenantId: session.tenant_id,
         status: "disconnected",
-        actorUserId: auth.ctx.userId,
+        actorUserId: ctxUserId,
       });
     } else if (err instanceof WahaQrNotReadyError && adapter.mode === "live") {
       try {
@@ -132,10 +192,10 @@ export async function GET(req: NextRequest) {
             phoneLast4: liveStatus.phoneLast4,
           });
           await repo.syncChannelIntegrationStatus({
-            workspaceId: auth.ctx.organizationId,
+            workspaceId: ctxOrganizationId,
             tenantId: session.tenant_id,
             status: "connected",
-            actorUserId: auth.ctx.userId,
+            actorUserId: ctxUserId,
           });
           return jsonNoStore(
             { error: "WhatsApp já está conectado.", status: "connected", code: "already_connected" },
@@ -157,13 +217,13 @@ export async function GET(req: NextRequest) {
             : "qr_unavailable";
 
     await emitSecurityEvent({
-      organizationId: auth.ctx.organizationId,
-      requestId: auth.ctx.requestId,
-      actorUserId: auth.ctx.userId,
+      organizationId: ctxOrganizationId,
+      requestId: ctxRequestId,
+      actorUserId: ctxUserId,
       eventType: "whatsapp_qr_failed",
       resource: "api:whatsapp:read",
       severity: "warning",
-      ipAddress: auth.ctx.ipAddress,
+      ipAddress: ctxIpAddress,
       metadata: { sessionId: session.id, reason: code },
     });
 
@@ -192,26 +252,26 @@ export async function GET(req: NextRequest) {
   // Track QR expiration/refresh metrics strictly WITHOUT QR bytes or session name
   if (qrReason === "expired" || qrReason === "refresh") {
     await emitSecurityEvent({
-      organizationId: auth.ctx.organizationId,
-      requestId: auth.ctx.requestId,
-      actorUserId: auth.ctx.userId,
+      organizationId: ctxOrganizationId,
+      requestId: ctxRequestId,
+      actorUserId: ctxUserId,
       eventType: "whatsapp_qr_expired",
       resource: "api:whatsapp:read",
       severity: "info",
-      ipAddress: auth.ctx.ipAddress,
+      ipAddress: ctxIpAddress,
       metadata: { sessionId: session.id, reason: qrReason },
     });
   }
 
   // Emit audit log strictly WITHOUT QR bytes/base64 or session name
   await emitSecurityEvent({
-    organizationId: auth.ctx.organizationId,
-    requestId: auth.ctx.requestId,
-    actorUserId: auth.ctx.userId,
+    organizationId: ctxOrganizationId,
+    requestId: ctxRequestId,
+    actorUserId: ctxUserId,
     eventType: "whatsapp_qr_generated",
     resource: "api:whatsapp:read",
     severity: "info",
-    ipAddress: auth.ctx.ipAddress,
+    ipAddress: ctxIpAddress,
     metadata: { sessionId: session.id, format: wantsJson ? "json" : "png", reason: qrReason },
   });
 

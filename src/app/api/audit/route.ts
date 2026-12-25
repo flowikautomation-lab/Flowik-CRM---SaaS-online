@@ -69,14 +69,18 @@ export async function GET(req: NextRequest) {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="flowik-audit-${authz.ctx.organizationId.slice(0, 8)}.csv"`,
+        "Cache-Control": "no-store, private",
       },
     });
   }
 
-  return NextResponse.json({
-    events: data ?? [],
-    page,
-    limit,
-    total: count ?? 0,
-  });
+  return NextResponse.json(
+    {
+      events: data ?? [],
+      page,
+      limit,
+      total: count ?? 0,
+    },
+    { headers: { "Cache-Control": "no-store, private" } }
+  );
 }

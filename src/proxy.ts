@@ -14,10 +14,14 @@ const PROTECTED_PREFIXES = [
   "/team",
   "/reports",
   "/audit",
+  "/hours",
   "/settings",
   "/billing",
   "/crm",
+  "/admin",
 ];
+
+const NOINDEX_PREFIXES = ["/api/", "/crm", "/admin", "/dev", "/convite"];
 
 function getAllowedOrigins(request: NextRequest): string[] {
   const configured = (readServerEnv("ALLOWED_ORIGINS") || "")
@@ -80,6 +84,10 @@ function applySecurityHeaders(
   );
   response.headers.set("x-request-id", requestId);
 
+  if (NOINDEX_PREFIXES.some((prefix) => request.nextUrl.pathname.startsWith(prefix))) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+
   // Strict CORS allowlist for API endpoints
   if (request.nextUrl.pathname.startsWith("/api/")) {
     const reqOrigin = request.headers.get("origin");
@@ -104,6 +112,19 @@ export async function proxy(request: NextRequest) {
   const requestId = request.headers.get("x-request-id") || crypto.randomUUID();
   const nonce = btoa(crypto.randomUUID());
   const csp = buildCspHeader(nonce);
+
+  // Strictly block /dev/* routes outside local development
+  if (
+    process.env.NODE_ENV === "production" &&
+    (pathname === "/dev" || pathname.startsWith("/dev/"))
+  ) {
+    return applySecurityHeaders(
+      new NextResponse("Not Found", { status: 404 }),
+      request,
+      csp,
+      requestId
+    );
+  }
 
   // Enforce CSRF Origin check on mutating browser requests to /api/* (webhooks excluded)
   const isWebhook = pathname.startsWith("/api/webhooks/");
@@ -138,8 +159,9 @@ export async function proxy(request: NextRequest) {
 
   const isProtected = PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 
-  // Strictly isolated local Playwright E2E bypass (never active on Vercel or without matching runtime secret)
+  // Strictly isolated local Playwright E2E bypass (never active in production or Vercel)
   if (
+    process.env.NODE_ENV !== "production" &&
     process.env.VERCEL !== "1" &&
     process.env.FLOWIK_E2E_SANDBOX === "1" &&
     process.env.FLOWIK_E2E_SANDBOX_SECRET &&

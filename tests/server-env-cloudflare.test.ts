@@ -37,10 +37,7 @@ describe("Cloudflare runtime server env reader", () => {
     expect(readServerEnv("TEST_FALLBACK_KEY")).toBe("fallback-val");
   });
 
-  it("reports configured subsystems in /api/health from Cloudflare context env", async () => {
-    vi.stubEnv("STRIPE_SECRET_KEY", "");
-    vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
-    vi.stubEnv("TURNSTILE_SECRET_KEY", "");
+  it("keeps /api/health minimal without leaking internal subsystems", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
 
@@ -53,19 +50,12 @@ describe("Cloudflare runtime server env reader", () => {
     });
 
     const res = await GET();
-    const json = (await res.json()) as {
-      subsystems: {
-        database: string;
-        billing: string;
-        rateLimit: string;
-        botProtection: string;
-      };
-    };
+    const json = (await res.json()) as Record<string, unknown>;
 
-    expect(res.status).toBe(200);
-    expect(json.subsystems.database).toBe("unconfigured");
-    expect(json.subsystems.billing).toBe("configured");
-    expect(json.subsystems.rateLimit).toBe("upstash_redis");
-    expect(json.subsystems.botProtection).toBe("turnstile_active");
+    expect(res.status).toBe(503);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(json.service).toBe("flowik-crm");
+    expect(json.status).toBe("degraded");
+    expect(json.subsystems).toBeUndefined();
   });
 });

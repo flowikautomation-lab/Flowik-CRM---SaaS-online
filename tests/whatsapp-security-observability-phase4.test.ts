@@ -320,7 +320,7 @@ describe("Phase 4 — Security, RBAC, IDOR, Outages, Observability & Metrics", (
     expect(await dRes.text()).not.toContain("Simulated WAHA outage");
   });
 
-  it("enforces trial (1), start (1), and professional (3) plan session limits", async () => {
+  it("enforces trial (1), start (2), and professional (7) plan session limits", async () => {
     // Trial on Business still capped at 1
     setAuth({ organizationId: WS_A, userId: USER_A, planSlug: "business", isTrial: true });
     expect(
@@ -341,10 +341,11 @@ describe("Phase 4 — Security, RBAC, IDOR, Outages, Observability & Metrics", (
       ).status
     ).toBe(403);
 
-    // Professional allows up to 3 active sessions
+    // Professional allows up to 7 active sessions
     __resetRateLimitStateForTests();
     setAuth({ organizationId: WS_B, userId: USER_B, planSlug: "professional", isTrial: false });
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 7; i++) {
+      if (i === 5) __resetRateLimitStateForTests();
       const r = await postSession(
         makeReq("https://app.flowik.online/api/integrations/whatsapp/session", "POST", {
           acceptRisk: true,
@@ -353,14 +354,14 @@ describe("Phase 4 — Security, RBAC, IDOR, Outages, Observability & Metrics", (
       );
       expect(r.status).toBe(201);
     }
-    const fourth = await postSession(
+    const eighth = await postSession(
       makeReq("https://app.flowik.online/api/integrations/whatsapp/session", "POST", {
         acceptRisk: true,
         forceNew: true,
       })
     );
-    expect(fourth.status).toBe(403);
-    expect((await fourth.json()).code).toBe("plan_limit_exceeded");
+    expect(eighth.status).toBe(403);
+    expect((await eighth.json()).code).toBe("plan_limit_exceeded");
   });
 
   it("emits critical webhook failure spike alert, tracks QR expiry, timeToConnectMs, unexpected drops, and leaks zero secrets in security_events", async () => {

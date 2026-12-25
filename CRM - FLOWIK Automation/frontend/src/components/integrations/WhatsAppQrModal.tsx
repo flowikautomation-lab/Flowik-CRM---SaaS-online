@@ -34,6 +34,10 @@ export interface WhatsAppQrModalProps {
   workspaceId: string | null
   tenantId: string | null
   isStaff?: boolean
+  forceNew?: boolean
+  displayName?: string
+  assignedTeamId?: string | null
+  memberMode?: boolean
   onStatusChanged?: (connected: boolean) => void
   onOpenStaffMetaApi?: () => void
 }
@@ -66,6 +70,10 @@ export function WhatsAppQrModal({
   workspaceId,
   tenantId,
   isStaff = false,
+  forceNew = false,
+  displayName,
+  assignedTeamId,
+  memberMode = false,
   onStatusChanged,
   onOpenStaffMetaApi,
 }: WhatsAppQrModalProps) {
@@ -435,7 +443,10 @@ export function WhatsAppQrModal({
     announce('Iniciando conexão com o WhatsApp.')
 
     try {
-      const res = await fetch('/api/integrations/whatsapp/session', {
+      const endpoint = memberMode
+        ? '/api/integrations/whatsapp/member'
+        : '/api/integrations/whatsapp/session'
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: buildHeaders({ 'Content-Type': 'application/json' }),
         credentials: 'same-origin',
@@ -443,6 +454,9 @@ export function WhatsAppQrModal({
         body: JSON.stringify({
           acceptRisk: true,
           riskAckVersion: WHATSAPP_RISK_ACK_VERSION,
+          ...(forceNew && !memberMode ? { forceNew: true } : {}),
+          ...(displayName?.trim() ? { displayName: displayName.trim() } : {}),
+          ...(assignedTeamId && !memberMode ? { assignedTeamId } : {}),
         }),
       })
 

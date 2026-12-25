@@ -77,14 +77,14 @@ export async function GET(
   const [{ data: member }, { data: profile }] = await Promise.all([
     admin
       .from("tenant_members")
-      .select("role")
+      .select("role, ativo")
       .eq("tenant_id", contact.tenant_id)
       .eq("user_id", user.id)
       .maybeSingle(),
     admin.from("profiles").select("is_super_admin").eq("id", user.id).maybeSingle(),
   ]);
 
-  if (!member && !profile?.is_super_admin) {
+  if (!profile?.is_super_admin && (!member || member.ativo === false)) {
     return new NextResponse(null, { status: 403 });
   }
 

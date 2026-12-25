@@ -24,7 +24,17 @@ import {
   Loader2,
 } from 'lucide-react'
 
-type Tenant = Tables<'tenants'>
+type Tenant = Tables<'tenants'> & {
+  is_custom_plan?: boolean
+  custom_plan_name?: string | null
+  custom_limits?: {
+    maxLeadsPerMonth?: number
+    maxUsers?: number
+    aiCreditsMonthly?: number
+    maxWhatsappMessages?: number
+    maxWhatsappNumbers?: number
+  } | null
+}
 
 interface AdminUserRow {
   id: string
@@ -84,8 +94,24 @@ export function AdminPage() {
   const [newUserPass, setNewUserPass] = useState('')
   const [newUserSuper, setNewUserSuper] = useState(false)
   const [newUserTenantId, setNewUserTenantId] = useState('')
+  const [newUserCreateWs, setNewUserCreateWs] = useState(false)
+  const [newUserWsName, setNewUserWsName] = useState('')
+  const [newUserPlanMode, setNewUserPlanMode] = useState<'start' | 'professional' | 'business' | 'sob_medida'>('start')
   const newUserRole: 'owner' | 'admin' | 'agente' = 'agente'
   const [creatingUser, setCreatingUser] = useState(false)
+
+  // Modal Plano Sob Medida / Limites personalizados
+  const [editingLimitsTenant, setEditingLimitsTenant] = useState<Tenant | null>(null)
+  const [limitsForm, setLimitsForm] = useState({
+    plan_mode: 'sob_medida' as 'start' | 'professional' | 'business' | 'sob_medida',
+    custom_plan_name: 'Plano Sob Medida',
+    maxLeadsPerMonth: '5000',
+    maxUsers: '20',
+    aiCreditsMonthly: '10000',
+    maxWhatsappMessages: '10000',
+    maxWhatsappNumbers: '10',
+  })
+  const [savingLimits, setSavingLimits] = useState(false)
 
   // Assistente (LLM Global)
   const [aiProvider, setAiProvider] = useState<AIProvider>('openai')
@@ -272,31 +298,106 @@ export function AdminPage() {
     }
   }
 
+  const openLimitsModal = (t: Tenant) => {
+    const cl = t.custom_limits || {}
+    const mode = t.is_custom_plan
+      ? 'sob_medida'
+      : t.plano === 'business'
+      ? 'business'
+      : t.plano === 'professional'
+      ? 'professional'
+      : 'start'
+    setLimitsForm({
+      plan_mode: mode,
+      custom_plan_name: t.custom_plan_name || 'Plano Sob Medida',
+      maxLeadsPerMonth: String(cl.maxLeadsPerMonth ?? 5000),
+      maxUsers: String(cl.maxUsers ?? 20),
+      aiCreditsMonthly: String(cl.aiCreditsMonthly ?? 10000),
+      maxWhatsappMessages: String(cl.maxWhatsappMessages ?? 10000),
+      maxWhatsappNumbers: String(cl.maxWhatsappNumbers ?? 10),
+    })
+    setEditingLimitsTenant(t)
+  }
+
+  const handleSaveCustomLimits = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingLimitsTenant) return
+    setSavingLimits(true)
+    try {
+      const res = await fetch('/api/admin/workspaces/limits', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tenant_id: editingLimitsTenant.id,
+          plan_mode: limitsForm.plan_mode,
+          custom_plan_name:
+            limitsForm.plan_mode === 'sob_medida' ? limitsForm.custom_plan_name.trim() : null,
+          custom_limits:
+            limitsForm.plan_mode === 'sob_medida'
+              ? {
+                  maxLeadsPerMonth: Math.max(1, Number(limitsForm.maxLeadsPerMonth) || 500),
+                  maxUsers: Math.max(1, Number(limitsForm.maxUsers) || 3),
+                  aiCreditsMonthly: Math.max(1, Number(limitsForm.aiCreditsMonthly) || 500),
+                  maxWhatsappMessages: Math.max(1, Number(limitsForm.maxWhatsappMessages) || 1000),
+                  maxWhatsappNumbers: Math.max(1, Number(limitsForm.maxWhatsappNumbers) || 2),
+                }
+              : null,
+        }),
+      })
+      const json = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) {
+        toast.error(json.error || 'Erro ao atualizar limites do workspace.')
+        return
+      }
+      toast.success('Limites e plano atualizados com segurança!')
+      setEditingLimitsTenant(null)
+      await loadAll()
+    } finally {
+      setSavingLimits(false)
+    }
+  }
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newUserEmail.trim() || !newUserPass.trim()) return
+    if (newUserPass.length < 12) {
+      toast.error('A senha deve ter no mínimo 12 caracteres.')
+      return
+    }
     setCreatingUser(true)
-    const { data, error } = await supabase.functions.invoke('admin-users', {
-      body: {
-        action: 'create',
-        email: newUserEmail.trim(),
-        password: newUserPass,
-        nome: newUserNome.trim(),
-        is_super_admin: newUserSuper,
-        tenant_id: newUserTenantId || undefined,
-        role: newUserRole,
-      },
-    })
-    setCreatingUser(false)
-    if (error || data?.error) {
-      toast.error(data?.error || 'Erro ao criar usuário (verifique se Edge Function admin-users está publicada).')
-    } else {
-      toast.success('Usuário criado com sucesso!')
-      setNewUserEmail('')
-      setNewUserNome('')
-      setNewUserPass('')
-      setNewUserSuper(false)
-      loadAll()
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: newUserEmail.trim(),
+          password: newUserPass,
+          nome: newUserNome.trim() || newUserEmail.split('@')[0],
+          is_super_admin: newUserSuper,
+          tenant_id: newUserCreateWs ? undefined : newUserTenantId || undefined,
+          role: newUserRole,
+          create_workspace: newUserCreateWs,
+          workspace_name: newUserWsName.trim() || undefined,
+          plan_mode: newUserPlanMode,
+        }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok || data.error) {
+        toast.error(data.error || 'Erro ao criar conta.')
+      } else {
+        toast.success('Conta criada com sucesso!')
+        setNewUserEmail('')
+        setNewUserNome('')
+        setNewUserPass('')
+        setNewUserSuper(false)
+        setNewUserCreateWs(false)
+        setNewUserWsName('')
+        await loadAll()
+      }
+    } finally {
+      setCreatingUser(false)
     }
   }
 
@@ -540,15 +641,23 @@ export function AdminPage() {
                     </td>
                     <td className="p-3 text-[var(--crm-text-muted)]">{t.slug}</td>
                     <td className="p-3">
-                      <select
-                        value={t.plano}
-                        onChange={(e) => handleUpdateTenant(t, e.target.value, t.ia_ativa)}
-                        className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs uppercase font-semibold"
-                      >
-                        <option value="free">Free</option>
-                        <option value="pro">Pro</option>
-                        <option value="enterprise">Enterprise</option>
-                      </select>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {t.is_custom_plan ? (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[11px] font-bold">
+                            {t.custom_plan_name || 'Sob Medida'}
+                          </span>
+                        ) : (
+                          <select
+                            value={t.plano}
+                            onChange={(e) => handleUpdateTenant(t, e.target.value, t.ia_ativa)}
+                            className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs uppercase font-semibold"
+                          >
+                            <option value="starter">Start</option>
+                            <option value="professional">Professional</option>
+                            <option value="business">Business</option>
+                          </select>
+                        )}
+                      </div>
                     </td>
                     <td className="p-3">
                       <button
@@ -562,15 +671,24 @@ export function AdminPage() {
                       </button>
                     </td>
                     <td className="p-3 text-right">
-                      <button
-                        onClick={() => {
-                          switchTenant(t.id)
-                          navigate('/dashboard')
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1A1B25] text-white hover:bg-[#1D4ED8] text-xs font-semibold cursor-pointer transition-colors"
-                      >
-                        Entrar <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openLimitsModal(t)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Limites
+                        </button>
+                        <button
+                          onClick={() => {
+                            switchTenant(t.id)
+                            navigate('/dashboard')
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1A1B25] text-white hover:bg-[#1D4ED8] text-xs font-semibold cursor-pointer transition-colors"
+                        >
+                          Entrar <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -613,27 +731,51 @@ export function AdminPage() {
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={12}
                 value={newUserPass}
                 onChange={(e) => setNewUserPass(e.target.value)}
-                placeholder="Min. 6 chars"
+                placeholder="Min. 12 chars"
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
               />
             </div>
             <div className="md:col-span-1 space-y-1">
-              <label className="text-xs font-semibold">Workspace</label>
-              <select
-                value={newUserTenantId}
-                onChange={(e) => setNewUserTenantId(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-              >
-                <option value="">Nenhum</option>
-                {tenants.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.nome}
-                  </option>
-                ))}
-              </select>
+              <label className="flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newUserCreateWs}
+                  onChange={(e) => setNewUserCreateWs(e.target.checked)}
+                />
+                Novo workspace
+              </label>
+              {newUserCreateWs ? (
+                <select
+                  value={newUserPlanMode}
+                  onChange={(e) =>
+                    setNewUserPlanMode(
+                      e.target.value as 'start' | 'professional' | 'business' | 'sob_medida'
+                    )
+                  }
+                  className="w-full px-2 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                >
+                  <option value="start">Start (2 WA / 3 users)</option>
+                  <option value="professional">Pro (7 WA / 15 users)</option>
+                  <option value="business">Business (25 WA / 50 users)</option>
+                  <option value="sob_medida">Plano Sob Medida</option>
+                </select>
+              ) : (
+                <select
+                  value={newUserTenantId}
+                  onChange={(e) => setNewUserTenantId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                >
+                  <option value="">Nenhum</option>
+                  {tenants.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.nome}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
             <div className="md:col-span-1 flex items-center justify-between gap-2">
               <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
@@ -947,6 +1089,135 @@ export function AdminPage() {
               </div>
             </form>
           )}
+        </div>
+      )}
+      {editingLimitsTenant && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form
+            onSubmit={handleSaveCustomLimits}
+            className="w-full max-w-lg rounded-2xl bg-[var(--crm-surface)] border border-[var(--crm-border)] p-6 space-y-4 shadow-2xl"
+          >
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-[var(--crm-text)]">
+                Editar limites: {editingLimitsTenant.nome}
+              </h3>
+              <p className="text-xs text-[var(--crm-text-muted)]">
+                Alteração exclusiva Super ADM, inviolável no banco de dados.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="space-y-1 sm:col-span-2">
+                <label className="font-semibold text-[var(--crm-text)]">Modalidade do plano</label>
+                <select
+                  value={limitsForm.plan_mode}
+                  onChange={(e) =>
+                    setLimitsForm((f) => ({
+                      ...f,
+                      plan_mode: e.target.value as 'start' | 'professional' | 'business' | 'sob_medida',
+                    }))
+                  }
+                  className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text)]"
+                >
+                  <option value="start">Start (2 WhatsApp / 3 usuários)</option>
+                  <option value="professional">Professional (7 WhatsApp / 15 usuários)</option>
+                  <option value="business">Business (25 WhatsApp / 50 usuários)</option>
+                  <option value="sob_medida">Plano Sob Medida (limites personalizados)</option>
+                </select>
+              </div>
+
+              {limitsForm.plan_mode === 'sob_medida' && (
+                <>
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="font-semibold text-[var(--crm-text)]">Nome do plano</label>
+                    <input
+                      type="text"
+                      value={limitsForm.custom_plan_name}
+                      onChange={(e) =>
+                        setLimitsForm((f) => ({ ...f, custom_plan_name: e.target.value }))
+                      }
+                      className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text)]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="font-semibold text-[var(--crm-text)]">Leads / mês</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={limitsForm.maxLeadsPerMonth}
+                      onChange={(e) =>
+                        setLimitsForm((f) => ({ ...f, maxLeadsPerMonth: e.target.value }))
+                      }
+                      className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text)]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="font-semibold text-[var(--crm-text)]">Total de usuários</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={limitsForm.maxUsers}
+                      onChange={(e) => setLimitsForm((f) => ({ ...f, maxUsers: e.target.value }))}
+                      className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text)]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="font-semibold text-[var(--crm-text)]">Créditos de IA / mês</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={limitsForm.aiCreditsMonthly}
+                      onChange={(e) =>
+                        setLimitsForm((f) => ({ ...f, aiCreditsMonthly: e.target.value }))
+                      }
+                      className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text)]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="font-semibold text-[var(--crm-text)]">Números WhatsApp</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={limitsForm.maxWhatsappNumbers}
+                      onChange={(e) =>
+                        setLimitsForm((f) => ({ ...f, maxWhatsappNumbers: e.target.value }))
+                      }
+                      className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text)]"
+                    />
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="font-semibold text-[var(--crm-text)]">Mensagens WhatsApp / mês</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={limitsForm.maxWhatsappMessages}
+                      onChange={(e) =>
+                        setLimitsForm((f) => ({ ...f, maxWhatsappMessages: e.target.value }))
+                      }
+                      className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text)]"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingLimitsTenant(null)}
+                className="px-4 py-2 rounded-lg border border-[var(--crm-border)] text-xs font-semibold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingLimits}
+                className="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+              >
+                {savingLimits ? 'Salvando...' : 'Salvar limites'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

@@ -39,6 +39,10 @@ export interface WhatsAppSessionRecord {
   workspace_id: string | null;
   tenant_id: string;
   user_id?: string | null;
+  display_name?: string | null;
+  assigned_team_id?: string | null;
+  assigned_user_id?: string | null;
+  created_by_user_id?: string | null;
   waha_session_name: string;
   connection_status: WhatsAppSessionStatus;
   phone_last4: string | null;
@@ -56,6 +60,12 @@ export interface WhatsAppSessionRecord {
  */
 export interface SafeWhatsAppSessionDTO {
   id: string;
+  displayName: string | null;
+  assignedTeamId: string | null;
+  assignedTeamName?: string | null;
+  assignedUserId: string | null;
+  assignedUserName?: string | null;
+  createdByUserId?: string | null;
   status: WhatsAppSessionStatus;
   phoneMasked: string | null;
   phoneLast4: string | null;
@@ -78,11 +88,20 @@ export function extractPhoneLast4(raw: unknown): string | null {
   return cleaned.slice(-4);
 }
 
-export function toSafeWhatsAppSessionDTO(row: WhatsAppSessionRecord): SafeWhatsAppSessionDTO {
+export function toSafeWhatsAppSessionDTO(
+  row: WhatsAppSessionRecord,
+  extra?: { assignedTeamName?: string | null; assignedUserName?: string | null }
+): SafeWhatsAppSessionDTO {
   const safeLast4 =
     row.phone_last4 && /^[0-9]{4}$/.test(row.phone_last4) ? row.phone_last4 : null;
   return {
     id: row.id,
+    displayName: row.display_name ?? null,
+    assignedTeamId: row.assigned_team_id ?? null,
+    assignedTeamName: extra?.assignedTeamName ?? null,
+    assignedUserId: row.assigned_user_id ?? null,
+    assignedUserName: extra?.assignedUserName ?? null,
+    createdByUserId: row.created_by_user_id ?? row.user_id ?? null,
     status: row.connection_status,
     phoneMasked: formatMaskedPhone(safeLast4),
     phoneLast4: safeLast4,

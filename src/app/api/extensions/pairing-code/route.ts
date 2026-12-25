@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { verifyCsrfOrigin } from "@/lib/security/session";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 
 const schema = z.object({
   tenant_id: z.string().uuid(),
@@ -24,6 +26,9 @@ function generatePairingCode(): string {
  * Only the SHA-256 hash is persisted in public.pairing_codes.
  */
 export async function POST(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json({ error: "CSRF validation failed" }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
   let body: unknown;
   try {
     body = await req.json();
@@ -72,6 +77,9 @@ export async function POST(req: NextRequest) {
   if (!member || member.ativo === false) {
     return NextResponse.json({ error: "Sem permissão neste workspace." }, { status: 403 });
   }
+
+  const rl = await checkRateLimit("api", `ext-pair:${user.id}`, { limit: 15, windowSeconds: 60 });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
 
   const code = generatePairingCode();
   const codeHash = crypto.createHash("sha256").update(code, "utf8").digest("hex");

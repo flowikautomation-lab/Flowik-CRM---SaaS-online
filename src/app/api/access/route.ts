@@ -140,24 +140,27 @@ export async function GET(req: NextRequest) {
     subscription,
   });
 
-  return NextResponse.json({
-    ...access,
-    requestId,
-    mfaLevel,
-    isSuperAdmin,
-    onboardingStep,
-    onboardingCompletedAt,
-    user: { id: user.id, email: user.email, full_name: user.user_metadata?.full_name ?? null },
-    organization: org,
-    subscription: subscription ?? null,
-    entitlements,
-    usageCounters: usageCounters ?? {
-      leads_used: 0,
-      ai_credits_used: 0,
-      ai_credits_reserved: 0,
-      active_users: 1,
-      whatsapp_numbers: 0,
+  return NextResponse.json(
+    {
+      ...access,
+      requestId,
+      mfaLevel,
+      isSuperAdmin,
+      onboardingStep,
+      onboardingCompletedAt,
+      user: { id: user.id, email: user.email, full_name: user.user_metadata?.full_name ?? null },
+      organization: org,
+      subscription: subscription ?? null,
+      entitlements,
+      usageCounters: usageCounters ?? {
+        leads_used: 0,
+        ai_credits_used: 0,
+        ai_credits_reserved: 0,
+        active_users: 1,
+        whatsapp_numbers: 0,
+      },
+      role: membership.role,
     },
-    role: membership.role,
-  });
+    { headers: { "Cache-Control": "no-store, private" } }
+  );
 }

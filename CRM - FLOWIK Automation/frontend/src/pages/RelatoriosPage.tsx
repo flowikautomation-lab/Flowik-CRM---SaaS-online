@@ -39,6 +39,7 @@ import { useAccess } from '@/contexts/AccessContext'
 import type { Tables } from '@/types/database'
 import { exportToExcel } from '@/lib/exportExcel'
 import { formatBrl } from '@/lib/dashboard-helpers'
+import { WeeklyReportSection } from '@/components/reports/WeeklyReportSection'
 import {
   EmptyStateCard,
   ErrorStateCard,
@@ -56,7 +57,7 @@ type Stage = Tables<'pipeline_stages'>
 type Message = Tables<'messages'>
 type Appointment = Tables<'appointments'>
 type Product = Tables<'products'>
-type ReportTab = 'visao_geral' | 'comercial' | 'atendimento' | 'roi'
+type ReportTab = 'visao_geral' | 'semanal' | 'comercial' | 'atendimento' | 'roi'
 
 const PLAN_MONTHLY_COST_BRL: Record<string, number> = {
   trial: 0,
@@ -594,6 +595,7 @@ export function RelatoriosPage() {
         onChange={setTab}
         tabs={[
           { id: 'visao_geral', label: 'Visão Geral & BI' },
+          { id: 'semanal', label: 'Relatório Semanal' },
           { id: 'comercial', label: 'Funil & Conversão' },
           { id: 'atendimento', label: 'Atendimento & IA' },
           { id: 'roi', label: 'Financeiro & ROI' },
@@ -609,6 +611,10 @@ export function RelatoriosPage() {
           transition={{ duration: 0.24, ease: CARD_EASE }}
           className="space-y-5"
         >
+          {tab === 'semanal' && currentTenant?.id && (
+            <WeeklyReportSection tenantId={currentTenant.id} />
+          )}
+
           {tab === 'visao_geral' && (
             <>
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">

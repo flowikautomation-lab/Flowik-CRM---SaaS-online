@@ -15,7 +15,7 @@ export interface WahaRuntimeConfig {
   cfAccessClientSecret: string | null;
 }
 
-const DEFAULT_MAX_WAHA_SESSIONS = 10;
+const DEFAULT_MAX_WAHA_SESSIONS = 200;
 const DEFAULT_WAHA_BASE_URL = "https://waha.189-11-190-147.sslip.io";
 
 /**

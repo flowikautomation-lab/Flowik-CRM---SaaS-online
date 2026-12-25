@@ -445,7 +445,7 @@ describe("Phase 1 — Managed WhatsApp QR Migration, Security & API Routes", () 
   });
 
   it("enforces per-plan WhatsApp number limits and global MAX_WAHA_SESSIONS capacity", async () => {
-    // Start plan allows max 1 active number
+    // Start plan allows max 2 active numbers
     setAuthorizedUser({ planSlug: "start" });
     const first = await postSession(
       makeReq("https://app.flowik.online/api/integrations/whatsapp/session", {
@@ -455,19 +455,27 @@ describe("Phase 1 — Managed WhatsApp QR Migration, Security & API Routes", () 
     );
     expect(first.status).toBe(201);
 
-    const secondStart = await postSession(
+    const secondAllowed = await postSession(
       makeReq("https://app.flowik.online/api/integrations/whatsapp/session", {
         method: "POST",
         body: { acceptRisk: true, forceNew: true },
       })
     );
-    expect(secondStart.status).toBe(403);
-    const secondText = await secondStart.text();
-    assertNoSensitiveLeakage(secondStart, secondText);
-    expect(JSON.parse(secondText).code).toBe("plan_limit_exceeded");
+    expect(secondAllowed.status).toBe(201);
 
-    // Global MAX_WAHA_SESSIONS=1 blocks workspace B with no_capacity
-    process.env.MAX_WAHA_SESSIONS = "1";
+    const thirdStart = await postSession(
+      makeReq("https://app.flowik.online/api/integrations/whatsapp/session", {
+        method: "POST",
+        body: { acceptRisk: true, forceNew: true },
+      })
+    );
+    expect(thirdStart.status).toBe(403);
+    const thirdText = await thirdStart.text();
+    assertNoSensitiveLeakage(thirdStart, thirdText);
+    expect(JSON.parse(thirdText).code).toBe("plan_limit_exceeded");
+
+    // Global MAX_WAHA_SESSIONS=2 blocks workspace B with no_capacity
+    process.env.MAX_WAHA_SESSIONS = "2";
     setAuthorizedUser({ organizationId: WS_B, userId: USER_OWNER_B, planSlug: "business" });
     const capRes = await postSession(
       makeReq("https://app.flowik.online/api/integrations/whatsapp/session", {

@@ -46,6 +46,11 @@ export type WhatsAppErrorKind =
 
 export interface SafeWhatsAppSession {
   id: string
+  displayName?: string | null
+  assignedTeamId?: string | null
+  assignedTeamName?: string | null
+  assignedUserId?: string | null
+  assignedUserName?: string | null
   status: WhatsAppServerStatus
   phoneMasked: string | null
   phoneLast4: string | null

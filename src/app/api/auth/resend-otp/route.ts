@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
+import { verifyCsrfOrigin } from "@/lib/security/session";
 import {
   extractClientIp,
   issueEmailVerificationOtp,
@@ -23,6 +24,12 @@ interface LookupUserRow {
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 export async function POST(request: NextRequest) {
+  if (!verifyCsrfOrigin(request)) {
+    return NextResponse.json(
+      { error: "Origem da requisição não autorizada.", code: "csrf_rejected" },
+      { status: 403, headers: NO_STORE_HEADERS }
+    );
+  }
   let rawBody: unknown;
   try {
     rawBody = await request.json();

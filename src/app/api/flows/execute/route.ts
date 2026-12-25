@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
   const [{ data: member }, { data: profile }] = await Promise.all([
     admin
       .from("tenant_members")
-      .select("role")
+      .select("role, ativo")
       .eq("tenant_id", tenantId)
       .eq("user_id", user.id)
       .maybeSingle(),
@@ -77,8 +77,7 @@ export async function POST(req: NextRequest) {
 
   const isAllowed =
     Boolean(profile?.is_super_admin) ||
-    member?.role === "owner" ||
-    member?.role === "admin";
+    (member?.ativo !== false && (member?.role === "owner" || member?.role === "admin"));
   if (!isAllowed) {
     return NextResponse.json(
       { error: "Somente Owner e Admin podem testar ou executar fluxos." },

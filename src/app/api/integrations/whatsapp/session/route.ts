@@ -23,6 +23,7 @@ import {
   detectUntrustedOverrideKeys,
   getWhatsAppSessionRepository,
   jsonNoStore,
+  updateSessionMetadataSchema,
 } from "@/lib/whatsapp/session-service";
 
 function withNoStoreRateLimit(rl: Awaited<ReturnType<typeof checkRateLimit>>, msg: string) {
@@ -203,7 +204,11 @@ export async function POST(req: NextRequest) {
     planSlug: auth.ctx.entitlements.planSlug,
     isTrialing: auth.ctx.entitlements.isTrial,
   });
-  const maxNumbers = limits.maxWhatsappNumbers;
+  const customMaxWa = Number(auth.ctx.entitlements.effectiveLimits?.maxWhatsappNumbers);
+  const maxNumbers =
+    Number.isFinite(customMaxWa) && customMaxWa > 0
+      ? Math.floor(customMaxWa)
+      : limits.maxWhatsappNumbers;
 
   const isReusableAlreadyActive = Boolean(reusable && isActiveWhatsAppStatus(reusable.connection_status));
   const projectedActiveCount = isReusableAlreadyActive
@@ -264,6 +269,39 @@ export async function POST(req: NextRequest) {
       },
       { status: 404 }
     );
+  }
+
+  // Validate optional team/member routing targets belong strictly to this tenant
+  const adminClient = createSupabaseAdminClient();
+  let safeAssignedTeamId: string | null | undefined = parsed.data.assignedTeamId;
+  let safeAssignedUserId: string | null | undefined = parsed.data.assignedUserId;
+  if (adminClient && safeAssignedTeamId) {
+    const { data: teamCheck } = await adminClient
+      .from("teams")
+      .select("id")
+      .eq("id", safeAssignedTeamId)
+      .eq("tenant_id", tenantId)
+      .maybeSingle();
+    if (!teamCheck) {
+      return jsonNoStore(
+        { error: "Equipe selecionada não pertence a este workspace.", code: "invalid_team" },
+        { status: 403 }
+      );
+    }
+  }
+  if (adminClient && safeAssignedUserId) {
+    const { data: memberCheck } = await adminClient
+      .from("tenant_members")
+      .select("user_id")
+      .eq("user_id", safeAssignedUserId)
+      .eq("tenant_id", tenantId)
+      .maybeSingle();
+    if (!memberCheck) {
+      return jsonNoStore(
+        { error: "Membro selecionado não pertence a este workspace.", code: "invalid_member" },
+        { status: 403 }
+      );
+    }
   }
 
   const managedSessionName = reusable?.waha_session_name || generateManagedSessionName();
@@ -406,6 +444,16 @@ export async function POST(req: NextRequest) {
     workspaceId: auth.ctx.organizationId,
     tenantId,
     userId: auth.ctx.userId,
+    createdByUserId: reusable?.created_by_user_id ?? auth.ctx.userId,
+    ...(parsed.data.displayName !== undefined
+      ? { displayName: parsed.data.displayName }
+      : {}),
+    ...(safeAssignedTeamId !== undefined
+      ? { assignedTeamId: safeAssignedTeamId }
+      : {}),
+    ...(safeAssignedUserId !== undefined
+      ? { assignedUserId: safeAssignedUserId }
+      : {}),
     wahaSessionName: effectiveSessionName,
     status: snapshot.status,
     phoneLast4: snapshot.phoneLast4,
@@ -434,4 +482,83 @@ export async function POST(req: NextRequest) {
     { session: toSafeWhatsAppSessionDTO(saved), reused: Boolean(reusable) },
     { status: reusable ? 200 : 201 }
   );
+}
+
+/**
+ * PATCH /api/integrations/whatsapp/session
+ * Updates a session's display name and team/member routing (owner/admin only).
+ */
+export async function PATCH(req: NextRequest) {
+  const auth = await authorizeWorkspaceRequest(req, "api:whatsapp:manage");
+  if (!auth.ok) return attachNoStore(auth.response);
+
+  const rl = await checkRateLimit("whatsapp_session_mutate", `patch:${auth.ctx.userId}`);
+  if (!rl.allowed) {
+    return withNoStoreRateLimit(rl, "Muitas atualizações. Aguarde alguns segundos.");
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await req.json();
+  } catch {
+    return jsonNoStore({ error: "JSON inválido." }, { status: 400 });
+  }
+
+  const parsed = updateSessionMetadataSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonNoStore({ error: "Dados inválidos para atualizar a conexão." }, { status: 400 });
+  }
+
+  const admin = createSupabaseAdminClient();
+  const repoOverride = getWhatsAppSessionRepository();
+  const repo = repoOverride ?? (admin ? createSupabaseWhatsAppRepository(admin) : null);
+  if (!repo || !repo.updateSessionMetadata) {
+    return jsonNoStore({ error: "Serviço indisponível." }, { status: 503 });
+  }
+
+  const existing = await repo.findWorkspaceSessionById(
+    auth.ctx.organizationId,
+    parsed.data.sessionId
+  );
+  if (!existing) {
+    return jsonNoStore({ error: "Conexão não encontrada." }, { status: 404 });
+  }
+
+  if (admin && parsed.data.assignedTeamId) {
+    const { data: teamCheck } = await admin
+      .from("teams")
+      .select("id")
+      .eq("id", parsed.data.assignedTeamId)
+      .eq("tenant_id", existing.tenant_id)
+      .maybeSingle();
+    if (!teamCheck) {
+      return jsonNoStore({ error: "Equipe não pertence a este workspace." }, { status: 403 });
+    }
+  }
+
+  if (admin && parsed.data.assignedUserId) {
+    const { data: memberCheck } = await admin
+      .from("tenant_members")
+      .select("user_id")
+      .eq("user_id", parsed.data.assignedUserId)
+      .eq("tenant_id", existing.tenant_id)
+      .maybeSingle();
+    if (!memberCheck) {
+      return jsonNoStore({ error: "Membro não pertence a este workspace." }, { status: 403 });
+    }
+  }
+
+  const updated = await repo.updateSessionMetadata({
+    workspaceId: auth.ctx.organizationId,
+    sessionId: parsed.data.sessionId,
+    displayName: parsed.data.displayName !== undefined ? (parsed.data.displayName?.trim() || null) : undefined,
+    assignedTeamId: parsed.data.assignedTeamId,
+    assignedUserId: parsed.data.assignedUserId,
+  });
+
+  if (!updated) {
+    return jsonNoStore({ error: "Falha ao atualizar conexão." }, { status: 404 });
+  }
+
+  return jsonNoStore({ ok: true, session: toSafeWhatsAppSessionDTO(updated) });
 }

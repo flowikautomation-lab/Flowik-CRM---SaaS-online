@@ -1025,10 +1025,49 @@ export function RoteadoresPage() {
 
   const activeFilterCount = (statusFilter !== 'all' ? 1 : 0) + (typeFilter !== 'all' ? 1 : 0)
 
-  const addAgent = async (tipo: AgentType) => {
+  const addAgent = async (
+    tipo: AgentType,
+    pilar: 'vendas' | 'pos_vendas' | 'atendimento' | 'suporte' = tipo
+  ) => {
     if (!currentTenant) return
-    const payload = buildDefaultAgent(tipo, currentTenant.id)
-    const { data, error } = await supabase.from('ai_agents').insert(payload).select().single()
+    const base = buildDefaultAgent(tipo, currentTenant.id)
+    const pilarDefaults: Record<typeof pilar, { nome: string; personalidade: string; prompt: string }> = {
+      vendas: {
+        nome: 'Agente de Vendas 24h',
+        personalidade: 'Consultivo, ágil e orientado à conversão com foco em entender a dor do lead.',
+        prompt: 'Você é o especialista de Vendas 24h. Qualifique o cliente, tire dúvidas sobre valores e conduza para o agendamento ou fechamento.',
+      },
+      pos_vendas: {
+        nome: 'Agente de Pós-vendas 24h',
+        personalidade: 'Acolhedor, proativo e atento à satisfação e retenção de clientes.',
+        prompt: 'Você é o especialista de Pós-vendas 24h. Acompanhe a experiência após a compra, colete feedback e ofereça suporte ou recompra.',
+      },
+      atendimento: {
+        nome: 'Agente de Atendimento 24h',
+        personalidade: 'Amigável, empático e prestativo. Prioriza a melhor experiência do cliente.',
+        prompt: 'Você é o atendente virtual 24h. Cumprimente o cliente pelo nome, identifique rapidamente o objetivo e direcione para o setor ideal.',
+      },
+      suporte: {
+        nome: 'Suporte Técnico 24h',
+        personalidade: 'Profissional, direto e técnico. Foco em resolver problemas rapidamente.',
+        prompt: 'Você é um especialista em suporte técnico 24h. Peça os detalhes necessários antes de orientar a solução.',
+      },
+    }
+    const preset = pilarDefaults[pilar]
+    const payload = {
+      ...base,
+      nome: preset.nome,
+      personalidade: preset.personalidade,
+      prompt: preset.prompt,
+      atendimento_24h: true,
+      pilar,
+    }
+    let { data, error } = await supabase.from('ai_agents').insert(payload as unknown as TablesInsert<'ai_agents'>).select().single()
+    if (error && /column .* does not exist/i.test(error.message || '')) {
+      const retry = await supabase.from('ai_agents').insert({ ...base, nome: preset.nome, personalidade: preset.personalidade, prompt: preset.prompt }).select().single()
+      data = retry.data
+      error = retry.error
+    }
     if (error || !data) {
       toast.error(error?.message ? `Erro ao criar agente: ${error.message}` : 'Erro ao criar agente.')
       return
@@ -1037,7 +1076,7 @@ export function RoteadoresPage() {
     setAgents((prev) => [...prev, newAgent])
     setEditingTab('identidade')
     setEditingAgent(newAgent)
-    toast.success('Agente criado.')
+    toast.success(`${preset.nome} criado.`)
   }
 
   const toggleActive = async (agent: Agent) => {
@@ -1323,14 +1362,22 @@ export function RoteadoresPage() {
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <FintechButton variant="secondary" onClick={() => void addAgent('suporte')}>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <FintechButton variant="contrast" onClick={() => void addAgent('atendimento', 'vendas')}>
                   <Plus className="w-4 h-4" />
-                  <span>Suporte</span>
+                  <span>Vendas</span>
                 </FintechButton>
-                <FintechButton variant="contrast" onClick={() => void addAgent('atendimento')}>
+                <FintechButton variant="secondary" onClick={() => void addAgent('atendimento', 'pos_vendas')}>
+                  <Plus className="w-4 h-4" />
+                  <span>Pós-vendas</span>
+                </FintechButton>
+                <FintechButton variant="secondary" onClick={() => void addAgent('atendimento', 'atendimento')}>
                   <Plus className="w-4 h-4" />
                   <span>Atendimento</span>
+                </FintechButton>
+                <FintechButton variant="secondary" onClick={() => void addAgent('suporte', 'suporte')}>
+                  <Plus className="w-4 h-4" />
+                  <span>Suporte</span>
                 </FintechButton>
               </div>
             </FintechCard>

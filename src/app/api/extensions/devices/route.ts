@@ -2,12 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { verifyCsrfOrigin } from "@/lib/security/session";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 
 /**
  * DELETE /api/extensions/devices?id=...&tenant_id=...
  * Revokes an extension device token immediately.
  */
 export async function DELETE(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json({ error: "CSRF validation failed" }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
   const id = req.nextUrl.searchParams.get("id") || "";
   const tenantId = req.nextUrl.searchParams.get("tenant_id") || "";
   if (!z.string().uuid().safeParse(id).success || !z.string().uuid().safeParse(tenantId).success) {
@@ -56,6 +61,9 @@ export async function DELETE(req: NextRequest) {
   if (!member || member.ativo === false || !device) {
     return NextResponse.json({ error: "Dispositivo não encontrado ou sem permissão." }, { status: 404 });
   }
+
+  const rl = await checkRateLimit("api", `ext-dev:${user.id}`, { limit: 30, windowSeconds: 60 });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
 
   const canRevoke =
     device.user_id === user.id || member.role === "owner" || member.role === "admin";

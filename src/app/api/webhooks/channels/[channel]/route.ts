@@ -8,6 +8,10 @@ import {
   type ChannelKey,
 } from "@/lib/integrations/channels";
 import { timingSafeEqualHex } from "@/lib/security/crypto";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
+import { extractClientIp } from "@/lib/security/session";
+
+const MAX_CHANNEL_WEBHOOK_BYTES = 256 * 1024;
 
 function isChannelKey(raw: string): raw is ChannelKey {
   return (CHANNEL_KEYS as readonly string[]).includes(raw);
@@ -31,6 +35,9 @@ export async function GET(
   if (!isChannelKey(channel)) {
     return NextResponse.json({ error: "Unsupported channel" }, { status: 404 });
   }
+
+  const getRl = await checkRateLimit("webhook", `ch-get:${channel}:${extractClientIp(req)}`);
+  if (!getRl.allowed) return buildRateLimitResponse(getRl);
 
   const mode = req.nextUrl.searchParams.get("hub.mode");
   const verifyToken = req.nextUrl.searchParams.get("hub.verify_token");
@@ -76,6 +83,14 @@ export async function POST(
     return NextResponse.json({ error: "Unsupported channel" }, { status: 404 });
   }
 
+  const postRl = await checkRateLimit("webhook", `ch-post:${channel}:${extractClientIp(req)}`);
+  if (!postRl.allowed) return buildRateLimitResponse(postRl);
+
+  const contentLength = Number(req.headers.get("content-length") || 0);
+  if (Number.isFinite(contentLength) && contentLength > MAX_CHANNEL_WEBHOOK_BYTES) {
+    return NextResponse.json({ error: "Payload too large" }, { status: 413 });
+  }
+
   const admin = createSupabaseAdminClient();
   if (!admin) {
     return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
@@ -116,6 +131,9 @@ export async function POST(
   }
 
   const rawBody = await req.text();
+  if (Buffer.byteLength(rawBody, "utf8") > MAX_CHANNEL_WEBHOOK_BYTES) {
+    return NextResponse.json({ error: "Payload too large" }, { status: 413 });
+  }
 
   // Verify Meta HMAC-SHA256 signature if appSecret is configured on the integration
   let secrets: Record<string, string> = {};

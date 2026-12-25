@@ -338,6 +338,70 @@ export function FollowUpPage() {
         })}
       </div>
 
+      {/* Cadência automática 24h e 48h */}
+      <FintechCard className="p-4 flex flex-wrap items-center justify-between gap-3 bg-[var(--crm-accent-soft)] border-[var(--crm-accent)]/25">
+        <div className="space-y-0.5">
+          <p className="text-[13.5px] font-semibold text-[var(--crm-text)]">
+            Cadência automática 24h e 48h ativa
+          </p>
+          <p className="text-[12px] text-[var(--crm-text-muted)]">
+            O agente de IA monitora leads sem resposta e dispara automaticamente o 1º follow-up em 24h e o 2º em 48h dentro da sua janela comercial.
+          </p>
+        </div>
+        {(!rules.some((r) => r.atraso_horas === 24) || !rules.some((r) => r.atraso_horas === 48)) && (
+          <FintechButton
+            variant="secondary"
+            size="sm"
+            onClick={async () => {
+              if (!tenantId) return
+              const missing = []
+              if (!rules.some((r) => r.atraso_horas === 24)) {
+                missing.push({
+                  tenant_id: tenantId,
+                  nome: 'Follow-up automático 24h',
+                  ativo: true,
+                  gatilho: 'sem_resposta',
+                  atraso_horas: 24,
+                  temperatura_alvo: 'todos',
+                  mensagem_template:
+                    'Oi {nome}! Passando para saber se ficou alguma dúvida sobre nossa conversa de ontem.',
+                  instrucao_ia: 'Envie um follow-up curto e consultivo após 24h sem resposta.',
+                  usar_ia: true,
+                  horario_inicio: '09:00',
+                  horario_fim: '18:00',
+                  dias_semana: [1, 2, 3, 4, 5],
+                })
+              }
+              if (!rules.some((r) => r.atraso_horas === 48)) {
+                missing.push({
+                  tenant_id: tenantId,
+                  nome: 'Follow-up automático 48h',
+                  ativo: true,
+                  gatilho: 'sem_resposta',
+                  atraso_horas: 48,
+                  temperatura_alvo: 'todos',
+                  mensagem_template:
+                    'Olá {nome}! Queria checar se ainda faz sentido avançarmos com o seu atendimento.',
+                  instrucao_ia: 'Envie um segundo follow-up cordial após 48h sem resposta.',
+                  usar_ia: true,
+                  horario_inicio: '09:00',
+                  horario_fim: '18:00',
+                  dias_semana: [1, 2, 3, 4, 5],
+                })
+              }
+              const { error } = await db.from('follow_up_rules').insert(missing)
+              if (error) toast.error('Erro ao restaurar regras padrão.')
+              else {
+                toast.success('Regras automáticas de 24h e 48h restauradas!')
+                void queryClient.invalidateQueries({ queryKey: ['follow_up_rules', tenantId] })
+              }
+            }}
+          >
+            Restaurar 24h e 48h
+          </FintechButton>
+        )}
+      </FintechCard>
+
       {/* Tabs */}
       <div className="flex items-center gap-2 border-b border-[var(--crm-border)] pb-3">
         <button

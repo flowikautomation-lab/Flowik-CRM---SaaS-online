@@ -1,34 +1,29 @@
 import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { readServerEnv } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const startedAt = Date.now();
-  let dbStatus: "ok" | "degraded" | "unconfigured" = "unconfigured";
+  let dbHealthy = false;
 
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { error } = await admin.from("plans").select("id").limit(1);
-    dbStatus = error ? "degraded" : "ok";
+    dbHealthy = !error;
   }
-
-  const status = dbStatus === "ok" ? "operational" : dbStatus === "degraded" ? "degraded" : "limited";
 
   return NextResponse.json(
     {
       service: "flowik-crm",
-      status,
+      status: dbHealthy ? "operational" : "degraded",
       timestamp: new Date().toISOString(),
-      latencyMs: Date.now() - startedAt,
-      subsystems: {
-        database: dbStatus,
-        billing: readServerEnv("STRIPE_SECRET_KEY") ? "configured" : "unconfigured",
-        rateLimit: readServerEnv("UPSTASH_REDIS_REST_URL") ? "upstash_redis" : "memory_fallback",
-        botProtection: readServerEnv("TURNSTILE_SECRET_KEY") ? "turnstile_active" : "dev_optional",
-      },
     },
-    { status: dbStatus === "degraded" ? 503 : 200 }
+    {
+      status: dbHealthy ? 200 : 503,
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate, private",
+        "X-Content-Type-Options": "nosniff",
+      },
+    }
   );
 }

@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { readServerEnv } from "@/lib/env";
 
@@ -34,7 +35,12 @@ function isAuthorized(req: NextRequest): boolean {
   return false;
 }
 
-function isInsideWindow(timeZone: string, startHHMM: string, endHHMM: string, diasSemana: number[]): boolean {
+function isInsideWindow(
+  timeZone: string,
+  startHHMM: string,
+  endHHMM: string,
+  diasSemana: number[]
+): boolean {
   try {
     const now = new Date();
     const parts = new Intl.DateTimeFormat("en-US", {
@@ -71,10 +77,119 @@ function isInsideWindow(timeZone: string, startHHMM: string, endHHMM: string, di
   }
 }
 
+async function generateAiFollowUpText(params: {
+  admin: SupabaseClient;
+  tenantId: string;
+  contactId: string;
+  contactName: string;
+  template: string;
+  instruction: string | null;
+}): Promise<string> {
+  const firstName = (params.contactName || "tudo bem").split(" ")[0];
+  const fallback = params.template.replace(/\{nome\}/gi, firstName).trim();
+
+  const geminiKey = readServerEnv("GEMINI_API_KEY") || readServerEnv("GOOGLE_AI_API_KEY");
+  const openAiKey = readServerEnv("OPENAI_API_KEY");
+  if (!geminiKey && !openAiKey) return fallback;
+
+  const { data: recentMsgs } = await params.admin
+    .from("messages")
+    .select("remetente, conteudo")
+    .eq("tenant_id", params.tenantId)
+    .eq("contact_id", params.contactId)
+    .order("enviada_em", { ascending: false })
+    .limit(6);
+
+  const history = (recentMsgs || [])
+    .reverse()
+    .map((m) => `${m.remetente === "lead" ? "Cliente" : "Atendente"}: ${String(m.conteudo || "").slice(0, 220)}`)
+    .join("\n");
+
+  const prompt = [
+    "Você é um assistente comercial educado e direto.",
+    params.instruction ? `Instrução: ${params.instruction}` : "Envie um follow-up curto e consultivo.",
+    `Nome do cliente: ${firstName}.`,
+    `Mensagem base de referência: ${fallback}`,
+    history ? `Histórico recente:\n${history}` : "",
+    "Escreva apenas a mensagem final de follow-up (1 a 3 frases curtas, sem aspas).",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  try {
+    if (geminiKey) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.5, maxOutputTokens: 160 },
+          }),
+          signal: controller.signal,
+        }
+      ).finally(() => clearTimeout(timer));
+      if (res.ok) {
+        const json = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const generated = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (generated && generated.length >= 10) return generated.slice(0, 500);
+      }
+    }
+
+    if (openAiKey) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${openAiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "gpt-4o-mini",
+          messages: [{ role: "user", content: prompt }],
+          max_tokens: 160,
+          temperature: 0.5,
+        }),
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+      if (res.ok) {
+        const json = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const generated = json.choices?.[0]?.message?.content?.trim();
+        if (generated && generated.length >= 10) return generated.slice(0, 500);
+      }
+    }
+  } catch (err) {
+    // Log internally for Super ADM only; never expose LLM outages to clients
+    try {
+      await params.admin.from("n8n_workflow_errors").insert({
+        tenant_id: params.tenantId,
+        workflow_name: "followup-ai-fallback",
+        error_message:
+          err instanceof Error
+            ? `Follow-up IA fallback acionado: ${err.message.slice(0, 200)}`
+            : "Follow-up IA fallback acionado",
+      });
+    } catch {
+      // Non-blocking
+    }
+  }
+
+  return fallback;
+}
+
 /**
  * POST /api/followup/dispatch
- * Internal endpoint invoked by n8n Schedule Trigger (or cron) to enqueue eligible
- * follow-ups and send due WhatsApp messages strictly isolated per tenant.
+ * Internal endpoint invoked by n8n Schedule Trigger (or cron) to:
+ * 1) Automatically discover leads eligible for active follow-up rules (including 24h & 48h).
+ * 2) Personalize via AI (with silent template fallback) and send via WhatsApp.
  */
 export async function POST(req: NextRequest) {
   if (!isAuthorized(req)) {
@@ -88,10 +203,77 @@ export async function POST(req: NextRequest) {
 
   const wahaBase = (readServerEnv("WAHA_BASE_URL") || "").replace(/\/+$/, "");
   const wahaKey = readServerEnv("WAHA_API_KEY") || "";
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
 
-  const nowIso = new Date().toISOString();
+  let enqueued = 0;
 
-  // 1) Process due queue rows (limit 20 per tick to protect workers)
+  // Phase 1: Automatic discovery of eligible leads per active rule (24h, 48h, etc.)
+  const { data: activeRules } = await admin
+    .from("follow_up_rules")
+    .select("id, tenant_id, atraso_horas, temperatura_alvo, mensagem_template, gatilho")
+    .eq("ativo", true)
+    .limit(80);
+
+  for (const rule of activeRules || []) {
+    try {
+      const { data: access } = await admin.rpc("tenant_access_internal", {
+        p_tenant: rule.tenant_id,
+      });
+      if (access === "bloqueado") continue;
+
+      const delayHours = Math.max(1, Math.min(720, Number(rule.atraso_horas) || 24));
+      const upperCutoff = new Date(nowMs - delayHours * 3600_000).toISOString();
+      const lowerCutoff = new Date(nowMs - (delayHours + 72) * 3600_000).toISOString();
+
+      let contactsQuery = admin
+        .from("contacts")
+        .select("id, nome, telefone, ultima_msg_em, lead_temperature")
+        .eq("tenant_id", rule.tenant_id)
+        .eq("ia_pausada", false)
+        .not("telefone", "is", null)
+        .not("ultima_msg_em", "is", null)
+        .lte("ultima_msg_em", upperCutoff)
+        .gte("ultima_msg_em", lowerCutoff)
+        .limit(15);
+
+      if (rule.temperatura_alvo && rule.temperatura_alvo !== "todos") {
+        contactsQuery = contactsQuery.eq("lead_temperature", rule.temperatura_alvo);
+      }
+
+      const { data: candidates } = await contactsQuery;
+      for (const c of candidates || []) {
+        if (!c.ultima_msg_em) continue;
+        // Skip if already queued/sent for this contact + rule after their last message
+        const { data: existingQueue } = await admin
+          .from("follow_up_queue")
+          .select("id")
+          .eq("tenant_id", rule.tenant_id)
+          .eq("rule_id", rule.id)
+          .eq("contact_id", c.id)
+          .gte("criado_em", c.ultima_msg_em)
+          .limit(1)
+          .maybeSingle();
+
+        if (existingQueue?.id) continue;
+
+        const { error: insErr } = await admin.from("follow_up_queue").insert({
+          tenant_id: rule.tenant_id,
+          rule_id: rule.id,
+          contact_id: c.id,
+          status: "pendente",
+          mensagem_final: null,
+          agendado_para: nowIso,
+          tentativas: 0,
+        });
+        if (!insErr) enqueued += 1;
+      }
+    } catch {
+      // Continue scanning other rules
+    }
+  }
+
+  // Phase 2: Process due queue rows (limit 20 per tick to protect workers)
   const { data: dueRows, error: dueErr } = await admin
     .from("follow_up_queue")
     .select("id, tenant_id, rule_id, contact_id, mensagem_final, tentativas")
@@ -104,7 +286,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: dueErr.message }, { status: 500 });
   }
 
-  const summary = { checked: dueRows?.length || 0, sent: 0, deferred: 0, failed: 0 };
+  const summary = {
+    enqueued,
+    checked: dueRows?.length || 0,
+    sent: 0,
+    deferred: 0,
+    failed: 0,
+  };
 
   for (const row of dueRows || []) {
     try {
@@ -114,7 +302,9 @@ export async function POST(req: NextRequest) {
           row.rule_id
             ? admin
                 .from("follow_up_rules")
-                .select("ativo, mensagem_template, horario_inicio, horario_fim, dias_semana")
+                .select(
+                  "ativo, mensagem_template, instrucao_ia, usar_ia, horario_inicio, horario_fim, dias_semana"
+                )
                 .eq("id", row.rule_id)
                 .eq("tenant_id", row.tenant_id)
                 .maybeSingle()
@@ -136,7 +326,8 @@ export async function POST(req: NextRequest) {
             .maybeSingle(),
         ]);
 
-      if (!contact?.telefone || !session?.session_name || !wahaBase) {
+      const activeWahaSession = session?.waha_session_name || session?.session_name || "";
+      if (!contact?.telefone || !activeWahaSession || !wahaBase) {
         await admin
           .from("follow_up_queue")
           .update({
@@ -170,7 +361,6 @@ export async function POST(req: NextRequest) {
           Array.isArray(rule.dias_semana) ? rule.dias_semana : [1, 2, 3, 4, 5]
         )
       ) {
-        // Defer 1 hour when outside allowed business window
         await admin
           .from("follow_up_queue")
           .update({ agendado_para: new Date(Date.now() + 60 * 60_000).toISOString() })
@@ -180,9 +370,21 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      const rawText = row.mensagem_final || rule?.mensagem_template || "";
-      const firstName = (contact.nome || "tudo bem").split(" ")[0];
-      const text = rawText.replace(/\{nome\}/gi, firstName).trim();
+      const rawTemplate = row.mensagem_final || rule?.mensagem_template || "";
+      const text =
+        !row.mensagem_final && rule?.usar_ia && contact.id
+          ? await generateAiFollowUpText({
+              admin,
+              tenantId: row.tenant_id,
+              contactId: contact.id,
+              contactName: contact.nome || "cliente",
+              template: rawTemplate,
+              instruction: rule.instrucao_ia ?? null,
+            })
+          : rawTemplate
+              .replace(/\{nome\}/gi, (contact.nome || "tudo bem").split(" ")[0])
+              .trim();
+
       const digits = contact.telefone.replace(/\D/g, "");
       if (!text || digits.length < 8) {
         await admin
@@ -201,7 +403,7 @@ export async function POST(req: NextRequest) {
         method: "POST",
         headers,
         body: JSON.stringify({
-          session: session.session_name,
+          session: activeWahaSession,
           chatId: `${digits}@c.us`,
           text,
         }),

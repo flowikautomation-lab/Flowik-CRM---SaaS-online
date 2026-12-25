@@ -164,10 +164,44 @@ export async function ingestWahaInboundMessage(opts: {
         .eq("tenant_id", opts.tenantId)
         .maybeSingle();
       if (c && !c.assigned_user_id) {
-        await opts.admin.rpc("assign_lead_round_robin", {
-          p_tenant: opts.tenantId,
-          p_contact_id: contactId,
-        });
+        // Route new leads first by the WhatsApp session's assigned member or team
+        const { data: wsSess } = await opts.admin
+          .from("whatsapp_sessions")
+          .select("assigned_user_id, assigned_team_id")
+          .eq("tenant_id", opts.tenantId)
+          .or(`session_name.eq.${opts.sessionName},waha_session_name.eq.${opts.sessionName}`)
+          .limit(1)
+          .maybeSingle();
+
+        let assignedDirectly = false;
+        if (wsSess?.assigned_user_id) {
+          const { data: targetMember } = await opts.admin
+            .from("tenant_members")
+            .select("user_id, ativo")
+            .eq("tenant_id", opts.tenantId)
+            .eq("user_id", wsSess.assigned_user_id)
+            .maybeSingle();
+          if (targetMember && targetMember.ativo !== false) {
+            await opts.admin
+              .from("contacts")
+              .update({
+                assigned_user_id: wsSess.assigned_user_id,
+                assigned_team_id: wsSess.assigned_team_id ?? null,
+              })
+              .eq("id", contactId)
+              .eq("tenant_id", opts.tenantId)
+              .is("assigned_user_id", null);
+            assignedDirectly = true;
+          }
+        }
+
+        if (!assignedDirectly) {
+          await opts.admin.rpc("assign_lead_round_robin", {
+            p_tenant: opts.tenantId,
+            p_contact_id: contactId,
+            ...(wsSess?.assigned_team_id ? { p_team_id: wsSess.assigned_team_id } : {}),
+          });
+        }
       }
     } catch {
       // Non-blocking best-effort lead distribution

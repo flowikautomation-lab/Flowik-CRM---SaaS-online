@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
+import { verifyCsrfOrigin } from "@/lib/security/session";
 import {
   extractClientIp,
   issueEmailVerificationOtp,
@@ -129,6 +130,9 @@ async function attachMemberToInvite(params: {
 }
 
 export async function POST(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json({ error: "CSRF validation failed" }, { status: 403, headers: NO_STORE });
+  }
   let body: unknown;
   try {
     body = await req.json();

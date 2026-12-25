@@ -160,15 +160,29 @@ export function ConsumoPage() {
   }
 
   const isTrial =
+    !access?.is_custom_plan &&
     (access?.acesso === 'trial' ||
       subscription?.status === 'trialing' ||
       subscription?.status === 'trial') &&
     !access?.is_super_admin
   const rawSlug = (access?.plano || subscription?.plan_slug || currentTenant?.plano || 'start').toLowerCase()
   const slug = rawSlug === 'business' ? 'business' : rawSlug === 'professional' ? 'professional' : 'start'
-  const maxLeads = isTrial ? 50 : slug === 'business' ? 6000 : slug === 'professional' ? 2000 : 500
-  const maxAi = isTrial ? 50 : slug === 'business' ? 15000 : slug === 'professional' ? 3000 : 500
-  const maxWhatsapp = isTrial ? 50 : slug === 'business' ? 15000 : slug === 'professional' ? 5000 : 1000
+  const cl = access?.custom_limits || null
+  const defaultMaxLeads = isTrial ? 50 : slug === 'business' ? 6000 : slug === 'professional' ? 2000 : 500
+  const defaultMaxAi = isTrial ? 50 : slug === 'business' ? 15000 : slug === 'professional' ? 3000 : 500
+  const defaultMaxWhatsapp = isTrial ? 50 : slug === 'business' ? 15000 : slug === 'professional' ? 5000 : 1000
+  const maxLeads =
+    typeof cl?.maxLeadsPerMonth === 'number' && cl.maxLeadsPerMonth > 0
+      ? cl.maxLeadsPerMonth
+      : defaultMaxLeads
+  const maxAi =
+    typeof cl?.aiCreditsMonthly === 'number' && cl.aiCreditsMonthly > 0
+      ? cl.aiCreditsMonthly
+      : defaultMaxAi
+  const maxWhatsapp =
+    typeof cl?.maxWhatsappMessages === 'number' && cl.maxWhatsappMessages > 0
+      ? cl.maxWhatsappMessages
+      : defaultMaxWhatsapp
 
   const meters = [
     {

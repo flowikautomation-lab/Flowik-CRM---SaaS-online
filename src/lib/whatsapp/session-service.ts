@@ -19,6 +19,16 @@ export const createSessionBodySchema = z.object({
   acceptRisk: z.literal(true),
   riskAckVersion: z.string().trim().min(1).max(32).optional(),
   forceNew: z.boolean().optional(),
+  displayName: z.string().trim().min(1).max(80).optional(),
+  assignedTeamId: z.string().uuid().nullable().optional(),
+  assignedUserId: z.string().uuid().nullable().optional(),
+});
+
+export const updateSessionMetadataSchema = z.object({
+  sessionId: z.string().uuid(),
+  displayName: z.string().trim().max(80).nullable().optional(),
+  assignedTeamId: z.string().uuid().nullable().optional(),
+  assignedUserId: z.string().uuid().nullable().optional(),
 });
 
 export const disconnectBodySchema = z.object({
@@ -167,6 +177,10 @@ export interface UpsertWhatsAppSessionInput {
   workspaceId: string;
   tenantId: string;
   userId?: string | null;
+  displayName?: string | null;
+  assignedTeamId?: string | null;
+  assignedUserId?: string | null;
+  createdByUserId?: string | null;
   wahaSessionName: string;
   status: WhatsAppSessionStatus;
   phoneLast4: string | null;
@@ -189,6 +203,13 @@ export interface WhatsAppSessionRepository {
   findSessionByWahaName(wahaSessionName: string): Promise<WhatsAppSessionRecord | null>;
   countGlobalActiveSessions(excludeSessionId?: string): Promise<number>;
   upsertSession(input: UpsertWhatsAppSessionInput): Promise<WhatsAppSessionRecord>;
+  updateSessionMetadata?(input: {
+    workspaceId: string;
+    sessionId: string;
+    displayName?: string | null;
+    assignedTeamId?: string | null;
+    assignedUserId?: string | null;
+  }): Promise<WhatsAppSessionRecord | null>;
   updateStatusViaRpc(input: UpdateStatusRpcInput): Promise<WhatsAppSessionRecord | null>;
   syncChannelIntegrationStatus(input: {
     workspaceId: string;
@@ -208,7 +229,7 @@ export interface WhatsAppSessionRepository {
 }
 
 const SESSION_SELECT_COLUMNS =
-  "id, workspace_id, tenant_id, user_id, waha_session_name, session_name, connection_status, status, phone_last4, connected_at, last_seen_at, risk_ack_version, risk_ack_by, risk_ack_at, created_at, criado_em";
+  "id, workspace_id, tenant_id, user_id, display_name, assigned_team_id, assigned_user_id, created_by_user_id, waha_session_name, session_name, connection_status, status, phone_last4, connected_at, last_seen_at, risk_ack_version, risk_ack_by, risk_ack_at, created_at, criado_em";
 
 function normalizeSessionRow(row: Record<string, unknown>): WhatsAppSessionRecord {
   const statusRaw = String(row.connection_status ?? "disconnected");
@@ -217,6 +238,10 @@ function normalizeSessionRow(row: Record<string, unknown>): WhatsAppSessionRecor
     workspace_id: row.workspace_id ? String(row.workspace_id) : null,
     tenant_id: String(row.tenant_id),
     user_id: row.user_id ? String(row.user_id) : null,
+    display_name: row.display_name ? String(row.display_name) : null,
+    assigned_team_id: row.assigned_team_id ? String(row.assigned_team_id) : null,
+    assigned_user_id: row.assigned_user_id ? String(row.assigned_user_id) : null,
+    created_by_user_id: row.created_by_user_id ? String(row.created_by_user_id) : null,
     waha_session_name: String(row.waha_session_name ?? row.session_name ?? ""),
     connection_status: statusRaw as WhatsAppSessionStatus,
     phone_last4: row.phone_last4 ? String(row.phone_last4) : null,
@@ -307,6 +332,10 @@ export function createSupabaseWhatsAppRepository(admin: SupabaseClient): WhatsAp
         workspace_id: input.workspaceId,
         tenant_id: input.tenantId,
         ...(input.userId !== undefined ? { user_id: input.userId } : {}),
+        ...(input.displayName !== undefined ? { display_name: input.displayName } : {}),
+        ...(input.assignedTeamId !== undefined ? { assigned_team_id: input.assignedTeamId } : {}),
+        ...(input.assignedUserId !== undefined ? { assigned_user_id: input.assignedUserId } : {}),
+        ...(input.createdByUserId !== undefined ? { created_by_user_id: input.createdByUserId } : {}),
         waha_session_name: input.wahaSessionName,
         session_name: input.wahaSessionName,
         connection_status: input.status,
@@ -337,6 +366,22 @@ export function createSupabaseWhatsAppRepository(admin: SupabaseClient): WhatsAp
         throw error ?? new Error("Failed to persist WhatsApp session");
       }
       return normalizeSessionRow(data as unknown as Record<string, unknown>);
+    },
+
+    async updateSessionMetadata(input) {
+      const patch: Record<string, unknown> = { atualizado_em: new Date().toISOString() };
+      if (input.displayName !== undefined) patch.display_name = input.displayName;
+      if (input.assignedTeamId !== undefined) patch.assigned_team_id = input.assignedTeamId;
+      if (input.assignedUserId !== undefined) patch.assigned_user_id = input.assignedUserId;
+      const { data, error } = await admin
+        .from("whatsapp_sessions")
+        .update(patch)
+        .eq("id", input.sessionId)
+        .eq("workspace_id", input.workspaceId)
+        .select(SESSION_SELECT_COLUMNS)
+        .maybeSingle();
+      if (error) throw error;
+      return data ? normalizeSessionRow(data as unknown as Record<string, unknown>) : null;
     },
 
     async updateStatusViaRpc(input) {

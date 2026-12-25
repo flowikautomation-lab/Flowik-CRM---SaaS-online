@@ -12,14 +12,7 @@ export function hashInviteToken(rawToken: string): string {
   return crypto.createHash("sha256").update(rawToken.trim(), "utf8").digest("hex");
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
+import { buildWhiteEmailHtml, escapeEmailHtml } from "@/lib/email/light-template";
 
 function buildTeamInviteHtml(params: {
   companyName: string;
@@ -29,44 +22,33 @@ function buildTeamInviteHtml(params: {
   inviteUrl: string;
   expiresDays: number;
 }): string {
-  const company = escapeHtml(params.companyName);
-  const inviter = escapeHtml(params.inviterName);
-  const role = escapeHtml(params.roleLabel);
-  const url = escapeHtml(params.inviteUrl);
+  const company = escapeEmailHtml(params.companyName);
+  const inviter = escapeEmailHtml(params.inviterName);
+  const role = escapeEmailHtml(params.roleLabel);
+  const url = escapeEmailHtml(params.inviteUrl);
   const teamsLine =
     params.teamNames.length > 0
-      ? `<p style="margin:0 0 18px;font-size:13px;line-height:1.5;color:#A4ABB8;">Equipes vinculadas: <strong style="color:#F8F9FB;">${params.teamNames.map(escapeHtml).join(", ")}</strong></p>`
+      ? `<p style="margin:0 0 18px;font-size:13px;line-height:1.55;color:#475569;">Equipes vinculadas: <strong style="color:#0F172A;">${params.teamNames.map(escapeEmailHtml).join(", ")}</strong></p>`
       : "";
 
-  return `<!DOCTYPE html>
-<html lang="pt-BR">
-<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /></head>
-<body style="margin:0;padding:24px;background-color:#0D0D12;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#F8F9FB;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:540px;margin:0 auto;background-color:#14161F;border:1px solid #272835;border-radius:16px;padding:32px;">
-    <tr>
-      <td>
-        <p style="margin:0 0 8px;font-size:13px;font-weight:600;letter-spacing:0.04em;color:#40C4AA;">FLOWIK CRM</p>
-        <h1 style="margin:0 0 12px;font-size:22px;font-weight:600;color:#F8F9FB;">Você foi convidado para a empresa ${company}</h1>
-        <p style="margin:0 0 16px;font-size:14px;line-height:1.55;color:#A4ABB8;">
-          <strong style="color:#F8F9FB;">${inviter}</strong> convidou você para acessar o workspace <strong style="color:#F8F9FB;">${company}</strong> com o papel de <strong style="color:#F8F9FB;">${role}</strong>.
-        </p>
-        ${teamsLine}
-        <div style="margin:24px 0;">
-          <a href="${url}" style="display:inline-block;padding:12px 24px;border-radius:10px;background-color:#F8F9FB;color:#0D0D12;font-size:14px;font-weight:600;text-decoration:none;">
-            Aceitar convite e criar senha
-          </a>
-        </div>
-        <p style="margin:0 0 10px;font-size:12px;line-height:1.5;color:#808897;">
-          Ao abrir o link, seu e-mail já estará preenchido: você só precisará criar uma senha e confirmar seu e-mail com o código de 6 dígitos.
-        </p>
-        <p style="margin:0;font-size:12px;line-height:1.5;color:#808897;">
-          Este convite expira em ${params.expiresDays} dias. A assinatura da empresa é gerenciada pelo administrador que enviou o convite.
-        </p>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  return buildWhiteEmailHtml({
+    eyebrow: "Flowik CRM",
+    title: `Você foi convidado para ${company}`,
+    bodyHtml: `
+      <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#475569;">
+        <strong style="color:#0F172A;">${inviter}</strong> convidou você para acessar o workspace <strong style="color:#0F172A;">${company}</strong> com o papel de <strong style="color:#0F172A;">${role}</strong>.
+      </p>
+      ${teamsLine}
+      <div style="margin:24px 0;">
+        <a href="${url}" style="display:inline-block;padding:12px 24px;border-radius:10px;background-color:#2563EB;color:#FFFFFF;font-size:14px;font-weight:600;text-decoration:none;">
+          Aceitar convite e criar senha
+        </a>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.55;color:#475569;">
+        Ao abrir o link, seu e-mail já estará preenchido. Você só precisará criar uma senha e confirmar com o código de 6 dígitos.
+      </p>`,
+    footerNote: `Este convite expira em ${params.expiresDays} dias. A assinatura da empresa é gerenciada pelo administrador que enviou o convite.`,
+  });
 }
 
 export async function sendTeamInviteEmail(params: {
@@ -108,7 +90,7 @@ export async function sendTeamInviteEmail(params: {
     body: JSON.stringify({
       from,
       to: [params.to.trim().toLowerCase()],
-      subject: `Convite para ${params.companyName} — Flowik CRM`,
+      subject: `Convite para ${params.companyName} | Flowik CRM`,
       html: buildTeamInviteHtml({
         companyName: params.companyName,
         inviterName: params.inviterName,

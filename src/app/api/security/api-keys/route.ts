@@ -5,6 +5,9 @@ import { authorizeWorkspaceRequest } from "@/lib/security/authorize";
 import { generateWorkspaceApiKey } from "@/lib/security/crypto";
 import { createApiKeySchema } from "@/lib/security/validation";
 import { emitSecurityEvent } from "@/lib/security/audit";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
+
+const NO_STORE = { "Cache-Control": "no-store, no-cache, must-revalidate, private" };
 
 const revokeKeySchema = z
   .object({
@@ -34,7 +37,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ keys: data ?? [] });
+  const rl = await checkRateLimit("api", `sec-keys-read:${authz.ctx.userId}`, { limit: 30, windowSeconds: 60 });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
+
+  return NextResponse.json({ keys: data ?? [] }, { headers: NO_STORE });
 }
 
 export async function POST(req: NextRequest) {
@@ -45,6 +51,9 @@ export async function POST(req: NextRequest) {
   if (!authz.ok) {
     return authz.response;
   }
+
+  const rl = await checkRateLimit("api", `sec-keys-mut:${authz.ctx.userId}`, { limit: 15, windowSeconds: 60 });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
 
   const rawBody = await req.json().catch(() => null);
   const parsed = createApiKeySchema.safeParse(rawBody);
@@ -95,7 +104,7 @@ export async function POST(req: NextRequest) {
   });
 
   // Raw secret is returned once upon creation and never persisted or retrievable later
-  return NextResponse.json({ key: created, secretTokenOnce: rawKey }, { status: 201 });
+  return NextResponse.json({ key: created, secretTokenOnce: rawKey }, { status: 201, headers: NO_STORE });
 }
 
 export async function DELETE(req: NextRequest) {
@@ -105,6 +114,9 @@ export async function DELETE(req: NextRequest) {
   if (!authz.ok) {
     return authz.response;
   }
+
+  const rl = await checkRateLimit("api", `sec-keys-del:${authz.ctx.userId}`, { limit: 20, windowSeconds: 60 });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
 
   const rawBody = await req.json().catch(() => null);
   const parsed = revokeKeySchema.safeParse(rawBody);
@@ -134,5 +146,5 @@ export async function DELETE(req: NextRequest) {
     metadata: { keyId: parsed.data.keyId },
   });
 
-  return NextResponse.json({ revoked: true, keyId: parsed.data.keyId });
+  return NextResponse.json({ revoked: true, keyId: parsed.data.keyId }, { headers: NO_STORE });
 }

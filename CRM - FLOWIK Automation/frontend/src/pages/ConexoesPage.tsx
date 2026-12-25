@@ -96,12 +96,19 @@ function ConexoesSkeleton() {
 
 export function ConexoesPage() {
   const { profile } = useAuth()
-  const { currentTenant } = useTenant()
+  const { currentTenant, canManageWorkspace } = useTenant()
+  const isManager = Boolean(profile?.is_super_admin || canManageWorkspace)
   const [sessions, setSessions] = useState<SafeWhatsAppSession[]>([])
+  const [teams, setTeams] = useState<Array<{ id: string; nome: string }>>([])
   const [planLimit, setPlanLimit] = useState<ManagedPlanLimit | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [qrModalOpen, setQrModalOpen] = useState(false)
+  const [qrForceNew, setQrForceNew] = useState(false)
+  const [newDeviceName, setNewDeviceName] = useState('')
+  const [newDeviceTeamId, setNewDeviceTeamId] = useState('')
+  const [editingNames, setEditingNames] = useState<Record<string, string>>({})
+  const [savingMetaId, setSavingMetaId] = useState<string | null>(null)
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null)
 
   const [unofficialApis, setUnofficialApis] = useState<SafeApiConfig[]>([])
@@ -124,7 +131,7 @@ export function ConexoesPage() {
   })
 
   const loadUnofficialApis = useCallback(async () => {
-    if (!currentTenant) return
+    if (!currentTenant || !isManager) return
     setLoadingApis(true)
     const { data, error } = await supabase.functions.invoke('whatsapp-api-config', {
       body: { action: 'list', tenant_id: currentTenant.id },
@@ -135,7 +142,19 @@ export function ConexoesPage() {
       setUnofficialApis([])
     }
     setLoadingApis(false)
-  }, [currentTenant?.id])
+  }, [currentTenant?.id, isManager])
+
+  useEffect(() => {
+    if (!currentTenant?.id || !isManager) return
+    void supabase
+      .from('teams')
+      .select('id, nome')
+      .eq('tenant_id', currentTenant.id)
+      .order('nome', { ascending: true })
+      .then(({ data }) => {
+        if (Array.isArray(data)) setTeams(data)
+      })
+  }, [currentTenant?.id, isManager])
 
   useEffect(() => {
     void loadUnofficialApis()
@@ -152,7 +171,10 @@ export function ConexoesPage() {
       }
       setLoadError(null)
       try {
-        const res = await fetch('/api/integrations/whatsapp/status?sync=1', {
+        const endpoint = isManager
+          ? '/api/integrations/whatsapp/status?sync=1'
+          : '/api/integrations/whatsapp/member'
+        const res = await fetch(endpoint, {
           method: 'GET',
           credentials: 'include',
           cache: 'no-store',
@@ -167,7 +189,15 @@ export function ConexoesPage() {
           sessions?: SafeWhatsAppSession[]
           planLimit?: ManagedPlanLimit
         }
-        setSessions(Array.isArray(data.sessions) ? data.sessions : [])
+        const list = Array.isArray(data.sessions) ? data.sessions : []
+        setSessions(list)
+        setEditingNames((prev) => {
+          const next = { ...prev }
+          for (const s of list) {
+            if (next[s.id] === undefined) next[s.id] = s.displayName || ''
+          }
+          return next
+        })
         setPlanLimit(data.planLimit ?? null)
       } catch (err) {
         setLoadError(
@@ -181,8 +211,35 @@ export function ConexoesPage() {
         }
       }
     },
-    [currentTenant?.organization_id]
+    [currentTenant?.organization_id, isManager]
   )
+
+  const handleSaveSessionMeta = async (
+    sessionId: string,
+    patch: { displayName?: string; assignedTeamId?: string | null }
+  ) => {
+    if (!currentTenant?.organization_id) return
+    setSavingMetaId(sessionId)
+    try {
+      const res = await fetch('/api/integrations/whatsapp/session', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-organization-id': currentTenant.organization_id,
+        },
+        body: JSON.stringify({ sessionId, ...patch }),
+      })
+      if (!res.ok) {
+        toast.error('Erro ao atualizar nome ou equipe da conexão.')
+        return
+      }
+      toast.success('Conexão atualizada.')
+      await loadManagedWhatsApp({ silent: true })
+    } finally {
+      setSavingMetaId(null)
+    }
+  }
 
   useEffect(() => {
     void loadManagedWhatsApp()
@@ -340,20 +397,108 @@ export function ConexoesPage() {
     return <ConexoesSkeleton />
   }
 
+  // Restricted member view: show ONLY phone number and device name delegated to this member
+  if (!isManager) {
+    return (
+      <div className="p-5 sm:p-7 max-w-[1040px] mx-auto space-y-6">
+        <PageHeader
+          title="Conexões"
+          subtitle="Aparelhos e números de WhatsApp delegados a você"
+          actions={
+            planLimit && activeSessions.length < planLimit.maxNumbers ? (
+              <FintechButton
+                variant="contrast"
+                onClick={() => {
+                  setQrForceNew(true)
+                  setQrModalOpen(true)
+                }}
+              >
+                <QrCode className="w-4 h-4" />
+                <span>Conectar meu WhatsApp</span>
+              </FintechButton>
+            ) : undefined
+          }
+        />
+
+        {loadError ? (
+          <FintechCard className="p-6 text-center text-[13px] text-[var(--crm-danger-text)]">
+            {loadError}
+          </FintechCard>
+        ) : sessions.length === 0 ? (
+          <EmptyStateCard
+            icon={Smartphone}
+            title="Nenhum número delegado a você"
+            description="Quando o gestor delegar um aparelho WhatsApp para você ou sua equipe, o nome e o telefone aparecerão aqui."
+          />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {sessions.map((sess) => {
+              const phone = sess.phoneMasked || formatMaskedPhoneClient(sess.phoneLast4)
+              return (
+                <FintechCard key={sess.id} className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-xl bg-[#25D366] text-[#0D0D12] flex items-center justify-center shrink-0">
+                    <Smartphone className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-semibold text-[var(--crm-text)] truncate">
+                      {sess.displayName || 'Aparelho WhatsApp'}
+                    </p>
+                    <p className="text-[13px] text-[var(--crm-text-muted)] tabular-nums truncate">
+                      {phone || 'Aguardando pareamento'}
+                    </p>
+                  </div>
+                </FintechCard>
+              )
+            })}
+          </div>
+        )}
+
+        <WhatsAppQrModal
+          open={qrModalOpen}
+          onClose={() => {
+            setQrModalOpen(false)
+            setQrForceNew(false)
+          }}
+          canManage={true}
+          memberMode={true}
+          displayName={newDeviceName || 'Meu WhatsApp'}
+          workspaceId={currentTenant?.organization_id ?? null}
+          tenantId={currentTenant?.id ?? null}
+          isStaff={false}
+          onStatusChanged={() => {
+            void loadManagedWhatsApp({ silent: true })
+          }}
+        />
+      </div>
+    )
+  }
+
   return (
     <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
       <PageHeader
         title="Conexões"
-        subtitle="Conecte o canal WhatsApp via QR Code ou gerencie credenciais de APIs externas"
+        subtitle="Conecte o canal WhatsApp via QR Code, nomeie aparelhos e roteie para equipes"
         actions={
           <>
             <FintechButton variant="secondary" onClick={() => setShowApiForm((v) => !v)}>
               <Plug className="w-4 h-4" />
               <span>{showApiForm ? 'Fechar formulário' : 'Conectar API própria'}</span>
             </FintechButton>
-            <FintechButton variant="contrast" onClick={() => setQrModalOpen(true)}>
+            <FintechButton
+              variant="contrast"
+              onClick={() => {
+                setQrForceNew(Boolean(planLimit && activeSessions.length > 0 && activeSessions.length < planLimit.maxNumbers))
+                setQrModalOpen(true)
+              }}
+            >
               <QrCode className="w-4 h-4" />
-              <span>{isConnected ? 'Gerenciar conexão' : 'Gerar QR Code'}</span>
+              <span>
+                {planLimit && activeSessions.length > 0 && activeSessions.length < planLimit.maxNumbers
+                  ? 'Adicionar novo número'
+                  : isConnected
+                    ? 'Gerenciar conexão'
+                    : 'Gerar QR Code'}
+              </span>
             </FintechButton>
           </>
         }
@@ -452,44 +597,86 @@ export function ConexoesPage() {
                     const st = MANAGED_STATUS_STYLE[sess.status]
                     const phone = sess.phoneMasked || formatMaskedPhoneClient(sess.phoneLast4)
                     return (
-                      <FintechCard
-                        key={sess.id}
-                        className="flex flex-wrap items-center justify-between gap-4"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-xl bg-[#25D366] text-[#0D0D12] flex items-center justify-center shrink-0">
-                            <Smartphone className="w-5 h-5" />
+                      <FintechCard key={sess.id} className="space-y-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-[#25D366] text-[#0D0D12] flex items-center justify-center shrink-0">
+                              <Smartphone className="w-5 h-5" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-[15px] font-semibold text-[var(--crm-text)] truncate">
+                                {sess.displayName || 'Aparelho WhatsApp'}
+                              </p>
+                              <p className="text-[13px] text-[var(--crm-text-muted)] truncate tabular-nums">
+                                {phone || 'Número em pareamento'}
+                                {sess.assignedTeamName ? ` · Equipe: ${sess.assignedTeamName}` : ''}
+                              </p>
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <p className="text-[15px] font-semibold text-[var(--crm-text)] truncate tabular-nums">
-                              {phone || 'Número em pareamento'}
-                            </p>
-                            <p className="text-[13px] text-[var(--crm-text-muted)] truncate">
-                              {sess.connectedAt && sess.status === 'connected'
-                                ? `Conectado em ${formatConnectedDatePtBr(sess.connectedAt)}`
-                                : 'Abra o modal para concluir ou gerenciar a conexão'}
-                            </p>
+                          <div className="flex items-center gap-2.5">
+                            <StatusBadge tone={st.tone} dot>
+                              {st.label}
+                            </StatusBadge>
+                            <FintechButton
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                setQrForceNew(false)
+                                setQrModalOpen(true)
+                              }}
+                            >
+                              {sess.status === 'connected' ? 'Gerenciar' : 'Exibir QR'}
+                            </FintechButton>
+                            <FintechButton
+                              variant="ghost"
+                              size="sm"
+                              loading={disconnectingId === sess.id}
+                              onClick={() => void handleDisconnectSession(sess.id)}
+                            >
+                              <Trash2 className="w-3.5 h-3.5 text-[var(--crm-danger-text)]" />
+                              <span className="text-[var(--crm-danger-text)]">Desconectar</span>
+                            </FintechButton>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2.5">
-                          <StatusBadge tone={st.tone} dot>
-                            {st.label}
-                          </StatusBadge>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-3 border-t border-[var(--crm-border)] items-center">
+                          <input
+                            type="text"
+                            placeholder="Nome do aparelho (ex: Comercial Principal)"
+                            value={editingNames[sess.id] ?? sess.displayName ?? ''}
+                            onChange={(e) =>
+                              setEditingNames((prev) => ({ ...prev, [sess.id]: e.target.value }))
+                            }
+                            className="sm:col-span-5 h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                          />
+                          <select
+                            value={sess.assignedTeamId || ''}
+                            onChange={(e) =>
+                              void handleSaveSessionMeta(sess.id, {
+                                assignedTeamId: e.target.value || null,
+                              })
+                            }
+                            className="sm:col-span-5 h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                          >
+                            <option value="">Roteamento padrão (workspace inteiro)</option>
+                            {teams.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                Rotear para equipe: {t.nome}
+                              </option>
+                            ))}
+                          </select>
                           <FintechButton
                             variant="secondary"
                             size="sm"
-                            onClick={() => setQrModalOpen(true)}
+                            loading={savingMetaId === sess.id}
+                            className="sm:col-span-2"
+                            onClick={() =>
+                              void handleSaveSessionMeta(sess.id, {
+                                displayName: (editingNames[sess.id] ?? '').trim() || undefined,
+                              })
+                            }
                           >
-                            {sess.status === 'connected' ? 'Gerenciar' : 'Exibir QR'}
-                          </FintechButton>
-                          <FintechButton
-                            variant="ghost"
-                            size="sm"
-                            loading={disconnectingId === sess.id}
-                            onClick={() => void handleDisconnectSession(sess.id)}
-                          >
-                            <Trash2 className="w-3.5 h-3.5 text-[var(--crm-danger-text)]" />
-                            <span className="text-[var(--crm-danger-text)]">Desconectar</span>
+                            Salvar
                           </FintechButton>
                         </div>
                       </FintechCard>
@@ -724,8 +911,16 @@ export function ConexoesPage() {
 
       <WhatsAppQrModal
         open={qrModalOpen}
-        onClose={() => setQrModalOpen(false)}
+        onClose={() => {
+          setQrModalOpen(false)
+          setQrForceNew(false)
+          setNewDeviceName('')
+          setNewDeviceTeamId('')
+        }}
         canManage={true}
+        forceNew={qrForceNew}
+        displayName={newDeviceName || undefined}
+        assignedTeamId={newDeviceTeamId || null}
         workspaceId={currentTenant?.organization_id ?? null}
         tenantId={currentTenant?.id ?? null}
         isStaff={Boolean(profile?.is_super_admin)}

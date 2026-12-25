@@ -4,6 +4,9 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { authorizeWorkspaceRequest } from "@/lib/security/authorize";
 import { emitSecurityEvent } from "@/lib/security/audit";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
+
+const NO_STORE = { "Cache-Control": "no-store, no-cache, must-revalidate, private" };
 
 const revokeSchema = z
   .object({
@@ -17,6 +20,9 @@ export async function GET(req: NextRequest) {
   if (!authz.ok) {
     return authz.response;
   }
+
+  const rl = await checkRateLimit("api", `sec-sess:${authz.ctx.userId}`, { limit: 30, windowSeconds: 60 });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
 
   const admin = createSupabaseAdminClient();
   if (!admin) {
@@ -34,7 +40,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ sessions: sessions ?? [] });
+  return NextResponse.json({ sessions: sessions ?? [] }, { headers: NO_STORE });
 }
 
 export async function DELETE(req: NextRequest) {
@@ -42,6 +48,9 @@ export async function DELETE(req: NextRequest) {
   if (!authz.ok) {
     return authz.response;
   }
+
+  const rl = await checkRateLimit("api", `sec-sess-del:${authz.ctx.userId}`, { limit: 15, windowSeconds: 60 });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
 
   const body = await req.json().catch(() => ({}));
   const parsed = revokeSchema.safeParse(body);
@@ -77,7 +86,7 @@ export async function DELETE(req: NextRequest) {
       ipAddress: authz.ctx.ipAddress,
     });
 
-    return NextResponse.json({ revokedAll: true });
+    return NextResponse.json({ revokedAll: true }, { headers: NO_STORE });
   }
 
   if (!parsed.data.sessionId) {
@@ -101,5 +110,5 @@ export async function DELETE(req: NextRequest) {
     metadata: { sessionId: parsed.data.sessionId },
   });
 
-  return NextResponse.json({ revoked: true, sessionId: parsed.data.sessionId });
+  return NextResponse.json({ revoked: true, sessionId: parsed.data.sessionId }, { headers: NO_STORE });
 }

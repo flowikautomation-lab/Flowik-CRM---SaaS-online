@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { hashInviteToken } from "@/lib/auth/team-invites";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
+import { extractClientIp } from "@/lib/security/session";
 
 export async function GET(req: NextRequest) {
+  const clientIp = extractClientIp(req);
+  const rl = await checkRateLimit("api", `invite-validate:${clientIp}`, {
+    limit: 20,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) return buildRateLimitResponse(rl, "Muitas tentativas. Aguarde instantes.");
+
   const rawToken = (req.nextUrl.searchParams.get("token") || "").trim();
   if (!rawToken || rawToken.length < 16) {
     return NextResponse.json(

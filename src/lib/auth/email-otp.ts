@@ -61,50 +61,32 @@ export function verifyOtpHash(
   return timingSafeEqualHex(candidate, expectedHash);
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
+import { buildWhiteEmailHtml, escapeEmailHtml } from "@/lib/email/light-template";
 
 function buildOtpEmailHtml(params: {
   fullName?: string;
   code: string;
   expiresMinutes: number;
 }): string {
-  const safeName = params.fullName ? escapeHtml(params.fullName.trim()) : "";
+  const safeName = params.fullName ? escapeEmailHtml(params.fullName.trim()) : "";
   const greeting = safeName ? `Olá, ${safeName}!` : "Olá!";
-  const spacedCode = escapeHtml(params.code.split("").join(" "));
+  const spacedCode = escapeEmailHtml(params.code.split("").join(" "));
 
-  return `<!DOCTYPE html>
-<html lang="pt-BR">
-<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /></head>
-<body style="margin:0;padding:24px;background-color:#0D0D12;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#F8F9FB;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background-color:#14161F;border:1px solid #272835;border-radius:16px;padding:32px;">
-    <tr>
-      <td>
-        <p style="margin:0 0 8px;font-size:13px;font-weight:600;letter-spacing:0.04em;color:#40C4AA;">FLOWIK CRM</p>
-        <h1 style="margin:0 0 12px;font-size:22px;font-weight:600;color:#F8F9FB;">Confirme seu e-mail</h1>
-        <p style="margin:0 0 24px;font-size:14px;line-height:1.5;color:#A4ABB8;">
-          ${greeting} Use o código abaixo para confirmar sua conta e continuar o acesso ao Flowik CRM.
-        </p>
-        <div style="margin:0 0 24px;padding:18px 20px;background-color:#1A1B25;border:1px solid #272835;border-radius:12px;text-align:center;">
-          <span style="font-size:32px;font-weight:700;letter-spacing:0.16em;color:#F8F9FB;font-variant-numeric:tabular-nums;">${spacedCode}</span>
-        </div>
-        <p style="margin:0 0 12px;font-size:13px;line-height:1.5;color:#A4ABB8;">
-          Este código expira em <strong style="color:#F8F9FB;">${params.expiresMinutes} minutos</strong> e pode ser usado apenas uma vez.
-        </p>
-        <p style="margin:0;font-size:12px;line-height:1.5;color:#808897;">
-          Se você não solicitou este cadastro, pode ignorar este e-mail com segurança.
-        </p>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  return buildWhiteEmailHtml({
+    eyebrow: "Flowik CRM",
+    title: "Confirme seu e-mail",
+    bodyHtml: `
+      <p style="margin:0 0 22px;font-size:14px;line-height:1.6;color:#475569;">
+        ${greeting} Use o código abaixo para confirmar sua conta e continuar o acesso ao Flowik CRM.
+      </p>
+      <div style="margin:0 0 22px;padding:20px 24px;background-color:#F1F5F9;border:1px solid #CBD5E1;border-radius:12px;text-align:center;">
+        <span style="font-size:32px;font-weight:700;letter-spacing:0.18em;color:#0F172A;font-variant-numeric:tabular-nums;">${spacedCode}</span>
+      </div>
+      <p style="margin:0 0 8px;font-size:13px;line-height:1.55;color:#475569;">
+        Este código expira em <strong style="color:#0F172A;">${params.expiresMinutes} minutos</strong> e pode ser usado apenas uma vez.
+      </p>`,
+    footerNote: "Se você não solicitou este cadastro, pode ignorar este e-mail com segurança.",
+  });
 }
 
 export async function sendVerificationOtpEmail(params: {
@@ -140,7 +122,7 @@ export async function sendVerificationOtpEmail(params: {
     body: JSON.stringify({
       from,
       to: [normalizedTo],
-      subject: "Seu código de verificação — Flowik CRM",
+      subject: "Seu código de verificação | Flowik CRM",
       html: buildOtpEmailHtml(params),
       text,
     }),

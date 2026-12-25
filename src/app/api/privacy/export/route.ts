@@ -84,6 +84,7 @@ export async function POST(req: NextRequest) {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Content-Disposition": `attachment; filename="flowik-workspace-export-${orgId.slice(0, 8)}.json"`,
+      "Cache-Control": "no-store, private",
     },
   });
 }

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { verifyCsrfOrigin } from "@/lib/security/session";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 
 const schema = z.object({
   tenant_id: z.string().uuid(),
@@ -9,6 +11,9 @@ const schema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json({ error: "CSRF validation failed" }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
   let body: unknown;
   try {
     body = await req.json();
@@ -34,14 +39,17 @@ export async function POST(req: NextRequest) {
 
   const { data: member } = await admin
     .from("tenant_members")
-    .select("role")
+    .select("role, ativo")
     .eq("tenant_id", parsed.data.tenant_id)
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (!member) {
+  if (!member || member.ativo === false) {
     return NextResponse.json({ error: "Sem permissão." }, { status: 403 });
   }
+
+  const rl = await checkRateLimit("api", `ext-waitlist:${user.id}`, { limit: 20, windowSeconds: 60 });
+  if (!rl.allowed) return buildRateLimitResponse(rl);
 
   await admin.from("feature_waitlist").upsert(
     {

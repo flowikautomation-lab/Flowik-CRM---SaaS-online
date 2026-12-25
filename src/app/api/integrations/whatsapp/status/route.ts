@@ -163,20 +163,55 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const safeSessions = sessions.map(toSafeWhatsAppSessionDTO);
+  const teamNameMap = new Map<string, string>();
+  const userNameMap = new Map<string, string>();
+  const admin = createSupabaseAdminClient();
+  if (admin && sessions.length > 0) {
+    const teamIds = Array.from(
+      new Set(sessions.map((s) => s.assigned_team_id).filter((v): v is string => Boolean(v)))
+    );
+    const userIds = Array.from(
+      new Set(sessions.map((s) => s.assigned_user_id).filter((v): v is string => Boolean(v)))
+    );
+    const [teamsRes, usersRes] = await Promise.all([
+      teamIds.length > 0
+        ? admin.from("teams").select("id, nome").in("id", teamIds)
+        : Promise.resolve({ data: [] as Array<{ id: string; nome: string }> }),
+      userIds.length > 0
+        ? admin.from("profiles").select("id, nome, full_name").in("id", userIds)
+        : Promise.resolve({ data: [] as Array<{ id: string; nome: string | null; full_name: string | null }> }),
+    ]);
+    for (const t of teamsRes.data || []) teamNameMap.set(t.id, t.nome);
+    for (const u of usersRes.data || []) {
+      const label = u.nome || u.full_name;
+      if (label) userNameMap.set(u.id, label);
+    }
+  }
+
+  const safeSessions = sessions.map((s) =>
+    toSafeWhatsAppSessionDTO(s, {
+      assignedTeamName: s.assigned_team_id ? teamNameMap.get(s.assigned_team_id) ?? null : null,
+      assignedUserName: s.assigned_user_id ? userNameMap.get(s.assigned_user_id) ?? null : null,
+    })
+  );
   const activeSafeSessions = safeSessions.filter((s) => isActiveWhatsAppStatus(s.status));
   const activeNumbers = activeSafeSessions.length;
   const limits = getEffectiveWorkspaceLimits({
     planSlug: auth.ctx.entitlements.planSlug,
     isTrialing: auth.ctx.entitlements.isTrial,
   });
+  const customMaxWa = Number(auth.ctx.entitlements.effectiveLimits?.maxWhatsappNumbers);
+  const maxNumbers =
+    Number.isFinite(customMaxWa) && customMaxWa > 0
+      ? Math.floor(customMaxWa)
+      : limits.maxWhatsappNumbers;
 
   return jsonNoStore({
     session: activeSafeSessions[0] ?? safeSessions[0] ?? null,
     sessions: safeSessions,
     syncStatus,
     planLimit: {
-      maxNumbers: limits.maxWhatsappNumbers,
+      maxNumbers,
       activeNumbers,
     },
     riskAckVersion: CURRENT_RISK_ACK_VERSION,

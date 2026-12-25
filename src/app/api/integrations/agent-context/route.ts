@@ -304,7 +304,8 @@ export async function POST(req: NextRequest) {
           await admin
             .from("appointments")
             .update({ google_event_id: gEvent.googleEventId })
-            .eq("id", appointmentId);
+            .eq("id", appointmentId)
+            .eq("tenant_id", parsed.data.tenantId);
         }
       }
     }

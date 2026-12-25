@@ -7,6 +7,7 @@ import { useTenant } from '@/contexts/TenantContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { SegurancaSection } from '@/pages/SegurancaPage'
 import { AuditoriaSection } from '@/pages/AuditoriaPage'
+import { InvoicesSection } from '@/components/settings/InvoicesSection'
 import { playNotificationSound } from '@/lib/notificationSound'
 import {
   DEFAULT_NOTIFICATION_PREFS,
@@ -69,6 +70,7 @@ type SettingsTab =
   | 'seguranca'
   | 'auditoria'
   | 'localizacao'
+  | 'notas_fiscais'
   | 'billing'
 
 const PLAN_LIMITS_BY_SLUG: Record<
@@ -177,7 +179,8 @@ export function ConfiguracoesPage() {
       t === 'notificacoes' ||
       t === 'seguranca' ||
       t === 'auditoria' ||
-      t === 'localizacao'
+      t === 'localizacao' ||
+      t === 'notas_fiscais'
     ) {
       return t
     }
@@ -300,7 +303,23 @@ export function ConfiguracoesPage() {
   }, [loadDetails])
 
   const planSlug = resolvePlanSlug(subscription?.plan_slug || currentTenant?.plano)
-  const planLimits = PLAN_LIMITS_BY_SLUG[planSlug]
+  const basePlanLimits = PLAN_LIMITS_BY_SLUG[planSlug]
+  const customLimits = access?.custom_limits || null
+  const planLimits = {
+    name: access?.is_custom_plan ? access.custom_plan_name || 'Plano Sob Medida' : basePlanLimits.name,
+    maxLeads:
+      typeof customLimits?.maxLeadsPerMonth === 'number' && customLimits.maxLeadsPerMonth > 0
+        ? customLimits.maxLeadsPerMonth
+        : basePlanLimits.maxLeads,
+    maxUsers:
+      typeof customLimits?.maxUsers === 'number' && customLimits.maxUsers > 0
+        ? customLimits.maxUsers
+        : basePlanLimits.maxUsers,
+    maxAiCredits:
+      typeof customLimits?.aiCreditsMonthly === 'number' && customLimits.aiCreditsMonthly > 0
+        ? customLimits.aiCreditsMonthly
+        : basePlanLimits.maxAiCredits,
+  }
 
   const persistNotifPrefs = async (next: NotificationPrefs) => {
     writeLocalNotificationPrefs(next)
@@ -534,6 +553,7 @@ export function ConfiguracoesPage() {
           { id: 'seguranca', label: 'Privacidade e Segurança' },
           { id: 'auditoria', label: 'Auditoria' },
           { id: 'localizacao', label: 'Localização' },
+          { id: 'notas_fiscais', label: 'Notas Fiscais' },
           { id: 'billing', label: 'Billing' },
         ]}
       />
@@ -1255,6 +1275,10 @@ export function ConfiguracoesPage() {
             </div>
           </FintechCard>
         </div>
+      )}
+
+      {tab === 'notas_fiscais' && currentTenant?.id && (
+        <InvoicesSection tenantId={currentTenant.id} />
       )}
     </div>
   )

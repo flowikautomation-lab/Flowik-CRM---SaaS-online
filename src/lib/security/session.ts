@@ -125,8 +125,12 @@ export function verifyCsrfOrigin(req: NextRequest): boolean {
 }
 
 export function extractClientIp(req: NextRequest): string {
+  const cfIp = req.headers.get("cf-connecting-ip");
+  if (cfIp && cfIp.trim().length > 0) {
+    return cfIp.trim();
+  }
   const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
+  if (forwarded && forwarded.trim().length > 0) {
     return forwarded.split(",")[0].trim();
   }
   return req.headers.get("x-real-ip") || "0.0.0.0";
