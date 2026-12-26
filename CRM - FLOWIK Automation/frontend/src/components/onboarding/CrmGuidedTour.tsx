@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowLeft,
   ArrowRight,
@@ -271,7 +271,18 @@ const SPOTLIGHT_PAD = 8
 const POPOVER_WIDTH = 520
 const POPOVER_GAP = 18
 const VIEWPORT_MARGIN = 18
-const ESTIMATED_POPOVER_HEIGHT = 310
+const DEFAULT_POPOVER_HEIGHT = 340
+
+function rectChanged(a: RectBox | null, b: RectBox | null): boolean {
+  if (a === b) return false
+  if (!a || !b) return true
+  return (
+    Math.abs(a.top - b.top) >= 2 ||
+    Math.abs(a.left - b.left) >= 2 ||
+    Math.abs(a.width - b.width) >= 2 ||
+    Math.abs(a.height - b.height) >= 2
+  )
+}
 
 function findVisibleElement(selector: string, vw: number): HTMLElement | null {
   const candidates = document.querySelectorAll<HTMLElement>(selector)
@@ -294,10 +305,16 @@ export function CrmGuidedTour({
   const reduceMotion = useReducedMotion()
   const [stepIndex, setStepIndex] = useState(0)
   const [targetRect, setTargetRect] = useState<RectBox | null>(null)
+  const [popoverSize, setPopoverSize] = useState<{ width: number; height: number }>({
+    width: POPOVER_WIDTH,
+    height: DEFAULT_POPOVER_HEIGHT,
+  })
   const [viewport, setViewport] = useState(() => ({
     width: typeof window !== 'undefined' ? window.innerWidth : 1440,
     height: typeof window !== 'undefined' ? window.innerHeight : 900,
   }))
+  const tourRootRef = useRef<HTMLDivElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
 
   const step = CRM_TOUR_STEPS[stepIndex]
   const isFirst = stepIndex === 0
@@ -323,15 +340,19 @@ export function CrmGuidedTour({
 
   const measureTarget = useCallback(() => {
     if (!open || typeof window === 'undefined') {
-      setTargetRect(null)
+      setTargetRect((prev) => (prev === null ? prev : null))
       return
     }
     const vw = window.innerWidth
     const vh = window.innerHeight
-    setViewport({ width: vw, height: vh })
+    setViewport((prev) =>
+      Math.abs(prev.width - vw) >= 2 || Math.abs(prev.height - vh) >= 2
+        ? { width: vw, height: vh }
+        : prev
+    )
 
     if (step.centered || vw < 1024) {
-      setTargetRect(null)
+      setTargetRect((prev) => (prev === null ? prev : null))
       return
     }
 
@@ -345,53 +366,86 @@ export function CrmGuidedTour({
     }
 
     if (!visibleEl) {
-      setTargetRect(null)
+      setTargetRect((prev) => (prev === null ? prev : null))
       return
     }
 
-    visibleEl.scrollIntoView({ block: 'nearest', behavior: 'auto' })
     const r = visibleEl.getBoundingClientRect()
-    const top = Math.max(6, r.top - SPOTLIGHT_PAD)
-    const left = Math.max(6, r.left - SPOTLIGHT_PAD)
-    const maxW = Math.min(vw - left - 6, r.width + SPOTLIGHT_PAD * 2)
-    const maxH = Math.min(vh - top - 6, r.height + SPOTLIGHT_PAD * 2)
+    // Scroll only if the target is significantly outside the visible viewport
+    if (r.top < 0 || r.bottom > vh) {
+      visibleEl.scrollIntoView({ block: 'nearest', behavior: 'auto' })
+    }
+    const rAfter = visibleEl.getBoundingClientRect()
+    const top = Math.max(6, rAfter.top - SPOTLIGHT_PAD)
+    const left = Math.max(6, rAfter.left - SPOTLIGHT_PAD)
+    const maxW = Math.min(vw - left - 6, rAfter.width + SPOTLIGHT_PAD * 2)
+    const maxH = Math.min(vh - top - 6, rAfter.height + SPOTLIGHT_PAD * 2)
 
     if (maxW <= 16 || maxH <= 16) {
-      setTargetRect(null)
+      setTargetRect((prev) => (prev === null ? prev : null))
       return
     }
 
-    setTargetRect({
-      top,
-      left,
-      width: maxW,
-      height: maxH,
-    })
+    const nextRect: RectBox = { top, left, width: maxW, height: maxH }
+    setTargetRect((prev) => (rectChanged(prev, nextRect) ? nextRect : prev))
   }, [open, step.centered, step.focusTarget, step.target])
+
+  // Measure actual rendered popover size so clamping never clips footer buttons
+  useLayoutEffect(() => {
+    if (!open || !popoverRef.current) return
+    const el = popoverRef.current
+    const updateSize = () => {
+      const r = el.getBoundingClientRect()
+      if (r.width <= 0 || r.height <= 0) return
+      setPopoverSize((prev) =>
+        Math.abs(prev.width - r.width) >= 2 || Math.abs(prev.height - r.height) >= 2
+          ? { width: Math.round(r.width), height: Math.round(r.height) }
+          : prev
+      )
+    }
+    updateSize()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(updateSize)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [open, stepIndex])
 
   useLayoutEffect(() => {
     if (!open) return
     measureTarget()
-    const raf = window.requestAnimationFrame(measureTarget)
+    let pendingRaf: number | null = null
+    const scheduleMeasure = () => {
+      if (pendingRaf !== null) return
+      pendingRaf = window.requestAnimationFrame(() => {
+        pendingRaf = null
+        measureTarget()
+      })
+    }
+
     const t1 = window.setTimeout(measureTarget, 120)
     const t2 = window.setTimeout(measureTarget, 350)
     const t3 = window.setTimeout(measureTarget, 750)
 
-    const observer = new MutationObserver(() => {
-      measureTarget()
+    // Only react to DOM mutations OUTSIDE the tour overlay itself (prevents render storms)
+    const observer = new MutationObserver((records) => {
+      const root = tourRootRef.current
+      const hasExternal = records.some(
+        (rec) => !root || !root.contains(rec.target)
+      )
+      if (hasExternal) scheduleMeasure()
     })
     observer.observe(document.body, { childList: true, subtree: true })
 
-    window.addEventListener('resize', measureTarget)
-    window.addEventListener('scroll', measureTarget, true)
+    window.addEventListener('resize', scheduleMeasure)
+    window.addEventListener('scroll', scheduleMeasure, true)
     return () => {
-      window.cancelAnimationFrame(raf)
+      if (pendingRaf !== null) window.cancelAnimationFrame(pendingRaf)
       window.clearTimeout(t1)
       window.clearTimeout(t2)
       window.clearTimeout(t3)
       observer.disconnect()
-      window.removeEventListener('resize', measureTarget)
-      window.removeEventListener('scroll', measureTarget, true)
+      window.removeEventListener('resize', scheduleMeasure)
+      window.removeEventListener('scroll', scheduleMeasure, true)
     }
   }, [open, measureTarget, location.pathname, stepIndex])
 
@@ -418,9 +472,17 @@ export function CrmGuidedTour({
 
   const useSpotlight = targetRect !== null && viewport.width >= 1024 && !step.centered
 
+  const actualWidth = Math.min(POPOVER_WIDTH, Math.max(280, viewport.width - VIEWPORT_MARGIN * 2))
+  const actualHeight = Math.min(
+    Math.max(popoverSize.height, 260),
+    Math.max(260, viewport.height - VIEWPORT_MARGIN * 2)
+  )
+  const maxLeft = Math.max(VIEWPORT_MARGIN, viewport.width - actualWidth - VIEWPORT_MARGIN)
+  const maxTop = Math.max(VIEWPORT_MARGIN, viewport.height - actualHeight - VIEWPORT_MARGIN)
+
   let placement: Placement = 'center'
-  let popoverTop = 0
-  let popoverLeft = 0
+  let popoverLeft = Math.round(Math.max(VIEWPORT_MARGIN, (viewport.width - actualWidth) / 2))
+  let popoverTop = Math.round(Math.max(VIEWPORT_MARGIN, (viewport.height - actualHeight) / 2))
   let arrowStyle: React.CSSProperties = {}
   let arrowClasses = ''
 
@@ -429,37 +491,25 @@ export function CrmGuidedTour({
     const spaceLeft = targetRect.left
     const spaceBottom = viewport.height - (targetRect.top + targetRect.height)
     const spaceTop = targetRect.top
-    const actualWidth = Math.min(POPOVER_WIDTH, viewport.width - VIEWPORT_MARGIN * 2)
 
-    if (spaceBottom >= ESTIMATED_POPOVER_HEIGHT + POPOVER_GAP) {
+    if (spaceBottom >= actualHeight + POPOVER_GAP + VIEWPORT_MARGIN) {
       placement = 'bottom'
       popoverTop = targetRect.top + targetRect.height + POPOVER_GAP
-      popoverLeft = Math.max(
-        VIEWPORT_MARGIN,
-        Math.min(
-          viewport.width - actualWidth - VIEWPORT_MARGIN,
-          targetRect.left + targetRect.width / 2 - actualWidth / 2
-        )
-      )
+      popoverLeft = targetRect.left + targetRect.width / 2 - actualWidth / 2
+      popoverLeft = Math.max(VIEWPORT_MARGIN, Math.min(maxLeft, popoverLeft))
+      popoverTop = Math.max(VIEWPORT_MARGIN, Math.min(maxTop, popoverTop))
       const arrowLeft = Math.max(
         28,
         Math.min(actualWidth - 40, targetRect.left + targetRect.width / 2 - popoverLeft - 7)
       )
       arrowStyle = { left: arrowLeft }
       arrowClasses = '-top-[7px] border-l border-t'
-    } else if (spaceTop >= ESTIMATED_POPOVER_HEIGHT + POPOVER_GAP) {
+    } else if (spaceTop >= actualHeight + POPOVER_GAP + VIEWPORT_MARGIN) {
       placement = 'top'
-      popoverTop = Math.max(
-        VIEWPORT_MARGIN,
-        targetRect.top - ESTIMATED_POPOVER_HEIGHT - POPOVER_GAP
-      )
-      popoverLeft = Math.max(
-        VIEWPORT_MARGIN,
-        Math.min(
-          viewport.width - actualWidth - VIEWPORT_MARGIN,
-          targetRect.left + targetRect.width / 2 - actualWidth / 2
-        )
-      )
+      popoverTop = targetRect.top - actualHeight - POPOVER_GAP
+      popoverLeft = targetRect.left + targetRect.width / 2 - actualWidth / 2
+      popoverLeft = Math.max(VIEWPORT_MARGIN, Math.min(maxLeft, popoverLeft))
+      popoverTop = Math.max(VIEWPORT_MARGIN, Math.min(maxTop, popoverTop))
       const arrowLeft = Math.max(
         28,
         Math.min(actualWidth - 40, targetRect.left + targetRect.width / 2 - popoverLeft - 7)
@@ -470,13 +520,12 @@ export function CrmGuidedTour({
       placement = 'right'
       popoverLeft = targetRect.left + targetRect.width + POPOVER_GAP
       const targetCenterY = targetRect.top + targetRect.height / 2
-      popoverTop = Math.max(
-        VIEWPORT_MARGIN,
-        Math.min(viewport.height - ESTIMATED_POPOVER_HEIGHT - VIEWPORT_MARGIN, targetCenterY - 90)
-      )
+      popoverTop = targetCenterY - actualHeight / 2
+      popoverLeft = Math.max(VIEWPORT_MARGIN, Math.min(maxLeft, popoverLeft))
+      popoverTop = Math.max(VIEWPORT_MARGIN, Math.min(maxTop, popoverTop))
       const arrowTop = Math.max(
         28,
-        Math.min(ESTIMATED_POPOVER_HEIGHT - 40, targetCenterY - popoverTop - 7)
+        Math.min(actualHeight - 40, targetCenterY - popoverTop - 7)
       )
       arrowStyle = { top: arrowTop }
       arrowClasses = '-left-[7px] border-l border-b'
@@ -484,13 +533,12 @@ export function CrmGuidedTour({
       placement = 'left'
       popoverLeft = targetRect.left - actualWidth - POPOVER_GAP
       const targetCenterY = targetRect.top + targetRect.height / 2
-      popoverTop = Math.max(
-        VIEWPORT_MARGIN,
-        Math.min(viewport.height - ESTIMATED_POPOVER_HEIGHT - VIEWPORT_MARGIN, targetCenterY - 90)
-      )
+      popoverTop = targetCenterY - actualHeight / 2
+      popoverLeft = Math.max(VIEWPORT_MARGIN, Math.min(maxLeft, popoverLeft))
+      popoverTop = Math.max(VIEWPORT_MARGIN, Math.min(maxTop, popoverTop))
       const arrowTop = Math.max(
         28,
-        Math.min(ESTIMATED_POPOVER_HEIGHT - 40, targetCenterY - popoverTop - 7)
+        Math.min(actualHeight - 40, targetCenterY - popoverTop - 7)
       )
       arrowStyle = { top: arrowTop }
       arrowClasses = '-right-[7px] border-r border-t'
@@ -498,6 +546,9 @@ export function CrmGuidedTour({
       placement = 'center'
     }
   }
+
+  popoverLeft = Math.round(Math.max(VIEWPORT_MARGIN, Math.min(maxLeft, popoverLeft)))
+  popoverTop = Math.round(Math.max(VIEWPORT_MARGIN, Math.min(maxTop, popoverTop)))
 
   const handleNext = () => {
     if (isLast) onClose()
@@ -508,10 +559,11 @@ export function CrmGuidedTour({
     setStepIndex((i) => Math.max(0, i - 1))
   }
 
-  const isPositioned = placement !== 'center' && useSpotlight
+  const showArrow = placement !== 'center' && useSpotlight
 
   return (
     <div
+      ref={tourRootRef}
       className="fixed inset-0 z-[70]"
       role="dialog"
       aria-modal="true"
@@ -583,26 +635,24 @@ export function CrmGuidedTour({
         />
       )}
 
-      {/* Clean, borderless-mascot popover card */}
+      {/* Clean, borderless-mascot popover card — always strictly clamped inside viewport */}
       <motion.div
-        initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
-        animate={
-          isPositioned
-            ? { opacity: 1, scale: 1, y: 0, top: popoverTop, left: popoverLeft }
-            : { opacity: 1, scale: 1, y: 0 }
-        }
+        ref={popoverRef}
+        initial={false}
+        animate={{
+          opacity: 1,
+          top: popoverTop,
+          left: popoverLeft,
+        }}
         transition={
           reduceMotion
             ? { duration: 0.14 }
-            : { type: 'spring', stiffness: 340, damping: 30 }
+            : { type: 'spring', stiffness: 360, damping: 34 }
         }
-        className={
-          isPositioned
-            ? 'fixed w-[min(520px,calc(100vw-24px))] rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] text-[var(--crm-text)] shadow-[0_24px_64px_rgba(0,0,0,0.28)]'
-            : 'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(520px,calc(100vw-24px))] rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] text-[var(--crm-text)] shadow-[0_24px_64px_rgba(0,0,0,0.28)]'
-        }
+        style={{ width: actualWidth }}
+        className="fixed max-h-[calc(100vh-32px)] overflow-y-auto rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] text-[var(--crm-text)] shadow-[0_24px_64px_rgba(0,0,0,0.28)]"
       >
-        {isPositioned && (
+        {showArrow && (
           <div
             aria-hidden="true"
             className={`absolute w-3.5 h-3.5 rotate-45 border-[var(--crm-border-strong)] bg-[var(--crm-surface)] ${arrowClasses}`}
@@ -637,63 +687,54 @@ export function CrmGuidedTour({
 
           {/* Loose floating Flowy mascot directly on card surface + fluid copy */}
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.img
-                key={step.id}
+            <motion.div
+              animate={reduceMotion ? undefined : { y: [0, -4, 0] }}
+              transition={
+                reduceMotion
+                  ? undefined
+                  : { duration: 3.2, repeat: Infinity, ease: 'easeInOut' }
+              }
+              className="w-28 sm:w-36 shrink-0 flex items-center justify-center"
+            >
+              <img
+                key={step.mascot}
                 src={step.mascot}
                 alt={step.mascotAlt}
                 width={144}
                 height={144}
-                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.88, y: 6 }}
-                animate={
-                  reduceMotion
-                    ? { opacity: 1 }
-                    : { opacity: 1, scale: 1, y: [0, -5, 0] }
-                }
-                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.88, y: -6 }}
-                transition={
-                  reduceMotion
-                    ? { duration: 0.16 }
-                    : {
-                        opacity: { duration: 0.22 },
-                        scale: { duration: 0.22 },
-                        y: { duration: 3.2, repeat: Infinity, ease: 'easeInOut' },
-                      }
-                }
-                className="w-28 sm:w-36 h-auto object-contain shrink-0 select-none"
+                loading="eager"
+                decoding="sync"
+                onError={(e) => {
+                  const img = e.currentTarget
+                  if (!img.src.endsWith('/images/flowy/flowy-welcome.png')) {
+                    img.src = '/images/flowy/flowy-welcome.png'
+                  }
+                }}
+                className="w-28 sm:w-36 h-auto object-contain shrink-0 select-none block"
               />
-            </AnimatePresence>
+            </motion.div>
 
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={`${step.id}-copy`}
-                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: -10 }}
-                transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="flex-1 min-w-0 space-y-3 text-center sm:text-left pt-1"
+            <div className="flex-1 min-w-0 space-y-3 text-center sm:text-left pt-1">
+              <h2
+                id="crm-tour-title"
+                className="text-[19px] leading-[25px] font-semibold tracking-[-0.015em] text-[var(--crm-text)]"
               >
-                <h2
-                  id="crm-tour-title"
-                  className="text-[19px] leading-[25px] font-semibold tracking-[-0.015em] text-[var(--crm-text)]"
-                >
-                  {step.title}
-                </h2>
+                {step.title}
+              </h2>
 
-                <p className="text-[13.5px] leading-[21px] text-[var(--crm-text)]/90 flex items-start justify-center sm:justify-start gap-2">
-                  <StepIcon className="w-4 h-4 shrink-0 mt-1 opacity-85" />
-                  <span>{step.description}</span>
-                </p>
+              <p className="text-[13.5px] leading-[21px] text-[var(--crm-text)]/90 flex items-start justify-center sm:justify-start gap-2">
+                <StepIcon className="w-4 h-4 shrink-0 mt-1 opacity-85" />
+                <span>{step.description}</span>
+              </p>
 
-                <p className="text-[12.5px] leading-[19px] text-[var(--crm-text-muted)] flex items-start justify-center sm:justify-start gap-2">
-                  <Lightbulb className="w-4 h-4 shrink-0 mt-0.5 text-[#F59E0B]" />
-                  <span>
-                    <strong className="font-medium text-[var(--crm-text)]">Dica:</strong>{' '}
-                    {step.tip}
-                  </span>
-                </p>
-              </motion.div>
-            </AnimatePresence>
+              <p className="text-[12.5px] leading-[19px] text-[var(--crm-text-muted)] flex items-start justify-center sm:justify-start gap-2">
+                <Lightbulb className="w-4 h-4 shrink-0 mt-0.5 text-[#F59E0B]" />
+                <span>
+                  <strong className="font-medium text-[var(--crm-text)]">Dica:</strong>{' '}
+                  {step.tip}
+                </span>
+              </p>
+            </div>
           </div>
 
           {/* Progress indicator dots */}
