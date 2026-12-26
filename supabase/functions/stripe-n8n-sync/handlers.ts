@@ -480,7 +480,11 @@ export async function processStripeEvent(
         ai_paused_reason: aiPausedReason,
         ...(hints.periodStart ? { current_period_start: hints.periodStart } : {}),
         ...(hints.periodEnd ? { current_period_end: hints.periodEnd } : {}),
-        ...(dataObject.trial_end ? { trial_ends_at: asIso(dataObject.trial_end) } : {}),
+        ...(planStatus === "active" && !dataObject.trial_end
+          ? { trial_ends_at: null }
+          : dataObject.trial_end
+            ? { trial_ends_at: asIso(dataObject.trial_end) }
+            : {}),
         ...(dataObject.cancel_at_period_end !== undefined
           ? { cancel_at_period_end: Boolean(dataObject.cancel_at_period_end) }
           : {}),
@@ -496,20 +500,32 @@ export async function processStripeEvent(
     .update({
       is_active: isActive,
       plan_status: planStatus,
+      ...(planStatus === "active" ? { onboarding_completed: true } : {}),
       ...(hints.customerId ? { stripe_customer_id: hints.customerId } : {}),
       updated_at: nowIso,
     })
     .eq("id", organizationId);
 
   if (ownerUserId) {
+    const profilePatch: Record<string, unknown> = {
+      is_active: isActive,
+      plan_status: planStatus,
+      ...(hints.customerId ? { stripe_customer_id: hints.customerId } : {}),
+      updated_at: nowIso,
+    };
+    if (planStatus === "active") {
+      const { data: prof } = await admin
+        .from("profiles")
+        .select("onboarding_concluido_em")
+        .eq("id", ownerUserId)
+        .maybeSingle();
+      if (!prof?.onboarding_concluido_em) {
+        profilePatch.onboarding_concluido_em = nowIso;
+      }
+    }
     await admin
       .from("profiles")
-      .update({
-        is_active: isActive,
-        plan_status: planStatus,
-        ...(hints.customerId ? { stripe_customer_id: hints.customerId } : {}),
-        updated_at: nowIso,
-      })
+      .update(profilePatch)
       .eq("id", ownerUserId);
   }
 

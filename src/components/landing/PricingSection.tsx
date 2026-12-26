@@ -1,15 +1,27 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
-import { Check, ArrowRight, Sparkles } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  ArrowRight,
+  BarChart3,
+  Check,
+  CreditCard,
+  Layers,
+  Minus,
+  Share2,
+  ShieldCheck,
+  Sparkles,
+  Zap,
+} from "lucide-react";
 import { useI18n } from "@/i18n/provider";
 import { formatCurrency, formatNumber } from "@/i18n/config";
 import {
   DEFAULT_CONFIGURABLE_PLANS,
   PLAN_PRICING_MATRIX,
   getPlanPriceForLocale,
+  isValidBillingInterval,
   isValidPlanSlug,
   toDbPlanSlug,
   type BillingInterval,
@@ -24,6 +36,20 @@ interface ComparisonRow {
   professional: CellValue;
   business: CellValue;
   isNumeric?: boolean;
+}
+
+interface ComparisonCategory {
+  title: string;
+  icon: "layers" | "sparkles" | "share" | "zap" | "shield";
+  rows: ComparisonRow[];
+}
+
+function CategoryIcon({ icon }: { icon: ComparisonCategory["icon"] }) {
+  if (icon === "layers") return <Layers className="w-3.5 h-3.5 text-[#A78BFA]" />;
+  if (icon === "sparkles") return <Sparkles className="w-3.5 h-3.5 text-[#C4B5FD]" />;
+  if (icon === "share") return <Share2 className="w-3.5 h-3.5 text-fuchsia-400" />;
+  if (icon === "zap") return <Zap className="w-3.5 h-3.5 text-emerald-400" />;
+  return <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />;
 }
 
 export function PricingSection({
@@ -41,8 +67,22 @@ export function PricingSection({
 }) {
   const { locale, dict } = useI18n();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const prefersReducedMotion = useReducedMotion();
   const [plans, setPlans] = useState<Plan[]>(initialPlans ?? DEFAULT_CONFIGURABLE_PLANS);
   const [billingInterval, setBillingInterval] = useState<BillingInterval>("annual");
+
+  const highlightedPlanParam = searchParams.get("plan");
+  const highlightedDbSlug = isValidPlanSlug(highlightedPlanParam)
+    ? toDbPlanSlug(highlightedPlanParam)
+    : null;
+
+  useEffect(() => {
+    const qBilling = searchParams.get("billing");
+    if (isValidBillingInterval(qBilling)) {
+      setBillingInterval(qBilling);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     let mounted = true;
@@ -61,15 +101,37 @@ export function PricingSection({
     };
   }, []);
 
-  const handleSelectPlan = (plan: Plan) => {
+  const handleTrialAction = (plan: Plan) => {
     try {
       window.sessionStorage.setItem("flowik_selected_plan", plan.slug);
       window.sessionStorage.setItem("flowik_billing_interval", billingInterval);
+      window.sessionStorage.setItem("flowik_checkout_mode", "trial");
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (!standalone) {
+      router.push(
+        `/pricing?plan=${encodeURIComponent(plan.slug)}&billing=${encodeURIComponent(billingInterval)}`
+      );
+      return;
+    }
+
+    router.push(
+      `/register?plan=${encodeURIComponent(plan.slug)}&billing=${encodeURIComponent(billingInterval)}&mode=trial`
+    );
+  };
+
+  const handleDirectBuy = (plan: Plan) => {
+    try {
+      window.sessionStorage.setItem("flowik_selected_plan", plan.slug);
+      window.sessionStorage.setItem("flowik_billing_interval", billingInterval);
+      window.sessionStorage.setItem("flowik_checkout_mode", "direct");
     } catch {
       // Ignore storage errors
     }
     router.push(
-      `/register?plan=${encodeURIComponent(plan.slug)}&billing=${encodeURIComponent(billingInterval)}`
+      `/register?plan=${encodeURIComponent(plan.slug)}&billing=${encodeURIComponent(billingInterval)}&mode=direct`
     );
   };
 
@@ -82,10 +144,16 @@ export function PricingSection({
           biennial: "24 meses",
           biennialBadge: "20% off",
           trialBadge: "3 dias grátis",
+          selectedBadge: "Selecionado",
           upToPrefix: "até",
-          billedMonthly: "Cobrança mensal após 3 dias grátis",
-          billedAnnually: (total: string) => `3 dias grátis · Depois ${total}/ano (16% off)`,
-          billedBiennially: (total: string) => `3 dias grátis · Depois ${total} / 24 meses (20% off)`,
+          whatsappLabel: "Números WhatsApp",
+          trialCtaHome: "Testar 3 dias grátis",
+          trialCtaPricing: "Começar 3 dias grátis",
+          directCta: "Comprar agora (sem teste)",
+          directHint: "Vai direto para o pagamento Stripe",
+          billedMonthly: "Cobrança mensal · 3 dias grátis ou compra direta",
+          billedAnnually: (total: string) => `3 dias grátis ou ${total}/ano (16% off)`,
+          billedBiennially: (total: string) => `3 dias grátis ou ${total} / 24 meses (20% off)`,
         }
       : locale === "es"
       ? {
@@ -95,10 +163,16 @@ export function PricingSection({
           biennial: "24 meses",
           biennialBadge: "20% dto",
           trialBadge: "3 días gratis",
+          selectedBadge: "Seleccionado",
           upToPrefix: "hasta",
-          billedMonthly: "Facturación mensual tras 3 días gratis",
-          billedAnnually: (total: string) => `3 días gratis · Luego ${total}/año (16% dto)`,
-          billedBiennially: (total: string) => `3 días gratis · Luego ${total} / 24 meses (20% dto)`,
+          whatsappLabel: "Números WhatsApp",
+          trialCtaHome: "Probar 3 días gratis",
+          trialCtaPricing: "Empezar 3 días gratis",
+          directCta: "Comprar ahora (sin prueba)",
+          directHint: "Va directo al pago en Stripe",
+          billedMonthly: "Mensual · 3 días gratis o compra directa",
+          billedAnnually: (total: string) => `3 días gratis o ${total}/año (16% dto)`,
+          billedBiennially: (total: string) => `3 días gratis o ${total} / 24 meses (20% dto)`,
         }
       : {
           annual: "Annual",
@@ -107,10 +181,16 @@ export function PricingSection({
           biennial: "24 months",
           biennialBadge: "20% off",
           trialBadge: "3 days free",
+          selectedBadge: "Selected",
           upToPrefix: "Up to",
-          billedMonthly: "3 days free · Then billed monthly",
-          billedAnnually: (total: string) => `3 days free · Then ${total} billed annually (16% off)`,
-          billedBiennially: (total: string) => `3 days free · Then ${total} every 24 months (20% off)`,
+          whatsappLabel: "WhatsApp numbers",
+          trialCtaHome: "Start 3-day free trial",
+          trialCtaPricing: "Start 3 days free",
+          directCta: "Buy now (skip trial)",
+          directHint: "Direct Stripe checkout",
+          billedMonthly: "Monthly · 3 days free or buy now",
+          billedAnnually: (total: string) => `3 days free or ${total}/yr (16% off)`,
+          billedBiennially: (total: string) => `3 days free or ${total} / 24 mo (20% off)`,
         };
 
   const includedTitle =
@@ -123,29 +203,29 @@ export function PricingSection({
   const includedItems =
     locale === "pt-BR"
       ? [
-          "A IA responde 24/7 no WhatsApp, no idioma do seu cliente",
-          "Entende texto, áudios, imagens e PDFs",
-          "Conecte o WhatsApp escaneando um QR code",
-          "Nota instantânea do lead com resumo de intenção em uma linha",
-          "Passagem inteligente para sua equipe, com toda a conversa",
-          "Seus dados continuam seus: ambiente privado, exportação a qualquer momento",
+          "Agente de IA 24/7 no WhatsApp, respondendo em segundos",
+          "Entende texto, áudios, imagens e documentos PDF",
+          "Conexão real via QR Code (WAHA) com sincronização ao vivo",
+          "Qualificação de leads com temperatura e resumo automático",
+          "Passagem inteligente para equipe humana (Activities)",
+          "Google Calendar, Google Sheets, Meu Negócio e ambiente RLS isolado",
         ]
       : locale === "es"
       ? [
-          "La IA responde 24/7 en WhatsApp, en el idioma de tu cliente",
-          "Entiende texto, notas de voz, imágenes y PDFs",
-          "Conecta WhatsApp escaneando un código QR",
-          "Puntuación instantánea del lead con resumen de intención en una línea",
-          "Traspaso inteligente a tu equipo, con toda la conversación",
-          "Tus datos siguen siendo tuyos: espacio privado, exportación en cualquier momento",
+          "Agente de IA 24/7 en WhatsApp respondiendo en segundos",
+          "Comprende texto, audios, imágenes y PDFs",
+          "Conexión real por código QR (WAHA) sincronizada en vivo",
+          "Calificación de leads con temperatura y resumen automático",
+          "Traspaso inteligente a tu equipo humano (Activities)",
+          "Google Calendar, Google Sheets, Business Profile y RLS aislado",
         ]
       : [
-          "AI replies 24/7 on WhatsApp, in your customer's language",
-          "Understands text, voice notes, images and PDFs",
-          "Connect WhatsApp by scanning a QR code",
-          "Instant lead score with a one-line intent summary",
-          "Smart handoff to your team, with the full conversation",
-          "Your data stays yours: private workspace, export anytime",
+          "24/7 AI Agent on WhatsApp replying in seconds",
+          "Understands text, voice notes, images, and PDFs",
+          "Real QR Code connection (WAHA) synced live",
+          "Lead qualification with temperature and summary",
+          "Smart human handoff inside Activities",
+          "Google Calendar, Sheets, Business Profile & RLS isolation",
         ];
 
   const comparisonTitle =
@@ -153,62 +233,212 @@ export function PricingSection({
       ? "Comparativo completo dos planos"
       : locale === "es"
       ? "Comparativa completa de planes"
-      : "Compare every capability";
+      : "Complete plan comparison";
 
   const comparisonSubtitle =
     locale === "pt-BR"
-      ? "Veja em detalhes o que cada plano entrega para sua operação comercial."
+      ? "Todos os módulos reais do Flowik CRM organizados por categoria — de atendimento multicanal a BI comercial e governança."
       : locale === "es"
-      ? "Revisa en detalle qué incluye cada plan para tu operación comercial."
-      : "See how Start, Professional, and Business scale from 24/7 omnichannel capture to multi-region governance.";
+      ? "Todos los módulos reales de Flowik CRM organizados por categoría — desde atención multicanal hasta BI comercial y gobernanza."
+      : "Every real Flowik CRM module organized by category — from multichannel AI to commercial BI and enterprise governance.";
 
   const comparisonFeatureHeader =
     locale === "pt-BR" ? "Recurso" : locale === "es" ? "Capacidad" : "Capability";
 
-  const comparisonRows: ComparisonRow[] =
+  const comparisonCategories: ComparisonCategory[] =
     locale === "pt-BR"
       ? [
-          { label: "Leads por mês", start: "500", professional: "2.000", business: "6.000", isNumeric: true },
-          { label: "Usuários", start: "3", professional: "15", business: "50", isNumeric: true },
-          { label: "Créditos de IA por mês", start: "500", professional: "3.000", business: "15.000", isNumeric: true },
-          { label: "IA 24/7 no WhatsApp", start: true, professional: true, business: true },
-          { label: "Texto, áudio, imagem e PDF", start: true, professional: true, business: true },
-          { label: "Pontuação e resumo de leads", start: true, professional: true, business: true },
-          { label: "Fluxos de qualificação automáticos", start: "Básico", professional: true, business: true },
-          { label: "Funis", start: "1", professional: "Vários", business: "Vários" },
-          { label: "Assistente de IA do CRM", start: "Perguntas", professional: "+ sugestões", business: "+ sugestões" },
-          { label: "Permissões", start: "Básicas", professional: "Por função", business: "Por função + auditoria" },
-          { label: "Relatórios", start: "Painel", professional: "Semanal", business: "Personalizados" },
-          { label: "Suporte", start: "Padrão", professional: "Prioritário", business: "SLA prioritário + onboarding" },
+          {
+            title: "1. Capacidade, Canais e Cotas",
+            icon: "layers",
+            rows: [
+              { label: "Leads por mês", start: "500", professional: "2.000", business: "6.000", isNumeric: true },
+              { label: "Usuários (contando o gestor)", start: "3", professional: "15", business: "50", isNumeric: true },
+              { label: "Números de WhatsApp conectados", start: "2", professional: "7", business: "25", isNumeric: true },
+              { label: "Créditos de IA por mês", start: "500", professional: "3.000", business: "15.000", isNumeric: true },
+              { label: "Cota semanal Assistente Flowy AI", start: "5.000 chars", professional: "25.000 chars", business: "100.000 chars", isNumeric: true },
+            ],
+          },
+          {
+            title: "2. Agentes de IA, Atendimento e Pós-venda",
+            icon: "sparkles",
+            rows: [
+              { label: "IA 24/7 no WhatsApp (texto, áudio, imagem e PDF)", start: true, professional: true, business: true },
+              { label: "Mensagens picadas e tempo de resposta configurável", start: true, professional: true, business: true },
+              { label: "Base de Conhecimento (Empresa, FAQ, Objeções, Produtos, Skills)", start: true, professional: true, business: true },
+              { label: "Horário da empresa separado do horário da IA", start: "Básico", professional: true, business: true },
+              { label: "Transbordo humano inteligente (Activities)", start: true, professional: true, business: true },
+              { label: "Follow-up automático 24h e 48h com IA", start: false, professional: true, business: true },
+              { label: "Lembretes automáticos e Aniversariantes", start: true, professional: true, business: true },
+              { label: "Emissão e envio configurável de nota fiscal", start: false, professional: true, business: true },
+            ],
+          },
+          {
+            title: "3. Redes Sociais, Meta Ads e E-mail Marketing",
+            icon: "share",
+            rows: [
+              { label: "Instagram Direct e Facebook Messenger no Inbox", start: false, professional: true, business: true },
+              { label: "Automações de Comentários e Lives (palavra-chave → DM)", start: false, professional: true, business: true },
+              { label: "Automação para Novos Seguidores (IG e FB)", start: false, professional: true, business: true },
+              { label: "Módulo Ofertas + Meta Ads + Linha do Tempo Neural ao vivo", start: true, professional: true, business: true },
+              { label: "Provisionamento automático de Pixel e CAPI", start: true, professional: true, business: true },
+              { label: "E-mail Marketing com domínio próprio (Resend + DNS)", start: "Básico", professional: true, business: true },
+              { label: "Caixa de entrada de E-mails + Resumo diário por IA", start: false, professional: true, business: true },
+              { label: "Extração automática de e-mail via WhatsApp", start: true, professional: true, business: true },
+              { label: "Google Meu Negócio (respostas automáticas de avaliações)", start: true, professional: true, business: true },
+            ],
+          },
+          {
+            title: "4. Vendas, Agenda e Integrações",
+            icon: "zap",
+            rows: [
+              { label: "Pipeline Kanban e Funil com regras para a IA", start: "1 funil", professional: "Múltiplos", business: "Múltiplos" },
+              { label: "Fluxos visuais de automação", start: false, professional: true, business: true },
+              { label: "Google Calendar (agendamento sem conflito) e Sheets", start: true, professional: true, business: true },
+              { label: "Webhooks, Notion, Telegram e APIs externas", start: false, professional: true, business: true },
+            ],
+          },
+          {
+            title: "5. Gestão, BI e Segurança Enterprise",
+            icon: "shield",
+            rows: [
+              { label: "Assistente Flowy AI (voz + edições sob aprovação)", start: "Perguntas", professional: "+ Ações", business: "+ Ações + Escala" },
+              { label: "Equipes, roteamento de números e performance por membro", start: "Básico", professional: true, business: true },
+              { label: "Relatório semanal e BI Comercial com cálculo de ROI", start: "Painel", professional: "Semanal + BI", business: "Custom + CSV/JSON" },
+              { label: "Trilha de auditoria e logs de segurança", start: false, professional: false, business: true },
+              { label: "Isolamento PostgreSQL RLS + MFA/2FA", start: true, professional: true, business: true },
+              { label: "Suporte e SLA", start: "1 dia útil", professional: "4h úteis", business: "1h útil + Onboarding" },
+            ],
+          },
         ]
       : locale === "es"
       ? [
-          { label: "Leads por mes", start: "500", professional: "2.000", business: "6.000", isNumeric: true },
-          { label: "Usuarios", start: "3", professional: "15", business: "50", isNumeric: true },
-          { label: "Créditos de IA por mes", start: "500", professional: "3.000", business: "15.000", isNumeric: true },
-          { label: "IA 24/7 en WhatsApp", start: true, professional: true, business: true },
-          { label: "Texto, audio, imagen y PDF", start: true, professional: true, business: true },
-          { label: "Puntuación y resumen de leads", start: true, professional: true, business: true },
-          { label: "Flujos automáticos de calificación", start: "Básico", professional: true, business: true },
-          { label: "Embudos", start: "1", professional: "Múltiples", business: "Múltiples" },
-          { label: "Asistente de IA del CRM", start: "Preguntas", professional: "+ sugerencias", business: "+ sugerencias" },
-          { label: "Permisos", start: "Básicos", professional: "Por rol", business: "Por rol + auditoría" },
-          { label: "Reportes", start: "Panel", professional: "Semanal", business: "Personalizados" },
-          { label: "Soporte", start: "Estándar", professional: "Prioritario", business: "SLA prioritario + onboarding" },
+          {
+            title: "1. Capacidad, Canales y Cuotas",
+            icon: "layers",
+            rows: [
+              { label: "Leads por mes", start: "500", professional: "2.000", business: "6.000", isNumeric: true },
+              { label: "Usuarios (incluye gerente)", start: "3", professional: "15", business: "50", isNumeric: true },
+              { label: "Números de WhatsApp conectados", start: "2", professional: "7", business: "25", isNumeric: true },
+              { label: "Créditos de IA por mes", start: "500", professional: "3.000", business: "15.000", isNumeric: true },
+              { label: "Cuota semanal Asistente Flowy AI", start: "5.000 chars", professional: "25.000 chars", business: "100.000 chars", isNumeric: true },
+            ],
+          },
+          {
+            title: "2. Agentes de IA, Atención y Postventa",
+            icon: "sparkles",
+            rows: [
+              { label: "IA 24/7 en WhatsApp (texto, audio, imagen y PDF)", start: true, professional: true, business: true },
+              { label: "Mensajes divididos y tiempo de espera configurable", start: true, professional: true, business: true },
+              { label: "Base de conocimiento (Empresa, FAQ, Objeciones, Productos, Skills)", start: true, professional: true, business: true },
+              { label: "Horario comercial separado del horario de la IA", start: "Básico", professional: true, business: true },
+              { label: "Traspaso humano inteligente (Activities)", start: true, professional: true, business: true },
+              { label: "Follow-up automático 24h y 48h con IA", start: false, professional: true, business: true },
+              { label: "Recordatorios automáticos y cumpleaños", start: true, professional: true, business: true },
+              { label: "Emisión y envío configurable de factura", start: false, professional: true, business: true },
+            ],
+          },
+          {
+            title: "3. Redes Sociales, Meta Ads y E-mail Marketing",
+            icon: "share",
+            rows: [
+              { label: "Instagram Direct y Facebook Messenger en Inbox", start: false, professional: true, business: true },
+              { label: "Automatización de Comentarios y Lives (palabra clave → DM)", start: false, professional: true, business: true },
+              { label: "Automatización para Nuevos Seguidores (IG y FB)", start: false, professional: true, business: true },
+              { label: "Ofertas + Meta Ads + Línea de Tiempo Neural en vivo", start: true, professional: true, business: true },
+              { label: "Aprovisionamiento automático de Pixel y CAPI", start: true, professional: true, business: true },
+              { label: "E-mail Marketing con dominio propio (Resend + DNS)", start: "Básico", professional: true, business: true },
+              { label: "Bandeja de E-mails + Resumen diario IA", start: false, professional: true, business: true },
+              { label: "Extracción automática de e-mail por WhatsApp", start: true, professional: true, business: true },
+              { label: "Google Business Profile (respuestas automáticas a reseñas)", start: true, professional: true, business: true },
+            ],
+          },
+          {
+            title: "4. Ventas, Agenda e Integraciones",
+            icon: "zap",
+            rows: [
+              { label: "Pipeline Kanban y Embudo con reglas para la IA", start: "1 embudo", professional: "Múltiples", business: "Múltiples" },
+              { label: "Flujos visuales de automatización", start: false, professional: true, business: true },
+              { label: "Google Calendar (sin conflictos) y Sheets", start: true, professional: true, business: true },
+              { label: "Webhooks, Notion, Telegram y APIs externas", start: false, professional: true, business: true },
+            ],
+          },
+          {
+            title: "5. Gestión, BI y Seguridad Enterprise",
+            icon: "shield",
+            rows: [
+              { label: "Asistente Flowy AI (voz + cambios con aprobación)", start: "Preguntas", professional: "+ Acciones", business: "+ Acciones + Escala" },
+              { label: "Equipos, enrutamiento de números y rendimiento", start: "Básico", professional: true, business: true },
+              { label: "Reporte semanal y BI comercial con cálculo de ROI", start: "Panel", professional: "Semanal + BI", business: "Custom + CSV/JSON" },
+              { label: "Registro de auditoría y logs de seguridad", start: false, professional: false, business: true },
+              { label: "Aislamiento PostgreSQL RLS + MFA/2FA", start: true, professional: true, business: true },
+              { label: "Soporte y SLA", start: "1 día hábil", professional: "4h hábiles", business: "1h hábil + Onboarding" },
+            ],
+          },
         ]
       : [
-          { label: "Leads per month", start: "500", professional: "2,000", business: "6,000", isNumeric: true },
-          { label: "Seats", start: "3", professional: "15", business: "50", isNumeric: true },
-          { label: "AI credits per month", start: "500", professional: "3,000", business: "15,000", isNumeric: true },
-          { label: "24/7 AI on WhatsApp", start: true, professional: true, business: true },
-          { label: "Text, voice notes, image & PDF", start: true, professional: true, business: true },
-          { label: "Lead scoring & intent summary", start: true, professional: true, business: true },
-          { label: "Automated qualification flows", start: "Basic", professional: true, business: true },
-          { label: "Pipelines", start: "1", professional: "Multiple", business: "Multiple" },
-          { label: "AI Assistant for your CRM", start: "Questions", professional: "+ suggestions", business: "+ suggestions" },
-          { label: "Permissions", start: "Basic", professional: "Role-based", business: "Role-based + audit" },
-          { label: "Reports", start: "Dashboard", professional: "Weekly", business: "Custom" },
-          { label: "Support", start: "Standard", professional: "Priority", business: "Priority SLA + onboarding" },
+          {
+            title: "1. Capacity, Channels & Quotas",
+            icon: "layers",
+            rows: [
+              { label: "Leads per month", start: "500", professional: "2,000", business: "6,000", isNumeric: true },
+              { label: "Seats (including owner)", start: "3", professional: "15", business: "50", isNumeric: true },
+              { label: "Connected WhatsApp numbers", start: "2", professional: "7", business: "25", isNumeric: true },
+              { label: "AI credits per month", start: "500", professional: "3,000", business: "15,000", isNumeric: true },
+              { label: "Flowy AI weekly quota", start: "5,000 chars", professional: "25,000 chars", business: "100,000 chars", isNumeric: true },
+            ],
+          },
+          {
+            title: "2. AI Agents, Support & Post-Sale",
+            icon: "sparkles",
+            rows: [
+              { label: "24/7 AI on WhatsApp (text, audio, image & PDF)", start: true, professional: true, business: true },
+              { label: "Split messages & configurable reply delay", start: true, professional: true, business: true },
+              { label: "Knowledge base (Company, FAQ, Objections, Products, Skills)", start: true, professional: true, business: true },
+              { label: "Separate company hours vs AI schedule", start: "Basic", professional: true, business: true },
+              { label: "Smart human handoff (Activities)", start: true, professional: true, business: true },
+              { label: "Automatic 24h & 48h AI follow-up", start: false, professional: true, business: true },
+              { label: "Automatic reminders & birthdays", start: true, professional: true, business: true },
+              { label: "Configurable invoice emission & delivery", start: false, professional: true, business: true },
+            ],
+          },
+          {
+            title: "3. Social Automations, Meta Ads & Email Marketing",
+            icon: "share",
+            rows: [
+              { label: "Instagram Direct & Facebook Messenger in Inbox", start: false, professional: true, business: true },
+              { label: "Comment & Live keyword automations (→ DM)", start: false, professional: true, business: true },
+              { label: "New Follower automations (IG & FB)", start: false, professional: true, business: true },
+              { label: "Offers + Meta Ads + Live Neural Timeline", start: true, professional: true, business: true },
+              { label: "Auto-provisioned Pixel & CAPI", start: true, professional: true, business: true },
+              { label: "Custom-domain Email Marketing (Resend + DNS)", start: "Basic", professional: true, business: true },
+              { label: "Email Inbox + Daily AI digest", start: false, professional: true, business: true },
+              { label: "Auto email capture from WhatsApp", start: true, professional: true, business: true },
+              { label: "Google Business Profile (AI review replies)", start: true, professional: true, business: true },
+            ],
+          },
+          {
+            title: "4. Sales, Calendar & Integrations",
+            icon: "zap",
+            rows: [
+              { label: "Kanban pipeline & AI funnel rules", start: "1 pipeline", professional: "Multiple", business: "Multiple" },
+              { label: "Visual automation flows", start: false, professional: true, business: true },
+              { label: "Google Calendar (conflict-free) & Sheets", start: true, professional: true, business: true },
+              { label: "Webhooks, Notion, Telegram & external APIs", start: false, professional: true, business: true },
+            ],
+          },
+          {
+            title: "5. Governance, BI & Enterprise Security",
+            icon: "shield",
+            rows: [
+              { label: "Flowy AI Copilot (voice + approval-gated edits)", start: "Questions", professional: "+ Actions", business: "+ Actions + Scale" },
+              { label: "Teams, WhatsApp routing & per-member metrics", start: "Basic", professional: true, business: true },
+              { label: "Weekly report & Commercial BI with ROI", start: "Dashboard", professional: "Weekly + BI", business: "Custom + CSV/JSON" },
+              { label: "Audit trail & security logs", start: false, professional: false, business: true },
+              { label: "PostgreSQL RLS isolation + MFA/2FA", start: true, professional: true, business: true },
+              { label: "Support & SLA", start: "1 business day", professional: "4 bus. hours", business: "1h + Onboarding" },
+            ],
+          },
         ];
 
   const renderCell = (value: CellValue, isNumeric?: boolean, highlight = false) => {
@@ -216,6 +446,13 @@ export function PricingSection({
       return (
         <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#8B5CF6]/15 border border-[#8B5CF6]/30">
           <Check className="w-3.5 h-3.5 text-[#A78BFA]" />
+        </span>
+      );
+    }
+    if (value === false) {
+      return (
+        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-white/[0.03] border border-white/[0.06]">
+          <Minus className="w-3 h-3 text-zinc-600" />
         </span>
       );
     }
@@ -235,15 +472,21 @@ export function PricingSection({
       id="pricing"
       className={
         standalone
-          ? "pt-32 sm:pt-36 pb-24 bg-transparent"
+          ? "pt-32 sm:pt-40 pb-24 bg-transparent"
           : "py-24 border-t border-white/[0.06] bg-[#060609]"
       }
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
-          <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">
-            {dict.pricing.title}
-          </h2>
+          {standalone ? (
+            <h1 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">
+              {dict.pricing.title}
+            </h1>
+          ) : (
+            <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">
+              {dict.pricing.title}
+            </h2>
+          )}
           <p className="mt-3 text-sm sm:text-base text-zinc-400 leading-relaxed">
             {dict.pricing.subtitle}
           </p>
@@ -313,6 +556,7 @@ export function PricingSection({
             const dbSlug = toDbPlanSlug(plan.slug);
             const localizedPlan = dict.pricing.plans[dbSlug];
             const isRecommended = dbSlug === "professional" || plan.is_recommended;
+            const isHighlighted = highlightedDbSlug === dbSlug;
             const validSlug = isValidPlanSlug(plan.slug);
             const localizedPricing = validSlug
               ? getPlanPriceForLocale(plan.slug, billingInterval, locale)
@@ -327,6 +571,8 @@ export function PricingSection({
             const maxLeads = validSlug
               ? PLAN_PRICING_MATRIX[dbSlug].maxLeads
               : plan.limits.max_leads;
+            const maxWhatsapp =
+              dbSlug === "business" ? 25 : dbSlug === "professional" ? 7 : 2;
 
             const billingSubline =
               billingInterval === "annual" && formattedTotal
@@ -340,14 +586,16 @@ export function PricingSection({
             return (
               <motion.div
                 key={plan.slug}
-                initial={{ opacity: 0, y: 18 }}
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 18 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.15 }}
                 transition={{ duration: 0.4, delay: idx * 0.08 }}
                 className={`relative rounded-2xl p-6 sm:p-7 flex flex-col justify-between transition-all ${
                   idx === 2 ? "md:col-span-2 md:max-w-md md:mx-auto md:w-full lg:col-span-1 lg:max-w-none" : ""
                 } ${
-                  isRecommended
+                  isHighlighted
+                    ? "border-2 border-emerald-400/75 bg-[#0C1214] shadow-[0_0_40px_rgba(52,211,153,0.18)]"
+                    : isRecommended
                     ? "border border-[#8B5CF6]/70 chemicly-pro-card"
                     : "border border-white/[0.08] bg-[#09090D]"
                 }`}
@@ -357,9 +605,15 @@ export function PricingSection({
                     <h3 className="text-sm font-semibold text-white tracking-wide">
                       {localizedPlan?.name ?? plan.name}
                     </h3>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#8B5CF6]/35 bg-[#8B5CF6]/15 px-2.5 py-0.5 text-[10px] font-mono text-[#E9D5FF]">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-mono ${
+                        isHighlighted
+                          ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
+                          : "border-[#8B5CF6]/35 bg-[#8B5CF6]/15 text-[#E9D5FF]"
+                      }`}
+                    >
                       <Sparkles className="w-2.5 h-2.5" />
-                      {toggleCopy.trialBadge}
+                      {isHighlighted ? toggleCopy.selectedBadge : toggleCopy.trialBadge}
                     </span>
                   </div>
 
@@ -402,6 +656,12 @@ export function PricingSection({
                       </span>
                     </div>
                     <div className="flex justify-between text-zinc-400">
+                      <span>{toggleCopy.whatsappLabel}</span>
+                      <span className="font-mono text-emerald-300">
+                        {formatNumber(maxWhatsapp, locale)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-zinc-400">
                       <span>{dict.pricing.usersLabel}</span>
                       <span className="font-mono text-white">
                         {formatNumber(plan.limits.max_users, locale)}
@@ -430,27 +690,44 @@ export function PricingSection({
                   </ul>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleSelectPlan(plan)}
-                  className={`mt-8 w-full inline-flex items-center justify-center gap-2 rounded-lg py-2.5 px-4 text-xs font-semibold transition-all cursor-pointer ${
-                    isRecommended
-                      ? "bg-white hover:bg-zinc-200 text-[#09090B] shadow-xl"
-                      : "border border-white/[0.12] bg-white/[0.03] hover:bg-white/[0.09] text-white"
-                  }`}
-                >
-                  <span>{dict.pricing.ctaSelect}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                {/* Dual CTAs: 3-day free trial OR immediate paid checkout */}
+                <div className="mt-8 space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => handleTrialAction(plan)}
+                    className={`w-full inline-flex items-center justify-center gap-2 rounded-lg py-2.5 px-4 text-xs font-semibold transition-all cursor-pointer ${
+                      isRecommended
+                        ? "bg-white hover:bg-zinc-200 text-[#09090B] shadow-xl"
+                        : "bg-white/95 hover:bg-white text-[#09090B]"
+                    }`}
+                  >
+                    <span>{standalone ? toggleCopy.trialCtaPricing : toggleCopy.trialCtaHome}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDirectBuy(plan)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.14] bg-white/[0.04] hover:bg-white/[0.09] py-2 px-4 text-[11px] font-medium text-zinc-200 hover:text-white transition-all cursor-pointer"
+                  >
+                    <CreditCard className="w-3.5 h-3.5 text-[#A78BFA]" />
+                    <span>{toggleCopy.directCta}</span>
+                  </button>
+                  <p className="text-center text-[10px] text-zinc-500">{toggleCopy.directHint}</p>
+                </div>
               </motion.div>
             );
           })}
         </div>
 
-        {/* Comparative Table */}
+        {/* Categorized Complete Comparison Table */}
         {showComparisonTable && (
           <div className="mt-20">
             <div className="mx-auto max-w-2xl text-center mb-10">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.16em] text-[#A78BFA] mb-2">
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>Start · Professional · Business</span>
+              </div>
               <h3 className="text-2xl sm:text-3xl font-semibold tracking-[-0.025em] text-white">
                 {comparisonTitle}
               </h3>
@@ -469,39 +746,54 @@ export function PricingSection({
 
             <div className="rounded-2xl border border-white/[0.08] bg-[#09090D] overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left border-collapse">
+                <table className="w-full min-w-[680px] text-left border-collapse">
                   <thead>
                     <tr className="border-b border-white/[0.08] bg-[#0E0E14]">
-                      <th className="sticky left-0 z-10 bg-[#0E0E14] py-4 px-4 sm:px-5 text-xs font-mono uppercase tracking-[0.14em] text-zinc-400 w-[38%]">
+                      <th className="sticky left-0 z-10 bg-[#0E0E14] py-4 px-4 sm:px-5 text-xs font-mono uppercase tracking-[0.14em] text-zinc-400 w-[40%]">
                         {comparisonFeatureHeader}
                       </th>
                       <th className="py-4 px-5 text-xs font-semibold text-white text-center w-[20%]">
                         Start
                       </th>
-                      <th className="py-4 px-5 text-xs font-semibold text-[#C4B5FD] text-center w-[21%] bg-[#8B5CF6]/[0.07]">
+                      <th className="py-4 px-5 text-xs font-semibold text-[#C4B5FD] text-center w-[20%] bg-[#8B5CF6]/[0.07]">
                         Professional
                       </th>
-                      <th className="py-4 px-5 text-xs font-semibold text-white text-center w-[21%]">
+                      <th className="py-4 px-5 text-xs font-semibold text-white text-center w-[20%]">
                         Business
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/[0.06]">
-                    {comparisonRows.map((row) => (
-                      <tr key={row.label} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="sticky left-0 z-10 bg-[#09090D] py-3.5 px-4 sm:px-5 text-xs sm:text-[13px] text-zinc-200 font-medium">
-                          {row.label}
-                        </td>
-                        <td className="py-3.5 px-5 text-center">
-                          {renderCell(row.start, row.isNumeric)}
-                        </td>
-                        <td className="py-3.5 px-5 text-center bg-[#8B5CF6]/[0.05]">
-                          {renderCell(row.professional, row.isNumeric, true)}
-                        </td>
-                        <td className="py-3.5 px-5 text-center">
-                          {renderCell(row.business, row.isNumeric)}
-                        </td>
-                      </tr>
+                    {comparisonCategories.map((cat) => (
+                      <React.Fragment key={cat.title}>
+                        <tr className="bg-[#111119]/90 border-t border-white/[0.09]">
+                          <td
+                            colSpan={4}
+                            className="py-3 px-4 sm:px-5 text-[11px] sm:text-xs font-semibold text-white tracking-wide"
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <CategoryIcon icon={cat.icon} />
+                              <span>{cat.title}</span>
+                            </span>
+                          </td>
+                        </tr>
+                        {cat.rows.map((row) => (
+                          <tr key={row.label} className="hover:bg-white/[0.02] transition-colors">
+                            <td className="sticky left-0 z-10 bg-[#09090D] py-3 px-4 sm:px-5 text-xs sm:text-[13px] text-zinc-200 font-medium">
+                              {row.label}
+                            </td>
+                            <td className="py-3 px-5 text-center">
+                              {renderCell(row.start, row.isNumeric)}
+                            </td>
+                            <td className="py-3 px-5 text-center bg-[#8B5CF6]/[0.05]">
+                              {renderCell(row.professional, row.isNumeric, true)}
+                            </td>
+                            <td className="py-3 px-5 text-center">
+                              {renderCell(row.business, row.isNumeric)}
+                            </td>
+                          </tr>
+                        ))}
+                      </React.Fragment>
                     ))}
                   </tbody>
                 </table>
@@ -510,7 +802,7 @@ export function PricingSection({
           </div>
         )}
 
-        {/* Included in every plan strip (below comparison table) */}
+        {/* Included in every plan strip */}
         {showIncludedStrip && (
           <div className="mt-10 rounded-2xl border border-white/[0.08] bg-[#0B0B10]/90 backdrop-blur-md p-6">
             <div className="flex items-center gap-2 mb-4">

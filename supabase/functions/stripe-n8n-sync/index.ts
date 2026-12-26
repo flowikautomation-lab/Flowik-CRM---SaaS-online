@@ -75,7 +75,10 @@ Deno.serve(async (req: Request) => {
 
   const bridgeSecret = Deno.env.get("N8N_BRIDGE_SECRET") ?? "";
   const suppliedSecret =
-    req.headers.get("senha") ?? req.headers.get("x-n8n-bridge-secret") ?? "";
+    req.headers.get("x-flowik-bridge-secret") ??
+    req.headers.get("senha") ??
+    req.headers.get("x-n8n-bridge-secret") ??
+    "";
 
   if (!bridgeSecret) {
     return jsonResp({ error: "bridge_secret_not_configured" }, 503);

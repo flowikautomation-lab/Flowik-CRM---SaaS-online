@@ -1,3 +1,4 @@
+import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import { Navbar } from "@/components/landing/Navbar";
 import { PricingSection } from "@/components/landing/PricingSection";
@@ -17,7 +18,9 @@ export default function PricingPage() {
       <div className="absolute inset-0 chemicly-starfield pointer-events-none" />
       <Navbar />
       <main className="relative">
-        <PricingSection showBillingToggle showComparisonTable showIncludedStrip standalone />
+        <Suspense fallback={<div className="pt-32 pb-24" />}>
+          <PricingSection showBillingToggle showComparisonTable showIncludedStrip standalone />
+        </Suspense>
         <FAQSection />
       </main>
       <FooterSection showCta />

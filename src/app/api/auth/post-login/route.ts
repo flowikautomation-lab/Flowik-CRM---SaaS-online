@@ -7,6 +7,8 @@ import { resolvePostAuthRoute } from "@/lib/auth/post-auth";
 const postLoginBodySchema = z.object({
   redirect: z.string().max(512).nullable().optional(),
   plan: z.string().max(64).nullable().optional(),
+  billing: z.enum(["monthly", "annual", "biennial"]).nullable().optional(),
+  mode: z.enum(["trial", "direct"]).nullable().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -34,6 +36,8 @@ export async function POST(req: NextRequest) {
   const parsed = postLoginBodySchema.safeParse(rawBody);
   const redirectParam = parsed.success ? parsed.data.redirect : null;
   const planParam = parsed.success ? parsed.data.plan : null;
+  const billingParam = parsed.success ? parsed.data.billing : null;
+  const modeParam = parsed.success ? parsed.data.mode : null;
 
   const resolution = await resolvePostAuthRoute({
     supabase,
@@ -41,6 +45,8 @@ export async function POST(req: NextRequest) {
     user,
     redirectParam,
     planParam,
+    billingParam,
+    modeParam,
   });
 
   const res = NextResponse.json({ ok: true, ...resolution }, { headers });

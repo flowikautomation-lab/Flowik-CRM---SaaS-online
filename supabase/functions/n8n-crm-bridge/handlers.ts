@@ -9,7 +9,10 @@ const corsHeaders = {
 };
 
 export const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 
 export const eqConst = (a: string, b: string) => {
   const ea = new TextEncoder().encode(a);
@@ -23,9 +26,12 @@ export const eqConst = (a: string, b: string) => {
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 const phoneOf = (alt: string, chatId: string) => {
-  const pick = alt && !alt.endsWith("@lid") && !alt.endsWith("@g.us")
-    ? alt
-    : !chatId.endsWith("@lid") && !chatId.endsWith("@g.us") ? chatId : "";
+  const pick =
+    alt && !alt.endsWith("@lid") && !alt.endsWith("@g.us")
+      ? alt
+      : !chatId.endsWith("@lid") && !chatId.endsWith("@g.us")
+        ? chatId
+        : "";
   return pick ? pick.split("@")[0].split(":")[0].replace(/\D/g, "") : "";
 };
 
@@ -39,7 +45,207 @@ const normType = (v: unknown): "texto" | "audio" | "imagem" | "pdf" | "outro" =>
 };
 
 const VALID_TEMPS = new Set(["quente", "morno", "frio", "nao_classificado"]);
-const TEMP_SCORE: Record<string, number> = { quente: 90, morno: 60, frio: 25, nao_classificado: 40 };
+const TEMP_SCORE: Record<string, number> = {
+  quente: 90,
+  morno: 60,
+  frio: 25,
+  nao_classificado: 40,
+};
+
+const WEEKDAY_MAP: Record<string, string> = {
+  Mon: "Seg",
+  Tue: "Ter",
+  Wed: "Qua",
+  Thu: "Qui",
+  Fri: "Sex",
+  Sat: "Sáb",
+  Sun: "Dom",
+};
+
+interface AgentHorario {
+  dia: string;
+  ativo: boolean;
+  inicio: string;
+  fim: string;
+}
+
+interface FlowDefinition {
+  version?: number;
+  condicao?: {
+    palavra_chave?: string;
+    delay_horas?: number;
+  };
+  acoes?: {
+    mensagem?: string;
+    adicionar_tag?: string;
+    mover_stage_id?: string | null;
+    pausar_ia?: boolean;
+  };
+}
+
+interface EmpresaInfo {
+  localizacao?: string;
+  historia?: string;
+  missao?: string;
+  diferenciais?: string;
+  formas_pagamento?: string;
+}
+
+interface FaqItem {
+  pergunta?: string;
+  resposta?: string;
+}
+
+interface ObjecaoItem {
+  objecao?: string;
+  resposta?: string;
+}
+
+interface PlanilhaConhecimento {
+  nome?: string;
+  colunas?: string[];
+  linhas?: Record<string, string>[];
+}
+
+type IntegracoesConfig = Record<string, { ler?: boolean; enviar?: boolean }>;
+
+function getAppBaseUrl(): string {
+  return (
+    Deno.env.get("FLOWIK_APP_URL") ||
+    Deno.env.get("NEXT_PUBLIC_APP_URL") ||
+    "https://flowik.online"
+  )
+    .trim()
+    .replace(/\/+$/, "");
+}
+
+function getBridgeSecret(): string {
+  return (
+    Deno.env.get("N8N_BRIDGE_SECRET") ||
+    Deno.env.get("FLOWIK_INTERNAL_DISPATCH_SECRET") ||
+    Deno.env.get("N8N_WEBHOOK_SECRET") ||
+    ""
+  ).trim();
+}
+
+async function callAgentContextApi(payload: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  const secret = getBridgeSecret();
+  const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "").trim();
+  if (!secret && !serviceRoleKey) {
+    console.warn("[agent-context] Missing bridge secret and service role key");
+    return null;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (secret) headers["x-flowik-bridge-secret"] = secret;
+    if (serviceRoleKey) headers["Authorization"] = `Bearer ${serviceRoleKey}`;
+
+    const res = await fetch(`${getAppBaseUrl()}/api/integrations/agent-context`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      console.warn("[agent-context] HTTP", res.status);
+      return null;
+    }
+    return (await res.json()) as Record<string, unknown>;
+  } catch (err) {
+    console.warn("[agent-context] request failed:", err instanceof Error ? err.name : "error");
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function evaluateAgentHours(rawHorarios: unknown, timezone: string): {
+  isOutside: boolean;
+  summary: string;
+} {
+  if (!Array.isArray(rawHorarios) || rawHorarios.length === 0) {
+    return { isOutside: false, summary: "Atendimento sem restrição de horário configurada." };
+  }
+
+  const horarios = rawHorarios as AgentHorario[];
+  const validItems = horarios.filter((h) => h && typeof h.dia === "string");
+  if (validItems.length === 0) {
+    return { isOutside: false, summary: "Atendimento sem restrição de horário configurada." };
+  }
+
+  const tz = timezone || "America/Sao_Paulo";
+  let weekdayShort = "";
+  let currentMinutes = 0;
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date());
+    weekdayShort = parts.find((p) => p.type === "weekday")?.value || "";
+    const hh = Number(parts.find((p) => p.type === "hour")?.value || 0);
+    const mm = Number(parts.find((p) => p.type === "minute")?.value || 0);
+    currentMinutes = (hh === 24 ? 0 : hh) * 60 + mm;
+  } catch {
+    return { isOutside: false, summary: "Horário configurado (fuso padrão)." };
+  }
+
+  const diaPt = WEEKDAY_MAP[weekdayShort] || weekdayShort;
+  const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").slice(0, 3);
+  const todayRule = validItems.find((h) => norm(h.dia) === norm(diaPt));
+
+  const toMin = (hhmm: string) => {
+    const [h, m] = String(hhmm || "00:00").split(":").map((n) => Number(n) || 0);
+    return h * 60 + m;
+  };
+
+  let isOutside = false;
+  if (todayRule) {
+    if (!todayRule.ativo) {
+      isOutside = true;
+    } else {
+      const start = toMin(todayRule.inicio);
+      const end = toMin(todayRule.fim);
+      isOutside = currentMinutes < start || currentMinutes > end;
+    }
+  }
+
+  const lines = validItems.map((h) =>
+    h.ativo ? `${h.dia}: ${h.inicio}–${h.fim}` : `${h.dia}: fechado`
+  );
+  const statusLabel = isOutside ? "FORA DO EXPEDIENTE" : "DENTRO DO EXPEDIENTE";
+  return {
+    isOutside,
+    summary: `Status agora (${tz}): ${statusLabel}\nGrade: ${lines.join(" | ")}`,
+  };
+}
+
+function fnv1aHex(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+function isValidUuid(v: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+}
+
+function getEnabledChannels(cfg: unknown, mode: "ler" | "enviar"): string[] {
+  if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return [];
+  const obj = cfg as IntegracoesConfig;
+  return Object.entries(obj)
+    .filter(([, flags]) => Boolean(flags && flags[mode]))
+    .map(([key]) => key);
+}
 
 export async function handleIngest(admin: AdminClient, b: Record<string, unknown>) {
   const session = str(b.session, 128);
@@ -52,90 +258,191 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   const tipo = normType(b.tipo);
   const idemKey = str(b.idempotencyKey, 200) || `waha:${session}:${externalId}`;
 
-  if (!session || !chatId || !externalId) return json({ ok: false, error: "session, chatId and externalId are required" }, 400);
+  if (!session || !chatId || !externalId) {
+    return json({ ok: false, error: "session, chatId and externalId are required" }, 400);
+  }
 
-  const { data: sess } = await admin.from("whatsapp_sessions").select("id, tenant_id").eq("session_name", session).maybeSingle();
-  if (!sess?.tenant_id) return json({ ok: true, shouldReply: false, skipReason: "session_not_registered", handoverMessage: "" });
+  const safeSession = session.replace(/[^a-zA-Z0-9_-]/g, "");
+  const { data: sess } = await admin
+    .from("whatsapp_sessions")
+    .select("id, tenant_id")
+    .or(`session_name.eq.${safeSession},waha_session_name.eq.${safeSession}`)
+    .limit(1)
+    .maybeSingle();
 
-  const { data: tenant } = await admin.from("tenants").select("id, organization_id, nome, plano, timezone, ia_ativa, ia_prompt, business_address, google_maps_url, crm_preferences").eq("id", sess.tenant_id).single();
-  if (!tenant) return json({ ok: true, shouldReply: false, skipReason: "tenant_not_found", handoverMessage: "" });
+  if (!sess?.tenant_id) {
+    return json({ ok: true, shouldReply: false, skipReason: "session_not_registered", handoverMessage: "" });
+  }
+
+  const [{ data: tenant }, { data: hc }, { data: rules }, { data: activeAgents }] =
+    await Promise.all([
+      admin
+        .from("tenants")
+        .select("id, organization_id, nome, plano, timezone, ia_ativa, ia_prompt")
+        .eq("id", sess.tenant_id)
+        .single(),
+      admin
+        .from("human_takeover_config")
+        .select("mensagem")
+        .eq("tenant_id", sess.tenant_id)
+        .maybeSingle(),
+      admin
+        .from("routing_rules")
+        .select("condicao, valor, destino, agente_id")
+        .eq("tenant_id", sess.tenant_id)
+        .order("ordem", { ascending: true }),
+      admin
+        .from("ai_agents")
+        .select(
+          "id, nome, personalidade, prompt, horarios, transferir_apos_minutos, delay_resposta_segundos, mensagens_picadas, empresa_info, faq, objecoes, integracoes_config, planilhas_conhecimento, atualizado_em"
+        )
+        .eq("tenant_id", sess.tenant_id)
+        .eq("ativo", true)
+        .order("criado_em", { ascending: true }),
+    ]);
+
+  if (!tenant) {
+    return json({ ok: true, shouldReply: false, skipReason: "tenant_not_found", handoverMessage: "" });
+  }
 
   const { data: idemRaw, error: idemErr } = await admin.rpc("reserve_automation_idempotency", {
-    p_tenant_id: tenant.id, p_workflow_code: "WF-02", p_idempotency_key: idemKey, p_lock_seconds: 300,
+    p_tenant_id: tenant.id,
+    p_workflow_code: "WF-02",
+    p_idempotency_key: idemKey,
+    p_lock_seconds: 300,
   });
   if (idemErr) throw idemErr;
   const idem = (idemRaw || {}) as { duplicate?: boolean; record_id?: string };
-  if (idem.duplicate) return json({ ok: true, shouldReply: false, skipReason: "duplicate_event", idempotencyRecordId: idem.record_id ?? null, handoverMessage: "" });
+  if (idem.duplicate) {
+    return json({
+      ok: true,
+      shouldReply: false,
+      skipReason: "duplicate_event",
+      idempotencyRecordId: idem.record_id ?? null,
+      handoverMessage: "",
+    });
+  }
   const idempotencyRecordId = idem.record_id ?? null;
 
-  const { data: existingC } = await admin.from("contacts").select("id").eq("tenant_id", tenant.id).eq("chat_id", chatId).maybeSingle();
+  try {
+    // Auto-cool inactive leads without blocking response latency
+    void Promise.resolve(
+      admin.rpc("refresh_cold_leads", { p_tenant_id: tenant.id })
+    ).then(() => undefined, () => undefined);
+
+  const [{ data: existingC }, entResult] = await Promise.all([
+    admin
+      .from("contacts")
+      .select("id")
+      .eq("tenant_id", tenant.id)
+      .eq("chat_id", chatId)
+      .maybeSingle(),
+    tenant.organization_id
+      ? admin.rpc("refresh_workspace_entitlements", { p_organization_id: tenant.organization_id })
+      : Promise.resolve({ data: null }),
+  ]);
   const isNewLead = !existingC?.id;
   const phone = phoneOf(senderAlt, chatId);
 
   const { data: ingRaw, error: ingErr } = await admin.rpc("ingest_message", {
-    p_session_name: session, p_chat_id: chatId, p_telefone: phone, p_nome: pushName || null,
-    p_direcao: "in", p_remetente: "lead", p_tipo: tipo, p_conteudo: rawBody || `[${tipo}]`,
-    p_external_id: externalId, p_enviada_em: new Date().toISOString(), p_media_url: mediaUrl,
+    p_session_name: session,
+    p_chat_id: chatId,
+    p_telefone: phone,
+    p_nome: pushName || null,
+    p_direcao: "in",
+    p_remetente: "lead",
+    p_tipo: tipo,
+    p_conteudo: rawBody || `[${tipo}]`,
+    p_external_id: externalId,
+    p_enviada_em: new Date().toISOString(),
+    p_media_url: mediaUrl,
   });
   if (ingErr) throw ingErr;
-  const ing = (ingRaw || {}) as { contact_id?: string; message_id?: string; duplicada?: boolean; ia_pausada?: boolean };
+  const ing = (ingRaw || {}) as {
+    contact_id?: string;
+    message_id?: string;
+    duplicada?: boolean;
+    ia_pausada?: boolean;
+  };
   const contactId = String(ing.contact_id || existingC?.id || "");
+
+  // Distribute new or unassigned WhatsApp leads across active teams/agents (round-robin)
+  if (contactId && isNewLead) {
+    try {
+      await admin.rpc("assign_lead_round_robin", {
+        p_tenant: tenant.id,
+        p_contact_id: contactId,
+      });
+    } catch {
+      // Non-blocking: conversation continues even if no team is configured
+    }
+  }
 
   const skip = async (skipReason: string, handoverMessage = "") => {
     if (idempotencyRecordId) {
       await admin.rpc("complete_automation_idempotency", {
-        p_record_id: idempotencyRecordId, p_status: "dispatched", p_external_ref: ing.message_id ?? null, p_error_message: null,
+        p_record_id: idempotencyRecordId,
+        p_status: "dispatched",
+        p_external_ref: ing.message_id ?? null,
+        p_error_message: null,
       });
     }
-    return json({ ok: true, shouldReply: false, skipReason, tenantId: tenant.id, organizationId: tenant.organization_id ?? null, contactId, messageId: ing.message_id ?? null, idempotencyRecordId, handoverMessage });
+    return json({
+      ok: true,
+      shouldReply: false,
+      skipReason,
+      tenantId: tenant.id,
+      organizationId: tenant.organization_id ?? null,
+      contactId,
+      messageId: ing.message_id ?? null,
+      idempotencyRecordId,
+      handoverMessage,
+    });
   };
 
-  // Note: Do NOT skip when ing.duplicada is true because /api/webhooks/waha persists
-  // the inbound message first for instant Inbox updates. True dedup is already enforced
-  // by reserve_automation_idempotency (WF-02) above.
+  // Do NOT skip when ing.duplicada is true because direct webhook ingestion may have
+  // already persisted the row while reserve_automation_idempotency (WF-02) guarantees
+  // the AI never replies twice to the same inbound message.
+  let resolvedMessageId = ing.message_id ?? null;
+  if (ing.duplicada && !resolvedMessageId) {
+    const { data: existingMsg } = await admin
+      .from("messages")
+      .select("id")
+      .eq("tenant_id", tenant.id)
+      .eq("external_id", externalId)
+      .maybeSingle();
+    resolvedMessageId = existingMsg?.id ?? null;
+  }
   if (!tenant.ia_ativa || ing.ia_pausada) return await skip("ai_paused");
 
-  // Run independent lookups in parallel to cut reply latency significantly
-  const [hcRes, rulesRes, agentsRes, prodsRes, fcRes] = await Promise.all([
-    admin.from("human_takeover_config").select("mensagem").eq("tenant_id", tenant.id).maybeSingle(),
-    admin.from("routing_rules").select("condicao, valor, destino, agente_id").eq("tenant_id", tenant.id).order("ordem", { ascending: true }),
-    admin.from("ai_agents").select("id, nome, personalidade, prompt, empresa_info, ativo").eq("tenant_id", tenant.id).eq("ativo", true).order("criado_em", { ascending: true }),
-    admin.from("products").select("nome, categoria, preco, descricao").eq("tenant_id", tenant.id).eq("ativo", true).limit(20),
-    admin.from("contacts").select("nome, empresa, telefone, notas, lead_temperature").eq("id", contactId).eq("tenant_id", tenant.id).maybeSingle(),
-  ]);
-  const hc = hcRes.data;
-  const handoverMsg = hc?.mensagem || "Estou transferindo você para um atendente humano. Aguarde um momento.";
+  const handoverMsg =
+    hc?.mensagem || "Estou transferindo você para um atendente humano. Aguarde um momento.";
 
-  let planSlug = String(tenant.plano || "start");
-  if (tenant.organization_id) {
-    const { data: ent } = await admin.rpc("refresh_workspace_entitlements", { p_organization_id: tenant.organization_id });
-    if (ent?.plan_slug) planSlug = String(ent.plan_slug);
-    if (ent?.read_only || ent?.ai_paused) return await skip("workspace_read_only_or_ai_paused");
+  const defaultAgent = activeAgents?.[0] ?? null;
+  const tz = tenant.timezone || "America/Sao_Paulo";
+  const defaultHoursEval = evaluateAgentHours(defaultAgent?.horarios, tz);
 
-    const creditAction = tipo === "audio" ? "audio" : tipo === "imagem" ? "image" : tipo === "pdf" ? "pdf" : "text";
-    const [qRes, cRes] = await Promise.all([
-      admin.rpc("consume_tenant_automation_quota", { p_tenant_id: tenant.id, p_count_lead: isNewLead }),
-      admin.rpc("reserve_and_debit_ai_credits", {
-        p_organization_id: tenant.organization_id, p_action_type: creditAction,
-        p_idempotency_key: `ai:${idemKey}`, p_actor_user_id: null, p_metadata: { session, tipo, contactId },
-      }),
-    ]);
-    if ((qRes.data as { allowed?: boolean })?.allowed === false) return await skip(String((qRes.data as { reason?: string })?.reason || "quota_exceeded"));
-    if ((cRes.data as { allowed?: boolean })?.allowed === false) {
-      await admin.from("contacts").update({ ia_pausada: true }).eq("id", contactId).eq("tenant_id", tenant.id);
-      return await skip("ai_credits_exhausted", handoverMsg);
-    }
-  }
-
-  const rules = rulesRes.data;
   let selectedAgentId: string | null = null;
   const lower = rawBody.toLowerCase();
   for (const r of rules || []) {
     const val = String(r.valor || "").toLowerCase().trim();
-    const hit = r.condicao === "sempre" || (r.condicao === "primeiro_contato" && isNewLead) || (r.condicao === "palavra_chave" && val && lower.includes(val));
+    const hit =
+      r.condicao === "sempre" ||
+      (r.condicao === "primeiro_contato" && isNewLead) ||
+      (r.condicao === "horario" && defaultHoursEval.isOutside) ||
+      (r.condicao === "palavra_chave" &&
+        val &&
+        val
+          .split(",")
+          .map((kw) => kw.trim())
+          .some((kw) => kw && lower.includes(kw)));
     if (hit) {
       if (r.destino === "humano") {
-        await admin.from("contacts").update({ ia_pausada: true }).eq("id", contactId).eq("tenant_id", tenant.id);
+        await admin
+          .from("contacts")
+          .update({ ia_pausada: true })
+          .eq("id", contactId)
+          .eq("tenant_id", tenant.id);
         return await skip("routed_to_human", handoverMsg);
       }
       if (r.agente_id) selectedAgentId = String(r.agente_id);
@@ -143,37 +450,616 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     }
   }
 
-  const activeAgents = agentsRes.data || [];
-  const agent = (selectedAgentId ? activeAgents.find((a) => a.id === selectedAgentId) : null) ?? activeAgents[0] ?? null;
+  const agent =
+    (selectedAgentId ? (activeAgents || []).find((a) => a.id === selectedAgentId) : null) ||
+    defaultAgent;
+  const mensagensPicadas = agent?.mensagens_picadas !== false;
+  const debounceSeconds = mensagensPicadas ? 5 : 0;
 
-  let kq = admin.from("agent_knowledge").select("titulo, conteudo").eq("tenant_id", tenant.id);
-  if (agent?.id) kq = kq.eq("agent_id", agent.id);
-  const { data: kn } = await kq.limit(15);
-  const prods = prodsRes.data;
-  const fc = fcRes.data;
+  let planSlug = String(tenant.plano || "start");
+  if (tenant.organization_id) {
+    const ent = entResult?.data as { plan_slug?: string; read_only?: boolean; ai_paused?: boolean } | null;
+    if (ent?.plan_slug) planSlug = String(ent.plan_slug);
+    if (ent?.read_only || ent?.ai_paused) return await skip("workspace_read_only_or_ai_paused");
 
-  const parts = [`Empresa/Workspace: ${tenant.nome}`, `Fuso horário: ${tenant.timezone || "America/Sao_Paulo"}`, `Agente: ${agent?.nome || "Assistente Comercial"}`];
-  const empInfo = (agent?.empresa_info && typeof agent.empresa_info === "object" && !Array.isArray(agent.empresa_info) ? agent.empresa_info : {}) as Record<string, unknown>;
-  const prefLoc = ((tenant.crm_preferences as Record<string, unknown> | null)?.business_location || {}) as Record<string, unknown>;
-  const bizAddress = str(tenant.business_address || prefLoc.address || empInfo.localizacao, 300);
-  const bizMapsUrl = str(tenant.google_maps_url || prefLoc.google_maps_url || empInfo.google_maps_url, 500);
-  if (bizAddress) parts.push(`Endereço do negócio: ${bizAddress}`);
-  if (bizMapsUrl) parts.push(`Link do Google Maps: ${bizMapsUrl} (IMPORTANTE: sempre que o cliente pedir endereço, localização ou como chegar, envie exatamente este link do Google Maps.)`);
-  if (agent?.personalidade) parts.push(`Personalidade/Tom: ${str(agent.personalidade, 600)}`);
-  if (agent?.prompt) parts.push(`Instruções do workspace: ${str(agent.prompt, 2500)}`);
-  else if (tenant.ia_prompt) parts.push(`Instruções do workspace: ${str(tenant.ia_prompt, 2500)}`);
-  if (fc) {
-    parts.push(`Contato atual: nome="${fc.nome || pushName || "não informado"}", empresa="${fc.empresa || "não informado"}", telefone="${fc.telefone || phone || "não informado"}", temperatura_anterior="${fc.lead_temperature || "nao_classificado"}"`);
-    if (fc.notas) parts.push(`Notas internas: ${str(fc.notas, 600)}`);
+    const creditAction =
+      tipo === "audio" ? "audio" : tipo === "imagem" ? "image" : tipo === "pdf" ? "pdf" : "text";
+
+    // When split messages (debounce) is enabled, check automation quota now and defer AI credit
+    // debit to consolidate_inbound so superseded consecutive messages never consume credits.
+    if (mensagensPicadas) {
+      const { data: qRaw } = await admin.rpc("consume_tenant_automation_quota", {
+        p_tenant_id: tenant.id,
+        p_count_lead: isNewLead,
+      });
+      if ((qRaw as { allowed?: boolean })?.allowed === false) {
+        return await skip(String((qRaw as { reason?: string })?.reason || "quota_exceeded"));
+      }
+    } else {
+      const [{ data: qRaw }, { data: cRaw }] = await Promise.all([
+        admin.rpc("consume_tenant_automation_quota", {
+          p_tenant_id: tenant.id,
+          p_count_lead: isNewLead,
+        }),
+        admin.rpc("reserve_and_debit_ai_credits", {
+          p_organization_id: tenant.organization_id,
+          p_action_type: creditAction,
+          p_idempotency_key: `ai:${idemKey}`,
+          p_actor_user_id: null,
+          p_metadata: { session, tipo, contactId },
+        }),
+      ]);
+      if ((qRaw as { allowed?: boolean })?.allowed === false) {
+        return await skip(String((qRaw as { reason?: string })?.reason || "quota_exceeded"));
+      }
+      if ((cRaw as { allowed?: boolean })?.allowed === false) {
+        await admin
+          .from("contacts")
+          .update({ ia_pausada: true })
+          .eq("id", contactId)
+          .eq("tenant_id", tenant.id);
+        return await skip("ai_credits_exhausted", handoverMsg);
+      }
+    }
   }
-  if (kn?.length) parts.push("Base de conhecimento:\n" + kn.map((k) => `- ${k.titulo}: ${str(k.conteudo, 400)}`).join("\n"));
-  if (prods?.length) parts.push("Catálogo ativo:\n" + prods.map((p) => `- ${p.nome}${p.categoria ? ` (${p.categoria})` : ""}${p.preco != null ? ` - R$ ${p.preco}` : ""}${p.descricao ? `: ${str(p.descricao, 180)}` : ""}`).join("\n"));
 
-  const sessionKey = `flwk-${String(tenant.id).replace(/-/g, "").slice(0, 8)}-${contactId.replace(/-/g, "").slice(0, 24)}`;
+  const hoursEval = evaluateAgentHours(agent?.horarios, tz);
+  const replyDelaySeconds = Math.max(
+    0,
+    Math.min(120, Number(agent?.delay_resposta_segundos ?? 2))
+  );
+
+  let kq = admin
+    .from("agent_knowledge")
+    .select("titulo, conteudo")
+    .eq("tenant_id", tenant.id);
+  let sq = admin
+    .from("agent_skills")
+    .select("nome, descricao, webhook_url")
+    .eq("tenant_id", tenant.id);
+  if (agent?.id) {
+    kq = kq.eq("agent_id", agent.id);
+    sq = sq.eq("agent_id", agent.id);
+  }
+
+  const [
+    { data: kn },
+    { data: sk },
+    { data: prods },
+    { data: fc },
+    { data: activeFlows },
+    { data: stages },
+    { data: recentMsgs },
+    { data: gcalIntegration },
+    { data: upcomingApts },
+  ] = await Promise.all([
+    kq.limit(25),
+    sq.limit(25),
+    admin
+      .from("products")
+      .select("nome, categoria, preco, estoque, descricao")
+      .eq("tenant_id", tenant.id)
+      .eq("ativo", true)
+      .limit(30),
+    admin
+      .from("contacts")
+      .select("nome, empresa, telefone, notas, tags, stage_id, lead_temperature, comprou, ultima_msg_em")
+      .eq("id", contactId)
+      .eq("tenant_id", tenant.id)
+      .maybeSingle(),
+    admin
+      .from("automation_flows")
+      .select("id, nome, gatilho, descricao, definicao, execucoes_total")
+      .eq("tenant_id", tenant.id)
+      .eq("ativo", true),
+    admin
+      .from("pipeline_stages")
+      .select("id, nome, ordem, tipo, objetivo, regras_ia, criterio_avanco, dias_esfriar, temperatura_padrao")
+      .eq("tenant_id", tenant.id)
+      .order("ordem", { ascending: true }),
+    admin
+      .from("messages")
+      .select("direcao, remetente, conteudo, enviada_em")
+      .eq("tenant_id", tenant.id)
+      .eq("contact_id", contactId)
+      .order("enviada_em", { ascending: false })
+      .limit(12),
+    tenant.organization_id
+      ? admin
+          .from("channel_integrations")
+          .select("status, sync_enabled, public_config")
+          .eq("organization_id", tenant.organization_id)
+          .eq("channel", "google_calendar")
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    admin
+      .from("appointments")
+      .select("titulo, inicio, fim, status")
+      .eq("tenant_id", tenant.id)
+      .in("status", ["agendado", "confirmado"])
+      .gte("fim", new Date().toISOString())
+      .lte("inicio", new Date(Date.now() + 7 * 86400_000).toISOString())
+      .order("inicio", { ascending: true })
+      .limit(15),
+  ]);
+
+  // Execute matching active automation flows
+  const flowDirectives: string[] = [];
+  const currentTags = Array.isArray(fc?.tags) ? [...fc.tags.map(String)] : [];
+  let tagsChanged = false;
+  let nextStageId: string | null = null;
+  let flowPausedAi = false;
+  let flowPauseMessage = "";
+  const nowIso = new Date().toISOString();
+
+  for (const flow of activeFlows || []) {
+    const def = (flow.definicao && typeof flow.definicao === "object"
+      ? flow.definicao
+      : {}) as FlowDefinition;
+    const triggerMatch =
+      flow.gatilho === "mensagem_recebida" ||
+      (flow.gatilho === "lead_criado" && isNewLead) ||
+      (flow.gatilho === "fora_do_horario" && hoursEval.isOutside);
+    if (!triggerMatch) continue;
+
+    const kwRaw = String(def.condicao?.palavra_chave || "").toLowerCase().trim();
+    if (kwRaw) {
+      const kws = kwRaw.split(",").map((k) => k.trim()).filter(Boolean);
+      if (kws.length > 0 && !kws.some((kw) => lower.includes(kw))) continue;
+    }
+
+    const acoes = def.acoes || {};
+    if (acoes.adicionar_tag && typeof acoes.adicionar_tag === "string") {
+      const cleanTag = acoes.adicionar_tag.trim().toLowerCase();
+      if (cleanTag && !currentTags.includes(cleanTag)) {
+        currentTags.push(cleanTag);
+        tagsChanged = true;
+      }
+    }
+
+    if (
+      acoes.mover_stage_id &&
+      typeof acoes.mover_stage_id === "string" &&
+      isValidUuid(acoes.mover_stage_id)
+    ) {
+      const matched = (stages || []).find((st) => st.id === acoes.mover_stage_id);
+      if (matched) nextStageId = String(matched.id);
+    }
+
+    if (acoes.pausar_ia) {
+      flowPausedAi = true;
+      flowPauseMessage = str(acoes.mensagem, 1500);
+    } else if (acoes.mensagem && typeof acoes.mensagem === "string" && acoes.mensagem.trim()) {
+      flowDirectives.push(`- Fluxo "${flow.nome}": ${str(acoes.mensagem, 800)}`);
+    } else if (flow.descricao) {
+      flowDirectives.push(`- Fluxo "${flow.nome}": ${str(flow.descricao, 400)}`);
+    }
+
+    await admin
+      .from("automation_flows")
+      .update({
+        execucoes_total: Number(flow.execucoes_total || 0) + 1,
+        ultima_execucao_em: nowIso,
+      })
+      .eq("id", flow.id)
+      .eq("tenant_id", tenant.id);
+  }
+
+  if (tagsChanged || nextStageId || flowPausedAi) {
+    const patch: Record<string, unknown> = {};
+    if (tagsChanged) patch.tags = currentTags;
+    if (nextStageId) patch.stage_id = nextStageId;
+    if (flowPausedAi) patch.ia_pausada = true;
+    await admin.from("contacts").update(patch).eq("id", contactId).eq("tenant_id", tenant.id);
+  }
+
+  if (flowPausedAi) {
+    return await skip("automation_flow_paused_ai", flowPauseMessage);
+  }
+
+  // Optional live read from connected integrations (Google Sheets / Notion)
+  let integrationContextText = "";
+  const readChannels = getEnabledChannels(agent?.integracoes_config, "ler").filter(
+    (ch) => ch === "google_sheets" || ch === "notion"
+  );
+  if (tenant.organization_id && readChannels.length > 0) {
+    const ctxRes = await callAgentContextApi({
+      action: "read_context",
+      organizationId: tenant.organization_id,
+      enabledChannels: readChannels,
+    });
+    if (typeof ctxRes?.contextText === "string" && ctxRes.contextText.trim()) {
+      integrationContextText = ctxRes.contextText.trim();
+    }
+  }
+
+  // Build strict white-label multi-tenant context
+  const parts: string[] = [
+    "[IDENTIDADE OBRIGATÓRIA DO AGENTE — OBEDEÇA COM PRIORIDADE MÁXIMA]",
+    `Empresa/Workspace: ${tenant.nome}`,
+    `Nome do Agente: ${agent?.nome || "Assistente Comercial"}`,
+  ];
+
+  if (agent?.personalidade) {
+    parts.push(`Personalidade e Tom de Voz: ${str(agent.personalidade, 800)}`);
+  }
+
+  const effectivePrompt = str(agent?.prompt || tenant.ia_prompt || "", 4000);
+  if (effectivePrompt) {
+    parts.push(
+      `Prompt de Introdução e Instruções da Empresa (DEFINE QUEM VOCÊ É E COMO ATENDE):\n${effectivePrompt}`
+    );
+  }
+
+  // [SOBRE A EMPRESA]
+  const emp = (agent?.empresa_info && typeof agent.empresa_info === "object"
+    ? agent.empresa_info
+    : {}) as EmpresaInfo;
+  const empLines: string[] = [];
+  if (emp.localizacao?.trim()) empLines.push(`- Localização / Endereço: ${str(emp.localizacao, 400)}`);
+  if (emp.historia?.trim()) empLines.push(`- História resumida: ${str(emp.historia, 1000)}`);
+  if (emp.missao?.trim()) empLines.push(`- Missão: ${str(emp.missao, 500)}`);
+  if (emp.diferenciais?.trim()) empLines.push(`- Diferenciais competitivos: ${str(emp.diferenciais, 800)}`);
+  if (emp.formas_pagamento?.trim()) empLines.push(`- Formas de pagamento: ${str(emp.formas_pagamento, 500)}`);
+  if (empLines.length > 0) {
+    parts.push(`[SOBRE A EMPRESA]\n${empLines.join("\n")}`);
+  }
+
+  parts.push(`[HORÁRIOS DE ATENDIMENTO DO AGENTE]\n${hoursEval.summary}`);
+
+  // [AGENDA E GOOGLE CALENDAR]
+  const gcalConnected = gcalIntegration?.status === "connected" && gcalIntegration?.sync_enabled !== false;
+  const gcalEmail =
+    gcalConnected && typeof (gcalIntegration?.public_config as Record<string, unknown> | null)?.connectedEmail === "string"
+      ? String((gcalIntegration?.public_config as Record<string, unknown>).connectedEmail)
+      : "";
+  const fmtSlot = (iso: string) => {
+    try {
+      return new Intl.DateTimeFormat("pt-BR", {
+        timeZone: tz,
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(new Date(iso));
+    } catch {
+      return iso;
+    }
+  };
+  const busyLines = (upcomingApts || []).map((a) => {
+    const startFmt = fmtSlot(String(a.inicio));
+    const endFmt = fmtSlot(String(a.fim));
+    return `- Ocupado: ${startFmt} até ${endFmt} (${str(String(a.titulo || "Compromisso"), 80)})`;
+  });
+  parts.push(
+    [
+      "[AGENDA E GOOGLE CALENDAR]",
+      gcalConnected
+        ? `Google Calendar: CONECTADO${gcalEmail ? ` (${gcalEmail})` : ""}. Ao confirmar reunião/horário com o lead, o evento será criado automaticamente no Google Calendar do usuário e na Agenda do CRM.`
+        : "Google Calendar: não conectado. Ao confirmar reunião/horário com o lead, o evento será salvo na Agenda interna do CRM.",
+      `Fuso horário do workspace: ${tz}.`,
+      busyLines.length > 0
+        ? `Horários já ocupados nos próximos 7 dias (evite conflitos):\n${busyLines.join("\n")}`
+        : "Nenhum horário ocupado nos próximos 7 dias.",
+      "Regras para agendar: antes de marcar, confirme data, horário e assunto com o lead. Quando confirmado, preencha `appointment` com `shouldBook: true`, `title` (nome claro do agendamento com nome do lead e assunto), `notes` (descrição completa da reunião e necessidade do lead), `startIso` em ISO 8601 com offset do fuso do workspace e `durationMinutes` (padrão 60).",
+    ].join("\n")
+  );
+
+  // [FAQ OFICIAL]
+  const faqList = Array.isArray(agent?.faq) ? (agent.faq as FaqItem[]) : [];
+  const validFaq = faqList.filter((f) => f?.pergunta?.trim() && f?.resposta?.trim());
+  if (validFaq.length > 0) {
+    parts.push(
+      "[FAQ OFICIAL]\n" +
+        validFaq
+          .slice(0, 30)
+          .map((f) => `P: ${str(f.pergunta, 300)}\nR: ${str(f.resposta, 700)}`)
+          .join("\n\n")
+    );
+  }
+
+  // [OBJEÇÕES COMUNS E CONTORNOS]
+  const objList = Array.isArray(agent?.objecoes) ? (agent.objecoes as ObjecaoItem[]) : [];
+  const validObj = objList.filter((o) => o?.objecao?.trim() && o?.resposta?.trim());
+  if (validObj.length > 0) {
+    parts.push(
+      "[OBJEÇÕES COMUNS E CONTORNOS]\n" +
+        validObj
+          .slice(0, 25)
+          .map((o) => `- Objeção: "${str(o.objecao, 300)}"\n  Como responder: ${str(o.resposta, 700)}`)
+          .join("\n")
+    );
+  }
+
+  if (kn?.length) {
+    parts.push(
+      "[BASE DE CONHECIMENTO DO AGENTE]\n" +
+        kn.map((k) => `- ${k.titulo}: ${str(k.conteudo, 1000)}`).join("\n")
+    );
+  }
+
+  if (sk?.length) {
+    parts.push(
+      "[SKILLS E PROCEDIMENTOS DO AGENTE]\n" +
+        sk
+          .map((s) => {
+            const wh = s.webhook_url ? " (possui integração externa vinculada)" : "";
+            return `- ${s.nome}${s.descricao ? `: ${str(s.descricao, 600)}` : ""}${wh}`;
+          })
+          .join("\n")
+    );
+  }
+
+  if (prods?.length) {
+    parts.push(
+      "[CATÁLOGO DE PRODUTOS/SERVIÇOS]\n" +
+        prods
+          .map(
+            (p) =>
+              `- ${p.nome}${p.categoria ? ` (${p.categoria})` : ""}${p.preco != null ? ` - R$ ${p.preco}` : ""}${p.estoque != null ? ` | estoque: ${p.estoque}` : ""}${p.descricao ? `: ${str(p.descricao, 240)}` : ""}`
+          )
+          .join("\n")
+    );
+  }
+
+  // [PLANILHAS / TABELAS DO AGENTE]
+  const sheetList = Array.isArray(agent?.planilhas_conhecimento)
+    ? (agent.planilhas_conhecimento as PlanilhaConhecimento[])
+    : [];
+  const validSheets = sheetList.filter((sh) => sh && Array.isArray(sh.linhas) && sh.linhas.length > 0);
+  if (validSheets.length > 0) {
+    const sheetTexts = validSheets.slice(0, 5).map((sh) => {
+      const cols = Array.isArray(sh.colunas) && sh.colunas.length > 0
+        ? sh.colunas
+        : Object.keys(sh.linhas![0] || {});
+      const header = cols.join(" | ");
+      const rows = (sh.linhas || [])
+        .slice(0, 40)
+        .map((r) => cols.map((c) => String(r[c] ?? "")).join(" | "));
+      return `Planilha "${sh.nome || "Tabela"}":\n${header}\n${rows.join("\n")}`;
+    });
+    parts.push(`[PLANILHAS / TABELAS DO AGENTE]\n${sheetTexts.join("\n\n").slice(0, 3500)}`);
+  }
+
+  if (integrationContextText) {
+    parts.push(`[DADOS DE INTEGRAÇÕES CONECTADAS]\n${integrationContextText}`);
+  }
+
+  // [FUNIL DE VENDAS E REGRAS DA ETAPA ATUAL]
+  if (stages && stages.length > 0) {
+    const activeStageId = nextStageId || fc?.stage_id || stages[0].id;
+    const currentStage = stages.find((s) => s.id === activeStageId) || stages[0];
+    const funnelLines = stages.map((st) => {
+      const marker = st.id === currentStage.id ? ">> [ETAPA ATUAL] " : "   ";
+      const details = [
+        st.objetivo ? `Objetivo: ${str(st.objetivo, 220)}` : "",
+        st.regras_ia ? `Regras IA: ${str(st.regras_ia, 300)}` : "",
+        st.criterio_avanco ? `Critério de avanço: ${str(st.criterio_avanco, 220)}` : "",
+        `Temperatura padrão: ${st.temperatura_padrao || "morno"} | Esfria em ${st.dias_esfriar ?? 7} dias sem resposta`,
+      ]
+        .filter(Boolean)
+        .join(" | ");
+      return `${marker}${st.ordem + 1}. "${st.nome}" (${st.tipo}) — ${details}`;
+    });
+    parts.push(`[FUNIL DE VENDAS E REGRAS DA ETAPA ATUAL]\n${funnelLines.join("\n")}`);
+  }
+
+  if (fc) {
+    const daysSinceLast = fc.ultima_msg_em
+      ? Math.max(0, Math.floor((Date.now() - new Date(fc.ultima_msg_em).getTime()) / 86400_000))
+      : 0;
+    parts.push(
+      `[DADOS DO CONTATO ATUAL]\nnome="${fc.nome || pushName || "não informado"}", empresa="${fc.empresa || "não informado"}", telefone="${fc.telefone || phone || "não informado"}", temperatura_anterior="${fc.lead_temperature || "nao_classificado"}", comprou=${Boolean(fc.comprou)}, dias_desde_ultima_msg=${daysSinceLast}${fc.notas ? `\nNotas internas: ${str(fc.notas, 600)}` : ""}`
+    );
+  }
+
+  if (recentMsgs && recentMsgs.length > 0) {
+    const chronological = [...recentMsgs].reverse();
+    const last = chronological[chronological.length - 1];
+    const currentText = rawBody.trim();
+    const filtered =
+      last &&
+      last.direcao === "in" &&
+      currentText &&
+      String(last.conteudo || "").trim() === currentText
+        ? chronological.slice(0, -1)
+        : chronological;
+    if (filtered.length > 0) {
+      const historyLines = filtered.map((m) => {
+        const speaker =
+          m.direcao === "in"
+            ? "Lead"
+            : m.remetente === "ia"
+              ? "Atendente (IA)"
+              : "Atendente (Humano)";
+        return `${speaker}: ${str(String(m.conteudo || ""), 350).replace(/\s+/g, " ")}`;
+      });
+      parts.push(`[HISTÓRICO RECENTE DA CONVERSA]\n${historyLines.join("\n")}`);
+    }
+  }
+
+  if (flowDirectives.length > 0) {
+    parts.push(`[FLUXOS ATIVOS ACIONADOS]\n${flowDirectives.join("\n")}`);
+  }
+
+  if (mensagensPicadas) {
+    parts.push(
+      "[ESTILO DE ENVIO — MENSAGENS PICADAS: SIM] Quando natural (por exemplo, saudação + dúvida ou resposta com mais de um ponto), divida sua resposta em 2 a 4 balões curtos e diretos separados por uma linha em branco (\\n\\n), como um atendente humano no WhatsApp."
+    );
+  } else {
+    parts.push(
+      "[ESTILO DE ENVIO — MENSAGENS PICADAS: NÃO] Responda em uma única mensagem coesa e completa, sem dividir em múltiplos balões."
+    );
+  }
+
+  const identityFingerprint = fnv1aHex(
+    `${agent?.id || "none"}|${agent?.nome || ""}|${agent?.personalidade || ""}|${effectivePrompt}|${empLines.length}|${validFaq.length}|${validObj.length}|${(kn || []).length}|${(sk || []).length}|${(stages || []).length}`
+  );
+  const sessionKey = `flwk-${String(tenant.id).replace(/-/g, "").slice(0, 8)}-${contactId.replace(/-/g, "").slice(0, 16)}-${identityFingerprint}`;
+
   return json({
-    ok: true, shouldReply: true, skipReason: "", tenantId: tenant.id, organizationId: tenant.organization_id ?? null,
-    contactId, messageId: ing.message_id ?? null, idempotencyRecordId, timezone: tenant.timezone || "America/Sao_Paulo",
-    planSlug, sessionKey, systemContext: parts.join("\n\n"), handoverMessage: "",
+    ok: true,
+    shouldReply: true,
+    skipReason: "",
+    tenantId: tenant.id,
+    organizationId: tenant.organization_id ?? null,
+    contactId,
+    messageId: resolvedMessageId,
+    idempotencyRecordId,
+    idempotencyKey: idemKey,
+    tipo,
+    session,
+    timezone: tz,
+    planSlug,
+    replyDelaySeconds,
+    mensagensPicadas,
+    debounceSeconds,
+    sessionKey,
+    systemContext: parts.join("\n\n"),
+    handoverMessage: "",
+  });
+  } catch (err) {
+    if (idempotencyRecordId) {
+      await Promise.resolve(
+        admin.rpc("complete_automation_idempotency", {
+          p_record_id: idempotencyRecordId,
+          p_status: "failed",
+          p_external_ref: null,
+          p_error_message: err instanceof Error ? err.message.slice(0, 500) : "ingest_error",
+        })
+      ).then(() => undefined, () => undefined);
+    }
+    throw err;
+  }
+}
+
+export async function handleConsolidateInbound(admin: AdminClient, b: Record<string, unknown>) {
+  const tenantId = str(b.tenantId, 64);
+  const organizationId = str(b.organizationId, 64) || null;
+  const contactId = str(b.contactId, 64);
+  const messageId = str(b.messageId, 64) || null;
+  const currentText = str(b.currentText, 8000);
+  const idempotencyRecordId = str(b.idempotencyRecordId, 64) || null;
+  const idempotencyKey = str(b.idempotencyKey, 200);
+  const tipo = normType(b.tipo);
+  const session = str(b.session, 128);
+
+  if (!tenantId || !contactId) {
+    return json({ ok: false, error: "tenantId and contactId are required" }, 400);
+  }
+
+  const { data: recentRows, error: recentErr } = await admin
+    .from("messages")
+    .select("id, direcao, conteudo, criado_em")
+    .eq("tenant_id", tenantId)
+    .eq("contact_id", contactId)
+    .order("criado_em", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(12);
+
+  if (recentErr) throw recentErr;
+
+  const rows = (recentRows || []) as Array<{
+    id: string;
+    direcao: string;
+    conteudo: string | null;
+    criado_em: string | null;
+  }>;
+
+  const leadingInbound: typeof rows = [];
+  let newestMs: number | null = null;
+  for (const row of rows) {
+    if (row.direcao !== "in") break;
+    const rowMs = row.criado_em ? new Date(row.criado_em).getTime() : NaN;
+    if (newestMs === null && !Number.isNaN(rowMs)) {
+      newestMs = rowMs;
+    } else if (newestMs !== null && !Number.isNaN(rowMs) && newestMs - rowMs > 120_000) {
+      break;
+    }
+    leadingInbound.push(row);
+  }
+
+  const markDispatched = async () => {
+    if (!idempotencyRecordId) return;
+    await admin.rpc("complete_automation_idempotency", {
+      p_record_id: idempotencyRecordId,
+      p_status: "dispatched",
+      p_external_ref: messageId,
+      p_error_message: null,
+    });
+  };
+
+  // If a newer inbound message arrived during the debounce window, let that newer execution reply
+  if (messageId && leadingInbound.length > 0 && leadingInbound[0].id !== messageId) {
+    await markDispatched();
+    return json({
+      ok: true,
+      shouldProceed: false,
+      skipReason: "merged_into_newer_message",
+      latestMessageId: leadingInbound[0].id,
+      handoverMessage: "",
+    });
+  }
+
+  // Charge AI credit only for the winning consolidated turn
+  if (organizationId) {
+    const creditAction =
+      tipo === "audio" ? "audio" : tipo === "imagem" ? "image" : tipo === "pdf" ? "pdf" : "text";
+    const { data: cRaw } = await admin.rpc("reserve_and_debit_ai_credits", {
+      p_organization_id: organizationId,
+      p_action_type: creditAction,
+      p_idempotency_key: `ai:${idempotencyKey || messageId || crypto.randomUUID()}`,
+      p_actor_user_id: null,
+      p_metadata: { session, tipo, contactId, consolidatedCount: leadingInbound.length || 1 },
+    });
+    if ((cRaw as { allowed?: boolean })?.allowed === false) {
+      const { data: hc } = await admin
+        .from("human_takeover_config")
+        .select("mensagem")
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      const handoverMsg =
+        hc?.mensagem || "Estou transferindo você para um atendente humano. Aguarde um momento.";
+      await admin
+        .from("contacts")
+        .update({ ia_pausada: true })
+        .eq("id", contactId)
+        .eq("tenant_id", tenantId);
+      await markDispatched();
+      return json({
+        ok: true,
+        shouldProceed: false,
+        skipReason: "ai_credits_exhausted",
+        handoverMessage: handoverMsg,
+      });
+    }
+  }
+
+  const chronological = [...leadingInbound].reverse();
+  const msgParts: string[] = [];
+  let matchedCurrent = false;
+  for (const row of chronological) {
+    if (messageId && row.id === messageId && currentText) {
+      msgParts.push(currentText);
+      matchedCurrent = true;
+    } else {
+      const text = String(row.conteudo || "").trim();
+      if (text) msgParts.push(text);
+    }
+  }
+  if (!matchedCurrent && currentText && msgParts.length === 0) {
+    msgParts.push(currentText);
+  }
+
+  const combinedMessage = msgParts.join("\n").trim() || currentText;
+
+  return json({
+    ok: true,
+    shouldProceed: true,
+    combinedMessage,
+    messageCount: msgParts.length || (combinedMessage ? 1 : 0),
+    handoverMessage: "",
   });
 }
 
@@ -187,60 +1073,283 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
   const company = str(b.company, 160);
   const intentSummary = str(b.intentSummary, 1000);
   const handoffReason = str(b.handoffReason, 500);
+  const handoffCategoryRaw = str(b.handoffCategory, 64).toLowerCase();
+  const originalQuestion = str(b.originalQuestion, 2000);
+  const nextStageName = str(b.nextStageName, 120);
+  const purchased = Boolean(b.purchased);
+  const appointmentRaw =
+    b.appointment && typeof b.appointment === "object"
+      ? (b.appointment as {
+          shouldBook?: boolean;
+          title?: string;
+          startIso?: string;
+          durationMinutes?: number;
+          notes?: string;
+        })
+      : null;
+
   const rawT = str(b.temperature, 32).toLowerCase();
-  const temp = VALID_TEMPS.has(rawT) ? rawT : "nao_classificado";
+  const temp = purchased ? "quente" : VALID_TEMPS.has(rawT) ? rawT : "nao_classificado";
   const handoff = Boolean(b.shouldHandoffHuman);
 
-  if (!tenantId || !contactId) return json({ ok: false, error: "tenantId and contactId are required" }, 400);
+  if (!tenantId || !contactId) {
+    return json({ ok: false, error: "tenantId and contactId are required" }, 400);
+  }
+
+  const nowIso = new Date().toISOString();
 
   if (replyText) {
     await admin.from("messages").insert({
-      tenant_id: tenantId, contact_id: contactId, direcao: "out", remetente: "ia",
-      tipo: "texto", conteudo: replyText, enviada_em: new Date().toISOString(),
+      tenant_id: tenantId,
+      contact_id: contactId,
+      direcao: "out",
+      remetente: "ia",
+      tipo: "texto",
+      conteudo: replyText,
+      enviada_em: nowIso,
     });
   }
 
-  const { data: cc } = await admin.from("contacts").select("nome, empresa, telefone, tags, notas, ia_pausada").eq("id", contactId).eq("tenant_id", tenantId).maybeSingle();
+  const [{ data: cc }, { data: tenant }, { data: stages }, { data: activeAgent }] =
+    await Promise.all([
+      admin
+        .from("contacts")
+        .select("nome, empresa, telefone, tags, notas, stage_id, comprou, ia_pausada")
+        .eq("id", contactId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle(),
+      admin
+        .from("tenants")
+        .select("timezone")
+        .eq("id", tenantId)
+        .maybeSingle(),
+      admin
+        .from("pipeline_stages")
+        .select("id, nome, tipo")
+        .eq("tenant_id", tenantId)
+        .order("ordem", { ascending: true }),
+      admin
+        .from("ai_agents")
+        .select("integracoes_config")
+        .eq("tenant_id", tenantId)
+        .eq("ativo", true)
+        .order("criado_em", { ascending: true })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+  // Resolve next stage from nextStageName or purchased -> 'ganho'
+  let resolvedStageId = cc?.stage_id || null;
+  if (stages && stages.length > 0) {
+    if (purchased) {
+      const wonStage = stages.find((st) => st.tipo === "ganho");
+      if (wonStage) resolvedStageId = wonStage.id;
+    } else if (nextStageName) {
+      const norm = (s: string) =>
+        s.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const target = norm(nextStageName);
+      const matched = stages.find((st) => norm(st.nome) === target);
+      if (matched) resolvedStageId = matched.id;
+    }
+  }
+
   const tags = (Array.isArray(cc?.tags) ? cc.tags : []).filter((t) => !String(t).startsWith("temp:"));
   if (temp !== "nao_classificado") tags.push(`temp:${temp}`);
-  const notas = handoffReason ? [cc?.notas || "", `[IA Handoff ${new Date().toISOString()}] ${handoffReason}`].filter(Boolean).join("\n") : cc?.notas ?? null;
+  const notas = handoffReason
+    ? [cc?.notas || "", `[IA Transbordo ${nowIso}] ${handoffReason}`]
+        .filter(Boolean)
+        .join("\n")
+    : cc?.notas ?? null;
 
-  await admin.from("contacts").update({
-    nome: cc?.nome || leadName || null, empresa: company || cc?.empresa || null,
-    lead_temperature: temp, intent_summary: intentSummary || null, tags, notas,
-    ia_pausada: handoff ? true : Boolean(cc?.ia_pausada),
-  }).eq("id", contactId).eq("tenant_id", tenantId);
+  await admin
+    .from("contacts")
+    .update({
+      nome: cc?.nome || leadName || null,
+      empresa: company || cc?.empresa || null,
+      lead_temperature: temp,
+      intent_summary: intentSummary || null,
+      stage_id: resolvedStageId,
+      comprou: purchased ? true : Boolean(cc?.comprou),
+      tags,
+      notas,
+      ia_pausada: handoff ? true : Boolean(cc?.ia_pausada),
+    })
+    .eq("id", contactId)
+    .eq("tenant_id", tenantId);
 
+  // Create handoff card inside public.activities (Central de Transbordo)
+  if (handoff && orgId) {
+    const isUnknown = handoffCategoryRaw === "nao_soube_responder";
+    const transbordoTipo = isUnknown ? "nao_soube_responder" : "ajuda";
+    const activityType = isUnknown ? "transbordo_duvida" : "transbordo_ajuda";
+    const contactDisplay = cc?.nome || leadName || cc?.telefone || "Lead WhatsApp";
+
+    await admin.from("activities").insert({
+      organization_id: orgId,
+      tenant_id: tenantId,
+      contact_id: contactId,
+      activity_type: activityType,
+      transbordo_tipo: transbordoTipo,
+      title: isUnknown
+        ? `IA não soube responder — ${contactDisplay}`
+        : `IA precisa de ajuda — ${contactDisplay}`,
+      description:
+        handoffReason ||
+        intentSummary ||
+        "O agente solicitou intervenção humana para dar continuidade.",
+      pergunta_lead: originalQuestion || null,
+      motivo_ia: handoffReason || null,
+      completed: false,
+    });
+  }
+
+  // Create appointment inside public.appointments if confirmed by the lead
+  let createdAppointmentId: string | undefined;
+  const appointmentTitle =
+    str(appointmentRaw?.title, 200) || `Reunião — ${cc?.nome || leadName || "Lead"}`;
+  const appointmentDescParts: string[] = [];
+  if (appointmentRaw?.notes?.trim()) appointmentDescParts.push(str(appointmentRaw.notes, 1000));
+  if (intentSummary && intentSummary !== appointmentRaw?.notes?.trim()) {
+    appointmentDescParts.push(`Resumo: ${str(intentSummary, 600)}`);
+  }
+  const aptContactMeta = [
+    cc?.nome || leadName ? `Lead: ${cc?.nome || leadName}` : "",
+    company || cc?.empresa ? `Empresa: ${company || cc?.empresa}` : "",
+    cc?.telefone ? `WhatsApp: ${cc.telefone}` : "",
+  ].filter(Boolean);
+  if (aptContactMeta.length > 0) appointmentDescParts.push(aptContactMeta.join(" | "));
+  const appointmentDescription = appointmentDescParts.join("\n\n") || null;
+
+  if (appointmentRaw?.shouldBook && appointmentRaw.startIso) {
+    const startMs = new Date(appointmentRaw.startIso).getTime();
+    if (!Number.isNaN(startMs)) {
+      const durationMs =
+        Math.max(15, Math.min(240, Number(appointmentRaw.durationMinutes || 60))) * 60_000;
+      const { data: apt } = await admin
+        .from("appointments")
+        .insert({
+          tenant_id: tenantId,
+          contact_id: contactId,
+          titulo: appointmentTitle,
+          descricao: appointmentDescription,
+          inicio: new Date(startMs).toISOString(),
+          fim: new Date(startMs + durationMs).toISOString(),
+          status: "agendado",
+          origem: "ia",
+        })
+        .select("id")
+        .single();
+      if (apt?.id) createdAppointmentId = String(apt.id);
+    }
+  }
+
+  // Sync outbound to Google Calendar / Google Sheets / Notion if connected & enabled
   if (orgId) {
+    const sendChannels = getEnabledChannels(activeAgent?.integracoes_config, "enviar");
+    const cfgObj =
+      activeAgent?.integracoes_config && typeof activeAgent.integracoes_config === "object"
+        ? (activeAgent.integracoes_config as IntegracoesConfig)
+        : {};
+    const gcalExplicitlyDisabled = cfgObj.google_calendar?.enviar === false;
+    const shouldSyncGcal =
+      Boolean(appointmentRaw?.shouldBook && appointmentRaw.startIso) && !gcalExplicitlyDisabled;
+    if (shouldSyncGcal || sendChannels.includes("google_sheets") || sendChannels.includes("notion")) {
+      await callAgentContextApi({
+        action: "sync_outbound",
+        organizationId: orgId,
+        tenantId,
+        contactId,
+        appointmentId: createdAppointmentId,
+        leadName: cc?.nome || leadName || "Lead WhatsApp",
+        phone: cc?.telefone || "",
+        company: company || cc?.empresa || "",
+        temperature: temp,
+        intentSummary,
+        timeZone: tenant?.timezone || "America/Sao_Paulo",
+        enabledChannels: sendChannels,
+        appointment: shouldSyncGcal
+          ? {
+              ...appointmentRaw,
+              title: appointmentTitle,
+              notes: appointmentDescription || appointmentRaw?.notes || intentSummary,
+            }
+          : undefined,
+      });
+    }
+
     const phone = cc?.telefone || "";
     const score = TEMP_SCORE[temp] ?? 40;
     const status = handoff || temp === "quente" ? "qualified" : "contacted";
-    const found = phone ? (await admin.from("leads").select("id").eq("organization_id", orgId).eq("phone", phone).limit(1).maybeSingle()).data : null;
+    const found = phone
+      ? (
+          await admin
+            .from("leads")
+            .select("id")
+            .eq("organization_id", orgId)
+            .eq("phone", phone)
+            .limit(1)
+            .maybeSingle()
+        ).data
+      : null;
     const patch = {
-      name: cc?.nome || leadName || "Lead WhatsApp", company: company || cc?.empresa || null,
-      qualification_score: score, ai_summary: intentSummary || null, status,
+      name: cc?.nome || leadName || "Lead WhatsApp",
+      company: company || cc?.empresa || null,
+      qualification_score: score,
+      ai_summary: intentSummary || null,
+      status,
       suggested_action: handoffReason || (handoff ? "Assumir atendimento humano" : null),
     };
-    if (found?.id) await admin.from("leads").update(patch).eq("id", found.id).eq("organization_id", orgId);
-    else await admin.from("leads").insert({ organization_id: orgId, phone: phone || null, source: "whatsapp_waha", ...patch });
+    if (found?.id) {
+      await admin.from("leads").update(patch).eq("id", found.id).eq("organization_id", orgId);
+    } else {
+      await admin
+        .from("leads")
+        .insert({ organization_id: orgId, phone: phone || null, source: "whatsapp_waha", ...patch });
+    }
 
-    const { data: org } = await admin.from("organizations").select("onboarding_completed").eq("id", orgId).maybeSingle();
+    const { data: org } = await admin
+      .from("organizations")
+      .select("onboarding_completed")
+      .eq("id", orgId)
+      .maybeSingle();
     if (org?.onboarding_completed) {
-      const { count } = await admin.from("onboarding_analytics_events").select("id", { count: "exact", head: true }).eq("workspace_id", orgId).eq("event_name", "first_real_lead_qualified");
+      const { count } = await admin
+        .from("onboarding_analytics_events")
+        .select("id", { count: "exact", head: true })
+        .eq("workspace_id", orgId)
+        .eq("event_name", "first_real_lead_qualified");
       if (!count) {
-        await admin.from("onboarding_analytics_events").insert({ workspace_id: orgId, event_name: "first_real_lead_qualified", metadata: { source: "whatsapp_waha_n8n", temperature: temp } });
+        await admin.from("onboarding_analytics_events").insert({
+          workspace_id: orgId,
+          event_name: "first_real_lead_qualified",
+          metadata: { source: "whatsapp_waha_n8n", temperature: temp },
+        });
       }
     }
   }
 
-  if (idemId) await admin.rpc("complete_automation_idempotency", { p_record_id: idemId, p_status: "dispatched", p_external_ref: null, p_error_message: null });
-  return json({ ok: true, recorded: true });
+  if (idemId) {
+    await admin.rpc("complete_automation_idempotency", {
+      p_record_id: idemId,
+      p_status: "dispatched",
+      p_external_ref: null,
+      p_error_message: null,
+    });
+  }
+  return json({ ok: true, recorded: true, appointmentId: createdAppointmentId ?? null });
 }
 
 export async function handleErrorLog(admin: AdminClient, b: Record<string, unknown>) {
   const idemId = str(b.idempotencyRecordId, 64) || null;
   const errMsg = str(b.errorMessage, 4000) || "Unknown n8n error";
-  if (idemId) await admin.rpc("complete_automation_idempotency", { p_record_id: idemId, p_status: "failed", p_external_ref: str(b.executionId, 128) || null, p_error_message: errMsg });
+  if (idemId) {
+    await admin.rpc("complete_automation_idempotency", {
+      p_record_id: idemId,
+      p_status: "failed",
+      p_external_ref: str(b.executionId, 128) || null,
+      p_error_message: errMsg,
+    });
+  }
   await admin.from("n8n_workflow_errors").insert({
     tenant_id: str(b.tenantId, 64) || null,
     workflow_id: str(b.workflowId, 128) || "unknown",
@@ -251,4 +1360,98 @@ export async function handleErrorLog(admin: AdminClient, b: Record<string, unkno
     payload: b.details && typeof b.details === "object" ? b.details : {},
   });
   return json({ ok: true, logged: true });
+}
+
+function isDisallowedRelayHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().trim();
+  if (!host) return true;
+  if (
+    host === "localhost" ||
+    host === "[::1]" ||
+    host === "::1" ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return true;
+  }
+  if (
+    host.startsWith("127.") ||
+    host.startsWith("10.") ||
+    host.startsWith("169.254.") ||
+    host.startsWith("192.168.") ||
+    host.startsWith("0.")
+  ) {
+    return true;
+  }
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) {
+    return true;
+  }
+  return false;
+}
+
+export async function handleForwardWahaToN8n(b: Record<string, unknown>) {
+  const bridgeSecret = getBridgeSecret();
+  if (!bridgeSecret) {
+    return json({ ok: false, error: "bridge_secret_missing" }, 503);
+  }
+
+  const rawTarget =
+    str(b.targetUrl, 1000) || (Deno.env.get("N8N_WEBHOOK_URL") || "").trim();
+  if (!rawTarget) {
+    return json({ ok: false, error: "missing_target_url" }, 400);
+  }
+
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(rawTarget);
+  } catch {
+    return json({ ok: false, error: "invalid_target_url" }, 400);
+  }
+
+  if (
+    parsedUrl.protocol !== "https:" ||
+    isDisallowedRelayHost(parsedUrl.hostname) ||
+    !parsedUrl.pathname.startsWith("/webhook/")
+  ) {
+    return json({ ok: false, error: "disallowed_target_url" }, 400);
+  }
+
+  const payload =
+    b.payload && typeof b.payload === "object" && !Array.isArray(b.payload)
+      ? (b.payload as Record<string, unknown>)
+      : {};
+  const requestId = str(b.requestId, 128);
+  const signature = str(b.signature, 256);
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "x-flowik-bridge-secret": bridgeSecret,
+    senha: bridgeSecret,
+  };
+  if (requestId) headers["x-flowik-request-id"] = requestId;
+  if (signature) headers["x-flowik-signature"] = signature;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(parsedUrl.toString(), {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+      redirect: "manual",
+      signal: controller.signal,
+    });
+
+    if (res.status >= 300 && res.status < 400) {
+      return json({ ok: false, status: res.status, error: "upstream_redirect" }, 502);
+    }
+    if (!res.ok) {
+      return json({ ok: false, status: res.status }, 502);
+    }
+    return json({ ok: true, status: res.status }, 200);
+  } catch {
+    return json({ ok: false, error: "upstream_fetch_failed" }, 502);
+  } finally {
+    clearTimeout(timer);
+  }
 }

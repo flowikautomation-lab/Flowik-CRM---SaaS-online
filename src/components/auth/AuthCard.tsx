@@ -44,6 +44,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
   const searchParams = useSearchParams();
   const [selectedPlan, setSelectedPlan] = useState<PlanSlug | null>(null);
   const [selectedBilling, setSelectedBilling] = useState<BillingInterval>("annual");
+  const [checkoutMode, setCheckoutMode] = useState<"trial" | "direct">("trial");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
@@ -82,6 +83,25 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
         const storedBilling = window.sessionStorage.getItem("flowik_billing_interval");
         if (isValidBillingInterval(storedBilling)) {
           setSelectedBilling(storedBilling);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const queryMode = searchParams.get("mode");
+    if (queryMode === "direct" || queryMode === "trial") {
+      setCheckoutMode(queryMode);
+      try {
+        window.sessionStorage.setItem("flowik_checkout_mode", queryMode);
+      } catch {
+        // Ignore storage errors
+      }
+    } else if (mode === "register" || hasExplicitUrlPlan) {
+      try {
+        const storedMode = window.sessionStorage.getItem("flowik_checkout_mode");
+        if (storedMode === "direct" || storedMode === "trial") {
+          setCheckoutMode(storedMode);
         }
       } catch {
         // Ignore storage errors
@@ -157,6 +177,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
     try {
       window.sessionStorage.removeItem("flowik_selected_plan");
       window.sessionStorage.removeItem("flowik_billing_interval");
+      window.sessionStorage.removeItem("flowik_checkout_mode");
       document.cookie = "flowik_returning_user=1; path=/; max-age=15552000; SameSite=Lax";
     } catch {
       // Ignore storage errors
@@ -170,6 +191,8 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
         body: JSON.stringify({
           redirect: searchParams.get("redirect"),
           plan: selectedPlan,
+          billing: selectedBilling,
+          mode: checkoutMode,
         }),
       });
       if (res.ok) {
@@ -205,6 +228,8 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
     const callbackUrl = new URL("/auth/callback", origin);
     if (selectedPlan) {
       callbackUrl.searchParams.set("plan", selectedPlan);
+      callbackUrl.searchParams.set("billing", selectedBilling);
+      callbackUrl.searchParams.set("mode", checkoutMode);
     }
     const redirectParam = searchParams.get("redirect");
     if (
@@ -575,7 +600,9 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
 
           {selectedPlanName && authView === "default" && (
             <div className="mb-5 rounded-xl border border-[rgba(64,196,170,0.28)] bg-[rgba(64,196,170,0.08)] px-3.5 py-2.5 flex items-center justify-between text-[12px]">
-              <span className="text-[#A4ABB8]">Plano selecionado</span>
+              <span className="text-[#A4ABB8]">
+                {checkoutMode === "direct" ? "Assinatura direta" : "Teste grátis (3 dias)"}
+              </span>
               <span className="font-semibold text-[#40C4AA]">
                 {selectedPlanName} · {billingLabel}
               </span>

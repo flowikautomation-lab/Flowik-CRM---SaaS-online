@@ -9,6 +9,8 @@ export async function GET(request: NextRequest) {
   const appOrigin = resolvePublicAppOrigin(origin);
   const code = searchParams.get("code");
   const planParam = searchParams.get("plan");
+  const billingParam = searchParams.get("billing");
+  const modeParam = searchParams.get("mode");
   const redirectParam = searchParams.get("redirect");
   const errorParam = searchParams.get("error");
 
@@ -35,6 +37,8 @@ export async function GET(request: NextRequest) {
     user: data.user,
     redirectParam,
     planParam,
+    billingParam,
+    modeParam,
   });
 
   const res = NextResponse.redirect(`${appOrigin}${resolution.nextPath}`);

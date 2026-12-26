@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense } from "react";
 import dynamic from "next/dynamic";
 import { headers } from "next/headers";
 import { Navbar } from "@/components/landing/Navbar";
@@ -54,7 +54,9 @@ export default async function HomePage() {
         <IntegrationsStrip />
         <ChemiclyBentoSection />
         <MetricsSection />
-        <PricingSection />
+        <Suspense fallback={<div className="py-24 bg-[#060609]" />}>
+          <PricingSection />
+        </Suspense>
         <TestimonialsSection />
         <FAQSection />
       </main>

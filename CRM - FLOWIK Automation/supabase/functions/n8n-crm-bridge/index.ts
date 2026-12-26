@@ -9,6 +9,7 @@ import {
   json,
   eqConst,
 } from "./handlers.ts";
+import { handleDispatchFollowups } from "./followup-dispatch.ts";
 
 async function verifyCallerIsProjectServiceRole(
   supabaseUrl: string,
@@ -96,6 +97,7 @@ Deno.serve(async (req: Request) => {
     if (action === "consolidate_inbound") return await handleConsolidateInbound(admin, b);
     if (action === "record_outbound") return await handleOutbound(admin, b);
     if (action === "record_error" || action === "log_workflow_error") return await handleErrorLog(admin, b);
+    if (action === "dispatch_followups") return await handleDispatchFollowups(admin);
     return json({ ok: false, error: `unsupported_action:${action}` }, 400);
   } catch (err) {
     return json({ ok: false, error: err instanceof Error ? err.message : "internal_error" }, 500);

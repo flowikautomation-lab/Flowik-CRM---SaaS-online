@@ -1,462 +1,536 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React from "react";
 import Link from "next/link";
+import { motion, useReducedMotion } from "framer-motion";
 import {
-  Zap,
+  ArrowRight,
+  BarChart3,
+  Bot,
+  Calendar,
+  CheckCircle2,
+  FileText,
+  Mail,
+  MessageSquare,
+  Repeat,
+  Share2,
   ShieldCheck,
   Sparkles,
-  MessageSquare,
-  PhoneCall,
-  Mail,
-  GitBranch,
-  Play,
-  CheckCircle2,
-  ChevronDown,
-  ArrowUpDown,
-  MoreHorizontal,
-  Inbox,
-  Search,
+  Target,
+  Timer,
+  TrendingUp,
   Users,
-  Bot,
+  Zap,
 } from "lucide-react";
 import { useI18n } from "@/i18n/provider";
+import { FlowikCrmDemoReel } from "./FlowikCrmDemoReel";
 
-interface PipelineRow {
-  id: string;
-  status: "Success" | "Processing" | "Failed";
-  email: string;
-  amount: number;
+interface FeatureBlock {
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  image: string;
+  imageAlt: string;
+  metricBadge: string;
+  items: Array<{ icon: React.ComponentType<{ className?: string }>; label: string }>;
 }
 
-const SAMPLE_PIPELINE_ROWS: PipelineRow[] = [
-  { id: "r1", status: "Success", email: "elena@northstar.io", amount: 316 },
-  { id: "r2", status: "Success", email: "mateo@andesdigital.co", amount: 242 },
-  { id: "r3", status: "Processing", email: "camila@velocepay.com", amount: 837 },
-  { id: "r4", status: "Failed", email: "lucas@studiosol.br", amount: 721 },
-];
-
 export function FeaturesPageView() {
-  const { locale, dict } = useI18n();
-  const [filterEmail, setFilterEmail] = useState("");
-  const [sortAsc, setSortAsc] = useState(true);
-  const [selectedIds, setSelectedIds] = useState<string[]>(["r3"]);
-  const [showAmountCol, setShowAmountCol] = useState(true);
+  const { locale } = useI18n();
+  const prefersReducedMotion = useReducedMotion();
 
   const copy =
     locale === "pt-BR"
       ? {
-          heroTitle: "Recursos de IA para multiplicar sua conversão",
+          eyebrow: "FUNCIONALIDADES REAIS DO FLOWIK CRM",
+          heroTitle: "Tudo para atender rápido, qualificar leads e escalar vendas com IA",
           heroSub:
-            "Automatize, personalize e otimize cada interação comercial com soluções inteligentes FLOWIK.",
-          heroCta: "Ver demonstração",
+            "Conheça cada módulo que já roda dentro do Flowik CRM — sem promessas genéricas, com métricas claras e automação real em WhatsApp, Instagram, Facebook e E-mail.",
+          heroPrimaryCta: "Testar 3 dias grátis",
+          heroSecondaryCta: "Ver planos e limites",
           pillars: [
-            { icon: Zap, title: "Velocidade", desc: "Qualificação e resposta de leads em menos de 5 segundos." },
-            { icon: MessageSquare, title: "Poderoso", desc: "WhatsApp, Instagram, Messenger, SMS e E-mail unificados." },
-            { icon: ShieldCheck, title: "Segurança", desc: "Isolamento rigoroso multi-tenant no PostgreSQL RLS." },
-            { icon: Sparkles, title: "Com IA", desc: "Assistente OS Intelligence integrada ao seu funil." },
+            { icon: Zap, title: "< 5 segundos", desc: "Tempo médio de resposta e qualificação de leads 24h." },
+            { icon: MessageSquare, title: "4 canais reais", desc: "WhatsApp, Instagram, Facebook e E-mail unificados." },
+            { icon: ShieldCheck, title: "100% RLS isolado", desc: "Dados de cada empresa totalmente protegidos por tenant." },
+            { icon: Sparkles, title: "Flowy AI nativo", desc: "Copiloto por texto e voz que age sob sua aprovação." },
           ],
-          block1Title: "Mais recursos inteligentes para máximo impacto",
-          block1Sub: "Eleve o engajamento comercial com automação orientada por IA e visibilidade.",
-          block1Items: [
-            { icon: Mail, label: "Caixa unificada WhatsApp, E-mail e Redes" },
-            { icon: PhoneCall, label: "Agentes de voz IA 24/7 com transcrição" },
-            { icon: MessageSquare, label: "Transferência fluida de IA para humanos" },
-            { icon: GitBranch, label: "Gestão visual de funil e permissões por papel" },
+          blocks: [
+            {
+              eyebrow: "01 · ATENDIMENTO & AGENTES 24/7",
+              title: "Inbox Multicanal com Agentes de IA que atendem como sua equipe",
+              subtitle:
+                "Conecte 2, 7 ou até 25 números de WhatsApp via QR Code (WAHA) junto ao Instagram e Facebook. Cada agente carrega a identidade da sua empresa.",
+              image: "/images/features/multichannel-ai-hub.png",
+              imageAlt: "Hub Omnichannel com IA conectando WhatsApp, Instagram, Facebook e E-mail",
+              metricBadge: "Atendimento 24h · < 5s",
+              items: [
+                { icon: MessageSquare, label: "Entende texto, áudio, fotos e PDFs em tempo real" },
+                { icon: Bot, label: "Base de conhecimento: Empresa, FAQ, Objeções, Produtos e Skills" },
+                { icon: Timer, label: "Mensagens picadas e tempo de espera configuráveis por agente" },
+                { icon: ShieldCheck, label: "Transbordo inteligente (Activities) com alerta e som no navegador" },
+              ],
+            },
+            {
+              eyebrow: "02 · VENDAS & META ADS EM TEMPO REAL",
+              title: "Ofertas e Linha do Tempo Neural conectadas ao seu Meta Ads",
+              subtitle:
+                "Sincronize campanhas ativas com 1 clique, provisione Pixel e API de Conversões (CAPI) automaticamente e veja onde cada visitante avança ou abandona.",
+              image: "/images/features/neural-offers-funnel.png",
+              imageAlt: "Funil Neural em tempo real conectando anúncios Meta Ads até a venda",
+              metricBadge: "Tempo real via WebSockets",
+              items: [
+                { icon: Target, label: "Rastreamento completo de UTMs, ad_id, campaign_id e fbclid" },
+                { icon: Sparkles, label: "Nós interativos com visitantes ao vivo em cada etapa" },
+                { icon: TrendingUp, label: "Editor no-code drag-and-drop para múltiplas ofertas e funis" },
+                { icon: CheckCircle2, label: "Painel de enriquecimento com público-alvo e criativo do anúncio" },
+              ],
+            },
+            {
+              eyebrow: "03 · AUTOMAÇÕES SOCIAIS & E-MAIL MARKETING",
+              title: "Transforme comentários, lives e e-mails em oportunidades reais",
+              subtitle:
+                "Automatize Instagram, Facebook, Google Meu Negócio e seu domínio próprio de e-mail com Resend sem depender de ferramentas soltas.",
+              image: "/images/laptop-mockup.png",
+              imageAlt: "Interface do Flowik CRM exibindo automações sociais e e-mail",
+              metricBadge: "Social + E-mail + Google",
+              items: [
+                { icon: Share2, label: "Palavra-chave em comentários e lives (IG e FB) → Direct automático" },
+                { icon: Users, label: "Automação de boas-vindas para novos seguidores configurável" },
+                { icon: Mail, label: "E-mail com domínio próprio (SPF/DKIM/DMARC) e resumo diário por IA" },
+                { icon: CheckCircle2, label: "Google Meu Negócio com resposta personalizada às avaliações" },
+              ],
+            },
+            {
+              eyebrow: "04 · PÓS-ATENDIMENTO, BI & EQUIPE",
+              title: "Follow-Up 24h/48h, Agenda, Nota Fiscal e ROI Comercial",
+              subtitle:
+                "Acompanhe o desempenho de cada vendedor, automatize o retorno de propostas e meça o retorno financeiro real do Flowik CRM na sua empresa.",
+              image: "/images/features/bi-roi-dashboard.png",
+              imageAlt: "Painel de Business Intelligence e ROI comercial do Flowik CRM",
+              metricBadge: "BI Comercial & ROI real",
+              items: [
+                { icon: Repeat, label: "Follow-up automático de 24h e 48h com IA + Lembretes e Aniversariantes" },
+                { icon: Calendar, label: "Google Calendar sem conflitos + lembrete automático de reuniões" },
+                { icon: FileText, label: "Emissão e envio configurável de nota fiscal sob aprovação" },
+                { icon: BarChart3, label: "BI com horário comercial vs fora do expediente e cálculo de ROI" },
+              ],
+            },
+          ] as FeatureBlock[],
+          matrixTitle: "Resumo mensurável por módulo",
+          matrixSub: "Tudo o que já vem integrado e pronto para operar com múltiplos usuários e segurança.",
+          matrixHeaders: ["Módulo", "O que entrega", "Impacto esperado", "Disponível em"],
+          matrixRows: [
+            ["Inbox & WAHA", "WhatsApp (2/7/25 números), IG, FB e áudio", "Resposta em < 5s 24h", "Start+"],
+            ["Agentes de IA", "Prompt, FAQ, objeções, produtos, skills e horário", "Qualificação sem fila", "Start+"],
+            ["Ofertas & Meta Ads", "Sincronização ativa + Pixel/CAPI + funil neural", "Visibilidade ao vivo", "Start+"],
+            ["Automações Sociais", "Comentários, Lives e Novos Seguidores (IG/FB)", "Captura automática", "Professional+"],
+            ["E-mail Marketing", "Domínio próprio Resend + Caixa IA + Resumo diário", "Canal próprio ativo", "Professional+"],
+            ["Follow-Up 24h/48h", "Reengajamento automático + Lembretes + Nota Fiscal", "Menos vendas paradas", "Professional+"],
+            ["BI & Governança", "Performance por membro, ROI e trilha de auditoria", "Escala com controle", "Business"],
           ],
-          tableTitle: "Pagamentos & Receita",
-          tableSub: "Gerencie assinaturas e oportunidades.",
-          block2Title: "Fluxos inteligentes para maior resultado",
-          block2Sub: "Acelere a receita conectando n8n, webhooks, Twilio, Resend e Vapi.",
-          block2Items: [
-            { icon: Sparkles, label: "OS Intelligence com ações diretas no CRM" },
-            { icon: Zap, label: "Cadências e gatilhos automáticos de follow-up" },
-            { icon: ShieldCheck, label: "Telemetria de consumo com alertas 70/85/100%" },
-            { icon: CheckCircle2, label: "Provisionamento imediato após Stripe Checkout" },
+          impactTitle: "Impacto real nas empresas que automatizam com Flowik",
+          impactItems: [
+            { value: "21x", label: "Mais chance de qualificar leads respondendo em segundos" },
+            { value: "24/7", label: "Atendimento fora do expediente, noites e finais de semana" },
+            { value: "2 / 7 / 25", label: "Números de WhatsApp roteados por equipe no CRM" },
+            { value: "3 / 15 / 50", label: "Usuários com permissões e métricas individuais" },
           ],
         }
       : locale === "es"
       ? {
-          heroTitle: "Funciones de IA para potenciar cada interacción",
+          eyebrow: "FUNCIONALIDADES REALES DE FLOWIK CRM",
+          heroTitle: "Todo para atender rápido, calificar leads y escalar ventas con IA",
           heroSub:
-            "Automatiza, personaliza y optimiza cada interacción comercial con nuestras soluciones de IA.",
-          heroCta: "Ver demo",
+            "Descubre cada módulo que ya opera en Flowik CRM — con métricas claras y automatización real en WhatsApp, Instagram, Facebook y E-mail.",
+          heroPrimaryCta: "Probar 3 días gratis",
+          heroSecondaryCta: "Ver planes y límites",
           pillars: [
-            { icon: Zap, title: "Rápido", desc: "Calificación y respuesta de leads en menos de 5 segundos." },
-            { icon: MessageSquare, title: "Potente", desc: "WhatsApp, Instagram, Messenger, SMS y E-mail unificados." },
-            { icon: ShieldCheck, title: "Seguridad", desc: "Aislamiento multi-tenant nativo en PostgreSQL RLS." },
-            { icon: Sparkles, title: "Con IA", desc: "Asistente OS Intelligence integrado en tu embudo." },
+            { icon: Zap, title: "< 5 segundos", desc: "Tiempo medio de respuesta y calificación 24/7." },
+            { icon: MessageSquare, title: "4 canales reales", desc: "WhatsApp, Instagram, Facebook y E-mail unificados." },
+            { icon: ShieldCheck, title: "100% RLS aislado", desc: "Datos protegidos estrictamente por organización." },
+            { icon: Sparkles, title: "Flowy AI nativo", desc: "Copiloto por voz y texto bajo tu aprobación." },
           ],
-          block1Title: "Más funciones inteligentes para máximo impacto",
-          block1Sub: "Potencia tu conversión con automatización impulsada por IA y analítica.",
-          block1Items: [
-            { icon: Mail, label: "Bandeja unificada WhatsApp, E-mail y Redes" },
-            { icon: PhoneCall, label: "Agentes de voz IA 24/7 con transcripción" },
-            { icon: MessageSquare, label: "Transferencia fluida de IA a humanos" },
-            { icon: GitBranch, label: "Pipeline visual y control por roles" },
+          blocks: [
+            {
+              eyebrow: "01 · ATENCIÓN Y AGENTES 24/7",
+              title: "Inbox Multicanal con Agentes de IA que atienden como tu equipo",
+              subtitle:
+                "Conecta 2, 7 o hasta 25 números de WhatsApp junto con Instagram y Facebook en un único painel.",
+              image: "/images/features/multichannel-ai-hub.png",
+              imageAlt: "Hub omnicanal conectando WhatsApp, Instagram, Facebook y E-mail",
+              metricBadge: "Atención 24/7 · < 5s",
+              items: [
+                { icon: MessageSquare, label: "Entiende texto, audio, imágenes y PDFs en vivo" },
+                { icon: Bot, label: "Base de conocimiento: Empresa, FAQ, Objeciones, Productos y Skills" },
+                { icon: Timer, label: "Mensajes divididos y tiempo de espera configurable" },
+                { icon: ShieldCheck, label: "Traspaso inteligente (Activities) con alerta sonora" },
+              ],
+            },
+            {
+              eyebrow: "02 · VENTAS Y META ADS EN VIVO",
+              title: "Ofertas y Línea de Tiempo Neural conectadas a Meta Ads",
+              subtitle:
+                "Sincroniza campañas activas en 1 clic, aprovisiona Pixel y CAPI automáticamente y observa cada etapa en tiempo real.",
+              image: "/images/features/neural-offers-funnel.png",
+              imageAlt: "Embudo neural en tiempo real de Meta Ads",
+              metricBadge: "Tiempo real con WebSockets",
+              items: [
+                { icon: Target, label: "Atribución completa de UTMs, ad_id, campaign_id y fbclid" },
+                { icon: Sparkles, label: "Nodos interactivos con visitantes en vivo por etapa" },
+                { icon: TrendingUp, label: "Editor visual drag-and-drop para múltiples embudos" },
+                { icon: CheckCircle2, label: "Panel con perfil de público objetivo y creativo" },
+              ],
+            },
+            {
+              eyebrow: "03 · AUTOMATIZACIONES SOCIALES Y E-MAIL",
+              title: "Convierte comentarios, lives y correos en oportunidades",
+              subtitle:
+                "Automatiza Instagram, Facebook, Google Business Profile y tu dominio propio con Resend.",
+              image: "/images/laptop-mockup.png",
+              imageAlt: "Interfaz de Flowik CRM",
+              metricBadge: "Social + E-mail + Google",
+              items: [
+                { icon: Share2, label: "Palabras clave en comentarios y lives (IG y FB) → Direct" },
+                { icon: Users, label: "Bienvenida automática para nuevos seguidores" },
+                { icon: Mail, label: "Dominio propio Resend y resumen diario por IA" },
+                { icon: CheckCircle2, label: "Respuestas personalizadas a reseñas de Google" },
+              ],
+            },
+            {
+              eyebrow: "04 · POSTVENTA, BI Y EQUIPO",
+              title: "Follow-Up 24h/48h, Agenda, Facturación y ROI Comercial",
+              subtitle:
+                "Mide el rendimiento por asesor, automatiza seguimientos y calcula el retorno de Flowik CRM.",
+              image: "/images/features/bi-roi-dashboard.png",
+              imageAlt: "Panel de BI y ROI comercial",
+              metricBadge: "BI Comercial y ROI",
+              items: [
+                { icon: Repeat, label: "Follow-up automático 24h y 48h + Recordatorios" },
+                { icon: Calendar, label: "Google Calendar sin conflictos con avisos automáticos" },
+                { icon: FileText, label: "Emisión configurable de factura bajo aprobación" },
+                { icon: BarChart3, label: "BI horario comercial vs nocturno y cálculo de ROI" },
+              ],
+            },
+          ] as FeatureBlock[],
+          matrixTitle: "Resumen medible por módulo",
+          matrixSub: "Todo integrado y listo para escalar con múltiples usuarios.",
+          matrixHeaders: ["Módulo", "Qué incluye", "Impacto", "Plan"],
+          matrixRows: [
+            ["Inbox & WAHA", "WhatsApp (2/7/25), IG, FB y audio", "Respuesta < 5s 24/7", "Start+"],
+            ["Agentes IA", "Prompt, FAQ, objeciones, productos y horario", "Calificación continua", "Start+"],
+            ["Ofertas Meta Ads", "Sync activo + Pixel/CAPI + embudo neural", "Visibilidad en vivo", "Start+"],
+            ["Social Auto", "Comentarios, Lives y Nuevos Seguidores", "Captura automática", "Professional+"],
+            ["E-mail Marketing", "Dominio Resend + Inbox IA + Resumen diario", "Canal propio activo", "Professional+"],
+            ["Follow-Up 24h/48h", "Reactivación IA + Recordatorios + Factura", "Menos ventas frías", "Professional+"],
+            ["BI & Gobernanza", "Métricas por miembro, ROI y auditoría", "Escala segura", "Business"],
           ],
-          tableTitle: "Pagos y Receita",
-          tableSub: "Administra tus cobros y leads.",
-          block2Title: "Funciones más inteligentes para mayor impacto",
-          block2Sub: "Conecta n8n, webhooks, Twilio, Resend y Vapi en minutos.",
-          block2Items: [
-            { icon: Sparkles, label: "OS Intelligence con acciones reales en CRM" },
-            { icon: Zap, label: "Seguimientos automáticos sin fricción" },
-            { icon: ShieldCheck, label: "Control de consumo con alertas 70/85/100%" },
-            { icon: CheckCircle2, label: "Activación inmediata tras Stripe Checkout" },
+          impactTitle: "Impacto real en empresas que automatizan con Flowik",
+          impactItems: [
+            { value: "21x", label: "Más chance de calificar leads en segundos" },
+            { value: "24/7", label: "Cobertura nocturna y de fines de semana" },
+            { value: "2 / 7 / 25", label: "Números de WhatsApp enrutados por equipo" },
+            { value: "3 / 15 / 50", label: "Usuarios con permisos y métricas" },
           ],
         }
       : {
-          heroTitle: "AI Features to Enhance Customer Engagement",
+          eyebrow: "REAL FLOWIK CRM CAPABILITIES",
+          heroTitle: "Everything to reply fast, qualify leads, and scale sales with AI",
           heroSub:
-            "Automate, personalize, and optimize every interaction with our intelligent AI solutions.",
-          heroCta: "Watch demo",
+            "Explore every real module running inside Flowik CRM — with measurable outcomes across WhatsApp, Instagram, Facebook, and Email.",
+          heroPrimaryCta: "Start 3-day free trial",
+          heroSecondaryCta: "View plans & limits",
           pillars: [
-            { icon: Zap, title: "Fastest", desc: "AI intent scoring and lead responses under 5 seconds." },
-            { icon: MessageSquare, title: "Powerful", desc: "WhatsApp, Instagram, Messenger, SMS & Email unified." },
-            { icon: ShieldCheck, title: "Security", desc: "Strict multi-tenant PostgreSQL RLS tenant isolation." },
-            { icon: Sparkles, title: "AI Powered", desc: "OS Intelligence commercial assistant built into CRM." },
+            { icon: Zap, title: "< 5 seconds", desc: "Average reply and lead qualification time 24/7." },
+            { icon: MessageSquare, title: "4 real channels", desc: "WhatsApp, Instagram, Facebook & Email unified." },
+            { icon: ShieldCheck, title: "100% RLS isolated", desc: "Strict tenant isolation enforced in PostgreSQL." },
+            { icon: Sparkles, title: "Native Flowy AI", desc: "Voice & text copilot gated by your approval." },
           ],
-          block1Title: "More Intelligent Features for Maximum Impact",
-          block1Sub:
-            "Enhance your customer engagement with AI-driven automation and insights.",
-          block1Items: [
-            { icon: Mail, label: "Unified WhatsApp, Email & Social Inbox" },
-            { icon: PhoneCall, label: "24/7 AI Voice Agents with transcription" },
-            { icon: MessageSquare, label: "Seamless AI-to-human handoff support" },
-            { icon: GitBranch, label: "Dedicated multi-tenant pipeline governance" },
+          blocks: [
+            {
+              eyebrow: "01 · SUPPORT & 24/7 AI AGENTS",
+              title: "Multichannel Inbox with AI Agents tuned to your business",
+              subtitle:
+                "Connect 2, 7, or up to 25 WhatsApp numbers via QR Code (WAHA) alongside Instagram and Facebook.",
+              image: "/images/features/multichannel-ai-hub.png",
+              imageAlt: "Omnichannel AI hub connecting WhatsApp, Instagram, Facebook and Email",
+              metricBadge: "24/7 Support · < 5s",
+              items: [
+                { icon: MessageSquare, label: "Understands text, voice notes, photos & PDFs live" },
+                { icon: Bot, label: "Knowledge base: Company, FAQ, Objections, Products & Skills" },
+                { icon: Timer, label: "Configurable split messages & response delay" },
+                { icon: ShieldCheck, label: "Smart human handoff (Activities) with sound alerts" },
+              ],
+            },
+            {
+              eyebrow: "02 · SALES & REAL-TIME META ADS",
+              title: "Offers & Neural Timeline connected directly to Meta Ads",
+              subtitle:
+                "Sync active campaigns in 1 click, auto-provision Pixel & CAPI, and track visitors moving live.",
+              image: "/images/features/neural-offers-funnel.png",
+              imageAlt: "Real-time Meta Ads neural funnel timeline",
+              metricBadge: "Real-time WebSockets",
+              items: [
+                { icon: Target, label: "Full UTM, ad_id, campaign_id & fbclid attribution" },
+                { icon: Sparkles, label: "Interactive nodes showing live visitors per stage" },
+                { icon: TrendingUp, label: "No-code drag-and-drop builder for multiple funnels" },
+                { icon: CheckCircle2, label: "Ad enrichment drawer with targeting & creative insights" },
+              ],
+            },
+            {
+              eyebrow: "03 · SOCIAL AUTOMATIONS & EMAIL",
+              title: "Turn comments, live streams, and emails into real pipeline",
+              subtitle:
+                "Automate Instagram, Facebook, Google Business Profile, and custom-domain Resend email from one workspace.",
+              image: "/images/laptop-mockup.png",
+              imageAlt: "Flowik CRM workspace preview",
+              metricBadge: "Social + Email + Google",
+              items: [
+                { icon: Share2, label: "Comment & Live keyword triggers (IG & FB) → auto DM" },
+                { icon: Users, label: "Configurable welcome DMs for new followers" },
+                { icon: Mail, label: "Custom-domain Resend email + AI daily inbox digest" },
+                { icon: CheckCircle2, label: "Personalized Google Business review replies" },
+              ],
+            },
+            {
+              eyebrow: "04 · POST-SALE, BI & TEAM",
+              title: "24h/48h Follow-Up, Calendar, Invoicing & Commercial ROI",
+              subtitle:
+                "Track member performance, automate proposal follow-ups, and measure real CRM ROI.",
+              image: "/images/features/bi-roi-dashboard.png",
+              imageAlt: "Commercial BI and ROI dashboard",
+              metricBadge: "Commercial BI & ROI",
+              items: [
+                { icon: Repeat, label: "Automatic 24h & 48h AI follow-up + Reminders & Birthdays" },
+                { icon: Calendar, label: "Conflict-free Google Calendar scheduling & reminders" },
+                { icon: FileText, label: "Configurable invoice emission with approval" },
+                { icon: BarChart3, label: "Business vs after-hours BI charts and ROI calculator" },
+              ],
+            },
+          ] as FeatureBlock[],
+          matrixTitle: "Measurable summary by module",
+          matrixSub: "Everything built in and ready for multi-user scale.",
+          matrixHeaders: ["Module", "What it delivers", "Expected impact", "Plan"],
+          matrixRows: [
+            ["Inbox & WAHA", "WhatsApp (2/7/25), IG, FB & audio", "< 5s replies 24/7", "Start+"],
+            ["AI Agents", "Prompt, FAQ, objections, products & hours", "Instant qualification", "Start+"],
+            ["Offers & Meta Ads", "Active sync + Pixel/CAPI + neural funnel", "Live attribution", "Start+"],
+            ["Social Auto", "Comments, Lives & New Followers", "Automatic capture", "Professional+"],
+            ["Email Marketing", "Custom domain + AI Inbox + Daily digest", "Owned channel", "Professional+"],
+            ["24h/48h Follow-Up", "Auto re-engagement + Reminders + Invoice", "Fewer cold deals", "Professional+"],
+            ["BI & Governance", "Member metrics, ROI & audit trail", "Controlled scale", "Business"],
           ],
-          tableTitle: "Payments",
-          tableSub: "Manage your payments.",
-          block2Title: "Smarter Features for Greater Impact",
-          block2Sub: "Boost customer engagement with AI automation across every channel.",
-          block2Items: [
-            { icon: Sparkles, label: "OS Intelligence commercial co-pilot" },
-            { icon: Zap, label: "Automated follow-up cadences & triggers" },
-            { icon: ShieldCheck, label: "Live usage alerts at 70/85/100%" },
-            { icon: CheckCircle2, label: "Instant provisioning via Stripe Billing" },
+          impactTitle: "Real impact for companies automating with Flowik",
+          impactItems: [
+            { value: "21x", label: "Higher qualification odds replying in seconds" },
+            { value: "24/7", label: "Coverage across nights and weekends" },
+            { value: "2 / 7 / 25", label: "WhatsApp numbers routed to teams" },
+            { value: "3 / 15 / 50", label: "Team seats with individual metrics" },
           ],
         };
 
-  const visibleRows = useMemo(() => {
-    const q = filterEmail.trim().toLowerCase();
-    const list = SAMPLE_PIPELINE_ROWS.filter((r) => !q || r.email.toLowerCase().includes(q));
-    return [...list].sort((a, b) =>
-      sortAsc ? a.email.localeCompare(b.email) : b.email.localeCompare(a.email)
-    );
-  }, [filterEmail, sortAsc]);
-
-  const toggleRow = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
+  const ease = [0.22, 1, 0.36, 1] as const;
 
   return (
     <div className="bg-[#060609] chemicly-spotlight relative overflow-hidden">
-      {/* Hero with 3D Tilted Perspective Inbox Preview (matching 4. Features.png) */}
-      <section className="relative pt-32 sm:pt-36 pb-20 overflow-hidden">
+      {/* Hero with Live Animated Product Reel */}
+      <section className="relative pt-32 sm:pt-40 pb-20 overflow-hidden">
         <div className="absolute inset-0 chemicly-starfield pointer-events-none" />
-        <div className="absolute inset-x-0 top-10 h-[340px] chemicly-dot-halo pointer-events-none" />
+        <div className="absolute inset-x-0 top-12 h-[360px] chemicly-dot-halo pointer-events-none" />
 
-        <div className="relative mx-auto max-w-5xl px-4 sm:px-6 text-center">
-          <h1 className="text-3xl sm:text-5xl font-semibold tracking-[-0.03em] text-white max-w-2xl mx-auto leading-[1.1]">
+        <div className="relative mx-auto max-w-6xl px-4 sm:px-6 text-center">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#8B5CF6]/30 bg-[#8B5CF6]/10 px-3.5 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-[#C4B5FD]">
+            <Sparkles className="w-3.5 h-3.5 text-[#A78BFA]" />
+            <span>{copy.eyebrow}</span>
+          </span>
+          <h1 className="mt-5 text-3xl sm:text-5xl font-semibold tracking-[-0.03em] text-white max-w-3xl mx-auto leading-[1.09]">
             {copy.heroTitle}
           </h1>
-          <p className="mt-4 text-sm sm:text-base text-zinc-400 max-w-xl mx-auto">
+          <p className="mt-4 text-sm sm:text-base text-zinc-400 max-w-2xl mx-auto leading-relaxed">
             {copy.heroSub}
           </p>
-          <div className="mt-7">
+          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
             <Link
               href="/pricing"
-              className="inline-flex items-center gap-2 rounded-lg bg-white hover:bg-zinc-200 px-4 py-2 text-xs font-semibold text-[#09090B] transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-white hover:bg-zinc-200 px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#09090B] transition-colors"
             >
-              <span>{copy.heroCta}</span>
-              <Play className="w-3 h-3" />
+              <span>{copy.heroPrimaryCta}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link
+              href="/pricing"
+              className="w-full sm:w-auto inline-flex items-center justify-center rounded-lg border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.09] px-5 py-2.5 text-xs sm:text-sm font-medium text-white transition-colors"
+            >
+              {copy.heroSecondaryCta}
             </Link>
           </div>
 
-          {/* 3D Tilted Perspective 3-Column Inbox Mockup */}
-          <div className="mt-16 relative mx-auto max-w-4xl">
-            <div className="rounded-xl border border-white/[0.12] bg-[#0B0B0F] shadow-[0_32px_96px_rgba(0,0,0,0.9)] overflow-hidden lg:[transform:perspective(1400px)_rotateX(10deg)_rotateZ(-3.5deg)] transition-transform">
-              <div className="grid grid-cols-12 min-h-[340px] text-left text-xs">
-                {/* Col 1 */}
-                <div className="hidden sm:block sm:col-span-3 border-r border-white/[0.08] bg-[#09090D] p-3 space-y-1.5">
-                  <div className="rounded-md border border-white/[0.08] bg-[#121218] px-2.5 py-1.5 font-medium text-white mb-3">
-                    FLOWIK Ops
-                  </div>
-                  {[
-                    { icon: Inbox, label: "Inbox", count: "128", active: true },
-                    { icon: MessageSquare, label: "WhatsApp", count: "64", active: false },
-                    { icon: Users, label: "Instagram", count: "31", active: false },
-                    { icon: PhoneCall, label: "AI Voice", count: "19", active: false },
-                    { icon: Bot, label: "OS AI", count: "AI", active: false },
-                  ].map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <div
-                        key={item.label}
-                        className={`flex items-center justify-between rounded-md px-2 py-1.5 ${
-                          item.active ? "bg-white/[0.08] text-white" : "text-zinc-500"
-                        }`}
-                      >
-                        <span className="inline-flex items-center gap-1.5">
-                          <Icon className="w-3 h-3" />
-                          <span>{item.label}</span>
-                        </span>
-                        <span className="font-mono text-[10px]">{item.count}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Col 2 */}
-                <div className="col-span-12 sm:col-span-4 border-r border-white/[0.08] p-3 space-y-2">
-                  <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
-                    <span className="font-semibold text-white">Inbox</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-white text-[#09090B] font-semibold">
-                      All mail
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 rounded-md border border-white/[0.08] bg-[#121218] px-2.5 py-1.5 text-[11px] text-zinc-500">
-                    <Search className="w-3 h-3" />
-                    <span>{dict.hero.previewLabel}</span>
-                  </div>
-                  {SAMPLE_PIPELINE_ROWS.slice(0, 3).map((r) => (
-                    <div
-                      key={r.id}
-                      className="rounded-lg border border-white/[0.07] bg-[#121218] p-2.5 space-y-1"
-                    >
-                      <p className="font-medium text-white truncate">{r.email}</p>
-                      <div className="flex items-center gap-1.5">
-                        <span className="px-1.5 py-0.5 rounded bg-white text-[#09090B] text-[9px] font-semibold">
-                          {r.status}
-                        </span>
-                        <span className="text-[10px] font-mono text-zinc-400">${r.amount}.00</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Col 3 */}
-                <div className="hidden sm:flex sm:col-span-5 flex-col justify-between p-4">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-white/[0.08] pb-2.5">
-                      <div>
-                        <p className="font-semibold text-white">Elena Vance</p>
-                        <p className="text-[10px] text-zinc-500">Inbound Enterprise Demo</p>
-                      </div>
-                      <span className="text-[10px] font-mono text-[#C4B5FD]">Score 92</span>
-                    </div>
-                    <p className="text-[11px] text-zinc-400 leading-relaxed">
-                      Hi team, we have 45 sales reps across US &amp; LATAM and need automated AI
-                      qualification integrated with WhatsApp and Stripe provisioning this quarter.
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-white/[0.08] bg-[#121218] px-3 py-2 text-[11px] text-zinc-500">
-                    Reply Elena Vance...
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="pointer-events-none absolute inset-x-0 -bottom-4 h-28 bg-gradient-to-t from-[#060609] via-[#060609]/85 to-transparent" />
+          <div className="mt-14 mx-auto max-w-5xl">
+            <FlowikCrmDemoReel compact />
           </div>
         </div>
       </section>
 
-      {/* 4-Column Pillars */}
+      {/* 4-Column Measurable Pillars */}
       <section className="py-16 border-t border-white/[0.06]">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-          {copy.pillars.map((p) => {
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          {copy.pillars.map((p, idx) => {
             const Icon = p.icon;
             return (
-              <div key={p.title} className="space-y-2 text-left">
+              <motion.div
+                key={p.title}
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: idx * 0.06, duration: 0.35 }}
+                className="rounded-2xl border border-white/[0.08] bg-[#0B0B10] p-5 space-y-2 text-left"
+              >
                 <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-                  <Icon className="w-4 h-4 text-zinc-300" />
+                  <Icon className="w-4 h-4 text-[#A78BFA]" />
                   <span>{p.title}</span>
                 </div>
                 <p className="text-xs text-zinc-400 leading-relaxed">{p.desc}</p>
-              </div>
+              </motion.div>
             );
           })}
         </div>
       </section>
 
-      {/* Alternating Block 1: List + Interactive Dark SaaS Data Table */}
-      <section className="py-24 border-t border-white/[0.06]">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          <div className="lg:col-span-5 space-y-6">
-            <div>
-              <h2 className="text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-white">
-                {copy.block1Title}
-              </h2>
-              <p className="mt-2.5 text-sm text-zinc-400">{copy.block1Sub}</p>
-            </div>
-            <div className="border-t border-white/[0.08]">
-              {copy.block1Items.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <div
-                    key={item.label}
-                    className="flex items-center gap-3 py-3.5 border-b border-white/[0.08] text-xs sm:text-sm text-zinc-300"
-                  >
-                    <Icon className="w-4 h-4 text-zinc-400 shrink-0" />
-                    <span>{item.label}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="lg:col-span-7">
-            <div className="rounded-xl border border-white/[0.10] bg-[#0B0B0F] p-5 space-y-4 shadow-2xl">
-              <div>
-                <h3 className="text-sm font-semibold text-white">{copy.tableTitle}</h3>
-                <p className="text-xs text-zinc-500">{copy.tableSub}</p>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <input
-                  type="text"
-                  value={filterEmail}
-                  onChange={(e) => setFilterEmail(e.target.value)}
-                  placeholder="Filter emails..."
-                  className="flex-1 min-w-[180px] sm:max-w-[240px] rounded-lg border border-white/[0.10] bg-[#141419] px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-[#8B5CF6] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowAmountCol((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.10] bg-[#141419] px-3 py-1.5 text-xs text-zinc-300 hover:text-white cursor-pointer shrink-0"
-                >
-                  <span>Columns</span>
-                  <ChevronDown className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="rounded-lg border border-white/[0.08] overflow-x-auto">
-                <table className="w-full min-w-[460px] text-left text-xs">
-                  <thead className="bg-[#0F0F14] border-b border-white/[0.08] text-zinc-400">
-                    <tr>
-                      <th className="py-2.5 px-3 w-8">
-                        <input
-                          type="checkbox"
-                          aria-label="Select all rows"
-                          checked={selectedIds.length === visibleRows.length && visibleRows.length > 0}
-                          onChange={() =>
-                            setSelectedIds(
-                              selectedIds.length === visibleRows.length
-                                ? []
-                                : visibleRows.map((r) => r.id)
-                            )
-                          }
-                          className="accent-white rounded"
-                        />
-                      </th>
-                      <th className="py-2.5 px-3 font-medium">Status</th>
-                      <th className="py-2.5 px-3 font-medium">
-                        <button
-                          type="button"
-                          onClick={() => setSortAsc((v) => !v)}
-                          className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
-                        >
-                          <span>Email</span>
-                          <ArrowUpDown className="w-3 h-3" />
-                        </button>
-                      </th>
-                      {showAmountCol && <th className="py-2.5 px-3 font-medium text-right">Amount</th>}
-                      <th className="py-2.5 px-3 w-8" />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/[0.06]">
-                    {visibleRows.map((row) => {
-                      const isSelected = selectedIds.includes(row.id);
-                      return (
-                        <tr
-                          key={row.id}
-                          onClick={() => toggleRow(row.id)}
-                          className={`cursor-pointer transition-colors ${
-                            isSelected ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"
-                          }`}
-                        >
-                          <td className="py-2.5 px-3">
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={() => toggleRow(row.id)}
-                              onClick={(e) => e.stopPropagation()}
-                              aria-label={`Select ${row.email}`}
-                              className="accent-white rounded"
-                            />
-                          </td>
-                          <td className="py-2.5 px-3 text-zinc-300">{row.status}</td>
-                          <td className="py-2.5 px-3 text-zinc-400 font-mono">{row.email}</td>
-                          {showAmountCol && (
-                            <td className="py-2.5 px-3 text-right font-mono text-white">
-                              ${row.amount.toFixed(2)}
-                            </td>
-                          )}
-                          <td className="py-2.5 px-3 text-zinc-500">
-                            <MoreHorizontal className="w-3.5 h-3.5" />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="flex items-center justify-between text-[11px] text-zinc-500">
-                <span>
-                  {selectedIds.length} of {visibleRows.length} row(s) selected.
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="rounded border border-white/[0.08] px-2.5 py-1 text-zinc-400">
-                    Previous
+      {/* 4 Alternating Feature Blocks with Custom Generated Studio Visuals */}
+      {copy.blocks.map((block, idx) => {
+        const reversed = idx % 2 === 1;
+        return (
+          <section key={block.eyebrow} className="py-20 border-t border-white/[0.06]">
+            <div className="mx-auto max-w-6xl px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+              <motion.div
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.4, ease }}
+                className={`lg:col-span-5 space-y-5 ${reversed ? "lg:order-2" : "lg:order-1"}`}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#A78BFA]">
+                    {block.eyebrow}
                   </span>
-                  <span className="rounded border border-white/[0.08] px-2.5 py-1 text-zinc-300">
-                    Next
+                  <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-mono text-emerald-300">
+                    {block.metricBadge}
                   </span>
                 </div>
-              </div>
+                <h2 className="text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-white">
+                  {block.title}
+                </h2>
+                <p className="text-sm text-zinc-400 leading-relaxed">{block.subtitle}</p>
+                <div className="border-t border-white/[0.08]">
+                  {block.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <div
+                        key={item.label}
+                        className="flex items-center gap-3 py-3 border-b border-white/[0.08] text-xs sm:text-sm text-zinc-200"
+                      >
+                        <Icon className="w-4 h-4 text-[#A78BFA] shrink-0" />
+                        <span>{item.label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </motion.div>
+
+              <motion.div
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.97 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.45, ease }}
+                className={`lg:col-span-7 ${reversed ? "lg:order-1" : "lg:order-2"}`}
+              >
+                <div className="rounded-2xl overflow-hidden border border-white/[0.09] bg-[#0B0B10] shadow-[0_24px_70px_rgba(0,0,0,0.75)]">
+                  <img
+                    src={block.image}
+                    alt={block.imageAlt}
+                    className="w-full h-auto object-cover"
+                  />
+                </div>
+              </motion.div>
+            </div>
+          </section>
+        );
+      })}
+
+      {/* Measurable Capability Summary Table */}
+      <section className="py-20 border-t border-white/[0.06]">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <h2 className="text-2xl sm:text-3xl font-semibold text-white tracking-[-0.02em]">
+              {copy.matrixTitle}
+            </h2>
+            <p className="mt-2.5 text-xs sm:text-sm text-zinc-400">{copy.matrixSub}</p>
+          </div>
+          <div className="rounded-2xl border border-white/[0.09] bg-[#0B0B10] overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[460px] text-left text-xs sm:text-sm">
+                <thead className="bg-[#0F0F16] border-b border-white/[0.08] text-zinc-400">
+                  <tr>
+                    {copy.matrixHeaders.map((h) => (
+                      <th key={h} className="py-3.5 px-4 font-medium">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.06]">
+                  {copy.matrixRows.map((row) => (
+                    <tr key={row[0]} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="py-3.5 px-4 font-semibold text-white">{row[0]}</td>
+                      <td className="py-3.5 px-4 text-zinc-300">{row[1]}</td>
+                      <td className="py-3.5 px-4 text-emerald-300 font-medium">{row[2]}</td>
+                      <td className="py-3.5 px-4 font-mono text-[11px] text-[#C4B5FD]">{row[3]}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Alternating Block 2: Dark Studio MacBook Pro Mockup + List */}
-      <section className="py-24 border-t border-white/[0.06]">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          <div className="lg:col-span-6 order-2 lg:order-1">
-            <div className="rounded-2xl overflow-hidden border border-white/[0.08] bg-[#060609]">
-              <img
-                src="/images/laptop-mockup.png"
-                alt="FLOWIK CRM Dark Studio Interface"
-                className="w-full h-auto object-cover"
-              />
-            </div>
+      {/* Impacto nas Empresas */}
+      <section className="py-20 border-t border-white/[0.06]">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 text-center">
+          <h2 className="text-2xl sm:text-4xl font-semibold text-white tracking-[-0.025em]">
+            {copy.impactTitle}
+          </h2>
+          <div className="mt-10 grid grid-cols-2 lg:grid-cols-4 gap-5">
+            {copy.impactItems.map((it, idx) => (
+              <motion.div
+                key={it.label}
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: idx * 0.06, duration: 0.35 }}
+                className="rounded-2xl border border-white/[0.08] bg-[#0B0B10] p-5 text-left"
+              >
+                <p className="text-2xl sm:text-3xl font-semibold text-white tabular-nums">
+                  {it.value}
+                </p>
+                <p className="mt-1.5 text-xs text-zinc-400 leading-snug">{it.label}</p>
+              </motion.div>
+            ))}
           </div>
-
-          <div className="lg:col-span-6 order-1 lg:order-2 space-y-6">
-            <div>
-              <h2 className="text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-white">
-                {copy.block2Title}
-              </h2>
-              <p className="mt-2.5 text-sm text-zinc-400">{copy.block2Sub}</p>
-            </div>
-            <div className="border-t border-white/[0.08]">
-              {copy.block2Items.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <div
-                    key={item.label}
-                    className="flex items-center gap-3 py-3.5 border-b border-white/[0.08] text-xs sm:text-sm text-zinc-300"
-                  >
-                    <Icon className="w-4 h-4 text-zinc-400 shrink-0" />
-                    <span>{item.label}</span>
-                  </div>
-                );
-              })}
-            </div>
+          <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <Link
+              href="/pricing"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-white hover:bg-zinc-200 px-6 py-2.5 text-xs sm:text-sm font-semibold text-[#09090B] transition-colors"
+            >
+              <span>{copy.heroPrimaryCta}</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              href="/ai"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg border border-white/[0.14] bg-white/[0.04] hover:bg-white/[0.09] px-6 py-2.5 text-xs sm:text-sm font-medium text-white transition-colors"
+            >
+              <Sparkles className="w-4 h-4 text-[#A78BFA]" />
+              <span>{locale === "pt-BR" ? "Conhecer a IA no CRM" : locale === "es" ? "Ver la IA en el CRM" : "Explore AI in CRM"}</span>
+            </Link>
           </div>
         </div>
       </section>

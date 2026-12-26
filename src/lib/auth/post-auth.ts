@@ -173,9 +173,17 @@ export async function resolvePostAuthRoute(params: {
   user: Pick<User, "id" | "email" | "user_metadata">;
   redirectParam?: string | null;
   planParam?: string | null;
+  billingParam?: string | null;
+  modeParam?: string | null;
 }): Promise<PostAuthResolution> {
-  const { supabase, admin, user, redirectParam, planParam } = params;
+  const { supabase, admin, user, redirectParam, planParam, billingParam, modeParam } = params;
   const safeRedirect = getSafeRedirectPath(redirectParam);
+  const safeBilling =
+    billingParam === "monthly" || billingParam === "annual" || billingParam === "biennial"
+      ? billingParam
+      : "annual";
+  const isDirectCheckout =
+    typeof modeParam === "string" && modeParam.trim().toLowerCase() === "direct";
 
   const { organizationId, tenantId } = await ensureUserWorkspaceAndTrial({
     supabase,
@@ -214,6 +222,20 @@ export async function resolvePostAuthRoute(params: {
       tenantId,
       isSuperAdmin: true,
       onboardingCompleted: true,
+      onboardingStep,
+    };
+  }
+
+  // Explicit direct purchase (skip 3-day trial wait) -> jump straight to Billing autocheckout
+  if (isDirectCheckout && isValidPlanSlug(planParam)) {
+    return {
+      nextPath: `/crm/configuracoes?tab=billing&checkout_plan=${encodeURIComponent(
+        planParam
+      )}&billing=${encodeURIComponent(safeBilling)}&autocheckout=1`,
+      organizationId,
+      tenantId,
+      isSuperAdmin: false,
+      onboardingCompleted,
       onboardingStep,
     };
   }

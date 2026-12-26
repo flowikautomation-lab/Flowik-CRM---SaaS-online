@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
@@ -210,6 +210,8 @@ export function ConfiguracoesPage() {
   const [plans, setPlans] = useState<BillingPlanItem[]>([])
   const [billingInterval, setBillingInterval] = useState<BillingInterval>('annual')
   const [checkoutPlan, setCheckoutPlan] = useState<string | null>(null)
+  const autoCheckoutTriggeredRef = useRef(false)
+  const [autoCheckoutBanner, setAutoCheckoutBanner] = useState(false)
 
   useEffect(() => {
     setTab(initialTab)
@@ -460,47 +462,81 @@ export function ConfiguracoesPage() {
     }
   }
 
-  const handleCheckoutPlan = async (planSlugTarget: string) => {
-    if (!currentTenant || !canManageWorkspace) return
-    setCheckoutPlan(planSlugTarget)
-    try {
-      const normalizedCurrency = (locPrefs.currency || 'BRL').toLowerCase()
-      const cleanSlug = planSlugTarget.trim().toLowerCase()
-      const normalizedPlanSlug =
-        cleanSlug === 'start'
-          ? 'starter'
-          : cleanSlug === 'pro'
-          ? 'professional'
-          : cleanSlug
-      const res = await fetch('/api/billing/checkout', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(currentTenant.organization_id
-            ? { 'x-organization-id': currentTenant.organization_id }
-            : {}),
-        },
-        body: JSON.stringify({
-          planSlug: normalizedPlanSlug,
-          billingInterval,
-          currency: normalizedCurrency,
-        }),
-      })
-      const data = (await res.json().catch(() => ({}))) as {
-        checkoutUrl?: string
-        error?: string
+  const handleCheckoutPlan = useCallback(
+    async (planSlugTarget: string, intervalOverride?: BillingInterval) => {
+      if (!currentTenant || !canManageWorkspace) return
+      const effectiveInterval = intervalOverride || billingInterval
+      setCheckoutPlan(planSlugTarget)
+      try {
+        const normalizedCurrency = (locPrefs.currency || 'BRL').toLowerCase()
+        const cleanSlug = planSlugTarget.trim().toLowerCase()
+        const normalizedPlanSlug =
+          cleanSlug === 'start'
+            ? 'starter'
+            : cleanSlug === 'pro'
+            ? 'professional'
+            : cleanSlug
+        const res = await fetch('/api/billing/checkout', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(currentTenant.organization_id
+              ? { 'x-organization-id': currentTenant.organization_id }
+              : {}),
+          },
+          body: JSON.stringify({
+            planSlug: normalizedPlanSlug,
+            billingInterval: effectiveInterval,
+            currency: normalizedCurrency,
+          }),
+        })
+        const data = (await res.json().catch(() => ({}))) as {
+          checkoutUrl?: string
+          error?: string
+        }
+        if (!res.ok || !data.checkoutUrl) {
+          throw new Error(data.error || 'Erro ao iniciar checkout da Stripe.')
+        }
+        window.location.assign(data.checkoutUrl)
+      } catch (err) {
+        setAutoCheckoutBanner(false)
+        toast.error(err instanceof Error ? err.message : 'Erro ao iniciar checkout.')
+      } finally {
+        setCheckoutPlan(null)
       }
-      if (!res.ok || !data.checkoutUrl) {
-        throw new Error(data.error || 'Erro ao iniciar checkout da Stripe.')
-      }
-      window.location.assign(data.checkoutUrl)
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Erro ao iniciar checkout.')
-    } finally {
-      setCheckoutPlan(null)
+    },
+    [billingInterval, canManageWorkspace, currentTenant, locPrefs.currency]
+  )
+
+  useEffect(() => {
+    const requestedPlan = searchParams.get('checkout_plan')
+    const shouldAuto = searchParams.get('autocheckout') === '1'
+    if (
+      !requestedPlan ||
+      !shouldAuto ||
+      loading ||
+      !currentTenant ||
+      !canManageWorkspace ||
+      autoCheckoutTriggeredRef.current
+    ) {
+      return
     }
-  }
+    const rawBilling = searchParams.get('billing')
+    const safeBilling: BillingInterval =
+      rawBilling === 'monthly' || rawBilling === 'annual' || rawBilling === 'biennial'
+        ? rawBilling
+        : 'annual'
+    autoCheckoutTriggeredRef.current = true
+    setBillingInterval(safeBilling)
+    setAutoCheckoutBanner(true)
+    const nextParams = new URLSearchParams(searchParams)
+    nextParams.delete('autocheckout')
+    nextParams.delete('checkout_plan')
+    nextParams.delete('billing')
+    setSearchParams(nextParams, { replace: true })
+    void handleCheckoutPlan(requestedPlan, safeBilling)
+  }, [canManageWorkspace, currentTenant, handleCheckoutPlan, loading, searchParams, setSearchParams])
 
   const handleOpenBillingPortal = async () => {
     setOpeningPortal(true)
@@ -555,6 +591,13 @@ export function ConfiguracoesPage() {
           </FintechButton>
         }
       />
+
+      {autoCheckoutBanner && (
+        <div className="rounded-xl border border-[#2563EB]/30 bg-[#2563EB]/10 px-4 py-3 text-[13px] text-[var(--crm-text)] flex items-center gap-2.5">
+          <CreditCard className="w-4 h-4 text-[#2563EB] shrink-0 animate-pulse" />
+          <span>Redirecionando você para o pagamento seguro da Stripe...</span>
+        </div>
+      )}
 
       <UnderlineTabs<SettingsTab>
         activeId={tab}

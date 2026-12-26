@@ -23,21 +23,21 @@ export function TestimonialsSection() {
       ? {
           title: "Construído para times, amado por líderes comerciais",
           subtitle:
-            "Veja como operações B2B, agências e clínicas unificam WhatsApp, Voz IA e pipeline no FLOWIK.",
+            "Veja como operações B2B, agências e clínicas unificam WhatsApp, Instagram, Facebook e pipeline no FLOWIK.",
           videoAuthor: "Rafael Mendes",
-          videoRole: "Founder • Northstar Ops",
+          videoRole: "Founder • Nexa Comercial",
           modalTitle: "Tour da Plataforma FLOWIK CRM",
           modalBody:
-            "Inbox Omnichannel, qualificação automática com IA em segundos, agentes de voz Vapi e isolamento multi-tenant PostgreSQL RLS em uma única interface.",
+            "Inbox Multicanal, qualificação automática com IA em segundos, follow-up 24h/48h, agendamento no Google Calendar, Flowy AI e isolamento multi-tenant PostgreSQL RLS em uma única interface.",
           modalCta: "Explorar recursos",
           cards: [
             {
-              company: "Northstar",
+              company: "Nexa Comercial",
               quote:
-                "Unificar WhatsApp, Instagram e formulários em um único pipeline reduziu nossa triagem manual de horas para segundos. O time comercial só foca em fechar.",
-              author: "Elena Vance",
-              role: "Head of Revenue",
-              initials: "EV",
+                "Unificar WhatsApp, Instagram, Facebook e Ofertas Meta Ads em um único pipeline reduziu nossa triagem manual de horas para segundos. O time comercial só foca em fechar.",
+              author: "Juliana Alencar",
+              role: "Head de Operações",
+              initials: "JA",
             },
             {
               company: "Andes",
@@ -50,7 +50,7 @@ export function TestimonialsSection() {
             {
               company: "Veloce",
               quote:
-                "A transcrição de Voz IA com resumo automático direto no card elevou nossa taxa de agendamento qualificado.",
+                "O follow-up automático de 24h e 48h junto ao agendamento direto no Google Calendar elevou nossas reuniões qualificadas.",
               author: "Camila Duarte",
               role: "VP de Vendas",
               initials: "CD",
@@ -66,7 +66,7 @@ export function TestimonialsSection() {
             {
               company: "BellaVita",
               quote:
-                "Nossa equipe pede resumos do funil e follow-ups prontos direto no OS Intelligence dentro do CRM.",
+                "Nossa equipe pede resumos do funil e follow-ups prontos direto no Flowy AI dentro do CRM.",
               author: "Mariana Rocha",
               role: "Gestora de Operações",
               initials: "MR",
@@ -85,21 +85,21 @@ export function TestimonialsSection() {
       ? {
           title: "Creado para equipos, elegido por líderes de ingresos",
           subtitle:
-            "Descubre cómo equipos B2B, agencias y clínicas unifican WhatsApp, Voz IA y embudos en FLOWIK.",
+            "Descubre cómo equipos B2B, agencias y clínicas unifican WhatsApp, Instagram, Facebook y embudos en FLOWIK.",
           videoAuthor: "Rafael Mendes",
-          videoRole: "Founder • Northstar Ops",
+          videoRole: "Founder • Nexa Comercial",
           modalTitle: "Recorrido por FLOWIK CRM",
           modalBody:
-            "Bandeja omnicanal, calificación automática con IA, agentes de voz y aislamiento PostgreSQL RLS en un solo lugar.",
+            "Bandeja multicanal, calificación automática con IA, seguimiento 24h/48h, agenda en Google Calendar, Flowy AI y aislamiento PostgreSQL RLS en un solo lugar.",
           modalCta: "Explorar funciones",
           cards: [
             {
-              company: "Northstar",
+              company: "Nexa Comercial",
               quote:
-                "Unificar WhatsApp, Instagram y formularios en un solo embudo redujo nuestra triaje manual de horas a segundos.",
-              author: "Elena Vance",
-              role: "Head of Revenue",
-              initials: "EV",
+                "Unificar WhatsApp, Instagram, Facebook y Ofertas Meta Ads en un solo embudo redujo nuestro triaje manual de horas a segundos.",
+              author: "Juliana Alencar",
+              role: "Head de Operaciones",
+              initials: "JA",
             },
             {
               company: "Andes",
@@ -112,7 +112,7 @@ export function TestimonialsSection() {
             {
               company: "Veloce",
               quote:
-                "La transcripción de Voz IA con resumen automático elevó nuestras reuniones calificadas.",
+                "El follow-up automático de 24h y 48h junto con la agenda en Google Calendar elevó nuestras reuniones calificadas.",
               author: "Camila Duarte",
               role: "VP de Ventas",
               initials: "CD",
@@ -128,7 +128,7 @@ export function TestimonialsSection() {
             {
               company: "BellaVita",
               quote:
-                "Nuestro equipo solicita resúmenes de embudo y follow-ups listos dentro de OS Intelligence.",
+                "Nuestro equipo solicita resúmenes de embudo y follow-ups listos dentro de Flowy AI.",
               author: "Mariana Rocha",
               role: "Gerente de Operaciones",
               initials: "MR",
@@ -146,21 +146,21 @@ export function TestimonialsSection() {
       : {
           title: "Built for creators, loved by revenue teams",
           subtitle:
-            "How modern B2B teams, agencies, and service operations unify WhatsApp, AI Voice, and structured pipelines.",
+            "How modern B2B teams, agencies, and service operations unify WhatsApp, Instagram, Facebook, and structured pipelines.",
           videoAuthor: "Rafael Mendes",
-          videoRole: "Founder • Northstar Ops",
+          videoRole: "Founder • Nexa Comercial",
           modalTitle: "FLOWIK CRM Platform Tour",
           modalBody:
-            "Unified omnichannel Inbox, sub-5-second AI lead scoring, autonomous Vapi Voice agents, and strict PostgreSQL RLS tenant isolation.",
+            "Unified multichannel Inbox, sub-5-second AI lead qualification, automated 24h/48h follow-ups, Google Calendar booking, Flowy AI, and strict PostgreSQL RLS tenant isolation.",
           modalCta: "Explore features",
           cards: [
             {
-              company: "Northstar",
+              company: "Nexa Comercial",
               quote:
-                "Consolidating WhatsApp, Instagram, and inbound forms cut manual lead triage from hours to seconds. Our sales reps focus strictly on closing qualified opportunities.",
-              author: "Elena Vance",
-              role: "Head of Revenue",
-              initials: "EV",
+                "Consolidating WhatsApp, Instagram, Facebook, and Meta Ads offers cut manual lead triage from hours to seconds. Our sales reps focus strictly on closing qualified opportunities.",
+              author: "Juliana Alencar",
+              role: "Head of Operations",
+              initials: "JA",
             },
             {
               company: "Andes",
@@ -173,7 +173,7 @@ export function TestimonialsSection() {
             {
               company: "Veloce",
               quote:
-                "Automated voice call summaries and seamless handoffs to human AEs dramatically improved qualified bookings.",
+                "Automated 24h/48h follow-ups and direct Google Calendar scheduling dramatically improved qualified bookings.",
               author: "Camila Duarte",
               role: "VP of Sales",
               initials: "CD",
@@ -189,7 +189,7 @@ export function TestimonialsSection() {
             {
               company: "BellaVita",
               quote:
-                "Our team asks for pipeline summaries and tailored WhatsApp follow-ups directly inside OS Intelligence.",
+                "Our team asks for pipeline summaries and tailored WhatsApp follow-ups directly inside Flowy AI.",
               author: "Mariana Rocha",
               role: "Operations Lead",
               initials: "MR",
