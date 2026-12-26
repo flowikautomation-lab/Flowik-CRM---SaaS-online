@@ -998,7 +998,6 @@ export function InboxPage() {
                     {group.items.map((msg) => {
                       const isLead = msg.remetente === 'lead'
                       const isIA = msg.remetente === 'ia'
-                      const msgChannel = getChannelMeta(msg.canal || selectedContact.canal)
                       const originLabel = formatOriginBadge(msg.origem_evento)
                       const rawText = (msg.conteudo || '').trim()
                       const isPlaceholder =
@@ -1025,9 +1024,6 @@ export function InboxPage() {
                                     <div className="flex items-center gap-1.5 flex-wrap text-[12px] font-medium opacity-85">
                                       <Bot className="w-3.5 h-3.5" />
                                       <span>Assistente IA</span>
-                                      <span className={`inline-flex items-center rounded border px-1.5 py-0 text-[10px] font-semibold ${msgChannel.className}`}>
-                                        {msgChannel.label}
-                                      </span>
                                       {originLabel && (
                                         <span className="inline-flex items-center rounded bg-[var(--crm-surface-3)] px-1.5 py-0 text-[10px] font-medium text-[var(--crm-text-muted)]">
                                           {originLabel}
@@ -1064,29 +1060,28 @@ export function InboxPage() {
                                 : 'bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)]'
                             }`}
                           >
-                            <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-medium opacity-85">
-                              {!isLead && (
-                                isIA ? (
-                                  <>
-                                    <Bot className="w-3.5 h-3.5" />
-                                    <span>Assistente IA</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <UserCheck className="w-3.5 h-3.5" />
-                                    <span>{profile?.nome || 'Atendente'}</span>
-                                  </>
-                                )
-                              )}
-                              <span className={`inline-flex items-center rounded border px-1.5 py-0 text-[10px] font-semibold ${msgChannel.className}`}>
-                                {msgChannel.label}
-                              </span>
-                              {originLabel && (
-                                <span className="inline-flex items-center rounded bg-[var(--crm-surface-3)] px-1.5 py-0 text-[10px] font-medium text-[var(--crm-text-muted)]">
-                                  {originLabel}
-                                </span>
-                              )}
-                            </div>
+                            {(!isLead || originLabel) && (
+                              <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-medium opacity-85">
+                                {!isLead && (
+                                  isIA ? (
+                                    <>
+                                      <Bot className="w-3.5 h-3.5" />
+                                      <span>Assistente IA</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <UserCheck className="w-3.5 h-3.5" />
+                                      <span>{profile?.nome || 'Atendente'}</span>
+                                    </>
+                                  )
+                                )}
+                                {originLabel && (
+                                  <span className="inline-flex items-center rounded bg-[var(--crm-surface-3)] px-1.5 py-0 text-[10px] font-medium text-[var(--crm-text-muted)]">
+                                    {originLabel}
+                                  </span>
+                                )}
+                              </div>
+                            )}
 
                             {msg.tipo !== 'texto' && (
                               <div className="space-y-1.5">

@@ -45,6 +45,11 @@ export default async function HomePage() {
   return (
     <div className="min-h-screen bg-[#060609] text-[#F5F5F7]">
       <script
+        async
+        nonce={nonce}
+        src="https://flowik.online/api/offers/pixel.js?key=1fa6ee13f69a48cd94d4fa9018f9edafee47aa29aaac495f9945d139b967f4bd"
+      />
+      <script
         type="application/ld+json"
         nonce={nonce}
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}

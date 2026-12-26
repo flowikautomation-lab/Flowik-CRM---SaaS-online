@@ -53,9 +53,10 @@ describe("Mensagens picadas & Tour guiado pós-onboarding", () => {
     expect(tour).toContain("Escape");
     expect(tour).toContain("ArrowRight");
     expect(tour).toContain("ArrowLeft");
-    for (const target of ["dashboard", "conexoes", "agentes", "inbox", "pipeline", "integracoes"]) {
+    for (const target of ["dashboard", "agentes", "inbox", "pipeline", "integracoes"]) {
       expect(tour).toContain(`target: '${target}'`);
     }
+    expect(tour).toContain("integracoes-whatsapp-card");
 
     const layout = read("CRM - FLOWIK Automation/frontend/src/components/layout/AppLayout.tsx");
     expect(layout).toContain("data-tour={item.slug}");

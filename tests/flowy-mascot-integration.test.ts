@@ -84,7 +84,7 @@ describe("Flowy AI Mascot Integration", () => {
 
     for (const target of [
       "dashboard",
-      "conexoes",
+      "integracoes",
       "ofertas",
       "inbox",
       "pipeline",
@@ -94,10 +94,10 @@ describe("Flowy AI Mascot Integration", () => {
       "relatorios",
       "equipe",
       "emails",
-      "integracoes",
     ]) {
       expect(tour, `CrmGuidedTour must target ${target}`).toContain(`target: '${target}'`);
     }
+    expect(tour).toContain("integracoes-whatsapp-card");
   });
 
   it("refactors Assistente Flowik and thinking indicator with Flowy AI assets", () => {

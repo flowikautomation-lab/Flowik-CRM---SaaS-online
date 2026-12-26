@@ -33,17 +33,27 @@ export default async function OnboardingPage({
 
   try {
     const ctx = await resolveServerOnboardingContext(false);
-    const [snapshot, profileRes] = await Promise.all([
+    const [snapshot, profileRes, subRes] = await Promise.all([
       buildOnboardingSnapshot(ctx),
       ctx.admin
         .from("profiles")
         .select("is_super_admin")
         .eq("id", ctx.userId)
         .maybeSingle(),
+      ctx.admin
+        .from("subscriptions")
+        .select("status")
+        .eq("organization_id", ctx.workspaceId)
+        .maybeSingle(),
     ]);
 
     const isSuperAdmin = Boolean(profileRes.data?.is_super_admin);
-    if ((isSuperAdmin && !allowSuperAdminPreview) || snapshot.onboardingCompleted) {
+    const hasActivePaidPlan = subRes.data?.status === "active";
+    if (
+      (isSuperAdmin && !allowSuperAdminPreview) ||
+      snapshot.onboardingCompleted ||
+      (hasActivePaidPlan && !allowSuperAdminPreview)
+    ) {
       redirect("/crm/dashboard");
     }
 

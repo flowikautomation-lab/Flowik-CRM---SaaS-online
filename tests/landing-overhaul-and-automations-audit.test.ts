@@ -155,6 +155,44 @@ describe("Landing, Pricing, AI CRM & Features Overhaul", () => {
     expect(fs.existsSync(path.resolve("public/images/login-backdrop-3.png"))).toBe(true);
   });
 
+  it("prevents post-checkout reload loop, skips onboarding for paid plans, removes inbox bubble channel badges, moves Conexoes to Integrations modal, and wires landing pixel", () => {
+    const tenantCtx = read("CRM - FLOWIK Automation/frontend/src/contexts/TenantContext.tsx");
+    expect(tenantCtx).toContain("silent?: boolean");
+    expect(tenantCtx).toContain("fetchTenants({ silent: opts?.silent ?? true })");
+
+    const activePage = read("CRM - FLOWIK Automation/frontend/src/pages/AssinaturaAtivaPage.tsx");
+    expect(activePage).toContain("flowik:confirmed-tx:");
+    expect(activePage).toContain("replaceState");
+
+    const app = read("CRM - FLOWIK Automation/frontend/src/App.tsx");
+    expect(app).toContain("hasActivePaidPlan");
+    expect(app).toContain('path="/conexoes" element={<Navigate to="/integracoes?open=whatsapp"');
+
+    const onboarding = read("src/app/onboarding/page.tsx");
+    expect(onboarding).toContain("hasActivePaidPlan");
+
+    const inbox = read("CRM - FLOWIK Automation/frontend/src/pages/InboxPage.tsx");
+    expect(inbox).not.toContain("msgChannel.className");
+
+    const nav = read("CRM - FLOWIK Automation/frontend/src/config/navigation.ts");
+    expect(nav).not.toContain("crmPath: '/conexoes'");
+
+    const integracoes = read("CRM - FLOWIK Automation/frontend/src/pages/IntegracoesPage.tsx");
+    expect(integracoes).toContain("WhatsAppConnectionsModal");
+    expect(integracoes).toContain("integracoes-whatsapp-card");
+
+    const pixelUrl =
+      "https://flowik.online/api/offers/pixel.js?key=1fa6ee13f69a48cd94d4fa9018f9edafee47aa29aaac495f9945d139b967f4bd";
+    for (const rel of [
+      "src/app/page.tsx",
+      "src/app/pricing/page.tsx",
+      "src/app/features/page.tsx",
+      "src/app/ai/page.tsx",
+    ]) {
+      expect(read(rel), `${rel} should include the exact offer pixel script`).toContain(pixelUrl);
+    }
+  });
+
   it("AiCrmPageView showcases Flowy mascot, lead cooling speed data, Framer Motion, and strictly avoids conversion terminology", () => {
     const ai = read("src/components/landing/AiCrmPageView.tsx");
     expect(ai).toContain("framer-motion");

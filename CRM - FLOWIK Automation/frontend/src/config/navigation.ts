@@ -175,14 +175,6 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
 
   // OUTROS
   {
-    slug: 'conexoes',
-    label: 'Conexões',
-    crmPath: '/conexoes',
-    nextPath: '/crm/conexoes',
-    icon: 'Radio',
-    group: 'OUTROS',
-  },
-  {
     slug: 'integracoes',
     label: 'Integrações',
     crmPath: '/integracoes',
@@ -247,11 +239,13 @@ export const NAVIGATION_GROUPS: NavigationGroup[] = GROUP_ORDER.map((groupId) =>
 const ROUTE_TITLE_ALIASES: Record<string, string> = {
   '/contatos': 'Leads',
   '/usuario': 'Meu perfil',
+  '/conexoes': 'Integrações',
 }
 
 const ROUTE_SLUG_ALIASES: Record<string, string> = {
   '/contatos': 'leads',
   '/usuario': 'usuario',
+  '/conexoes': 'integracoes',
 }
 
 /**

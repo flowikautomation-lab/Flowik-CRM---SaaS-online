@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useAccess } from '@/contexts/AccessContext'
 import { supabase } from '@/lib/supabase'
-import { WhatsAppQrModal } from '@/components/integrations/WhatsAppQrModal'
+import { WhatsAppConnectionsModal } from '@/components/integrations/WhatsAppConnectionsModal'
 import { ExtensionsSection } from '@/components/integrations/ExtensionsSection'
 import { GoogleBusinessPanel } from '@/components/integrations/GoogleBusinessPanel'
 import { CustomEmailPanel } from '@/components/integrations/CustomEmailPanel'
@@ -590,6 +590,16 @@ export function IntegracoesPage() {
   const [gbpPanelOpen, setGbpPanelOpen] = useState(false)
   const [emailPanelOpen, setEmailPanelOpen] = useState(false)
 
+  // Auto-open WhatsApp Connections modal when redirected from legacy /conexoes or deep link
+  useEffect(() => {
+    if (searchParams.get('open') === 'whatsapp') {
+      setWhatsappModalOpen(true)
+      const next = new URLSearchParams(searchParams)
+      next.delete('open')
+      setSearchParams(next, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
+
   useEffect(() => {
     const prefs = (currentTenant?.crm_preferences || {}) as Record<string, unknown>
     if (Array.isArray(prefs.integration_waitlist)) {
@@ -918,22 +928,6 @@ export function IntegracoesPage() {
     setSelectedChannel(initialChannel)
     setTestResult(null)
     const dto = serverChannels.get(initialChannel)
-    const initialDraft: Record<string, string> = {}
-    if (dto?.publicConfig) {
-      for (const [k, v] of Object.entries(dto.publicConfig)) {
-        if (typeof v === 'string') initialDraft[k] = v
-      }
-    }
-    setDraftConfig(initialDraft)
-  }
-
-  const openStaffMetaModal = () => {
-    const waApp = CATALOG_APPS.find((a) => a.id === 'whatsapp')
-    if (!waApp) return
-    setActiveApp(waApp)
-    setSelectedChannel('whatsapp_meta')
-    setTestResult(null)
-    const dto = serverChannels.get('whatsapp_meta')
     const initialDraft: Record<string, string> = {}
     if (dto?.publicConfig) {
       for (const [k, v] of Object.entries(dto.publicConfig)) {
@@ -1387,10 +1381,15 @@ export function IntegracoesPage() {
             const state = getAppState(app)
             const isWaitlisted = waitlist.includes(app.id)
 
-            return (
+            const isWhatsappCard = app.id === 'whatsapp'
+            const cardEl = (
               <FintechCard
-                key={app.id}
-                className="flex flex-col justify-between gap-5 min-h-[208px]"
+                key={isWhatsappCard ? undefined : app.id}
+                className={`flex flex-col justify-between gap-5 min-h-[208px] h-full ${
+                  isWhatsappCard && state.isAllowed
+                    ? 'hover:border-[var(--crm-border-strong)] transition-colors'
+                    : ''
+                }`}
               >
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-2">
@@ -1400,10 +1399,11 @@ export function IntegracoesPage() {
                     >
                       <Icon className="w-5 h-5 stroke-[2]" />
                     </div>
-                    <a
+                      <a
                       href={app.docsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
                       title={`Documentação de ${app.name}`}
                       aria-label={`Documentação de ${app.name}`}
                       className="p-1 rounded-md text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] transition-colors"
@@ -1442,7 +1442,12 @@ export function IntegracoesPage() {
                 </div>
 
                 {/* Bottom Action Row matching Figma */}
-                <div className="flex items-center justify-between gap-2">
+                <div
+                  className="flex items-center justify-between gap-2"
+                  onClick={(e) => {
+                    if (isWhatsappCard) e.stopPropagation()
+                  }}
+                >
                   {app.availability === 'coming_soon' ? (
                     <>
                       <button
@@ -1523,6 +1528,31 @@ export function IntegracoesPage() {
                 </div>
               </FintechCard>
             )
+            if (isWhatsappCard) {
+              return (
+                <div
+                  key={app.id}
+                  data-tour-focus="integracoes-whatsapp-card"
+                  onClick={state.isAllowed ? () => setWhatsappModalOpen(true) : undefined}
+                  role={state.isAllowed ? 'button' : undefined}
+                  tabIndex={state.isAllowed ? 0 : undefined}
+                  onKeyDown={
+                    state.isAllowed
+                      ? (e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            setWhatsappModalOpen(true)
+                          }
+                        }
+                      : undefined
+                  }
+                  className={state.isAllowed ? 'cursor-pointer h-full' : 'h-full'}
+                >
+                  {cardEl}
+                </div>
+              )
+            }
+            return cardEl
           })}
         </div>
       )}
@@ -1912,18 +1942,12 @@ export function IntegracoesPage() {
       {/* Private Flowik Extensions (visible exclusively to super-admin) */}
       {profile?.is_super_admin ? <ExtensionsSection /> : null}
 
-      <WhatsAppQrModal
+      <WhatsAppConnectionsModal
         open={whatsappModalOpen}
         onClose={() => setWhatsappModalOpen(false)}
-        canManage={canManage}
-        workspaceId={currentTenant?.organization_id ?? null}
-        tenantId={currentTenant?.id ?? null}
-        isStaff={Boolean(profile?.is_super_admin)}
-        onStatusChanged={(connected) => {
-          setWhatsappConnected(connected)
+        onChanged={() => {
           void loadIntegrations({ silent: true })
         }}
-        onOpenStaffMetaApi={openStaffMetaModal}
       />
 
       {/* Google Business Profile Panel */}

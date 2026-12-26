@@ -94,7 +94,7 @@ function ConexoesSkeleton() {
   )
 }
 
-export function ConexoesPage() {
+export function ConexoesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { profile } = useAuth()
   const { currentTenant, canManageWorkspace } = useTenant()
   const isManager = Boolean(profile?.is_super_admin || canManageWorkspace)
@@ -400,12 +400,13 @@ export function ConexoesPage() {
   // Restricted member view: show ONLY phone number and device name delegated to this member
   if (!isManager) {
     return (
-      <div className="p-5 sm:p-7 max-w-[1040px] mx-auto space-y-6">
-        <PageHeader
-          title="Conexões"
-          subtitle="Aparelhos e números de WhatsApp delegados a você"
-          actions={
-            planLimit && activeSessions.length < planLimit.maxNumbers ? (
+      <div className={embedded ? 'space-y-5' : 'p-5 sm:p-7 max-w-[1040px] mx-auto space-y-6'}>
+        {embedded ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[13px] text-[var(--crm-text-muted)]">
+              Aparelhos e números de WhatsApp delegados a você
+            </p>
+            {planLimit && activeSessions.length < planLimit.maxNumbers && (
               <FintechButton
                 variant="contrast"
                 onClick={() => {
@@ -416,9 +417,28 @@ export function ConexoesPage() {
                 <QrCode className="w-4 h-4" />
                 <span>Conectar meu WhatsApp</span>
               </FintechButton>
-            ) : undefined
-          }
-        />
+            )}
+          </div>
+        ) : (
+          <PageHeader
+            title="Conexões"
+            subtitle="Aparelhos e números de WhatsApp delegados a você"
+            actions={
+              planLimit && activeSessions.length < planLimit.maxNumbers ? (
+                <FintechButton
+                  variant="contrast"
+                  onClick={() => {
+                    setQrForceNew(true)
+                    setQrModalOpen(true)
+                  }}
+                >
+                  <QrCode className="w-4 h-4" />
+                  <span>Conectar meu WhatsApp</span>
+                </FintechButton>
+              ) : undefined
+            }
+          />
+        )}
 
         {loadError ? (
           <FintechCard className="p-6 text-center text-[13px] text-[var(--crm-danger-text)]">
@@ -474,35 +494,60 @@ export function ConexoesPage() {
   }
 
   return (
-    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
-      <PageHeader
-        title="Conexões"
-        subtitle="Conecte o canal WhatsApp via QR Code, nomeie aparelhos e roteie para equipes"
-        actions={
-          <>
-            <FintechButton variant="secondary" onClick={() => setShowApiForm((v) => !v)}>
-              <Plug className="w-4 h-4" />
-              <span>{showApiForm ? 'Fechar formulário' : 'Conectar API própria'}</span>
-            </FintechButton>
-            <FintechButton
-              variant="contrast"
-              onClick={() => {
-                setQrForceNew(Boolean(planLimit && activeSessions.length > 0 && activeSessions.length < planLimit.maxNumbers))
-                setQrModalOpen(true)
-              }}
-            >
-              <QrCode className="w-4 h-4" />
-              <span>
-                {planLimit && activeSessions.length > 0 && activeSessions.length < planLimit.maxNumbers
-                  ? 'Adicionar novo número'
-                  : isConnected
-                    ? 'Gerenciar conexão'
-                    : 'Gerar QR Code'}
-              </span>
-            </FintechButton>
-          </>
-        }
-      />
+    <div className={embedded ? 'space-y-6' : 'p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6'}>
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <FintechButton variant="secondary" onClick={() => setShowApiForm((v) => !v)}>
+            <Plug className="w-4 h-4" />
+            <span>{showApiForm ? 'Fechar formulário' : 'Conectar API própria'}</span>
+          </FintechButton>
+          <FintechButton
+            variant="contrast"
+            onClick={() => {
+              setQrForceNew(Boolean(planLimit && activeSessions.length > 0 && activeSessions.length < planLimit.maxNumbers))
+              setQrModalOpen(true)
+            }}
+          >
+            <QrCode className="w-4 h-4" />
+            <span>
+              {planLimit && activeSessions.length > 0 && activeSessions.length < planLimit.maxNumbers
+                ? 'Adicionar novo número'
+                : isConnected
+                  ? 'Gerenciar conexão'
+                  : 'Gerar QR Code'}
+            </span>
+          </FintechButton>
+        </div>
+      ) : (
+        <PageHeader
+          title="Conexões"
+          subtitle="Conecte o canal WhatsApp via QR Code, nomeie aparelhos e roteie para equipes"
+          actions={
+            <>
+              <FintechButton variant="secondary" onClick={() => setShowApiForm((v) => !v)}>
+                <Plug className="w-4 h-4" />
+                <span>{showApiForm ? 'Fechar formulário' : 'Conectar API própria'}</span>
+              </FintechButton>
+              <FintechButton
+                variant="contrast"
+                onClick={() => {
+                  setQrForceNew(Boolean(planLimit && activeSessions.length > 0 && activeSessions.length < planLimit.maxNumbers))
+                  setQrModalOpen(true)
+                }}
+              >
+                <QrCode className="w-4 h-4" />
+                <span>
+                  {planLimit && activeSessions.length > 0 && activeSessions.length < planLimit.maxNumbers
+                    ? 'Adicionar novo número'
+                    : isConnected
+                      ? 'Gerenciar conexão'
+                      : 'Gerar QR Code'}
+                </span>
+              </FintechButton>
+            </>
+          }
+        />
+      )}
 
       {/* Seção 1: Canal WhatsApp gerenciado */}
       <section data-tour-focus="conexoes-channels" className="space-y-4">

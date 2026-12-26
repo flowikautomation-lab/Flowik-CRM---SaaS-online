@@ -34,7 +34,7 @@ interface TenantContextType {
   hasActiveSubscription: boolean
   loading: boolean
   switchTenant: (tenantId: string) => void
-  refreshTenants: () => Promise<void>
+  refreshTenants: (opts?: { silent?: boolean }) => Promise<void>
 }
 
 const TenantContext = createContext<TenantContextType | undefined>(undefined)
@@ -95,7 +95,8 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const fetchTenants = async () => {
+  const fetchTenants = async (opts?: { silent?: boolean }) => {
+    const isSilent = Boolean(opts?.silent)
     if (!user) {
       setTenants([])
       setCurrentTenant(null)
@@ -104,7 +105,9 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
       return
     }
     try {
-      setLoading(true)
+      if (!isSilent) {
+        setLoading(true)
+      }
       const [tenantsRes, memberRes] = await Promise.all([
         supabase
           .from('tenants')
@@ -170,7 +173,9 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
       setCurrentTenant(null)
       setSubscription(null)
     } finally {
-      setLoading(false)
+      if (!isSilent) {
+        setLoading(false)
+      }
     }
   }
 
@@ -218,7 +223,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
         hasActiveSubscription,
         loading,
         switchTenant,
-        refreshTenants: fetchTenants,
+        refreshTenants: (opts?: { silent?: boolean }) => fetchTenants({ silent: opts?.silent ?? true }),
       }}
     >
       {children}

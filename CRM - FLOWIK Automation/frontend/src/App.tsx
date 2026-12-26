@@ -25,9 +25,6 @@ const ContatosPage = lazy(() =>
 const AgendaPage = lazy(() =>
   import('@/pages/AgendaPage').then((m) => ({ default: m.AgendaPage }))
 )
-const ConexoesPage = lazy(() =>
-  import('@/pages/ConexoesPage').then((m) => ({ default: m.ConexoesPage }))
-)
 const RoteadoresPage = lazy(() =>
   import('@/pages/RoteadoresPage').then((m) => ({ default: m.RoteadoresPage }))
 )
@@ -187,7 +184,7 @@ function RedirectToNextOnboarding() {
 
 function RequireOnboarding({ children }: { children: React.ReactNode }) {
   const { user, profile, loading: authLoading } = useAuth()
-  const { tenants, currentTenant, loading: tenantLoading } = useTenant()
+  const { tenants, currentTenant, subscription, loading: tenantLoading } = useTenant()
   const location = useLocation()
 
   if (authLoading || tenantLoading) {
@@ -200,8 +197,9 @@ function RequireOnboarding({ children }: { children: React.ReactNode }) {
 
   const isPostCheckoutRoute =
     location.pathname === '/assinatura-ativa' || location.pathname.startsWith('/assinatura-ativa/')
+  const hasActivePaidPlan = subscription?.status === 'active'
 
-  if (!profile?.is_super_admin && !isPostCheckoutRoute) {
+  if (!profile?.is_super_admin && !isPostCheckoutRoute && !hasActivePaidPlan) {
     const onboardingCompleted = Boolean(
       profile?.onboarding_concluido_em || currentTenant?.onboarding_completed
     )
@@ -230,10 +228,14 @@ function SuperAdminRoute({ children }: { children: React.ReactNode }) {
 
 function OnboardingRoute() {
   const { user, loading } = useAuth()
-  if (loading) {
+  const { subscription, loading: tenantLoading } = useTenant()
+  if (loading || tenantLoading) {
     return <ShellSkeleton />
   }
   if (!user) return <RedirectToLandingLogin />
+  if (subscription?.status === 'active') {
+    return <Navigate to="/dashboard" replace />
+  }
   return <RedirectToNextOnboarding />
 }
 
@@ -296,7 +298,7 @@ export function App() {
                     <Route path="/automacoes-sociais" element={<RequirePage slug="automacoes-sociais"><AutomacoesSociaisPage /></RequirePage>} />
                     <Route path="/horarios" element={<Navigate to="/roteadores" replace />} />
                     <Route path="/activities" element={<RequirePage slug="activities"><ActivitiesPage /></RequirePage>} />
-                    <Route path="/conexoes" element={<RequirePage slug="conexoes"><ConexoesPage /></RequirePage>} />
+                    <Route path="/conexoes" element={<Navigate to="/integracoes?open=whatsapp" replace />} />
                     <Route path="/produtos" element={<Navigate to="/roteadores?tab=produtos" replace />} />
                     <Route path="/roteadores" element={<RequirePage slug="agentes"><RoteadoresPage /></RequirePage>} />
                     <Route path="/equipe" element={<RequirePage slug="equipe"><EquipePage /></RequirePage>} />

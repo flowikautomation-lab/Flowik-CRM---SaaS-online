@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { useAccess } from '@/contexts/AccessContext'
+import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
 
 interface UnlockedModule {
@@ -139,12 +140,22 @@ export function AssinaturaAtivaPage() {
   const [searchParams] = useSearchParams()
   const reduceMotion = useReducedMotion()
   const { access, refetchAccess } = useAccess()
+  const { refreshProfile } = useAuth()
   const { refreshTenants } = useTenant()
 
   const sessionId = searchParams.get('session_id')
   const subscriptionId = searchParams.get('subscription_id')
   const planHint = searchParams.get('plan')
-  const [confirming, setConfirming] = useState(Boolean(sessionId || subscriptionId))
+  const txKey = subscriptionId || sessionId || ''
+  const confirmStartedRef = useRef(false)
+  const [confirming, setConfirming] = useState(() => {
+    if (!txKey) return false
+    try {
+      return window.sessionStorage.getItem(`flowik:confirmed-tx:${txKey}`) !== '1'
+    } catch {
+      return true
+    }
+  })
   const [confirmError, setConfirmError] = useState<string | null>(null)
   const [confirmedPlanName, setConfirmedPlanName] = useState<string | null>(
     planHint ? PLAN_NAMES[planHint.toLowerCase()] || null : null
@@ -153,9 +164,34 @@ export function AssinaturaAtivaPage() {
 
   useEffect(() => {
     let active = true
-    if (!sessionId && !subscriptionId) {
+    if (!txKey) {
       setConfirming(false)
       return
+    }
+
+    const storageKey = `flowik:confirmed-tx:${txKey}`
+    try {
+      if (window.sessionStorage.getItem(storageKey) === '1') {
+        setConfirming(false)
+        return
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    if (confirmStartedRef.current) return
+    confirmStartedRef.current = true
+
+    const stripTxFromUrl = () => {
+      try {
+        const url = new URL(window.location.href)
+        url.searchParams.delete('session_id')
+        url.searchParams.delete('subscription_id')
+        const nextSearch = url.searchParams.toString()
+        window.history.replaceState({}, '', `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}`)
+      } catch {
+        // ignore URL cleanup errors
+      }
     }
 
     const runConfirm = async () => {
@@ -165,9 +201,7 @@ export function AssinaturaAtivaPage() {
         const endpoint = subscriptionId
           ? '/api/billing/confirm-subscription'
           : '/api/billing/confirm-checkout'
-        const payload = subscriptionId
-          ? { subscriptionId }
-          : { sessionId }
+        const payload = subscriptionId ? { subscriptionId } : { sessionId }
         const res = await fetch(endpoint, {
           method: 'POST',
           credentials: 'include',
@@ -185,10 +219,22 @@ export function AssinaturaAtivaPage() {
             data.error ||
               'Recebemos seu retorno da Stripe. Se algum módulo ainda estiver bloqueado, aguarde alguns segundos e atualize a página.'
           )
-        } else if (data.planName) {
-          setConfirmedPlanName(data.planName)
+        } else {
+          try {
+            window.sessionStorage.setItem(storageKey, '1')
+          } catch {
+            // ignore storage errors
+          }
+          if (data.planName) {
+            setConfirmedPlanName(data.planName)
+          }
+          stripTxFromUrl()
         }
-        await Promise.all([refetchAccess(), refreshTenants()])
+        await Promise.all([
+          refetchAccess(),
+          refreshProfile(),
+          refreshTenants({ silent: true }),
+        ])
       } catch {
         if (active) {
           setConfirmError(
@@ -205,7 +251,7 @@ export function AssinaturaAtivaPage() {
       active = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, subscriptionId])
+  }, [txKey])
 
   const fallbackPlan = PLAN_NAMES[(access?.plano || 'professional').toLowerCase()] || 'Professional'
   const displayPlanName = confirmedPlanName || fallbackPlan

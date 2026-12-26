@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Navbar } from "@/components/landing/Navbar";
 import { AiCrmPageView } from "@/components/landing/AiCrmPageView";
 import { IntegrationsStrip } from "@/components/landing/IntegrationsStrip";
@@ -11,9 +12,15 @@ export const metadata: Metadata = {
   alternates: { canonical: "/ai" },
 };
 
-export default function AiCrmPage() {
+export default async function AiCrmPage() {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <div className="min-h-screen bg-[#060609] text-[#F5F5F7]">
+      <script
+        async
+        nonce={nonce}
+        src="https://flowik.online/api/offers/pixel.js?key=1fa6ee13f69a48cd94d4fa9018f9edafee47aa29aaac495f9945d139b967f4bd"
+      />
       <Navbar />
       <main>
         <AiCrmPageView />
