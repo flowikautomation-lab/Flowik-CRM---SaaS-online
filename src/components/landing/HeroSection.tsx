@@ -7,9 +7,7 @@ import {
   ArrowRight,
   Headphones,
   MessageSquare,
-  HeartHandshake,
   ShieldCheck,
-  TrendingUp,
   Zap,
 } from "lucide-react";
 import { useI18n } from "@/i18n/provider";
@@ -22,52 +20,37 @@ export function HeroSection() {
   const copy =
     locale === "pt-BR"
       ? {
-          pill: "CRM com Agente de IA · WhatsApp, Instagram e Facebook",
-          headlinePrefix: "Atendimento, Vendas",
-          headlineAccent: "e Pós-atendimento",
-          headlineLine2: "no piloto automático com IA.",
+          pill: "Apresentando Suporte a Modelos de IA",
+          headlineLine1: "Pare de perder leads.",
+          headlineAccent: "Venda com IA",
+          headlineLine2Tail: "24h por dia.",
           subheadline:
-            "Um CRM automatizado com Agente de IA integrado que atende, qualifica leads em segundos, fecha vendas e acompanha o pós-atendimento 24h no WhatsApp, Instagram e Facebook — tudo em um único painel.",
-          primaryCta: "Testar 3 dias grátis",
+            "Um CRM automatizado com Agente de IA integrado que atende, qualifica leads em segundos, fecha vendas e acompanha o pós-atendimento 24h no WhatsApp, Instagram e Facebook, tudo em um único painel.",
+          primaryCta: "Começar com 3 dias grátis",
           secondaryCta: "Explorar funcionalidades",
-          pillars: [
-            { icon: Headphones, label: "Atendimento 24/7" },
-            { icon: TrendingUp, label: "Vendas & Qualificação IA" },
-            { icon: HeartHandshake, label: "Pós-atendimento Automático" },
-          ],
           trustNote: "Sem código · Conexão via QR Code e Meta OAuth · Ambiente isolado multi-tenant",
         }
       : locale === "es"
       ? {
-          pill: "CRM con Agente de IA · WhatsApp, Instagram y Facebook",
-          headlinePrefix: "Atención, Ventas",
-          headlineAccent: "y Postventa",
-          headlineLine2: "en piloto automático con IA.",
+          pill: "Presentando Soporte para Modelos de IA",
+          headlineLine1: "Deja de perder leads.",
+          headlineAccent: "Vende con IA",
+          headlineLine2Tail: "las 24 horas.",
           subheadline:
-            "Un CRM automatizado con Agente de IA integrado que atiende, califica leads en segundos, impulsa tus ventas y gestiona la postventa 24/7 en WhatsApp, Instagram y Facebook desde un solo panel.",
-          primaryCta: "Probar 3 días gratis",
+            "Un CRM automatizado con Agente de IA integrado que atiende, califica leads en segundos, impulsa tus ventas y gestiona la postventa 24/7 en WhatsApp, Instagram y Facebook en un solo panel.",
+          primaryCta: "Empezar con 3 días gratis",
           secondaryCta: "Explorar funcionalidades",
-          pillars: [
-            { icon: Headphones, label: "Atención 24/7" },
-            { icon: TrendingUp, label: "Ventas y Calificación IA" },
-            { icon: HeartHandshake, label: "Postventa Automática" },
-          ],
           trustNote: "Sin código · Conexión por QR y Meta OAuth · Aislamiento multi-tenant",
         }
       : {
-          pill: "AI-Powered CRM · WhatsApp, Instagram & Facebook",
-          headlinePrefix: "Support, Sales",
-          headlineAccent: "& Post-Sale",
-          headlineLine2: "automated with multichannel AI.",
+          pill: "Introducing AI Model Support",
+          headlineLine1: "Stop losing leads.",
+          headlineAccent: "Sell with AI",
+          headlineLine2Tail: "24 hours a day.",
           subheadline:
-            "An automated CRM with an integrated AI Agent that answers, qualifies leads in seconds, drives sales, and handles post-sale follow-up 24/7 across WhatsApp, Instagram, and Facebook in one workspace.",
-          primaryCta: "Start 3-day free trial",
+            "An automated CRM with an integrated AI Agent that replies, qualifies leads in seconds, closes deals, and automates post-sale follow-up 24/7 across WhatsApp, Instagram, and Facebook in one workspace.",
+          primaryCta: "Start with 3 days free",
           secondaryCta: "Explore features",
-          pillars: [
-            { icon: Headphones, label: "24/7 Support" },
-            { icon: TrendingUp, label: "Sales & AI Qualification" },
-            { icon: HeartHandshake, label: "Automated Post-Sale" },
-          ],
           trustNote: "No code · Connect via QR Code & Meta OAuth · Multi-tenant RLS isolation",
         };
 
@@ -142,11 +125,11 @@ export function HeroSection() {
             transition={{ duration: 0.5, delay: 0.06, ease }}
             className="text-[32px] sm:text-5xl lg:text-[56px] font-semibold tracking-[-0.03em] leading-[1.1] lg:leading-[1.07] text-white"
           >
-            <span className="block">
-              <span className="text-white">{copy.headlinePrefix} </span>
-              <span className="chemicly-headline-accent">{copy.headlineAccent}</span>
+            <span className="block text-white">{copy.headlineLine1}</span>
+            <span className="block mt-1.5">
+              <span className="chemicly-headline-accent">{copy.headlineAccent}</span>{" "}
+              <span className="text-white">{copy.headlineLine2Tail}</span>
             </span>
-            <span className="block mt-1.5 text-white">{copy.headlineLine2}</span>
           </motion.h1>
 
           <motion.p
@@ -158,31 +141,10 @@ export function HeroSection() {
             {copy.subheadline}
           </motion.p>
 
-          {/* 3 Pillars Pill Strip */}
-          <motion.div
-            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: 0.2, ease }}
-            className="mt-6 flex flex-wrap items-center justify-center gap-2.5"
-          >
-            {copy.pillars.map((pillar) => {
-              const Icon = pillar.icon;
-              return (
-                <span
-                  key={pillar.label}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.10] bg-white/[0.04] px-3 py-1 text-[11px] sm:text-xs font-medium text-zinc-200"
-                >
-                  <Icon className="w-3.5 h-3.5 text-[#A78BFA]" />
-                  <span>{pillar.label}</span>
-                </span>
-              );
-            })}
-          </motion.div>
-
           <motion.div
             initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.25, ease }}
+            transition={{ duration: 0.5, delay: 0.22, ease }}
             className="mt-8 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3"
           >
             <Link

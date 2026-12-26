@@ -16,12 +16,12 @@ export const en = {
     language: "Language",
   },
   hero: {
-    badge: "AI-POWERED MULTICHANNEL CRM",
-    headlineLine1: "Support, Sales",
-    headlineLine2: "& Post-Sale with AI.",
+    badge: "INTRODUCING AI MODEL SUPPORT",
+    headlineLine1: "Stop losing leads.",
+    headlineLine2: "Sell with AI 24 hours a day.",
     subheadline:
-      "An automated CRM with an integrated AI Agent that answers, qualifies leads in seconds, drives sales, and handles 24/7 post-sale across WhatsApp, Instagram, and Facebook in one workspace.",
-    primaryCta: "Start 3-day free trial",
+      "An automated CRM with an integrated AI Agent that replies, qualifies leads in seconds, closes deals, and automates post-sale follow-up 24/7 across WhatsApp, Instagram, and Facebook in one workspace.",
+    primaryCta: "Start with 3 days free",
     secondaryCta: "Explore Features",
     billingNote: "3 days free or subscribe immediately • Instant provisioning",
     previewLabel: "Animated Flowik CRM product showcase",

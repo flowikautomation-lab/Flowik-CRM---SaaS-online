@@ -226,12 +226,12 @@ export async function resolvePostAuthRoute(params: {
     };
   }
 
-  // Explicit direct purchase (skip 3-day trial wait) -> jump straight to Billing autocheckout
+  // Explicit direct purchase -> route straight to Flowik's custom branded Stripe payment page
   if (isDirectCheckout && isValidPlanSlug(planParam)) {
     return {
-      nextPath: `/crm/configuracoes?tab=billing&checkout_plan=${encodeURIComponent(
-        planParam
-      )}&billing=${encodeURIComponent(safeBilling)}&autocheckout=1`,
+      nextPath: `/checkout?plan=${encodeURIComponent(planParam)}&billing=${encodeURIComponent(
+        safeBilling
+      )}`,
       organizationId,
       tenantId,
       isSuperAdmin: false,

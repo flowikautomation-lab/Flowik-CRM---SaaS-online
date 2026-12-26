@@ -18,12 +18,12 @@ export const es: Dictionary = {
     language: "Idioma",
   },
   hero: {
-    badge: "CRM CON AGENTE DE IA MULTICANAL",
-    headlineLine1: "Atención, Ventas",
-    headlineLine2: "y Postventa con IA.",
+    badge: "PRESENTANDO SOPORTE PARA MODELOS DE IA",
+    headlineLine1: "Deja de perder leads.",
+    headlineLine2: "Vende con IA las 24 horas.",
     subheadline:
-      "Un CRM automatizado con Agente de IA integrado que atiende, califica leads en segundos, impulsa tus ventas y acompaña la postventa 24/7 en WhatsApp, Instagram y Facebook desde un solo panel.",
-    primaryCta: "Probar 3 días gratis",
+      "Un CRM automatizado con Agente de IA integrado que atiende, califica leads en segundos, impulsa tus ventas y gestiona la postventa 24/7 en WhatsApp, Instagram y Facebook en un solo panel.",
+    primaryCta: "Empezar con 3 días gratis",
     secondaryCta: "Explorar Funcionalidades",
     billingNote: "3 días gratis o compra directa • Activación inmediata",
     previewLabel: "Demostración animada de Flowik CRM",

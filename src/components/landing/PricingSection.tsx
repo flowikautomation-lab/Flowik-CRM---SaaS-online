@@ -131,7 +131,7 @@ export function PricingSection({
       // Ignore storage errors
     }
     router.push(
-      `/register?plan=${encodeURIComponent(plan.slug)}&billing=${encodeURIComponent(billingInterval)}&mode=direct`
+      `/checkout?plan=${encodeURIComponent(plan.slug)}&billing=${encodeURIComponent(billingInterval)}`
     );
   };
 
@@ -147,13 +147,8 @@ export function PricingSection({
           selectedBadge: "Selecionado",
           upToPrefix: "até",
           whatsappLabel: "Números WhatsApp",
-          trialCtaHome: "Testar 3 dias grátis",
-          trialCtaPricing: "Começar 3 dias grátis",
-          directCta: "Comprar agora (sem teste)",
-          directHint: "Vai direto para o pagamento Stripe",
-          billedMonthly: "Cobrança mensal · 3 dias grátis ou compra direta",
-          billedAnnually: (total: string) => `3 dias grátis ou ${total}/ano (16% off)`,
-          billedBiennially: (total: string) => `3 dias grátis ou ${total} / 24 meses (20% off)`,
+          trialCta: "Começar com 3 dias grátis",
+          directCta: "Comprar agora",
         }
       : locale === "es"
       ? {
@@ -166,13 +161,8 @@ export function PricingSection({
           selectedBadge: "Seleccionado",
           upToPrefix: "hasta",
           whatsappLabel: "Números WhatsApp",
-          trialCtaHome: "Probar 3 días gratis",
-          trialCtaPricing: "Empezar 3 días gratis",
-          directCta: "Comprar ahora (sin prueba)",
-          directHint: "Va directo al pago en Stripe",
-          billedMonthly: "Mensual · 3 días gratis o compra directa",
-          billedAnnually: (total: string) => `3 días gratis o ${total}/año (16% dto)`,
-          billedBiennially: (total: string) => `3 días gratis o ${total} / 24 meses (20% dto)`,
+          trialCta: "Empezar con 3 días gratis",
+          directCta: "Comprar ahora",
         }
       : {
           annual: "Annual",
@@ -184,13 +174,8 @@ export function PricingSection({
           selectedBadge: "Selected",
           upToPrefix: "Up to",
           whatsappLabel: "WhatsApp numbers",
-          trialCtaHome: "Start 3-day free trial",
-          trialCtaPricing: "Start 3 days free",
-          directCta: "Buy now (skip trial)",
-          directHint: "Direct Stripe checkout",
-          billedMonthly: "Monthly · 3 days free or buy now",
-          billedAnnually: (total: string) => `3 days free or ${total}/yr (16% off)`,
-          billedBiennially: (total: string) => `3 days free or ${total} / 24 mo (20% off)`,
+          trialCta: "Start with 3 days free",
+          directCta: "Buy now",
         };
 
   const includedTitle =
@@ -564,22 +549,13 @@ export function PricingSection({
 
             const currency = localizedPricing?.currency ?? plan.currency ?? "USD";
             const monthlyEquivalent = localizedPricing?.monthlyEquivalent ?? plan.monthly_price;
-            const totalAmount = localizedPricing?.totalAmount ?? plan.monthly_price;
 
             const formattedMonthly = formatCurrency(monthlyEquivalent, currency, locale);
-            const formattedTotal = formatCurrency(totalAmount, currency, locale);
             const maxLeads = validSlug
               ? PLAN_PRICING_MATRIX[dbSlug].maxLeads
               : plan.limits.max_leads;
             const maxWhatsapp =
               dbSlug === "business" ? 25 : dbSlug === "professional" ? 7 : 2;
-
-            const billingSubline =
-              billingInterval === "annual" && formattedTotal
-                ? toggleCopy.billedAnnually(formattedTotal)
-                : billingInterval === "biennial" && formattedTotal
-                ? toggleCopy.billedBiennially(formattedTotal)
-                : toggleCopy.billedMonthly;
 
             const featureList = localizedPlan?.features ?? plan.features;
 
@@ -624,16 +600,11 @@ export function PricingSection({
                   {/* Price Display */}
                   <div className="mt-5 pb-5 border-b border-white/[0.08]">
                     {formattedMonthly ? (
-                      <div>
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="text-3xl sm:text-4xl font-semibold tracking-tight text-white tabular-nums">
-                            {formattedMonthly}
-                          </span>
-                          <span className="text-xs text-zinc-300">{dict.pricing.billingCycle}</span>
-                        </div>
-                        <p className="mt-1.5 text-[11px] font-mono text-zinc-400">
-                          {billingSubline}
-                        </p>
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-3xl sm:text-4xl font-semibold tracking-tight text-white tabular-nums">
+                          {formattedMonthly}
+                        </span>
+                        <span className="text-xs text-zinc-300">{dict.pricing.billingCycle}</span>
                       </div>
                     ) : (
                       <div>
@@ -701,7 +672,7 @@ export function PricingSection({
                         : "bg-white/95 hover:bg-white text-[#09090B]"
                     }`}
                   >
-                    <span>{standalone ? toggleCopy.trialCtaPricing : toggleCopy.trialCtaHome}</span>
+                    <span>{toggleCopy.trialCta}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
 
@@ -713,7 +684,6 @@ export function PricingSection({
                     <CreditCard className="w-3.5 h-3.5 text-[#A78BFA]" />
                     <span>{toggleCopy.directCta}</span>
                   </button>
-                  <p className="text-center text-[10px] text-zinc-500">{toggleCopy.directHint}</p>
                 </div>
               </motion.div>
             );

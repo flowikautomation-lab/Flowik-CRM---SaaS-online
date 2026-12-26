@@ -1185,7 +1185,20 @@ export function ConfiguracoesPage() {
                           variant={isPro ? 'primary' : 'contrast'}
                           disabled={!canManageWorkspace || isCurrent}
                           loading={checkoutPlan === plan.slug}
-                          onClick={() => void handleCheckoutPlan(plan.slug)}
+                          onClick={() => {
+                            const cleanSlug = plan.slug.trim().toLowerCase()
+                            const normalized =
+                              cleanSlug === 'start'
+                                ? 'starter'
+                                : cleanSlug === 'pro'
+                                ? 'professional'
+                                : cleanSlug
+                            window.location.assign(
+                              `/checkout?plan=${encodeURIComponent(normalized)}&billing=${encodeURIComponent(
+                                billingInterval
+                              )}`
+                            )
+                          }}
                           className="w-full"
                         >
                           {isCurrent

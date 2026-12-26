@@ -26,26 +26,48 @@ describe("Automations & Stripe Sync Audit Fixes", () => {
     expect(crmDispatch).toContain("disconnectExpiredTrialSessions");
   });
 
-  it("supports direct Stripe checkout flow (skipping 3-day trial) end-to-end", () => {
+  it("supports direct Stripe checkout flow via custom /checkout page end-to-end", () => {
     const postAuth = read("src/lib/auth/post-auth.ts");
     const postLogin = read("src/app/api/auth/post-login/route.ts");
     const callback = read("src/app/auth/callback/route.ts");
     const authCard = read("src/components/auth/AuthCard.tsx");
     const cfgPage = read("CRM - FLOWIK Automation/frontend/src/pages/ConfiguracoesPage.tsx");
+    const checkoutPage = read("src/app/checkout/page.tsx");
+    const checkoutView = read("src/components/billing/CustomCheckoutView.tsx");
+    const subIntent = read("src/app/api/billing/subscription-intent/route.ts");
+    const confirmSub = read("src/app/api/billing/confirm-subscription/route.ts");
 
-    expect(postAuth).toContain("autocheckout=1");
+    expect(postAuth).toContain("/checkout?plan=");
     expect(postLogin).toContain('mode: z.enum(["trial", "direct"])');
     expect(callback).toContain('searchParams.get("mode")');
     expect(authCard).toContain("flowik_checkout_mode");
-    expect(cfgPage).toContain("autocheckout");
-    expect(cfgPage).toContain("autoCheckoutTriggeredRef");
+    expect(cfgPage).toContain("/checkout?plan=");
+    expect(checkoutPage).toContain("CustomCheckoutView");
+    expect(checkoutView).toContain("PaymentElement");
+    expect(subIntent).toContain("verifyCsrfOrigin");
+    expect(subIntent).toContain("checkRateLimit");
+    expect(confirmSub).toContain("isOwnerOrAdmin");
+    expect(confirmSub).toContain("refresh_workspace_entitlements");
   });
 });
 
 describe("Landing, Pricing, AI CRM & Features Overhaul", () => {
+  it("HeroSection restores AI model support badge, removes travessão and 3-pillar strip", () => {
+    const hero = read("src/components/landing/HeroSection.tsx");
+    expect(hero).toContain("Apresentando Suporte a Modelos de IA");
+    expect(hero).not.toContain("—");
+    expect(hero).not.toContain("Atendimento 24/7");
+    expect(hero).toContain("Começar com 3 dias grátis");
+    const demo = read("src/components/landing/FlowikCrmDemoReel.tsx");
+    expect(demo).toContain("Fluxos de Automação");
+    expect(demo).toContain("Distribuição Automática");
+    expect(demo).toContain("dockChannels");
+  });
+
   it("removes legacy English mock data (Elena Vance, Northstar Logistics, AI Voice) from marketing views and dicts", () => {
     const targets = [
       "src/components/landing/HeroSection.tsx",
+      "src/components/landing/FlowikCrmDemoReel.tsx",
       "src/components/landing/ChemiclyBentoSection.tsx",
       "src/components/landing/FeaturesPageView.tsx",
       "src/components/landing/TestimonialsSection.tsx",
@@ -69,18 +91,30 @@ describe("Landing, Pricing, AI CRM & Features Overhaul", () => {
     }
   });
 
-  it("offers dual trial vs direct-buy CTAs and 5-category expanded comparison table in PricingSection", () => {
+  it("offers clean dual CTAs routing to /checkout and 5-category expanded comparison table in PricingSection", () => {
     const pricing = read("src/components/landing/PricingSection.tsx");
     expect(pricing).toContain("mode=trial");
-    expect(pricing).toContain("mode=direct");
-    expect(pricing).toContain("Testar 3 dias grátis");
-    expect(pricing).toContain("Comprar agora (sem teste)");
+    expect(pricing).toContain("/checkout?plan=");
+    expect(pricing).toContain("Começar com 3 dias grátis");
+    expect(pricing).toContain('"Comprar agora"');
+    expect(pricing).not.toContain("(sem teste)");
+    expect(pricing).not.toContain("Vai direto para o pagamento Stripe");
+    expect(pricing).not.toContain("3 dias grátis ou");
+    expect(pricing).not.toContain("Depois ");
     expect(pricing).toContain("1. Capacidade, Canais e Cotas");
     expect(pricing).toContain("2. Agentes de IA, Atendimento e Pós-venda");
     expect(pricing).toContain("3. Redes Sociais, Meta Ads e E-mail Marketing");
     expect(pricing).toContain("4. Vendas, Agenda e Integrações");
     expect(pricing).toContain("5. Gestão, BI e Segurança Enterprise");
     expect(pricing).toContain("Números de WhatsApp conectados");
+  });
+
+  it("CRM AppLayout supports collapsible sidebar divisions persisted in localStorage", () => {
+    const layout = read("CRM - FLOWIK Automation/frontend/src/components/layout/AppLayout.tsx");
+    expect(layout).toContain("collapsedGroups");
+    expect(layout).toContain("toggleGroupCollapsed");
+    expect(layout).toContain("aria-expanded={!isGroupCollapsed}");
+    expect(layout).toContain("ChevronDown");
   });
 
   it("AiCrmPageView showcases Flowy mascot, lead cooling speed data, Framer Motion, and strictly avoids conversion terminology", () => {

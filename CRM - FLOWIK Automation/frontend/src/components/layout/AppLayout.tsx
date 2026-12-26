@@ -29,6 +29,7 @@ import {
   Bell,
   Bot,
   Calendar,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -130,6 +131,15 @@ export function AppLayout() {
   const [tourOpen, setTourOpen] = useState(false)
   const [hasSocialChannelConnected, setHasSocialChannelConnected] = useState(false)
   const sidebarOrderStorageKey = `flowik:sidebar-order:${user?.id || 'anonymous'}`
+  const collapsedGroupsStorageKey = `flowik:sidebar-collapsed-groups:${user?.id || 'anonymous'}`
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem(`flowik:sidebar-collapsed-groups:${user?.id || 'anonymous'}`)
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {}
+    } catch {
+      return {}
+    }
+  })
   const [sidebarOrder, setSidebarOrder] = useState<SidebarOrderMap>(() => {
     try {
       const raw = localStorage.getItem(`flowik:sidebar-order:${user?.id || 'anonymous'}`)
@@ -224,8 +234,33 @@ export function AppLayout() {
     tourStorageKey,
   ])
 
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(collapsedGroupsStorageKey)
+      setCollapsedGroups(raw ? (JSON.parse(raw) as Record<string, boolean>) : {})
+    } catch {
+      setCollapsedGroups({})
+    }
+  }, [collapsedGroupsStorageKey])
+
+  const toggleGroupCollapsed = useCallback(
+    (groupTitle: string) => {
+      setCollapsedGroups((prev) => {
+        const next = { ...prev, [groupTitle]: !prev[groupTitle] }
+        try {
+          localStorage.setItem(collapsedGroupsStorageKey, JSON.stringify(next))
+        } catch {
+          // ignore storage errors
+        }
+        return next
+      })
+    },
+    [collapsedGroupsStorageKey]
+  )
+
   const handleEnsureSidebarExpanded = useCallback(() => {
     setCollapsed(false)
+    setCollapsedGroups({})
   }, [])
 
   const handleCompleteTour = useCallback(() => {
@@ -615,113 +650,153 @@ export function AppLayout() {
             isCompact ? 'px-2.5 py-1.5 space-y-2.5' : 'px-3 py-1.5 space-y-3.5'
           }`}
         >
-          {navGroups.map((group, idx) => (
-            <div key={group.title}>
-              {!isCompact ? (
-                <p className="px-3 mb-1.5 text-[11px] leading-[15px] font-medium tracking-[0.04em] text-[var(--crm-sidebar-text-subtle)] select-none">
-                  {group.title}
-                </p>
-              ) : (
-                idx > 0 && <div className="mx-2 my-1.5 border-t border-[var(--crm-sidebar-border)]" />
-              )}
+          {navGroups.map((group, idx) => {
+            const isGroupCollapsed = !isCompact && Boolean(collapsedGroups[group.title])
+            const visibleGroupItems = group.items.filter((item) => {
+              const pageSlug = getRouteSlug(item.path)
+              return !(pageSlug && item.path !== '/admin' && isRestrictedByAdmin(pageSlug))
+            })
+            const groupHasPendingActivities =
+              isGroupCollapsed &&
+              messageNotifs.pendingActivitiesCount > 0 &&
+              visibleGroupItems.some((item) => item.path === '/activities')
 
-              <div className="space-y-0.5">
-                {group.items.map((item) => {
-                  const Icon = item.icon
-                  const pageSlug = getRouteSlug(item.path)
-                  if (pageSlug && item.path !== '/admin' && isRestrictedByAdmin(pageSlug)) {
-                    return null
-                  }
-                  const locked = Boolean(
-                    pageSlug && item.path !== '/admin' && !isPageUnlocked(pageSlug)
-                  )
-                  const activitiesBadge =
-                    item.path === '/activities' ? messageNotifs.pendingActivitiesCount : 0
-                  const isHolding =
-                    holdingItem?.groupTitle === group.title && holdingItem?.slug === item.slug
-                  const isDragging =
-                    draggingItem?.groupTitle === group.title && draggingItem?.slug === item.slug
-                  return (
-                    <NavLink
-                      key={item.path}
-                      to={item.path}
-                      data-tour={item.slug}
-                      data-sidebar-group={group.title}
-                      data-sidebar-slug={item.slug}
-                      draggable={false}
-                      onPointerDown={(e) => startHoldToReorder(e, group.title, item.slug)}
-                      onClick={(e) => {
-                        if (suppressClickRef.current) {
-                          e.preventDefault()
-                          e.stopPropagation()
-                        }
-                      }}
-                      title={
-                        isCompact
-                          ? locked
-                            ? `${item.label} — Disponível nos planos`
-                            : activitiesBadge > 0
-                              ? `${item.label} (${activitiesBadge} pendente${activitiesBadge === 1 ? '' : 's'})`
-                              : item.label
-                          : locked
-                          ? 'Disponível nos planos'
-                          : group.title !== 'ADMINISTRAÇÃO'
-                            ? 'Segure por 3 segundos para reordenar'
-                            : undefined
-                      }
-                      aria-label={isCompact ? item.label : undefined}
-                      className={({ isActive }) => {
-                        const dragStyle = isDragging
-                          ? 'ring-2 ring-[var(--crm-accent)] scale-[1.02] cursor-grabbing z-10 select-none'
-                          : isHolding
-                            ? 'ring-1 ring-[var(--crm-accent)]/60 select-none'
-                            : 'select-none'
-                        return isCompact
-                          ? `relative overflow-hidden flex items-center justify-center h-9 w-full rounded-[10px] transition-all ${dragStyle} ${
-                              isActive
-                                ? 'bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)]'
-                                : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)]'
-                            }`
-                          : `relative overflow-hidden flex items-center justify-between gap-2 h-9 px-3 rounded-[10px] text-[14px] leading-[20px] transition-all ${dragStyle} ${
-                              isActive
-                                ? 'bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)] font-semibold'
-                                : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] font-medium'
-                            }`
-                      }}
-                    >
-                      {isHolding && !isDragging && (
+            return (
+              <div key={group.title}>
+                {!isCompact ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroupCollapsed(group.title)}
+                    aria-expanded={!isGroupCollapsed}
+                    aria-label={`${isGroupCollapsed ? 'Expandir' : 'Minimizar'} seção ${group.title}`}
+                    className="group w-full flex items-center justify-between gap-2 px-3 py-1 mb-1 rounded-[8px] text-[11px] leading-[15px] font-medium tracking-[0.04em] text-[var(--crm-sidebar-text-subtle)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] transition-colors cursor-pointer select-none"
+                  >
+                    <span className="truncate flex items-center gap-1.5">
+                      <span>{group.title}</span>
+                      {groupHasPendingActivities && (
                         <span
-                          aria-hidden="true"
-                          className="absolute bottom-0 left-0 h-[2px] bg-[var(--crm-accent)] animate-[crm-hold-progress_2.65s_linear_forwards]"
+                          aria-label={`${messageNotifs.pendingActivitiesCount} pendência${messageNotifs.pendingActivitiesCount === 1 ? '' : 's'}`}
+                          className="w-2 h-2 rounded-full bg-[var(--crm-warning)] shrink-0"
                         />
                       )}
-                      <span className="flex items-center gap-3 min-w-0">
-                        <Icon className="w-[17px] h-[17px] stroke-[1.75] shrink-0" />
-                        {!isCompact && <span className="truncate">{item.label}</span>}
-                      </span>
-                      {!isCompact && activitiesBadge > 0 && !locked && (
-                        <span
-                          aria-label={`${activitiesBadge} pendência${activitiesBadge === 1 ? '' : 's'}`}
-                          className="min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--crm-warning)] text-[#0d0d12] text-[11px] font-semibold inline-flex items-center justify-center tabular-nums shrink-0"
-                        >
-                          {activitiesBadge > 99 ? '99+' : activitiesBadge}
+                    </span>
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      {isGroupCollapsed && visibleGroupItems.length > 0 && (
+                        <span className="text-[10px] opacity-60 tabular-nums">
+                          {visibleGroupItems.length}
                         </span>
                       )}
-                      {isCompact && activitiesBadge > 0 && !locked && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--crm-warning)]"
-                        />
-                      )}
-                      {!isCompact && locked && (
-                        <Lock className="w-3.5 h-3.5 shrink-0 opacity-65" aria-label="Disponível nos planos" />
-                      )}
-                    </NavLink>
-                  )
-                })}
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 opacity-60 group-hover:opacity-100 transition-transform duration-200 ${
+                          isGroupCollapsed ? '-rotate-90' : 'rotate-0'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                ) : (
+                  idx > 0 && <div className="mx-2 my-1.5 border-t border-[var(--crm-sidebar-border)]" />
+                )}
+
+                {!isGroupCollapsed && (
+                  <div className="space-y-0.5">
+                    {group.items.map((item) => {
+                      const Icon = item.icon
+                      const pageSlug = getRouteSlug(item.path)
+                      if (pageSlug && item.path !== '/admin' && isRestrictedByAdmin(pageSlug)) {
+                        return null
+                      }
+                      const locked = Boolean(
+                        pageSlug && item.path !== '/admin' && !isPageUnlocked(pageSlug)
+                      )
+                      const activitiesBadge =
+                        item.path === '/activities' ? messageNotifs.pendingActivitiesCount : 0
+                      const isHolding =
+                        holdingItem?.groupTitle === group.title && holdingItem?.slug === item.slug
+                      const isDragging =
+                        draggingItem?.groupTitle === group.title && draggingItem?.slug === item.slug
+                      return (
+                        <NavLink
+                          key={item.path}
+                          to={item.path}
+                          data-tour={item.slug}
+                          data-sidebar-group={group.title}
+                          data-sidebar-slug={item.slug}
+                          draggable={false}
+                          onPointerDown={(e) => startHoldToReorder(e, group.title, item.slug)}
+                          onClick={(e) => {
+                            if (suppressClickRef.current) {
+                              e.preventDefault()
+                              e.stopPropagation()
+                            }
+                          }}
+                          title={
+                            isCompact
+                              ? locked
+                                ? `${item.label} — Disponível nos planos`
+                                : activitiesBadge > 0
+                                  ? `${item.label} (${activitiesBadge} pendente${activitiesBadge === 1 ? '' : 's'})`
+                                  : item.label
+                              : locked
+                              ? 'Disponível nos planos'
+                              : group.title !== 'ADMINISTRAÇÃO'
+                                ? 'Segure por 3 segundos para reordenar'
+                                : undefined
+                          }
+                          aria-label={isCompact ? item.label : undefined}
+                          className={({ isActive }) => {
+                            const dragStyle = isDragging
+                              ? 'ring-2 ring-[var(--crm-accent)] scale-[1.02] cursor-grabbing z-10 select-none'
+                              : isHolding
+                                ? 'ring-1 ring-[var(--crm-accent)]/60 select-none'
+                                : 'select-none'
+                            return isCompact
+                              ? `relative overflow-hidden flex items-center justify-center h-9 w-full rounded-[10px] transition-all ${dragStyle} ${
+                                  isActive
+                                    ? 'bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)]'
+                                    : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)]'
+                                }`
+                              : `relative overflow-hidden flex items-center justify-between gap-2 h-9 px-3 rounded-[10px] text-[14px] leading-[20px] transition-all ${dragStyle} ${
+                                  isActive
+                                    ? 'bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)] font-semibold'
+                                    : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] font-medium'
+                                }`
+                          }}
+                        >
+                          {isHolding && !isDragging && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute bottom-0 left-0 h-[2px] bg-[var(--crm-accent)] animate-[crm-hold-progress_2.65s_linear_forwards]"
+                            />
+                          )}
+                          <span className="flex items-center gap-3 min-w-0">
+                            <Icon className="w-[17px] h-[17px] stroke-[1.75] shrink-0" />
+                            {!isCompact && <span className="truncate">{item.label}</span>}
+                          </span>
+                          {!isCompact && activitiesBadge > 0 && !locked && (
+                            <span
+                              aria-label={`${activitiesBadge} pendência${activitiesBadge === 1 ? '' : 's'}`}
+                              className="min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--crm-warning)] text-[#0d0d12] text-[11px] font-semibold inline-flex items-center justify-center tabular-nums shrink-0"
+                            >
+                              {activitiesBadge > 99 ? '99+' : activitiesBadge}
+                            </span>
+                          )}
+                          {isCompact && activitiesBadge > 0 && !locked && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--crm-warning)]"
+                            />
+                          )}
+                          {!isCompact && locked && (
+                            <Lock className="w-3.5 h-3.5 shrink-0 opacity-65" aria-label="Disponível nos planos" />
+                          )}
+                        </NavLink>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            )
+          })}
         </nav>
 
         {/* Bottom Trial Progress Card + Support Card + User Row */}

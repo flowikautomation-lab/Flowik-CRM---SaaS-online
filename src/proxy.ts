@@ -21,7 +21,7 @@ const PROTECTED_PREFIXES = [
   "/admin",
 ];
 
-const NOINDEX_PREFIXES = ["/api/", "/crm", "/admin", "/dev", "/convite"];
+const NOINDEX_PREFIXES = ["/api/", "/crm", "/admin", "/dev", "/convite", "/checkout"];
 
 function getAllowedOrigins(request: NextRequest): string[] {
   const configured = (readServerEnv("ALLOWED_ORIGINS") || "")
@@ -69,8 +69,8 @@ function buildCspHeader(nonce: string): string {
     "img-src 'self' data: blob: https:",
     "font-src 'self' data: https://fonts.gstatic.com",
     "media-src 'self' blob: data:",
-    `connect-src 'self' ${supabaseOrigin} ${supabaseWs} https://api.stripe.com https://challenges.cloudflare.com https://*.ingest.sentry.io`,
-    "frame-src https://js.stripe.com https://hooks.stripe.com https://challenges.cloudflare.com",
+    `connect-src 'self' ${supabaseOrigin} ${supabaseWs} https://api.stripe.com https://r.stripe.com https://m.stripe.network https://q.stripe.com https://challenges.cloudflare.com https://*.ingest.sentry.io`,
+    "frame-src https://js.stripe.com https://hooks.stripe.com https://m.stripe.network https://challenges.cloudflare.com",
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'self'",

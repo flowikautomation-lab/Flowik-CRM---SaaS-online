@@ -142,14 +142,18 @@ export function AssinaturaAtivaPage() {
   const { refreshTenants } = useTenant()
 
   const sessionId = searchParams.get('session_id')
-  const [confirming, setConfirming] = useState(Boolean(sessionId))
+  const subscriptionId = searchParams.get('subscription_id')
+  const planHint = searchParams.get('plan')
+  const [confirming, setConfirming] = useState(Boolean(sessionId || subscriptionId))
   const [confirmError, setConfirmError] = useState<string | null>(null)
-  const [confirmedPlanName, setConfirmedPlanName] = useState<string | null>(null)
+  const [confirmedPlanName, setConfirmedPlanName] = useState<string | null>(
+    planHint ? PLAN_NAMES[planHint.toLowerCase()] || null : null
+  )
   const [expandedId, setExpandedId] = useState<string>('assistente')
 
   useEffect(() => {
     let active = true
-    if (!sessionId) {
+    if (!sessionId && !subscriptionId) {
       setConfirming(false)
       return
     }
@@ -158,11 +162,17 @@ export function AssinaturaAtivaPage() {
       setConfirming(true)
       setConfirmError(null)
       try {
-        const res = await fetch('/api/billing/confirm-checkout', {
+        const endpoint = subscriptionId
+          ? '/api/billing/confirm-subscription'
+          : '/api/billing/confirm-checkout'
+        const payload = subscriptionId
+          ? { subscriptionId }
+          : { sessionId }
+        const res = await fetch(endpoint, {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionId }),
+          body: JSON.stringify(payload),
         })
         const data = (await res.json().catch(() => ({}))) as {
           ok?: boolean
@@ -195,7 +205,7 @@ export function AssinaturaAtivaPage() {
       active = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId])
+  }, [sessionId, subscriptionId])
 
   const fallbackPlan = PLAN_NAMES[(access?.plano || 'professional').toLowerCase()] || 'Professional'
   const displayPlanName = confirmedPlanName || fallbackPlan

@@ -509,11 +509,20 @@ export async function POST(req: NextRequest) {
           .maybeSingle();
 
         if (orgRow?.owner_id) {
+          const { data: ownerProfile } = await admin
+            .from("profiles")
+            .select("onboarding_concluido_em")
+            .eq("id", orgRow.owner_id)
+            .maybeSingle();
+
           await admin
             .from("profiles")
             .update({
               is_active: isActive,
               plan_status: latestSub.status,
+              ...(latestSub.status === "active" && !ownerProfile?.onboarding_concluido_em
+                ? { onboarding_concluido_em: nowIso }
+                : {}),
               ...(latestSub.stripe_customer_id
                 ? { stripe_customer_id: latestSub.stripe_customer_id }
                 : {}),
