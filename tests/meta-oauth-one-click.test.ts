@@ -336,6 +336,7 @@ describe("Meta & Standalone Instagram 1-click OAuth + live_comments", () => {
     );
     expect(igUnifiedUrl.searchParams.get("config_id")).toBe("2532355974280903");
     expect(igUnifiedUrl.searchParams.get("override_default_response_type")).toBe("true");
+    expect(igUnifiedUrl.searchParams.get("prompt")).toBe("login");
     expect(igUnifiedUrl.searchParams.get("scope")).toBeNull();
 
     const extracted = extractTargetIdsFromDebugToken(

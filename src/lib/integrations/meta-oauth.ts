@@ -230,6 +230,7 @@ export function buildMetaAuthUrl(
     if (creds.igConfigId) {
       url.searchParams.set("config_id", creds.igConfigId);
       url.searchParams.set("override_default_response_type", "true");
+      url.searchParams.set("prompt", "login");
     } else if (creds.configId) {
       url.searchParams.set("config_id", creds.configId);
       url.searchParams.set("override_default_response_type", "true");
