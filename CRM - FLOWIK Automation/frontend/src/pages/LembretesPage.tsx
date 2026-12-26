@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   Bot,
+  Cake,
   Calendar,
   Check,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
   Edit3,
   Plus,
   Search,
+  Send,
   StickyNote,
   Trash2,
   X,
@@ -18,15 +20,58 @@ import { supabase } from '@/lib/supabase'
 import { useTenant } from '@/contexts/TenantContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
-import { FintechButton, FintechCard, PageHeader } from '@/components/ui/fintech'
+import {
+  FintechButton,
+  FintechCard,
+  PageHeader,
+  StatusBadge,
+  ToggleSwitch,
+  UnderlineTabs,
+} from '@/components/ui/fintech'
 
 // New table added in migration 202612230001 not yet in generated database.ts
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any
 
 export type ReminderColor = 'amarelo' | 'azul' | 'verde' | 'rosa' | 'roxo' | 'laranja'
-export type ReminderTipo = 'reuniao' | 'remarcacao' | 'cancelamento' | 'followup' | 'geral'
+export type ReminderTipo = 'reuniao' | 'remarcacao' | 'cancelamento' | 'followup' | 'aniversario' | 'geral'
 export type ReminderOrigem = 'manual' | 'ia' | 'sistema'
+
+interface BirthdayContactRow {
+  id: string
+  nome: string | null
+  telefone: string | null
+  data_nascimento: string | null
+}
+
+interface BirthdayRuleRow {
+  id: string
+  tenant_id: string
+  organization_id: string | null
+  nome: string
+  ativo: boolean
+  tom_de_voz: string
+  mensagem_template: string | null
+  cupom_oferta: string | null
+  canal_aniversario: 'whatsapp' | 'instagram' | 'facebook'
+  horario_envio: string
+}
+
+function getDaysUntilBirthday(dateStr: string | null): number | null {
+  if (!dateStr) return null
+  const parts = dateStr.split('-')
+  if (parts.length !== 3) return null
+  const month = Number(parts[1])
+  const day = Number(parts[2])
+  if (!month || !day) return null
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  let next = new Date(now.getFullYear(), month - 1, day)
+  if (next.getTime() < today.getTime()) {
+    next = new Date(now.getFullYear() + 1, month - 1, day)
+  }
+  return Math.round((next.getTime() - today.getTime()) / 86_400_000)
+}
 
 export interface ReminderRow {
   id: string
@@ -108,10 +153,12 @@ const TIPO_LABELS: Record<ReminderTipo, string> = {
   remarcacao: 'Remarcação',
   cancelamento: 'Cancelamento',
   followup: 'FollowUp',
+  aniversario: 'Aniversário',
   geral: 'Nota',
 }
 
-type FilterKey = 'todos' | 'pendentes' | 'concluidos' | 'reuniao' | 'automaticos'
+type FilterKey = 'todos' | 'pendentes' | 'concluidos' | 'reuniao' | 'aniversario' | 'automaticos'
+type PageTabKey = 'lembretes' | 'aniversariantes'
 
 const EMPTY_FORM = {
   titulo: '',
@@ -136,11 +183,24 @@ export function LembretesPage() {
   const queryClient = useQueryClient()
   const tenantId = currentTenant?.id
 
+  const [activeTab, setActiveTab] = useState<PageTabKey>('lembretes')
   const [filter, setFilter] = useState<FilterKey>('todos')
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<ReminderRow | null>(null)
   const [form, setForm] = useState(EMPTY_FORM)
+  const [dispatchingBirthdays, setDispatchingBirthdays] = useState(false)
+  const [bRuleModalOpen, setBRuleModalOpen] = useState(false)
+  const [editingBRule, setEditingBRule] = useState<BirthdayRuleRow | null>(null)
+  const [bRuleNome, setBRuleNome] = useState('')
+  const [bRuleCanal, setBRuleCanal] = useState<'whatsapp' | 'instagram' | 'facebook'>('whatsapp')
+  const [bRuleHorario, setBRuleHorario] = useState('09:00')
+  const [bRuleTom, setBRuleTom] = useState('Amigável e caloroso')
+  const [bRuleCupom, setBRuleCupom] = useState('')
+  const [bRuleTemplate, setBRuleTemplate] = useState(
+    'Feliz aniversário, {nome}! Desejamos um dia incrível e preparamos o cupom {cupom} para você.'
+  )
+  const [savingBRule, setSavingBRule] = useState(false)
 
   const remindersQuery = useQuery<ReminderRow[]>({
     queryKey: ['reminders', tenantId],
@@ -250,6 +310,198 @@ export function LembretesPage() {
     onError: (err: Error) => toast.error(err.message || 'Erro ao excluir lembrete.'),
   })
 
+  const birthdayContactsQuery = useQuery<BirthdayContactRow[]>({
+    queryKey: ['birthday-contacts', tenantId],
+    enabled: Boolean(tenantId),
+    queryFn: async () => {
+      if (!tenantId) return []
+      const { data, error } = await db
+        .from('contacts')
+        .select('id, nome, telefone, data_nascimento')
+        .eq('tenant_id', tenantId)
+        .order('ultima_msg_em', { ascending: false, nullsFirst: false })
+        .limit(60)
+      if (error) throw error
+      return (data || []) as BirthdayContactRow[]
+    },
+  })
+
+  const birthdayRulesQuery = useQuery<BirthdayRuleRow[]>({
+    queryKey: ['birthday-rules', tenantId],
+    enabled: Boolean(tenantId),
+    queryFn: async () => {
+      if (!tenantId) return []
+      const { data, error } = await db
+        .from('social_automation_rules')
+        .select('id, tenant_id, organization_id, nome, ativo, tom_de_voz, mensagem_template, cupom_oferta, canal_aniversario, horario_envio')
+        .eq('tenant_id', tenantId)
+        .eq('tipo', 'birthday_reminder')
+        .order('created_at', { ascending: false })
+      if (error) throw error
+      return (data || []) as BirthdayRuleRow[]
+    },
+  })
+
+  const handleSaveBirthdayDate = async (contactId: string, birthDate: string) => {
+    if (!tenantId) return
+    const { error } = await db
+      .from('contacts')
+      .update({ data_nascimento: birthDate || null })
+      .eq('id', contactId)
+      .eq('tenant_id', tenantId)
+    if (error) {
+      toast.error('Erro ao salvar data de nascimento.')
+      return
+    }
+    toast.success('Data de aniversário salva!')
+    void queryClient.invalidateQueries({ queryKey: ['birthday-contacts', tenantId] })
+  }
+
+  const handleCreateBirthdayReminderCard = async (contact: BirthdayContactRow) => {
+    if (!tenantId) return
+    const { error } = await db.from('reminders').insert({
+      tenant_id: tenantId,
+      contact_id: contact.id,
+      titulo: `🎂 Aniversário: ${contact.nome || 'Contato'}`,
+      conteudo: `Lembrete de aniversário para ${contact.nome || 'contato'}${contact.telefone ? ` (${contact.telefone})` : ''}.`,
+      cor: 'rosa',
+      tipo: 'aniversario',
+      origem: 'manual',
+      criado_por: user?.id ?? null,
+      lembrar_em: new Date().toISOString(),
+    })
+    if (error) {
+      toast.error('Erro ao criar lembrete de aniversário.')
+      return
+    }
+    toast.success('Lembrete de aniversário adicionado!')
+    void queryClient.invalidateQueries({ queryKey: ['reminders', tenantId] })
+  }
+
+  const handleDispatchBirthdays = async () => {
+    if (!tenantId) return
+    setDispatchingBirthdays(true)
+    try {
+      const res = await fetch('/api/social/birthday-dispatch', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenant_id: tenantId }),
+      })
+      const json = (await res.json()) as {
+        ok?: boolean
+        checked?: number
+        sent?: number
+        skipped?: number
+        error?: string
+      }
+      if (!res.ok || !json.ok) throw new Error(json.error || 'Erro ao disparar aniversariantes.')
+      toast.success(
+        `Aniversariantes verificados: ${json.checked || 0} | Enviados: ${json.sent || 0} | Ignorados: ${json.skipped || 0}.`
+      )
+      void queryClient.invalidateQueries({ queryKey: ['reminders', tenantId] })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao disparar aniversariantes.')
+    } finally {
+      setDispatchingBirthdays(false)
+    }
+  }
+
+  const openNewBirthdayRule = () => {
+    setEditingBRule(null)
+    setBRuleNome('')
+    setBRuleCanal('whatsapp')
+    setBRuleHorario('09:00')
+    setBRuleTom('Amigável e caloroso')
+    setBRuleCupom('')
+    setBRuleTemplate('Feliz aniversário, {nome}! Desejamos um dia incrível e preparamos o cupom {cupom} para você.')
+    setBRuleModalOpen(true)
+  }
+
+  const openEditBirthdayRule = (rule: BirthdayRuleRow) => {
+    setEditingBRule(rule)
+    setBRuleNome(rule.nome)
+    setBRuleCanal(rule.canal_aniversario || 'whatsapp')
+    setBRuleHorario(rule.horario_envio || '09:00')
+    setBRuleTom(rule.tom_de_voz || 'Amigável e caloroso')
+    setBRuleCupom(rule.cupom_oferta || '')
+    setBRuleTemplate(rule.mensagem_template || '')
+    setBRuleModalOpen(true)
+  }
+
+  const handleSaveBirthdayRule = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!tenantId || !bRuleNome.trim()) {
+      toast.error('Informe o nome da regra de aniversário.')
+      return
+    }
+    setSavingBRule(true)
+    try {
+      const payload = {
+        tenant_id: tenantId,
+        organization_id: currentTenant?.organization_id || null,
+        nome: bRuleNome.trim(),
+        plataforma: bRuleCanal,
+        tipo: 'birthday_reminder',
+        canal_aniversario: bRuleCanal,
+        horario_envio: bRuleHorario || '09:00',
+        tom_de_voz: bRuleTom.trim() || 'Amigável e caloroso',
+        cupom_oferta: bRuleCupom.trim() || null,
+        mensagem_template: bRuleTemplate.trim() || null,
+      }
+      if (editingBRule) {
+        const { error } = await db
+          .from('social_automation_rules')
+          .update(payload)
+          .eq('id', editingBRule.id)
+          .eq('tenant_id', tenantId)
+        if (error) throw error
+        toast.success('Regra atualizada!')
+      } else {
+        const { error } = await db
+          .from('social_automation_rules')
+          .insert({ ...payload, ativo: true })
+        if (error) throw error
+        toast.success('Regra criada!')
+      }
+      setBRuleModalOpen(false)
+      void queryClient.invalidateQueries({ queryKey: ['birthday-rules', tenantId] })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao salvar regra.')
+    } finally {
+      setSavingBRule(false)
+    }
+  }
+
+  const handleToggleBirthdayRule = async (rule: BirthdayRuleRow, next: boolean) => {
+    if (!tenantId) return
+    const { error } = await db
+      .from('social_automation_rules')
+      .update({ ativo: next })
+      .eq('id', rule.id)
+      .eq('tenant_id', tenantId)
+    if (error) {
+      toast.error('Erro ao atualizar regra.')
+      return
+    }
+    void queryClient.invalidateQueries({ queryKey: ['birthday-rules', tenantId] })
+  }
+
+  const handleDeleteBirthdayRule = async (rule: BirthdayRuleRow) => {
+    if (!tenantId || !window.confirm(`Excluir a regra "${rule.nome}"?`)) return
+    const { error } = await db
+      .from('social_automation_rules')
+      .delete()
+      .eq('id', rule.id)
+      .eq('tenant_id', tenantId)
+    if (error) {
+      toast.error('Erro ao excluir regra.')
+      return
+    }
+    toast.success('Regra excluída.')
+    void queryClient.invalidateQueries({ queryKey: ['birthday-rules', tenantId] })
+  }
+
   const openCreate = () => {
     setEditing(null)
     setForm(EMPTY_FORM)
@@ -283,6 +535,7 @@ export function LembretesPage() {
       ) {
         return false
       }
+      if (filter === 'aniversario' && item.tipo !== 'aniversario') return false
       if (filter === 'automaticos' && item.origem === 'manual') return false
       if (q) {
         const hay = `${item.titulo} ${item.conteudo || ''}`.toLowerCase()
@@ -304,21 +557,237 @@ export function LembretesPage() {
     { key: 'pendentes', label: `Pendentes (${counts.pendentes})` },
     { key: 'concluidos', label: `Concluídos (${counts.concluidos})` },
     { key: 'reuniao', label: 'Reuniões' },
+    { key: 'aniversario', label: 'Aniversários' },
     { key: 'automaticos', label: `IA / Automáticos (${counts.automaticos})` },
   ]
+
+  const birthdayContacts = birthdayContactsQuery.data || []
+  const birthdayRules = birthdayRulesQuery.data || []
+  const upcomingBirthdays = useMemo(
+    () =>
+      birthdayContacts
+        .map((c) => ({ contact: c, days: getDaysUntilBirthday(c.data_nascimento) }))
+        .filter((x): x is { contact: BirthdayContactRow; days: number } => x.days !== null && x.days <= 30)
+        .sort((a, b) => a.days - b.days),
+    [birthdayContacts]
+  )
 
   return (
     <div className="p-5 sm:p-8 max-w-[1440px] mx-auto space-y-6">
       <PageHeader
         title="Lembretes"
-        subtitle="Post-its rápidos criados manualmente ou gerados automaticamente pela agenda e pelo agente de IA"
+        subtitle="Post-its rápidos, alertas automáticos da agenda e subpágina de aniversariantes"
         actions={
-          <FintechButton variant="contrast" onClick={openCreate}>
-            <Plus className="w-4 h-4" />
-            <span>Novo lembrete</span>
-          </FintechButton>
+          activeTab === 'aniversariantes' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <FintechButton variant="secondary" onClick={openNewBirthdayRule}>
+                <Plus className="w-4 h-4" />
+                <span>Nova regra</span>
+              </FintechButton>
+              <FintechButton
+                variant="contrast"
+                loading={dispatchingBirthdays}
+                onClick={() => void handleDispatchBirthdays()}
+              >
+                <Send className="w-4 h-4" />
+                <span>Disparar aniversariantes de hoje</span>
+              </FintechButton>
+            </div>
+          ) : (
+            <FintechButton variant="contrast" onClick={openCreate}>
+              <Plus className="w-4 h-4" />
+              <span>Novo lembrete</span>
+            </FintechButton>
+          )
         }
       />
+
+      <UnderlineTabs
+        activeId={activeTab}
+        onChange={(id) => setActiveTab(id as PageTabKey)}
+        tabs={[
+          { id: 'lembretes', label: 'Lembretes', count: counts.pendentes },
+          { id: 'aniversariantes', label: 'Aniversariantes', count: upcomingBirthdays.length },
+        ]}
+      />
+
+      {activeTab === 'aniversariantes' ? (
+        <div className="space-y-6">
+          {/* Upcoming Birthdays Alert Cards */}
+          <FintechCard className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-[15px] font-semibold text-[var(--crm-text)] flex items-center gap-2">
+                  <Cake className="w-4 h-4 text-[#E11D48]" />
+                  Próximos aniversariantes (30 dias)
+                </h2>
+                <p className="text-[12px] text-[var(--crm-text-muted)]">
+                  No dia do aniversário, o sistema também gera um card automático na aba Lembretes.
+                </p>
+              </div>
+              <StatusBadge tone={upcomingBirthdays.some((u) => u.days === 0) ? 'success' : 'neutral'}>
+                {upcomingBirthdays.filter((u) => u.days === 0).length} hoje
+              </StatusBadge>
+            </div>
+            {upcomingBirthdays.length === 0 ? (
+              <p className="text-[13px] text-[var(--crm-text-muted)]">
+                Nenhum contato faz aniversário nos próximos 30 dias. Preencha as datas abaixo para ativar os alertas.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {upcomingBirthdays.map(({ contact, days }) => (
+                  <div
+                    key={contact.id}
+                    className={`rounded-xl border p-3.5 flex items-center justify-between gap-3 ${
+                      days === 0
+                        ? 'border-[#FDA4AF] bg-[#FFE4E6]/50 dark:bg-[#F43F5E]/15'
+                        : 'border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[13.5px] font-semibold text-[var(--crm-text)] truncate">
+                        {contact.nome || 'Sem nome'}
+                      </p>
+                      <p className="text-[12px] text-[var(--crm-text-muted)] tabular-nums">
+                        {days === 0 ? 'Hoje!' : `Em ${days} dia(s)`} · {contact.data_nascimento}
+                      </p>
+                    </div>
+                    <FintechButton
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void handleCreateBirthdayReminderCard(contact)}
+                    >
+                      Criar lembrete
+                    </FintechButton>
+                  </div>
+                ))}
+              </div>
+            )}
+          </FintechCard>
+
+          {/* Birthday Automation Rules */}
+          <FintechCard className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                  Regras de felicitação automática
+                </h2>
+                <p className="text-[12px] text-[var(--crm-text-muted)]">
+                  Configure canal, horário sugerido, cupom e mensagem de aniversário.
+                </p>
+              </div>
+              <FintechButton variant="secondary" size="sm" onClick={openNewBirthdayRule}>
+                <Plus className="w-3.5 h-3.5" />
+                Criar regra
+              </FintechButton>
+            </div>
+            {birthdayRules.length === 0 ? (
+              <p className="text-[13px] text-[var(--crm-text-muted)]">
+                Nenhuma regra de aniversário configurada ainda.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                {birthdayRules.map((rule) => (
+                  <div
+                    key={rule.id}
+                    className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/50 p-4 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-[14px] font-semibold text-[var(--crm-text)]">{rule.nome}</p>
+                        <p className="text-[12px] text-[var(--crm-text-muted)]">
+                          Canal: {rule.canal_aniversario} · {rule.horario_envio}
+                        </p>
+                      </div>
+                      <ToggleSwitch
+                        checked={rule.ativo}
+                        onChange={(v) => void handleToggleBirthdayRule(rule, v)}
+                        label={`Ativar regra ${rule.nome}`}
+                      />
+                    </div>
+                    {rule.cupom_oferta && (
+                      <p className="text-[12px] text-[var(--crm-success-text)]">
+                        Cupom: <span className="font-mono font-semibold">{rule.cupom_oferta}</span>
+                      </p>
+                    )}
+                    {rule.mensagem_template && (
+                      <p className="text-[12px] text-[var(--crm-text-muted)] line-clamp-2">
+                        {rule.mensagem_template}
+                      </p>
+                    )}
+                    <div className="flex justify-end gap-2 pt-1">
+                      <FintechButton variant="secondary" size="sm" onClick={() => openEditBirthdayRule(rule)}>
+                        Editar
+                      </FintechButton>
+                      <FintechButton
+                        variant="dangerOutline"
+                        size="sm"
+                        onClick={() => void handleDeleteBirthdayRule(rule)}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </FintechButton>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </FintechCard>
+
+          {/* Contacts Birth Date Table */}
+          <FintechCard className="space-y-4">
+            <div>
+              <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                Datas de aniversário dos contatos
+              </h2>
+              <p className="text-[12px] text-[var(--crm-text-muted)]">
+                Edite a data de nascimento para que o sistema avise você em Lembretes e envie mensagens no dia certo.
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-[13px]">
+                <thead>
+                  <tr className="border-b border-[var(--crm-border)] text-[11px] uppercase tracking-wider text-[var(--crm-text-subtle)]">
+                    <th className="py-2 pr-3 font-medium">Contato</th>
+                    <th className="py-2 px-3 font-medium">Telefone</th>
+                    <th className="py-2 pl-3 font-medium text-right">Data de aniversário</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {birthdayContacts.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="py-6 text-center text-[var(--crm-text-muted)]">
+                        Nenhum contato encontrado neste workspace.
+                      </td>
+                    </tr>
+                  ) : (
+                    birthdayContacts.map((c) => (
+                      <tr key={c.id} className="border-b border-[var(--crm-border)]/60">
+                        <td className="py-2 pr-3 font-medium text-[var(--crm-text)]">
+                          {c.nome || 'Sem nome'}
+                        </td>
+                        <td className="py-2 px-3 text-[var(--crm-text-muted)]">{c.telefone || '—'}</td>
+                        <td className="py-2 pl-3 text-right">
+                          <input
+                            type="date"
+                            defaultValue={c.data_nascimento || ''}
+                            onBlur={(e) => {
+                              if (e.target.value !== (c.data_nascimento || '')) {
+                                void handleSaveBirthdayDate(c.id, e.target.value)
+                              }
+                            }}
+                            className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-2.5 py-1 text-[12px] text-[var(--crm-text)]"
+                          />
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </FintechCard>
+        </div>
+      ) : (
+      <>
 
       {/* Summary strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -573,6 +1042,7 @@ export function LembretesPage() {
                     <option value="remarcacao">Remarcação</option>
                     <option value="cancelamento">Cancelamento</option>
                     <option value="followup">FollowUp</option>
+                    <option value="aniversario">Aniversário</option>
                   </select>
                 </div>
 
@@ -622,6 +1092,104 @@ export function LembretesPage() {
                 {saveMutation.isPending ? 'Salvando...' : editing ? 'Salvar alterações' : 'Criar lembrete'}
               </FintechButton>
             </div>
+          </div>
+        </div>
+      )}
+      </>
+      )}
+
+      {/* Birthday Rule Modal */}
+      {bRuleModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[var(--crm-surface)] border border-[var(--crm-border)] shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-[var(--crm-border)] flex items-center justify-between">
+              <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                {editingBRule ? 'Editar regra de aniversário' : 'Nova regra de aniversário'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setBRuleModalOpen(false)}
+                className="w-8 h-8 rounded-lg hover:bg-[var(--crm-surface-2)] flex items-center justify-center text-[var(--crm-text-muted)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={(e) => void handleSaveBirthdayRule(e)} className="p-5 space-y-3">
+              <div>
+                <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                  Nome da regra *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={bRuleNome}
+                  onChange={(e) => setBRuleNome(e.target.value)}
+                  placeholder="Ex.: Parabéns VIP com cupom"
+                  className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">Canal</label>
+                  <select
+                    value={bRuleCanal}
+                    onChange={(e) => setBRuleCanal(e.target.value as 'whatsapp' | 'instagram' | 'facebook')}
+                    className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
+                  >
+                    <option value="whatsapp">WhatsApp</option>
+                    <option value="instagram">Instagram</option>
+                    <option value="facebook">Facebook</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">Horário</label>
+                  <input
+                    type="time"
+                    value={bRuleHorario}
+                    onChange={(e) => setBRuleHorario(e.target.value)}
+                    className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">Cupom (opcional)</label>
+                <input
+                  type="text"
+                  value={bRuleCupom}
+                  onChange={(e) => setBRuleCupom(e.target.value)}
+                  placeholder="Ex.: NIVER15"
+                  className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] font-mono text-[var(--crm-text)]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">Tom de voz</label>
+                <input
+                  type="text"
+                  value={bRuleTom}
+                  onChange={(e) => setBRuleTom(e.target.value)}
+                  className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                  Mensagem (use {'{nome}'} e {'{cupom}'})
+                </label>
+                <textarea
+                  rows={3}
+                  value={bRuleTemplate}
+                  onChange={(e) => setBRuleTemplate(e.target.value)}
+                  className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <FintechButton variant="secondary" type="button" onClick={() => setBRuleModalOpen(false)}>
+                  Cancelar
+                </FintechButton>
+                <FintechButton variant="contrast" type="submit" loading={savingBRule}>
+                  Salvar regra
+                </FintechButton>
+              </div>
+            </form>
           </div>
         </div>
       )}

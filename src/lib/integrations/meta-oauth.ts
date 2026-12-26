@@ -615,6 +615,65 @@ export async function fetchUnifiedInstagramAccounts(
   return Array.from(results.values());
 }
 
+export interface MetaAdPixel {
+  id: string;
+  name: string;
+  lastFiredTime: string | null;
+  isUnavailable: boolean;
+}
+
+export function parseMetaAdPixelsResponse(raw: unknown): MetaAdPixel[] {
+  if (!raw || typeof raw !== "object") return [];
+  const data = (raw as { data?: unknown }).data;
+  if (!Array.isArray(data)) return [];
+
+  const pixels: MetaAdPixel[] = [];
+  for (const item of data) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const id = String(row.id || "").trim();
+    if (!id) continue;
+    pixels.push({
+      id,
+      name:
+        typeof row.name === "string" && row.name.trim()
+          ? row.name.trim()
+          : `Pixel ${id}`,
+      lastFiredTime:
+        typeof row.last_fired_time === "string" && row.last_fired_time.trim()
+          ? row.last_fired_time.trim()
+          : null,
+      isUnavailable: Boolean(row.is_unavailable),
+    });
+  }
+  return pixels;
+}
+
+export async function fetchMetaAdPixels(
+  adAccountId: string,
+  accessToken: string
+): Promise<MetaAdPixel[]> {
+  const normalizedId = adAccountId.startsWith("act_")
+    ? adAccountId
+    : `act_${adAccountId}`;
+  const url = `https://graph.facebook.com/v21.0/${encodeURIComponent(normalizedId)}/adspixels?fields=id,name,last_fired_time,is_unavailable&limit=20`;
+
+  const res = await safeMetaFetch(url, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: "application/json",
+    },
+  });
+
+  if (!res.ok) {
+    return [];
+  }
+
+  const json = (await res.json().catch(() => ({}))) as unknown;
+  return parseMetaAdPixelsResponse(json);
+}
+
 export async function subscribeMetaInstagramWebhooks(
   igAccountId: string,
   accessToken: string

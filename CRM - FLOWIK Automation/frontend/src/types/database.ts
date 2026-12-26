@@ -1588,6 +1588,7 @@ export type Database = {
       }
       messages: {
         Row: {
+          canal: string | null
           contact_id: string
           conteudo: string | null
           criado_em: string
@@ -1597,12 +1598,14 @@ export type Database = {
           id: string
           media_mimetype: string | null
           media_url: string | null
+          origem_evento: string | null
           remetente: Database["public"]["Enums"]["msg_remetente"]
           tenant_id: string
           tipo: Database["public"]["Enums"]["msg_tipo"]
         }
         ComputedFields: never
         Insert: {
+          canal?: string | null
           contact_id: string
           conteudo?: string | null
           criado_em?: string
@@ -1612,11 +1615,13 @@ export type Database = {
           id?: string
           media_mimetype?: string | null
           media_url?: string | null
+          origem_evento?: string | null
           remetente: Database["public"]["Enums"]["msg_remetente"]
           tenant_id: string
           tipo?: Database["public"]["Enums"]["msg_tipo"]
         }
         Update: {
+          canal?: string | null
           contact_id?: string
           conteudo?: string | null
           criado_em?: string
@@ -1626,6 +1631,7 @@ export type Database = {
           id?: string
           media_mimetype?: string | null
           media_url?: string | null
+          origem_evento?: string | null
           remetente?: Database["public"]["Enums"]["msg_remetente"]
           tenant_id?: string
           tipo?: Database["public"]["Enums"]["msg_tipo"]

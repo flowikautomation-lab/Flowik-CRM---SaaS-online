@@ -18,6 +18,7 @@ import {
   subscribeMetaPageWebhooks,
   verifyMetaOAuthState,
 } from "@/lib/integrations/meta-oauth";
+import { autoProvisionMetaPixelAndOffer } from "@/lib/integrations/meta-ads-pixel";
 
 /**
  * GET /api/integrations/meta/callback
@@ -76,6 +77,15 @@ export async function GET(req: NextRequest) {
         accessToken: userToken.accessToken,
         appSecret: metaConfig.appSecret,
       };
+      const provisioned = state.tenantId
+        ? await autoProvisionMetaPixelAndOffer({
+            admin,
+            tenantId: state.tenantId,
+            adAccountId: selected.id,
+            accessToken: userToken.accessToken,
+          }).catch(() => ({ pixels: [], primaryPixel: null, createdDefaultOffer: false }))
+        : { pixels: [], primaryPixel: null, createdDefaultOffer: false };
+
       const adsPublicConfig: Record<string, unknown> = {
         ...((existingAds?.public_config as Record<string, unknown> | undefined) || {}),
         authMethod: "oauth",
@@ -85,6 +95,15 @@ export async function GET(req: NextRequest) {
         currency: selected.currency,
         timezoneName: selected.timezoneName,
         connectedAccountName: selected.name,
+        metaPixelId: provisioned.primaryPixel?.id ?? null,
+        metaPixelName: provisioned.primaryPixel?.name ?? null,
+        metaPixels: provisioned.pixels.map((p) => ({
+          id: p.id,
+          name: p.name,
+          isUnavailable: p.isUnavailable,
+        })),
+        capiConfigured: Boolean(provisioned.primaryPixel),
+        pixelAutoConfiguredAt: nowIso,
         adAccounts: accounts.map((a) => ({
           id: a.id,
           accountId: a.accountId,
@@ -280,6 +299,15 @@ export async function GET(req: NextRequest) {
         const sharedAdAccounts = await fetchMetaAdAccounts(userToken.accessToken);
         const primaryAdAccount = selectPrimaryMetaAdAccount(sharedAdAccounts);
         if (primaryAdAccount) {
+          const provisioned = state.tenantId
+            ? await autoProvisionMetaPixelAndOffer({
+                admin,
+                tenantId: state.tenantId,
+                adAccountId: primaryAdAccount.id,
+                accessToken: userToken.accessToken,
+              }).catch(() => ({ pixels: [], primaryPixel: null, createdDefaultOffer: false }))
+            : { pixels: [], primaryPixel: null, createdDefaultOffer: false };
+
           const adsSecrets: Record<string, string> = {
             accessToken: userToken.accessToken,
             appSecret: metaConfig.appSecret,
@@ -300,6 +328,15 @@ export async function GET(req: NextRequest) {
                 currency: primaryAdAccount.currency,
                 timezoneName: primaryAdAccount.timezoneName,
                 connectedAccountName: primaryAdAccount.name,
+                metaPixelId: provisioned.primaryPixel?.id ?? null,
+                metaPixelName: provisioned.primaryPixel?.name ?? null,
+                metaPixels: provisioned.pixels.map((p) => ({
+                  id: p.id,
+                  name: p.name,
+                  isUnavailable: p.isUnavailable,
+                })),
+                capiConfigured: Boolean(provisioned.primaryPixel),
+                pixelAutoConfiguredAt: nowIso,
                 adAccounts: sharedAdAccounts.map((a) => ({
                   id: a.id,
                   accountId: a.accountId,

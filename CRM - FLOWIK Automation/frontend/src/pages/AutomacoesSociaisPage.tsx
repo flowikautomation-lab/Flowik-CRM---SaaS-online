@@ -2,15 +2,19 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Activity,
-  Cake,
+  Bot,
   Camera,
   CheckCircle2,
+  ExternalLink,
+  Link2,
   MessageCircle,
   MessagesSquare,
   Plug,
   Plus,
-  Send,
+  Radio,
+  RefreshCw,
   Trash2,
+  UserPlus,
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -21,14 +25,21 @@ import {
   FintechButton,
   FintechCard,
   PageHeader,
+  SegmentedControl,
   SkeletonBlock,
   StatusBadge,
   ToggleSwitch,
   UnderlineTabs,
 } from '@/components/ui/fintech'
 
-type RuleType = 'comment_to_dm' | 'comment_auto_reply' | 'birthday_reminder'
-type Platform = 'instagram' | 'facebook' | 'whatsapp' | 'all'
+type RuleType =
+  | 'comment_to_dm'
+  | 'comment_auto_reply'
+  | 'live_keyword_dm'
+  | 'new_follower_dm'
+  | 'social_inbox_ai'
+
+type Platform = 'instagram' | 'facebook' | 'all'
 
 interface SocialRule {
   id: string
@@ -44,9 +55,10 @@ interface SocialRule {
   prompt_ia: string | null
   tom_de_voz: string
   mensagem_template: string | null
-  cupom_oferta: string | null
-  canal_aniversario: 'whatsapp' | 'instagram' | 'facebook'
-  horario_envio: string
+  link_url: string | null
+  link_label: string | null
+  mensagens_picadas: boolean
+  usar_ia: boolean
   created_at: string
 }
 
@@ -62,11 +74,17 @@ interface SocialLog {
   created_at: string
 }
 
-interface ContactBirthdayRow {
+interface ActiveLiveItem {
   id: string
-  nome: string | null
-  telefone: string | null
-  data_nascimento: string | null
+  title: string | null
+  permalink: string | null
+  startedAt: string | null
+}
+
+interface LiveStatusDTO {
+  instagram: { connected: boolean; isLive: boolean; activeLives: ActiveLiveItem[]; error?: string }
+  facebook: { connected: boolean; isLive: boolean; activeLives: ActiveLiveItem[]; error?: string }
+  checkedAt: string
 }
 
 function socialDb() {
@@ -86,6 +104,34 @@ function formatDateTime(iso: string): string {
   }
 }
 
+const TAB_DESCRIPTIONS: Record<RuleType, { emptyTitle: string; emptyDesc: string; icon: React.ComponentType<{ className?: string }> }> = {
+  comment_to_dm: {
+    emptyTitle: 'Nenhuma regra de Comentário → Direct',
+    emptyDesc: 'Responda palavras-chave em posts e Reels do Instagram ou Facebook enviando Direct automaticamente com link e opção de mensagens picadas.',
+    icon: MessageCircle,
+  },
+  comment_auto_reply: {
+    emptyTitle: 'Nenhuma regra de Resposta em Comentários',
+    emptyDesc: 'Deixe o Agente de IA responder publicamente aos comentários mantendo o tom da sua marca.',
+    icon: MessagesSquare,
+  },
+  live_keyword_dm: {
+    emptyTitle: 'Nenhuma regra para Lives cadastrada',
+    emptyDesc: 'O sistema detecta quando seu Instagram ou Facebook está AO VIVO e dispara Direct automático com link para quem comentar uma palavra-chave.',
+    icon: Radio,
+  },
+  new_follower_dm: {
+    emptyTitle: 'Nenhuma automação de Novos Seguidores',
+    emptyDesc: 'Dê as boas-vindas automaticamente por inbox quando alguém seguir sua conta, com mensagem e link configuráveis.',
+    icon: UserPlus,
+  },
+  social_inbox_ai: {
+    emptyTitle: 'Nenhuma regra de IA no Inbox (IG & FB)',
+    emptyDesc: 'Ative a IA para responder automaticamente leads no Direct do Instagram e no Messenger do Facebook com link e mensagens picadas.',
+    icon: Bot,
+  },
+}
+
 export function AutomacoesSociaisPage() {
   const { currentTenant } = useTenant()
   const tenantId = currentTenant?.id
@@ -98,12 +144,12 @@ export function AutomacoesSociaisPage() {
 
   const [rules, setRules] = useState<SocialRule[]>([])
   const [logs, setLogs] = useState<SocialLog[]>([])
-  const [contacts, setContacts] = useState<ContactBirthdayRow[]>([])
+  const [liveStatus, setLiveStatus] = useState<LiveStatusDTO | null>(null)
+  const [checkingLive, setCheckingLive] = useState(false)
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingRule, setEditingRule] = useState<SocialRule | null>(null)
   const [saving, setSaving] = useState(false)
-  const [dispatchingBirthdays, setDispatchingBirthdays] = useState(false)
 
   // Rule form state
   const [formNome, setFormNome] = useState('')
@@ -114,9 +160,30 @@ export function AutomacoesSociaisPage() {
   const [formPrompt, setFormPrompt] = useState('')
   const [formTom, setFormTom] = useState('Amigável e consultivo')
   const [formTemplate, setFormTemplate] = useState('')
-  const [formCupom, setFormCupom] = useState('')
-  const [formCanalAniv, setFormCanalAniv] = useState<'whatsapp' | 'instagram' | 'facebook'>('whatsapp')
-  const [formHorario, setFormHorario] = useState('09:00')
+  const [formLinkUrl, setFormLinkUrl] = useState('')
+  const [formLinkLabel, setFormLinkLabel] = useState('')
+  const [formSplitMessages, setFormSplitMessages] = useState(false)
+  const [formUseAi, setFormUseAi] = useState(true)
+
+  const loadLiveStatus = useCallback(async () => {
+    if (!orgId) return
+    setCheckingLive(true)
+    try {
+      const res = await fetch('/api/social/live-status', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'x-organization-id': orgId },
+      })
+      if (res.ok) {
+        const data = (await res.json()) as LiveStatusDTO
+        setLiveStatus(data)
+      }
+    } catch {
+      // non-blocking
+    } finally {
+      setCheckingLive(false)
+    }
+  }, [orgId])
 
   const loadAll = useCallback(async () => {
     if (!tenantId || !orgId) {
@@ -125,7 +192,7 @@ export function AutomacoesSociaisPage() {
     }
     setLoading(true)
     try {
-      const [chRes, rulesRes, logsRes, contactsRes] = await Promise.all([
+      const [chRes, rulesRes, logsRes] = await Promise.all([
         fetch('/api/integrations/channels', {
           credentials: 'same-origin',
           headers: { 'x-organization-id': orgId },
@@ -134,35 +201,33 @@ export function AutomacoesSociaisPage() {
           .from('social_automation_rules')
           .select('*')
           .eq('tenant_id', tenantId)
+          .neq('tipo', 'birthday_reminder')
           .order('created_at', { ascending: false }),
         socialDb()
           .from('social_automation_logs')
           .select('*')
           .eq('tenant_id', tenantId)
+          .neq('tipo', 'birthday_reminder')
           .order('created_at', { ascending: false })
           .limit(30),
-        socialDb()
-          .from('contacts')
-          .select('id, nome, telefone, data_nascimento')
-          .eq('tenant_id', tenantId)
-          .order('ultima_msg_em', { ascending: false })
-          .limit(40),
       ])
 
       const chList = (chRes?.channels || []) as Array<{ channel?: string; status?: string }>
-      setIgConnected(chList.some((c) => c.channel === 'instagram_direct' && c.status === 'connected'))
-      setFbConnected(
-        chList.some((c) => c.channel === 'facebook_messenger' && c.status === 'connected')
-      )
+      const hasIg = chList.some((c) => c.channel === 'instagram_direct' && c.status === 'connected')
+      const hasFb = chList.some((c) => c.channel === 'facebook_messenger' && c.status === 'connected')
+      setIgConnected(hasIg)
+      setFbConnected(hasFb)
       setRules((rulesRes.data || []) as SocialRule[])
       setLogs((logsRes.data || []) as SocialLog[])
-      setContacts((contactsRes.data || []) as ContactBirthdayRow[])
+      if (hasIg || hasFb) {
+        void loadLiveStatus()
+      }
     } catch {
       toast.error('Erro ao carregar automações sociais.')
     } finally {
       setLoading(false)
     }
-  }, [tenantId, orgId])
+  }, [tenantId, orgId, loadLiveStatus])
 
   useEffect(() => {
     void loadAll()
@@ -183,6 +248,7 @@ export function AutomacoesSociaisPage() {
         },
         (payload) => {
           const row = payload.new as SocialLog
+          if (row.tipo === 'birthday_reminder') return
           setLogs((prev) => [row, ...prev].slice(0, 30))
         }
       )
@@ -193,24 +259,39 @@ export function AutomacoesSociaisPage() {
   }, [tenantId])
 
   const filteredRules = rules.filter((r) => r.tipo === activeTab)
+  const effectiveTipo: RuleType = editingRule?.tipo || activeTab
+  const needsKeywords =
+    effectiveTipo === 'comment_to_dm' ||
+    effectiveTipo === 'comment_auto_reply' ||
+    effectiveTipo === 'live_keyword_dm'
+  const supportsDirectOptions =
+    effectiveTipo === 'comment_to_dm' ||
+    effectiveTipo === 'live_keyword_dm' ||
+    effectiveTipo === 'new_follower_dm' ||
+    effectiveTipo === 'social_inbox_ai'
 
   const openNewRule = () => {
     setEditingRule(null)
     setFormNome('')
-    setFormPlataforma(igConnected ? 'instagram' : fbConnected ? 'facebook' : 'all')
+    setFormPlataforma(igConnected && fbConnected ? 'all' : igConnected ? 'instagram' : fbConnected ? 'facebook' : 'all')
     setFormPalavras('')
     setFormEscopo('all')
     setFormPostIds('')
     setFormPrompt('')
     setFormTom('Amigável e consultivo')
     setFormTemplate(
-      activeTab === 'birthday_reminder'
-        ? 'Feliz aniversário, {nome}! Desejamos um dia incrível e preparamos o cupom {cupom} para você.'
-        : ''
+      activeTab === 'new_follower_dm'
+        ? 'Olá, {nome}! Obrigado por seguir nosso perfil. Separei um material especial para você.'
+        : activeTab === 'live_keyword_dm'
+          ? 'Olá, {nome}! Vi seu comentário na nossa live e te enviei o link aqui no Direct.'
+          : activeTab === 'social_inbox_ai'
+            ? 'Olá, {nome}! Que bom falar com você por aqui. Como posso te ajudar hoje?'
+            : ''
     )
-    setFormCupom('')
-    setFormCanalAniv('whatsapp')
-    setFormHorario('09:00')
+    setFormLinkUrl('')
+    setFormLinkLabel('')
+    setFormSplitMessages(false)
+    setFormUseAi(true)
     setModalOpen(true)
   }
 
@@ -219,14 +300,15 @@ export function AutomacoesSociaisPage() {
     setFormNome(rule.nome)
     setFormPlataforma(rule.plataforma)
     setFormPalavras((rule.palavras_chave || []).join(', '))
-    setFormEscopo(rule.escopo_posts)
+    setFormEscopo(rule.escopo_posts || 'all')
     setFormPostIds((rule.post_ids || []).join(', '))
     setFormPrompt(rule.prompt_ia || '')
     setFormTom(rule.tom_de_voz || 'Amigável e consultivo')
     setFormTemplate(rule.mensagem_template || '')
-    setFormCupom(rule.cupom_oferta || '')
-    setFormCanalAniv(rule.canal_aniversario || 'whatsapp')
-    setFormHorario(rule.horario_envio || '09:00')
+    setFormLinkUrl(rule.link_url || '')
+    setFormLinkLabel(rule.link_label || '')
+    setFormSplitMessages(Boolean(rule.mensagens_picadas))
+    setFormUseAi(rule.usar_ia !== false)
     setModalOpen(true)
   }
 
@@ -243,23 +325,29 @@ export function AutomacoesSociaisPage() {
         tenant_id: tenantId,
         organization_id: orgId || null,
         nome: formNome.trim(),
-        plataforma: activeTab === 'birthday_reminder' ? formCanalAniv : formPlataforma,
-        tipo: editingRule?.tipo || activeTab,
-        palavras_chave: formPalavras
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
-        escopo_posts: formEscopo,
-        post_ids: formPostIds
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
+        plataforma: formPlataforma,
+        tipo: effectiveTipo,
+        palavras_chave: needsKeywords
+          ? formPalavras
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [],
+        escopo_posts: needsKeywords ? formEscopo : 'all',
+        post_ids:
+          needsKeywords && formEscopo === 'specific'
+            ? formPostIds
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean)
+            : [],
         prompt_ia: formPrompt.trim() || null,
         tom_de_voz: formTom.trim() || 'Amigável e consultivo',
         mensagem_template: formTemplate.trim() || null,
-        cupom_oferta: formCupom.trim() || null,
-        canal_aniversario: formCanalAniv,
-        horario_envio: formHorario || '09:00',
+        link_url: supportsDirectOptions ? formLinkUrl.trim() || null : null,
+        link_label: supportsDirectOptions ? formLinkLabel.trim() || null : null,
+        mensagens_picadas: supportsDirectOptions ? formSplitMessages : false,
+        usar_ia: formUseAi,
       }
 
       if (editingRule) {
@@ -316,68 +404,27 @@ export function AutomacoesSociaisPage() {
     await loadAll()
   }
 
-  const handleDispatchBirthdays = async () => {
-    if (!tenantId) return
-    setDispatchingBirthdays(true)
-    try {
-      const res = await fetch('/api/social/birthday-dispatch', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tenant_id: tenantId }),
-      })
-      const json = (await res.json()) as {
-        ok?: boolean
-        checked?: number
-        sent?: number
-        skipped?: number
-        error?: string
-      }
-      if (!res.ok || !json.ok) throw new Error(json.error || 'Erro ao disparar aniversariantes.')
-      toast.success(
-        `Aniversariantes verificados: ${json.checked || 0} | Enviados: ${json.sent || 0} | Ignorados: ${json.skipped || 0}.`
-      )
-      await loadAll()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Falha ao disparar aniversariantes.')
-    } finally {
-      setDispatchingBirthdays(false)
-    }
-  }
-
-  const handleSaveBirthday = async (contactId: string, birthDate: string) => {
-    if (!tenantId) return
-    const { error } = await socialDb()
-      .from('contacts')
-      .update({ data_nascimento: birthDate || null })
-      .eq('id', contactId)
-      .eq('tenant_id', tenantId)
-    if (error) {
-      toast.error('Erro ao salvar data de nascimento.')
-      return
-    }
-    setContacts((prev) =>
-      prev.map((c) => (c.id === contactId ? { ...c, data_nascimento: birthDate || null } : c))
-    )
-    toast.success('Data de aniversário salva!')
-  }
-
   if (loading) {
     return (
       <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5">
-        <PageHeader title="Automações Sociais" subtitle="Instagram, Facebook e Lembretes de Aniversário com IA" />
+        <PageHeader
+          title="Automações Sociais"
+          subtitle="Instagram, Facebook, Lives, Novos Seguidores e IA no Inbox"
+        />
         <SkeletonBlock className="h-44 rounded-2xl" />
       </div>
     )
   }
 
   const anySocialConnected = igConnected || fbConnected
+  const anyLiveNow = Boolean(liveStatus?.instagram.isLive || liveStatus?.facebook.isLive)
+  const tabMeta = TAB_DESCRIPTIONS[activeTab]
 
   return (
     <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
       <PageHeader
         title="Automações Sociais"
-        subtitle="Automatize comentários em posts, Reels e Lives do Instagram, Facebook e lembretes de aniversário com IA."
+        subtitle="Automatize comentários, Lives, novos seguidores e respostas da IA no Instagram Direct e Facebook Messenger. Todas as conversas aparecem no Inbox identificadas pelo canal."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge tone={igConnected ? 'success' : 'neutral'} dot={igConnected}>
@@ -386,6 +433,11 @@ export function AutomacoesSociaisPage() {
             <StatusBadge tone={fbConnected ? 'success' : 'neutral'} dot={fbConnected}>
               <MessagesSquare className="w-3 h-3" /> Facebook
             </StatusBadge>
+            <Link to="/inbox">
+              <FintechButton variant="secondary" size="sm">
+                Ver no Inbox
+              </FintechButton>
+            </Link>
             <FintechButton variant="primary" size="sm" onClick={openNewRule}>
               <Plus className="w-4 h-4" /> Nova regra
             </FintechButton>
@@ -393,11 +445,11 @@ export function AutomacoesSociaisPage() {
         }
       />
 
-      {!anySocialConnected && activeTab !== 'birthday_reminder' && (
+      {!anySocialConnected && (
         <EmptyStateCard
           icon={Plug}
-          title="Conecte seu Instagram ou Facebook para ativar automações de comentários"
-          description="Assim que conectar sua conta em Integrações, os webhooks da Meta passarão a acionar suas regras de Comentário → Direct e Resposta Automática em Comentários."
+          title="Conecte seu Instagram ou Facebook para ativar automações"
+          description="Assim que conectar sua conta em Integrações, os webhooks da Meta passarão a acionar suas regras de Comentários, Lives, Novos Seguidores e IA no Inbox automaticamente."
           action={
             <Link to="/integracoes">
               <FintechButton variant="primary">Ir para Integrações</FintechButton>
@@ -421,22 +473,101 @@ export function AutomacoesSociaisPage() {
             count: rules.filter((r) => r.tipo === 'comment_auto_reply').length,
           },
           {
-            id: 'birthday_reminder',
-            label: 'Aniversariantes',
-            count: rules.filter((r) => r.tipo === 'birthday_reminder').length,
+            id: 'live_keyword_dm',
+            label: 'Lives (Palavra-chave)',
+            count: rules.filter((r) => r.tipo === 'live_keyword_dm').length,
+          },
+          {
+            id: 'new_follower_dm',
+            label: 'Novos Seguidores',
+            count: rules.filter((r) => r.tipo === 'new_follower_dm').length,
+          },
+          {
+            id: 'social_inbox_ai',
+            label: 'IA no Inbox (IG & FB)',
+            count: rules.filter((r) => r.tipo === 'social_inbox_ai').length,
           },
         ]}
       />
 
+      {/* Realtime Livestream Detection Bar */}
+      {activeTab === 'live_keyword_dm' && (
+        <FintechCard
+          className={`flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+            anyLiveNow ? 'border-[#EF4444]/40 bg-[#EF4444]/5' : ''
+          }`}
+        >
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  anyLiveNow
+                    ? 'bg-[#EF4444] text-white'
+                    : 'bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] border border-[var(--crm-border)]'
+                }`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${anyLiveNow ? 'bg-white animate-pulse' : 'bg-[var(--crm-text-subtle)]'}`} />
+                {anyLiveNow ? 'AO VIVO AGORA' : 'Nenhuma live ativa'}
+              </span>
+              <span className="text-[13px] font-semibold text-[var(--crm-text)]">
+                Detecção de Livestream em tempo real (Instagram e Facebook)
+              </span>
+            </div>
+
+            {anyLiveNow ? (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {[...(liveStatus?.instagram.activeLives || []), ...(liveStatus?.facebook.activeLives || [])].map((live) => (
+                  <span
+                    key={live.id}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] px-2.5 py-1 text-[12px] text-[var(--crm-text)]"
+                  >
+                    <Radio className="w-3.5 h-3.5 text-[#EF4444]" />
+                    <span className="truncate max-w-[260px]">{live.title || 'Live ativa'}</span>
+                    {live.permalink && (
+                      <a
+                        href={live.permalink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[var(--crm-accent)] hover:underline"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[12px] text-[var(--crm-text-muted)]">
+                Assim que seu perfil iniciar uma live no Instagram ou na Página do Facebook, as regras abaixo enviarão Direct automaticamente para quem comentar as palavras-chave. As mensagens enviadas e respondidas ficam visíveis no Inbox.
+              </p>
+            )}
+
+            {(liveStatus?.instagram.error || liveStatus?.facebook.error) && (
+              <p className="text-[11.5px] text-[var(--crm-warning-text)]">
+                {liveStatus?.instagram.error || liveStatus?.facebook.error}
+              </p>
+            )}
+          </div>
+
+          <FintechButton
+            variant="secondary"
+            size="sm"
+            loading={checkingLive}
+            onClick={() => void loadLiveStatus()}
+            className="shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Verificar Live
+          </FintechButton>
+        </FintechCard>
+      )}
+
+      {/* Rules Grid */}
       {filteredRules.length === 0 ? (
         <EmptyStateCard
-          icon={activeTab === 'birthday_reminder' ? Cake : MessageCircle}
-          title="Nenhuma regra cadastrada nesta categoria"
-          description={
-            activeTab === 'comment_to_dm'
-              ? 'Crie sua primeira regra para responder palavras-chave em posts, Reels e Lives do Instagram enviando Direct automaticamente.'
-              : 'Crie sua primeira regra para que o Agente de IA responda automaticamente mantendo o tom da sua marca.'
-          }
+          icon={tabMeta.icon}
+          title={tabMeta.emptyTitle}
+          description={tabMeta.emptyDesc}
           action={
             <FintechButton variant="primary" onClick={openNewRule}>
               <Plus className="w-4 h-4" /> Criar regra
@@ -453,14 +584,20 @@ export function AutomacoesSociaisPage() {
                     <h3 className="text-[15px] font-semibold text-[var(--crm-text)] truncate">
                       {rule.nome}
                     </h3>
-                    <StatusBadge tone="info">{rule.plataforma}</StatusBadge>
+                    <StatusBadge tone="info">
+                      {rule.plataforma === 'all' ? 'IG & FB' : rule.plataforma}
+                    </StatusBadge>
+                    {rule.mensagens_picadas && (
+                      <StatusBadge tone="neutral">Picadas</StatusBadge>
+                    )}
+                    <StatusBadge tone={rule.usar_ia !== false ? 'success' : 'neutral'}>
+                      {rule.usar_ia !== false ? 'Com IA' : 'Texto fixo'}
+                    </StatusBadge>
                   </div>
                   <p className="text-[12px] text-[var(--crm-text-muted)] mt-1">
                     Tom: {rule.tom_de_voz}
-                    {rule.tipo !== 'birthday_reminder' &&
-                      ` · ${rule.escopo_posts === 'all' ? 'Todos os posts' : `${rule.post_ids.length} post(s)`}`}
-                    {rule.tipo === 'birthday_reminder' &&
-                      ` · Canal: ${rule.canal_aniversario} · ${rule.horario_envio}`}
+                    {(rule.tipo === 'comment_to_dm' || rule.tipo === 'comment_auto_reply' || rule.tipo === 'live_keyword_dm') &&
+                      ` · ${rule.escopo_posts === 'all' ? 'Todos os posts/lives' : `${rule.post_ids.length} post(s)`}`}
                   </p>
                 </div>
                 <ToggleSwitch
@@ -470,7 +607,7 @@ export function AutomacoesSociaisPage() {
                 />
               </div>
 
-              {rule.palavras_chave.length > 0 && (
+              {rule.palavras_chave && rule.palavras_chave.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {rule.palavras_chave.map((kw) => (
                     <span
@@ -483,9 +620,19 @@ export function AutomacoesSociaisPage() {
                 </div>
               )}
 
-              {rule.cupom_oferta && (
-                <p className="text-[12px] text-[var(--crm-success-text)]">
-                  Cupom configurado: <span className="font-mono font-semibold">{rule.cupom_oferta}</span>
+              {rule.mensagem_template && (
+                <p className="text-[12px] text-[var(--crm-text)] line-clamp-2 rounded-lg bg-[var(--crm-surface-2)]/60 border border-[var(--crm-border)] px-3 py-2">
+                  {rule.mensagem_template}
+                </p>
+              )}
+
+              {rule.link_url && (
+                <p className="text-[12px] text-[var(--crm-accent)] inline-flex items-center gap-1.5 truncate max-w-full">
+                  <Link2 className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    {rule.link_label ? `${rule.link_label}: ` : ''}
+                    {rule.link_url}
+                  </span>
                 </p>
               )}
 
@@ -512,72 +659,6 @@ export function AutomacoesSociaisPage() {
         </div>
       )}
 
-      {activeTab === 'birthday_reminder' && (
-        <FintechCard className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
-                Aniversariantes do dia & datas dos leads
-              </h2>
-              <p className="text-[12px] text-[var(--crm-text-muted)]">
-                Defina a data de nascimento dos seus contatos e dispare manualmente ou via agendamento diário.
-              </p>
-            </div>
-            <FintechButton
-              variant="primary"
-              size="sm"
-              loading={dispatchingBirthdays}
-              onClick={() => void handleDispatchBirthdays()}
-            >
-              <Send className="w-3.5 h-3.5" />
-              Disparar aniversariantes de hoje
-            </FintechButton>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-[13px]">
-              <thead>
-                <tr className="border-b border-[var(--crm-border)] text-[11px] uppercase tracking-wider text-[var(--crm-text-subtle)]">
-                  <th className="py-2 pr-3 font-medium">Contato</th>
-                  <th className="py-2 px-3 font-medium">Telefone</th>
-                  <th className="py-2 pl-3 font-medium text-right">Data de aniversário</th>
-                </tr>
-              </thead>
-              <tbody>
-                {contacts.length === 0 ? (
-                  <tr>
-                    <td colSpan={3} className="py-6 text-center text-[var(--crm-text-muted)]">
-                      Nenhum contato encontrado neste workspace.
-                    </td>
-                  </tr>
-                ) : (
-                  contacts.map((c) => (
-                    <tr key={c.id} className="border-b border-[var(--crm-border)]/60">
-                      <td className="py-2 pr-3 font-medium text-[var(--crm-text)]">
-                        {c.nome || 'Sem nome'}
-                      </td>
-                      <td className="py-2 px-3 text-[var(--crm-text-muted)]">{c.telefone || '—'}</td>
-                      <td className="py-2 pl-3 text-right">
-                        <input
-                          type="date"
-                          defaultValue={c.data_nascimento || ''}
-                          onBlur={(e) => {
-                            if (e.target.value !== (c.data_nascimento || '')) {
-                              void handleSaveBirthday(c.id, e.target.value)
-                            }
-                          }}
-                          className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-2.5 py-1 text-[12px] text-[var(--crm-text)]"
-                        />
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </FintechCard>
-      )}
-
       {/* Realtime Execution Logs */}
       <FintechCard className="space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -587,6 +668,9 @@ export function AutomacoesSociaisPage() {
               Execuções em tempo real ({logs.length})
             </h2>
           </div>
+          <Link to="/inbox" className="text-[12px] font-medium text-[var(--crm-accent)] hover:underline">
+            Abrir conversas no Inbox
+          </Link>
         </div>
         {logs.length === 0 ? (
           <p className="text-[13px] text-[var(--crm-text-muted)] py-4">
@@ -645,7 +729,7 @@ export function AutomacoesSociaisPage() {
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-lg rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] shadow-2xl p-6 space-y-4">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[17px] font-semibold text-[var(--crm-text)]">
                 {editingRule ? 'Editar regra' : 'Nova regra de automação'}
@@ -659,7 +743,7 @@ export function AutomacoesSociaisPage() {
               </button>
             </div>
 
-            <form onSubmit={(e) => void handleSaveRule(e)} className="space-y-3">
+            <form onSubmit={(e) => void handleSaveRule(e)} className="space-y-3.5">
               <div>
                 <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
                   Nome da regra *
@@ -669,155 +753,191 @@ export function AutomacoesSociaisPage() {
                   required
                   value={formNome}
                   onChange={(e) => setFormNome(e.target.value)}
-                  placeholder="Ex.: Comentar QUERO no Reels"
+                  placeholder={
+                    effectiveTipo === 'live_keyword_dm'
+                      ? 'Ex.: Palavra QUERO na Live'
+                      : effectiveTipo === 'new_follower_dm'
+                        ? 'Ex.: Boas-vindas novos seguidores'
+                        : effectiveTipo === 'social_inbox_ai'
+                          ? 'Ex.: Atendimento IA Direct & Messenger'
+                          : 'Ex.: Comentar QUERO no Reels'
+                  }
                   className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
                 />
               </div>
 
-              {activeTab === 'birthday_reminder' ? (
-                <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                    Rede
+                  </label>
+                  <select
+                    value={formPlataforma}
+                    onChange={(e) => setFormPlataforma(e.target.value as Platform)}
+                    className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
+                  >
+                    <option value="all">Instagram e Facebook</option>
+                    <option value="instagram">Instagram</option>
+                    <option value="facebook">Facebook</option>
+                  </select>
+                </div>
+
+                {needsKeywords && (
                   <div>
                     <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
-                      Canal de envio
+                      Escopo
                     </label>
                     <select
-                      value={formCanalAniv}
-                      onChange={(e) =>
-                        setFormCanalAniv(e.target.value as 'whatsapp' | 'instagram' | 'facebook')
-                      }
+                      value={formEscopo}
+                      onChange={(e) => setFormEscopo(e.target.value as 'all' | 'specific')}
                       className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
                     >
-                      <option value="whatsapp">WhatsApp</option>
-                      <option value="instagram">Instagram</option>
-                      <option value="facebook">Facebook</option>
+                      <option value="all">
+                        {effectiveTipo === 'live_keyword_dm' ? 'Todas as lives' : 'Todos os posts'}
+                      </option>
+                      <option value="specific">IDs específicos</option>
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
-                      Horário sugerido
-                    </label>
-                    <input
-                      type="time"
-                      value={formHorario}
-                      onChange={(e) => setFormHorario(e.target.value)}
-                      className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
-                        Rede
-                      </label>
-                      <select
-                        value={formPlataforma}
-                        onChange={(e) => setFormPlataforma(e.target.value as Platform)}
-                        className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
-                      >
-                        <option value="instagram">Instagram</option>
-                        <option value="facebook">Facebook</option>
-                        <option value="all">Instagram e Facebook</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
-                        Escopo de posts
-                      </label>
-                      <select
-                        value={formEscopo}
-                        onChange={(e) => setFormEscopo(e.target.value as 'all' | 'specific')}
-                        className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
-                      >
-                        <option value="all">Todos os posts</option>
-                        <option value="specific">Posts específicos</option>
-                      </select>
-                    </div>
-                  </div>
+                )}
+              </div>
 
-                  {formEscopo === 'specific' && (
+              {needsKeywords && formEscopo === 'specific' && (
+                <div>
+                  <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                    IDs dos posts ou lives (separados por vírgula)
+                  </label>
+                  <input
+                    type="text"
+                    value={formPostIds}
+                    onChange={(e) => setFormPostIds(e.target.value)}
+                    placeholder="Ex.: 179123456789, 179987654321"
+                    className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] font-mono text-[var(--crm-text)]"
+                  />
+                </div>
+              )}
+
+              {needsKeywords && (
+                <div>
+                  <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                    Palavras-chave (separadas por vírgula; vazio = qualquer comentário)
+                  </label>
+                  <input
+                    type="text"
+                    value={formPalavras}
+                    onChange={(e) => setFormPalavras(e.target.value)}
+                    placeholder="Ex.: quero, valor, link, eu quero"
+                    className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                  Mensagem configurável (use {'{nome}'} se desejar)
+                </label>
+                <textarea
+                  rows={3}
+                  value={formTemplate}
+                  onChange={(e) => setFormTemplate(e.target.value)}
+                  placeholder="Separe por linha em branco para enviar em mensagens picadas."
+                  className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
+                />
+              </div>
+
+              {supportsDirectOptions && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
-                        IDs dos posts (separados por vírgula)
+                        Link para enviar (opcional)
+                      </label>
+                      <input
+                        type="url"
+                        value={formLinkUrl}
+                        onChange={(e) => setFormLinkUrl(e.target.value)}
+                        placeholder="https://seusite.com.br/oferta"
+                        className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                        Texto antes do link (opcional)
                       </label>
                       <input
                         type="text"
-                        value={formPostIds}
-                        onChange={(e) => setFormPostIds(e.target.value)}
-                        placeholder="Ex.: 179123456789, 179987654321"
-                        className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] font-mono text-[var(--crm-text)]"
+                        value={formLinkLabel}
+                        onChange={(e) => setFormLinkLabel(e.target.value)}
+                        placeholder="Ex.: Acesse aqui"
+                        className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
                       />
                     </div>
-                  )}
+                  </div>
 
-                  <div>
-                    <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
-                      Palavras-chave (separadas por vírgula; vazio = qualquer comentário)
-                    </label>
-                    <input
-                      type="text"
-                      value={formPalavras}
-                      onChange={(e) => setFormPalavras(e.target.value)}
-                      placeholder="Ex.: quero, valor, orçamento"
-                      className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/50 px-3.5 py-2.5">
+                    <div>
+                      <p className="text-[12.5px] font-semibold text-[var(--crm-text)]">
+                        Mensagens picadas
+                      </p>
+                      <p className="text-[11px] text-[var(--crm-text-muted)]">
+                        Enviar em balões separados no Direct/Messenger
+                      </p>
+                    </div>
+                    <SegmentedControl
+                      options={[
+                        { value: 'sim' as const, label: 'Sim' },
+                        { value: 'nao' as const, label: 'Não' },
+                      ]}
+                      value={formSplitMessages ? 'sim' : 'nao'}
+                      onChange={(v) => setFormSplitMessages(v === 'sim')}
                     />
                   </div>
                 </>
               )}
 
-              <div>
-                <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
-                  Tom de voz
-                </label>
-                <input
-                  type="text"
-                  value={formTom}
-                  onChange={(e) => setFormTom(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/50 px-3.5 py-2.5">
+                <div>
+                  <p className="text-[12.5px] font-semibold text-[var(--crm-text)]">
+                    Personalizar resposta com IA
+                  </p>
+                  <p className="text-[11px] text-[var(--crm-text-muted)]">
+                    Desative para enviar exatamente a mensagem configurada acima
+                  </p>
+                </div>
+                <ToggleSwitch
+                  checked={formUseAi}
+                  onChange={setFormUseAi}
+                  label="Personalizar resposta com IA"
                 />
               </div>
 
-              {activeTab === 'birthday_reminder' && (
+              {formUseAi && (
                 <>
                   <div>
                     <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
-                      Cupom / Oferta (opcional)
+                      Tom de voz
                     </label>
                     <input
                       type="text"
-                      value={formCupom}
-                      onChange={(e) => setFormCupom(e.target.value)}
-                      placeholder="Ex.: NIVER15"
-                      className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] font-mono text-[var(--crm-text)]"
+                      value={formTom}
+                      onChange={(e) => setFormTom(e.target.value)}
+                      className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
                     />
                   </div>
+
                   <div>
                     <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
-                      Mensagem base (use {'{nome}'} e {'{cupom}'})
+                      Instruções / Prompt da IA (opcional)
                     </label>
                     <textarea
                       rows={2}
-                      value={formTemplate}
-                      onChange={(e) => setFormTemplate(e.target.value)}
+                      value={formPrompt}
+                      onChange={(e) => setFormPrompt(e.target.value)}
+                      placeholder="Explique como o agente deve responder e conduzir o cliente."
                       className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
                     />
                   </div>
                 </>
               )}
-
-              <div>
-                <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
-                  Instruções / Prompt da IA (opcional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={formPrompt}
-                  onChange={(e) => setFormPrompt(e.target.value)}
-                  placeholder="Explique como o agente deve responder e conduzir o cliente."
-                  className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
-                />
-              </div>
 
               <div className="flex justify-end gap-2 pt-2">
                 <FintechButton variant="secondary" type="button" onClick={() => setModalOpen(false)}>

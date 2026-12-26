@@ -14,7 +14,11 @@ import { getInstagramAppConfig } from "@/lib/integrations/instagram-oauth";
 import { timingSafeEqualHex } from "@/lib/security/crypto";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import { extractClientIp } from "@/lib/security/session";
-import { processMetaCommentWebhook } from "@/lib/social/meta-automations";
+import {
+  processMetaCommentWebhook,
+  processMetaDirectMessageWebhook,
+  processMetaFollowerWebhook,
+} from "@/lib/social/meta-automations";
 
 const MAX_WEBHOOK_BYTES = 256 * 1024;
 
@@ -123,6 +127,8 @@ export async function POST(req: NextRequest) {
 
   let matchedIntegrations = 0;
   let commentsProcessed = 0;
+  let messagesProcessed = 0;
+  let followersProcessed = 0;
   let leadsCreated = 0;
 
   for (const rawEntry of entries) {
@@ -164,22 +170,44 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const commentResult = await processMetaCommentWebhook({
-        admin,
-        integration: {
-          id: integration.id,
-          organization_id: integration.organization_id,
-          tenant_id: integration.tenant_id,
-          channel: targetChannel,
-          public_config: (integration.public_config as Record<string, unknown> | null) || {},
-        },
-        secrets,
-        payload: singleEntryPayload,
-      }).catch(() => ({ commentsProcessed: 0, actionsSent: 0 }));
+      const integrationCtx = {
+        id: integration.id,
+        organization_id: integration.organization_id,
+        tenant_id: integration.tenant_id,
+        channel: targetChannel,
+        public_config: (integration.public_config as Record<string, unknown> | null) || {},
+      };
 
-      if (commentResult.commentsProcessed > 0) {
-        commentsProcessed += commentResult.commentsProcessed;
+      const [commentResult, dmResult, followerResult] = await Promise.all([
+        processMetaCommentWebhook({
+          admin,
+          integration: integrationCtx,
+          secrets,
+          payload: singleEntryPayload,
+        }).catch(() => ({ commentsProcessed: 0, actionsSent: 0 })),
+        processMetaDirectMessageWebhook({
+          admin,
+          integration: integrationCtx,
+          secrets,
+          payload: singleEntryPayload,
+        }).catch(() => ({ messagesProcessed: 0, repliesSent: 0 })),
+        processMetaFollowerWebhook({
+          admin,
+          integration: integrationCtx,
+          secrets,
+          payload: singleEntryPayload,
+        }).catch(() => ({ followersProcessed: 0, actionsSent: 0 })),
+      ]);
 
+      commentsProcessed += commentResult.commentsProcessed;
+      messagesProcessed += dmResult.messagesProcessed;
+      followersProcessed += followerResult.followersProcessed;
+
+      if (
+        commentResult.commentsProcessed > 0 ||
+        dmResult.messagesProcessed > 0 ||
+        followerResult.followersProcessed > 0
+      ) {
         await admin
           .from("channel_integrations")
           .update({
@@ -194,11 +222,18 @@ export async function POST(req: NextRequest) {
           organization_id: integration.organization_id,
           integration_id: integration.id,
           channel: targetChannel,
-          event_type: "comment_automation",
+          event_type:
+            dmResult.messagesProcessed > 0
+              ? "social_dm_automation"
+              : followerResult.followersProcessed > 0
+                ? "social_follower_automation"
+                : "comment_automation",
           status: "processed",
-          payload_summary: commentResult,
+          payload_summary: { commentResult, dmResult, followerResult },
         });
-        continue;
+        if (commentResult.commentsProcessed > 0 && dmResult.messagesProcessed === 0) {
+          continue;
+        }
       }
 
       const normalized = normalizeInboundLeadPayload(targetChannel, singleEntryPayload);
@@ -269,6 +304,8 @@ export async function POST(req: NextRequest) {
       channel: targetChannel,
       matchedIntegrations,
       commentsProcessed,
+      messagesProcessed,
+      followersProcessed,
       leadsCreated,
     },
     { status: 200 }

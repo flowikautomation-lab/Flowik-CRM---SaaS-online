@@ -58,6 +58,12 @@ function emptyPayload() {
     spendByAdId: {} as Record<string, number>,
     clicksByAdId: {} as Record<string, number>,
     catalogAds: [] as Array<Record<string, unknown>>,
+    pixel: {
+      id: null as string | null,
+      name: null as string | null,
+      autoConfigured: false,
+      pixels: [] as Array<{ id: string; name: string }>,
+    },
   };
 }
 
@@ -322,6 +328,15 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  const rawPixels = Array.isArray(publicConfig.metaPixels)
+    ? (publicConfig.metaPixels as Array<{ id?: string; name?: string }>)
+        .filter((p) => typeof p?.id === "string" && p.id.trim().length > 0)
+        .map((p) => ({
+          id: String(p.id),
+          name: typeof p.name === "string" && p.name.trim() ? p.name.trim() : `Pixel ${p.id}`,
+        }))
+    : [];
+
   return NextResponse.json({
     connected: true,
     tokenExpired: false,
@@ -337,6 +352,12 @@ export async function GET(req: NextRequest) {
     spendByAdId,
     clicksByAdId,
     catalogAds,
+    pixel: {
+      id: typeof publicConfig.metaPixelId === "string" ? publicConfig.metaPixelId : null,
+      name: typeof publicConfig.metaPixelName === "string" ? publicConfig.metaPixelName : null,
+      autoConfigured: Boolean(publicConfig.metaPixelId || publicConfig.capiConfigured),
+      pixels: rawPixels,
+    },
   });
 }
 

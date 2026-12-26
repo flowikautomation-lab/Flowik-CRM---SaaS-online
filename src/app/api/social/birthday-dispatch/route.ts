@@ -159,6 +159,31 @@ export async function POST(req: NextRequest) {
         tenantName: tenantRow?.nome || "nossa equipe",
       });
 
+      // Ensure a reminder card exists in Lembretes for today's birthday (deduplicated per year)
+      const yearStartIso = `${year}-01-01T00:00:00.000Z`;
+      const { data: existingReminder } = await admin
+        .from("reminders")
+        .select("id")
+        .eq("tenant_id", rule.tenant_id)
+        .eq("contact_id", contact.id)
+        .eq("tipo", "aniversario")
+        .gte("criado_em", yearStartIso)
+        .limit(1)
+        .maybeSingle();
+
+      if (!existingReminder?.id) {
+        await admin.from("reminders").insert({
+          tenant_id: rule.tenant_id,
+          contact_id: contact.id,
+          titulo: `🎂 Aniversário hoje: ${contact.nome || "Contato"}`,
+          conteudo: `Aniversário em ${String(todayDay).padStart(2, "0")}/${String(todayMonth).padStart(2, "0")}.\nMensagem sugerida: ${message}`,
+          cor: "rosa",
+          tipo: "aniversario",
+          origem: "sistema",
+          lembrar_em: now.toISOString(),
+        });
+      }
+
       const channel = (rule.canal_aniversario || "whatsapp") as "whatsapp" | "instagram" | "facebook";
       let status: "sent" | "pending_approval" | "failed" | "skipped" = "skipped";
       let errorMessage: string | null = null;
@@ -201,6 +226,8 @@ export async function POST(req: NextRequest) {
                 remetente: "ia",
                 tipo: "texto",
                 conteudo: message,
+                canal: "whatsapp",
+                origem_evento: "aniversario",
               });
             }
           } catch (err) {

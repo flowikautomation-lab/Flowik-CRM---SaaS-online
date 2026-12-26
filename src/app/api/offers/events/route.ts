@@ -5,6 +5,8 @@ import { checkRateLimit, buildRateLimitResponse } from "@/lib/security/rate-limi
 import { normalizeEventName } from "@/lib/offers/funnel-metrics";
 import { triggerOfferAiOutreach } from "@/lib/offers/auto-outreach";
 import { triggerWelcomeEmailForLead } from "@/lib/email/ai-email-agent";
+import { decryptChannelSecrets } from "@/lib/integrations/channels";
+import { forwardEventToMetaCapi } from "@/lib/integrations/meta-ads-pixel";
 
 const TRACKING_KEY_REGEX = /^[a-f0-9]{24,128}$/i;
 
@@ -124,7 +126,7 @@ export async function POST(request: NextRequest) {
   const { data: offer, error: offerError } = await supabase
     .from("offers")
     .select(
-      "id, tenant_id, nome, ativo, auto_ai_outreach_enabled, auto_ai_outreach_stage_id, auto_ai_outreach_prompt"
+      "id, tenant_id, nome, ativo, meta_pixel_id, auto_ai_outreach_enabled, auto_ai_outreach_stage_id, auto_ai_outreach_prompt"
     )
     .eq("tracking_key", trackingKey)
     .maybeSingle();
@@ -409,6 +411,51 @@ export async function POST(request: NextRequest) {
       { status: 500, headers: CORS_HEADERS }
     );
   }
+
+  // Best-effort server-side forwarding to Meta Conversions API (CAPI)
+  void (async () => {
+    try {
+      const { data: metaRow } = await supabase
+        .from("channel_integrations")
+        .select("organization_id, public_config, secrets_encrypted")
+        .eq("tenant_id", offer.tenant_id)
+        .eq("channel", "meta_ads")
+        .eq("status", "connected")
+        .limit(1)
+        .maybeSingle();
+
+      if (!metaRow?.secrets_encrypted || !metaRow.organization_id) return;
+      const pubCfg = (metaRow.public_config as Record<string, unknown>) || {};
+      const pixelId =
+        (typeof offer.meta_pixel_id === "string" && offer.meta_pixel_id.trim()) ||
+        (typeof pubCfg.metaPixelId === "string" && pubCfg.metaPixelId.trim()) ||
+        "";
+      if (!pixelId) return;
+
+      const secrets = decryptChannelSecrets(
+        metaRow.organization_id,
+        "meta_ads",
+        metaRow.secrets_encrypted
+      );
+      const accessToken = (secrets.accessToken || "").trim();
+      if (!accessToken) return;
+
+      await forwardEventToMetaCapi({
+        pixelId,
+        accessToken,
+        eventName: normalizedEvent,
+        eventId: insertedEvent.id,
+        pageUrl,
+        email: leadEmail,
+        phone: leadTelefone,
+        fbclid,
+        clientIp,
+        userAgent,
+      });
+    } catch {
+      // Non-blocking CAPI forward
+    }
+  })();
 
   return NextResponse.json(
     {

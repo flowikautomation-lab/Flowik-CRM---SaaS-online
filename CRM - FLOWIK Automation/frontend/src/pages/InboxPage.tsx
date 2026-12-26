@@ -40,6 +40,58 @@ type Stage = Tables<'pipeline_stages'>
 type Appointment = Tables<'appointments'>
 
 type FilterMode = 'todas' | 'nao_lidas' | 'ia_pausada'
+type ChannelFilter = 'all' | 'whatsapp' | 'instagram' | 'facebook'
+
+function getChannelMeta(canal?: string | null): {
+  key: string
+  label: string
+  className: string
+} {
+  const c = String(canal || 'whatsapp').trim().toLowerCase()
+  if (c === 'instagram' || c === 'instagram_direct') {
+    return {
+      key: 'instagram',
+      label: 'Instagram',
+      className: 'bg-[#E1306C]/12 text-[#C1275C] dark:text-[#F472B6] border-[#E1306C]/30',
+    }
+  }
+  if (c === 'facebook' || c === 'facebook_messenger') {
+    return {
+      key: 'facebook',
+      label: 'Facebook',
+      className: 'bg-[#1877F2]/12 text-[#1558B0] dark:text-[#60A5FA] border-[#1877F2]/30',
+    }
+  }
+  if (c === 'email' || c === 'custom_email') {
+    return {
+      key: 'email',
+      label: 'E-mail',
+      className: 'bg-[#64748B]/12 text-[#475569] dark:text-[#CBD5E1] border-[#64748B]/30',
+    }
+  }
+  if (c === 'telegram') {
+    return {
+      key: 'telegram',
+      label: 'Telegram',
+      className: 'bg-[#26A5E4]/12 text-[#0284C7] dark:text-[#38BDF8] border-[#26A5E4]/30',
+    }
+  }
+  return {
+    key: 'whatsapp',
+    label: 'WhatsApp',
+    className: 'bg-[#25D366]/12 text-[#15803D] dark:text-[#4ADE80] border-[#25D366]/30',
+  }
+}
+
+function formatOriginBadge(origem?: string | null): string | null {
+  const o = String(origem || '').trim().toLowerCase()
+  if (!o) return null
+  if (o === 'live_instagram' || o === 'live_facebook') return 'Live'
+  if (o === 'comentario') return 'Comentário'
+  if (o === 'novo_seguidor') return 'Novo Seguidor'
+  if (o === 'aniversario') return 'Aniversário'
+  return null
+}
 
 function getInitials(name: string | null, fallback: string | null): string {
   const src = (name || fallback || 'C').trim()
@@ -146,6 +198,7 @@ export function InboxPage() {
   const [search, setSearch] = useState('')
   const [filterMode, setFilterMode] = useState<FilterMode>('todas')
   const [stageFilter, setStageFilter] = useState<string>('all')
+  const [channelFilter, setChannelFilter] = useState<ChannelFilter>('all')
   const [showPanel, setShowPanel] = useState(true)
 
   const [draft, setDraft] = useState('')
@@ -414,6 +467,10 @@ export function InboxPage() {
       if (filterMode === 'nao_lidas' && c.nao_lidas <= 0) return false
       if (filterMode === 'ia_pausada' && !c.ia_pausada) return false
       if (stageFilter !== 'all' && c.stage_id !== stageFilter) return false
+      if (channelFilter !== 'all') {
+        const meta = getChannelMeta(c.canal)
+        if (meta.key !== channelFilter) return false
+      }
       if (search.trim()) {
         const q = search.toLowerCase()
         const matchNome = (c.nome || '').toLowerCase().includes(q)
@@ -423,7 +480,7 @@ export function InboxPage() {
       }
       return true
     })
-  }, [contacts, filterMode, stageFilter, search])
+  }, [contacts, filterMode, stageFilter, channelFilter, search])
 
   const groupedMessages = useMemo(() => {
     const groups: { label: string; items: Message[] }[] = []
@@ -478,6 +535,40 @@ export function InboxPage() {
     setDraft('')
 
     try {
+      const channelMeta = getChannelMeta(selectedContact.canal)
+      if (channelMeta.key === 'instagram' || channelMeta.key === 'facebook') {
+        const res = await fetch('/api/inbox/send-social', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(currentTenant.organization_id
+              ? { 'x-organization-id': currentTenant.organization_id }
+              : {}),
+          },
+          body: JSON.stringify({
+            tenant_id: currentTenant.id,
+            contact_id: selectedContact.id,
+            text: texto,
+          }),
+        })
+        const json = (await res.json().catch(() => ({}))) as {
+          ok?: boolean
+          message?: Message
+          error?: string
+        }
+        if (!res.ok || !json.ok) {
+          throw new Error(json.error || `Erro ao enviar mensagem pelo ${channelMeta.label}.`)
+        }
+        if (json.message) {
+          setMessages((prev) =>
+            prev.some((m) => m.id === json.message!.id) ? prev : [...prev, json.message!]
+          )
+        }
+        scrollToBottom()
+        return
+      }
+
       const { error: fnError } = await supabase.functions.invoke('waha-send', {
         body: {
           tenant_id: currentTenant.id,
@@ -715,19 +806,32 @@ export function InboxPage() {
             onChange={setFilterMode}
           />
 
-          <select
-            aria-label="Filtrar conversas por estágio"
-            value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value)}
-            className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
-          >
-            <option value="all">Todos os estágios</option>
-            {stages.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.nome}
-              </option>
-            ))}
-          </select>
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              aria-label="Filtrar conversas por estágio"
+              value={stageFilter}
+              onChange={(e) => setStageFilter(e.target.value)}
+              className="w-full h-9 px-2.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12.5px] text-[var(--crm-text)]"
+            >
+              <option value="all">Todos os estágios</option>
+              {stages.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.nome}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filtrar conversas por canal"
+              value={channelFilter}
+              onChange={(e) => setChannelFilter(e.target.value as ChannelFilter)}
+              className="w-full h-9 px-2.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12.5px] text-[var(--crm-text)]"
+            >
+              <option value="all">Todos os canais</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="instagram">Instagram</option>
+              <option value="facebook">Facebook</option>
+            </select>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto divide-y divide-[var(--crm-border)]">
@@ -777,11 +881,21 @@ export function InboxPage() {
                         </span>
                       )}
                     </div>
-                    {contact.ia_pausada && (
-                      <div className="mt-1.5">
+                    <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                      {(() => {
+                        const ch = getChannelMeta(contact.canal)
+                        return (
+                          <span
+                            className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${ch.className}`}
+                          >
+                            {ch.label}
+                          </span>
+                        )
+                      })()}
+                      {contact.ia_pausada && (
                         <StatusBadge tone="warning">IA pausada</StatusBadge>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 </button>
               )
@@ -798,10 +912,20 @@ export function InboxPage() {
               <div className="flex items-center gap-3 min-w-0">
                 <ContactAvatar contact={selectedContact} surface="surface-2" />
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-[14px] font-semibold text-[var(--crm-text)] truncate">
                       {selectedContact.nome || selectedContact.telefone}
                     </h2>
+                    {(() => {
+                      const ch = getChannelMeta(selectedContact.canal)
+                      return (
+                        <span
+                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10.5px] font-semibold ${ch.className}`}
+                        >
+                          {ch.label}
+                        </span>
+                      )
+                    })()}
                     <StatusBadge tone={selectedContact.ia_pausada ? 'warning' : 'success'}>
                       {selectedContact.ia_pausada ? 'Humano' : 'IA ativa'}
                     </StatusBadge>
@@ -871,6 +995,8 @@ export function InboxPage() {
                     {group.items.map((msg) => {
                       const isLead = msg.remetente === 'lead'
                       const isIA = msg.remetente === 'ia'
+                      const msgChannel = getChannelMeta(msg.canal || selectedContact.canal)
+                      const originLabel = formatOriginBadge(msg.origem_evento)
                       const rawText = (msg.conteudo || '').trim()
                       const isPlaceholder =
                         Boolean(msg.media_url) &&
@@ -893,9 +1019,17 @@ export function InboxPage() {
                                   className="rounded-2xl px-4 py-2.5 space-y-1 bg-[var(--crm-surface-2)] text-[var(--crm-text)] border border-[var(--crm-border-strong)]"
                                 >
                                   {idx === 0 && (
-                                    <div className="flex items-center gap-1.5 text-[12px] font-medium opacity-80">
+                                    <div className="flex items-center gap-1.5 flex-wrap text-[12px] font-medium opacity-85">
                                       <Bot className="w-3.5 h-3.5" />
                                       <span>Assistente IA</span>
+                                      <span className={`inline-flex items-center rounded border px-1.5 py-0 text-[10px] font-semibold ${msgChannel.className}`}>
+                                        {msgChannel.label}
+                                      </span>
+                                      {originLabel && (
+                                        <span className="inline-flex items-center rounded bg-[var(--crm-surface-3)] px-1.5 py-0 text-[10px] font-medium text-[var(--crm-text-muted)]">
+                                          {originLabel}
+                                        </span>
+                                      )}
                                     </div>
                                   )}
                                   <p className="text-[14px] leading-[21px] whitespace-pre-wrap break-words">
@@ -927,9 +1061,9 @@ export function InboxPage() {
                                 : 'bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)]'
                             }`}
                           >
-                            {!isLead && (
-                              <div className="flex items-center gap-1.5 text-[12px] font-medium opacity-80">
-                                {isIA ? (
+                            <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-medium opacity-85">
+                              {!isLead && (
+                                isIA ? (
                                   <>
                                     <Bot className="w-3.5 h-3.5" />
                                     <span>Assistente IA</span>
@@ -939,9 +1073,17 @@ export function InboxPage() {
                                     <UserCheck className="w-3.5 h-3.5" />
                                     <span>{profile?.nome || 'Atendente'}</span>
                                   </>
-                                )}
-                              </div>
-                            )}
+                                )
+                              )}
+                              <span className={`inline-flex items-center rounded border px-1.5 py-0 text-[10px] font-semibold ${msgChannel.className}`}>
+                                {msgChannel.label}
+                              </span>
+                              {originLabel && (
+                                <span className="inline-flex items-center rounded bg-[var(--crm-surface-3)] px-1.5 py-0 text-[10px] font-medium text-[var(--crm-text-muted)]">
+                                  {originLabel}
+                                </span>
+                              )}
+                            </div>
 
                             {msg.tipo !== 'texto' && (
                               <div className="space-y-1.5">

@@ -35,6 +35,7 @@ import {
   Filter,
   Flame,
   GripVertical,
+  HelpCircle,
   Layers,
   Mail,
   MessageCircle,
@@ -44,6 +45,7 @@ import {
   RefreshCw,
   Save,
   Send,
+  ShieldCheck,
   ShoppingCart,
   Sparkles,
   Target,
@@ -67,6 +69,7 @@ import {
 } from '@/components/ui/fintech'
 import { MetaAdsReturnModal } from '@/components/offers/MetaAdsReturnModal'
 import { AdEnrichmentDrawer } from '@/components/offers/AdEnrichmentDrawer'
+import { OffersGuidedWalkthrough } from '@/components/offers/OffersGuidedWalkthrough'
 import {
   NeuralFunnelCanvas,
   type NeuralTransitionEvent,
@@ -86,6 +89,8 @@ interface OfferRow {
   auto_ai_outreach_enabled?: boolean | null
   auto_ai_outreach_stage_id?: string | null
   auto_ai_outreach_prompt?: string | null
+  meta_pixel_id?: string | null
+  meta_pixel_name?: string | null
 }
 
 interface OfferStageRow {
@@ -104,6 +109,8 @@ interface OfferStageRow {
   auto_ai_outreach_enabled?: boolean | null
   auto_ai_outreach_stage_id?: string | null
   auto_ai_outreach_prompt?: string | null
+  meta_pixel_id?: string | null
+  meta_pixel_name?: string | null
 }
 
 interface OfferSessionRow {
@@ -471,6 +478,12 @@ interface MetaAdsInsightsDTO {
   spendByAdId: Record<string, number>
   clicksByAdId: Record<string, number>
   catalogAds?: MetaAdCatalogItem[]
+  pixel?: {
+    id: string | null
+    name: string | null
+    autoConfigured: boolean
+    pixels?: Array<{ id: string; name: string }>
+  }
 }
 
 function formatMoney(value: number, currency = 'BRL'): string {
@@ -531,6 +544,30 @@ export function OfertasPage() {
   const [selectedAdIdFilter, setSelectedAdIdFilter] = useState<string | null>(null)
   const [recentEvents, setRecentEvents] = useState<NeuralTransitionEvent[]>([])
   const [nowMs, setNowMs] = useState<number>(() => Date.now())
+  const [walkthroughOpen, setWalkthroughOpen] = useState(false)
+
+  useEffect(() => {
+    if (!tenantId || !metaAds?.connected || metaAds.tokenExpired) return
+    if (returnModalState?.open) return
+    const key = `flowik:ofertas-guide-done:${tenantId}`
+    try {
+      if (!window.localStorage.getItem(key)) {
+        setWalkthroughOpen(true)
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [tenantId, metaAds?.connected, metaAds?.tokenExpired, returnModalState?.open])
+
+  const closeWalkthrough = () => {
+    setWalkthroughOpen(false)
+    if (!tenantId) return
+    try {
+      window.localStorage.setItem(`flowik:ofertas-guide-done:${tenantId}`, '1')
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 15_000)
@@ -1566,6 +1603,14 @@ window.flowikIdentify({
                 Conectar Meta Ads
               </FintechButton>
             )}
+            <FintechButton
+              variant="secondary"
+              size="md"
+              onClick={() => setWalkthroughOpen(true)}
+            >
+              <HelpCircle className="w-4 h-4" />
+              Passo a passo
+            </FintechButton>
             <FintechButton variant="contrast" size="md" onClick={openCreateOfferModal}>
               <Plus className="w-4 h-4" />
               Nova Oferta
@@ -2508,72 +2553,121 @@ window.flowikIdentify({
 
               {activeTab === 'instalacao' && (
                 <div className="space-y-5">
+                  {/* Status Banner: Meta API & Pixel auto-configured on connect */}
+                  <FintechCard
+                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                      metaAds?.connected && !metaAds.tokenExpired
+                        ? 'border-[var(--crm-success)]/35 bg-[var(--crm-success-soft)]/50'
+                        : 'border-[var(--crm-border-strong)] bg-[var(--crm-surface-2)]/60'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <span
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                          metaAds?.connected && !metaAds.tokenExpired
+                            ? 'bg-[var(--crm-success)]/15 text-[var(--crm-success-text)]'
+                            : 'bg-[var(--crm-surface)] text-[var(--crm-accent)] border border-[var(--crm-border)]'
+                        }`}
+                      >
+                        <ShieldCheck className="w-4.5 h-4.5" />
+                      </span>
+                      <div className="space-y-0.5">
+                        <h2 className="text-[14px] font-semibold text-[var(--crm-text)]">
+                          {metaAds?.connected && !metaAds.tokenExpired
+                            ? 'API do Meta Ads e Meta Pixel configurados automaticamente'
+                            : 'Conecte o Meta Ads para configurar API e Pixel automaticamente'}
+                        </h2>
+                        <p className="text-[12px] text-[var(--crm-text-muted)]">
+                          {metaAds?.connected && !metaAds.tokenExpired
+                            ? selectedOffer?.meta_pixel_id || metaAds.pixel?.id
+                              ? `Pixel detectado: ${selectedOffer?.meta_pixel_name || metaAds.pixel?.name || 'Meta Pixel'} (${selectedOffer?.meta_pixel_id || metaAds.pixel?.id}). Use esta seção apenas para conectar sua landing page e seu servidor ou gateway de pagamento.`
+                              : 'Sua conta Meta Ads está vinculada. Se você criar um Pixel no Gerenciador de Eventos, ele será detectado automaticamente na próxima sincronização. Use esta seção apenas para conectar sua landing page e seu servidor ou gateway de pagamento.'
+                            : 'Você não precisa colar chaves da API nem configurar o Pixel manualmente. Conecte sua conta Meta Ads em 1 clique.'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {!(metaAds?.connected && !metaAds.tokenExpired) && (
+                        <FintechButton variant="primary" size="sm" onClick={startMetaAdsOAuth}>
+                          Conectar Meta Ads
+                        </FintechButton>
+                      )}
+                      <FintechButton
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setWalkthroughOpen(true)}
+                      >
+                        <HelpCircle className="w-3.5 h-3.5" />
+                        Ver passo a passo
+                      </FintechButton>
+                    </div>
+                  </FintechCard>
+
+                  {/* Card 1: Landing Page Script */}
                   <FintechCard className="space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
-                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
-                          1. Pixel leve de rastreamento (JavaScript)
+                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)] flex items-center gap-2">
+                          <Code2 className="w-4 h-4 text-[var(--crm-accent)]" />
+                          1. Conectar sua Landing Page
                         </h2>
-                        <p className="text-[12px] text-[var(--crm-text-muted)]">
-                          Cole dentro do <code className="font-mono">&lt;head&gt;</code> de todas as páginas da oferta (landing, VSL, formulário, checkout e obrigado). Captura UTMs, ad_id, adset_id, campaign_id e fbclid automaticamente.
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <FintechButton
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => void handleCopy('pixel', pixelSnippet)}
-                        >
-                          {copiedId === 'pixel' ? (
-                            <Check className="w-3.5 h-3.5 text-[var(--crm-success)]" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                          Copiar script
-                        </FintechButton>
-                      </div>
-                    </div>
-                    <pre className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 text-[12px] font-mono text-[var(--crm-text)] overflow-x-auto whitespace-pre-wrap break-all">
-                      {pixelSnippet}
-                    </pre>
-                  </FintechCard>
-
-                  <FintechCard className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
-                          2. Disparar eventos e identificar leads
-                        </h2>
-                        <p className="text-[12px] text-[var(--crm-text-muted)]">
-                          Chame estas funções quando o lead assistir à VSL, enviar um formulário ou concluir o checkout.
+                        <p className="text-[12px] text-[var(--crm-text-muted)] mt-0.5">
+                          Cole este script dentro do <code className="font-mono">&lt;head&gt;</code> das suas páginas de vendas, VSL, formulário e obrigado.
                         </p>
                       </div>
                       <FintechButton
                         variant="secondary"
                         size="sm"
-                        onClick={() => void handleCopy('track', customTrackSnippet)}
+                        onClick={() => void handleCopy('pixel', pixelSnippet)}
                       >
-                        {copiedId === 'track' ? (
+                        {copiedId === 'pixel' ? (
                           <Check className="w-3.5 h-3.5 text-[var(--crm-success)]" />
                         ) : (
                           <Copy className="w-3.5 h-3.5" />
                         )}
-                        Copiar exemplo
+                        Copiar script
                       </FintechButton>
                     </div>
-                    <pre className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 text-[12px] font-mono text-[var(--crm-text)] overflow-x-auto">
-                      {customTrackSnippet}
+                    <pre className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 text-[12px] font-mono text-[var(--crm-text)] overflow-x-auto whitespace-pre-wrap break-all">
+                      {pixelSnippet}
                     </pre>
+
+                    <details className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/50 px-4 py-3 text-[12px]">
+                      <summary className="cursor-pointer font-medium text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] select-none">
+                        Opcional: disparar eventos personalizados via JavaScript (VSL, formulário e checkout)
+                      </summary>
+                      <div className="pt-3 space-y-2">
+                        <div className="flex justify-end">
+                          <FintechButton
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => void handleCopy('track', customTrackSnippet)}
+                          >
+                            {copiedId === 'track' ? (
+                              <Check className="w-3.5 h-3.5 text-[var(--crm-success)]" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                            Copiar exemplo
+                          </FintechButton>
+                        </div>
+                        <pre className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] p-3 text-[11.5px] font-mono text-[var(--crm-text)] overflow-x-auto">
+                          {customTrackSnippet}
+                        </pre>
+                      </div>
+                    </details>
                   </FintechCard>
 
-                  <FintechCard className="space-y-3">
+                  {/* Card 2: Server / Payment Gateway Webhook */}
+                  <FintechCard className="space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
-                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
-                          3. Webhook / API Server-to-Server (Checkout, Hotmart, Kiwify, n8n)
+                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)] flex items-center gap-2">
+                          <CreditCard className="w-4 h-4 text-[var(--crm-accent)]" />
+                          2. Conectar seu Servidor ou Gateway de Pagamento (Webhook)
                         </h2>
-                        <p className="text-[12px] text-[var(--crm-text-muted)]">
-                          Envie eventos diretamente do seu servidor ou gateway de pagamento autenticando via header <code className="font-mono">x-offer-key</code>.
+                        <p className="text-[12px] text-[var(--crm-text-muted)] mt-0.5">
+                          Compatível com Hotmart, Kiwify, Stripe, Eduzz, Asaas, Yampi, n8n ou seu servidor próprio. Envie um <code className="font-mono">POST</code> com o header <code className="font-mono">x-offer-key</code>.
                         </p>
                       </div>
                       <FintechButton
@@ -2589,67 +2683,75 @@ window.flowikIdentify({
                         Copiar cURL
                       </FintechButton>
                     </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/70 p-3 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--crm-text-subtle)]">
+                            Endpoint Webhook (POST)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopy('webhook-url', `${baseOrigin}/api/offers/events`)}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--crm-accent)] hover:underline cursor-pointer"
+                          >
+                            {copiedId === 'webhook-url' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                            Copiar
+                          </button>
+                        </div>
+                        <p className="font-mono text-[12px] text-[var(--crm-text)] break-all">
+                          {`${baseOrigin}/api/offers/events`}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/70 p-3 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--crm-text-subtle)]">
+                            Header x-offer-key
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopy('offer-key', selectedOffer.tracking_key)}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--crm-accent)] hover:underline cursor-pointer"
+                          >
+                            {copiedId === 'offer-key' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                            Copiar
+                          </button>
+                        </div>
+                        <p className="font-mono text-[12px] text-[var(--crm-text)] break-all">
+                          {selectedOffer.tracking_key}
+                        </p>
+                      </div>
+                    </div>
+
                     <pre className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 text-[12px] font-mono text-[var(--crm-text)] overflow-x-auto">
                       {webhookSnippet}
                     </pre>
-                  </FintechCard>
 
-                  <FintechCard className="space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
-                          4. Parâmetros de URL para Meta Ads (Gerenciador de Anúncios)
-                        </h2>
-                        <p className="text-[12px] text-[var(--crm-text-muted)]">
-                          Cole no campo &quot;Parâmetros de URL&quot; de cada anúncio na Meta para rastrear campanha, conjunto e criativo automaticamente.
-                        </p>
-                      </div>
-                      <FintechButton
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => void handleCopy('meta-utm', metaUtmTemplate)}
-                      >
-                        {copiedId === 'meta-utm' ? (
-                          <Check className="w-3.5 h-3.5 text-[var(--crm-success)]" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                        Copiar UTMs
-                      </FintechButton>
-                    </div>
-                    <pre className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 text-[12px] font-mono text-[var(--crm-text)] overflow-x-auto whitespace-pre-wrap break-all">
-                      {metaUtmTemplate}
-                    </pre>
-                  </FintechCard>
-
-                  <FintechCard className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                      <h3 className="text-[14px] font-semibold text-[var(--crm-text)]">
-                        Testar integração e segurança da chave
-                      </h3>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[var(--crm-border)]">
                       <p className="text-[12px] text-[var(--crm-text-muted)]">
-                        Envie um evento real para validar o recebimento em tempo real ou rotacione a chave se ela foi exposta.
+                        Valide o recebimento em tempo real ou rotacione a chave se ela foi exposta.
                       </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <FintechButton
-                        variant="primary"
-                        size="sm"
-                        loading={sendingTest}
-                        onClick={() => void handleSendTestEvent()}
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        Enviar evento de teste
-                      </FintechButton>
-                      <FintechButton
-                        variant="dangerOutline"
-                        size="sm"
-                        loading={rotatingKey}
-                        onClick={() => void handleRotateKey()}
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                        Rotacionar chave
-                      </FintechButton>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <FintechButton
+                          variant="primary"
+                          size="sm"
+                          loading={sendingTest}
+                          onClick={() => void handleSendTestEvent()}
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          Enviar evento de teste
+                        </FintechButton>
+                        <FintechButton
+                          variant="dangerOutline"
+                          size="sm"
+                          loading={rotatingKey}
+                          onClick={() => void handleRotateKey()}
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          Rotacionar chave
+                        </FintechButton>
+                      </div>
                     </div>
                   </FintechCard>
                 </div>
@@ -2751,6 +2853,14 @@ window.flowikIdentify({
         onClose={() => setReturnModalState(null)}
         onRetryConnect={startMetaAdsOAuth}
         onTriggerSync={() => void handleSyncMetaAds({ fromReturnModal: true })}
+      />
+
+      <OffersGuidedWalkthrough
+        open={walkthroughOpen}
+        onClose={closeWalkthrough}
+        pixelId={selectedOffer?.meta_pixel_id || metaAds?.pixel?.id}
+        pixelName={selectedOffer?.meta_pixel_name || metaAds?.pixel?.name}
+        onJumpToTab={setActiveTab}
       />
 
       <AdEnrichmentDrawer
