@@ -1,0 +1,330 @@
+import crypto from "crypto";
+import { readServerEnv, resolvePublicAppOrigin } from "@/lib/env";
+
+export type MetaOAuthApp = "meta_social" | "instagram_direct" | "facebook_messenger";
+
+export interface MetaOAuthState {
+  organizationId: string;
+  tenantId: string | null;
+  userId: string;
+  app: MetaOAuthApp;
+  returnTo?: "/crm/integracoes";
+  ts: number;
+}
+
+export interface MetaManagedPage {
+  pageId: string;
+  pageName: string;
+  pageAccessToken: string;
+  instagramAccount: {
+    id: string;
+    username: string | null;
+    name: string | null;
+  } | null;
+}
+
+export interface MetaAppConfig {
+  appId: string;
+  appSecret: string;
+  configId: string | null;
+}
+
+const STATE_TTL_MS = 10 * 60 * 1000;
+const FETCH_TIMEOUT_MS = 15_000;
+
+export const META_OAUTH_SCOPES = [
+  "pages_show_list",
+  "pages_read_engagement",
+  "pages_manage_metadata",
+  "pages_messaging",
+  "instagram_basic",
+  "instagram_manage_comments",
+  "instagram_manage_messages",
+] as const;
+
+export function getMetaAppConfig(): MetaAppConfig | null {
+  const appId = (readServerEnv("META_APP_ID") || readServerEnv("FACEBOOK_APP_ID") || "").trim();
+  const appSecret = (
+    readServerEnv("META_APP_SECRET") ||
+    readServerEnv("FACEBOOK_APP_SECRET") ||
+    ""
+  ).trim();
+  const configId =
+    (
+      readServerEnv("META_OAUTH_CONFIG_ID") ||
+      readServerEnv("FACEBOOK_OAUTH_CONFIG_ID") ||
+      ""
+    ).trim() || null;
+
+  if (!appId || !appSecret) return null;
+  return { appId, appSecret, configId };
+}
+
+export function isMetaOAuthConfigured(): boolean {
+  return Boolean(getMetaAppConfig());
+}
+
+export function getMetaWebhookVerifyToken(): string {
+  return (
+    readServerEnv("META_WEBHOOK_VERIFY_TOKEN") ||
+    readServerEnv("AUTOMATION_WEBHOOK_SECRET") ||
+    readServerEnv("CRON_SECRET") ||
+    ""
+  ).trim();
+}
+
+function getStateSigningKey(): string {
+  const raw =
+    readServerEnv("AUTOMATION_SECRETS_MASTER_KEY") ||
+    readServerEnv("FLOWIK_ENCRYPTION_MASTER_KEY") ||
+    readServerEnv("META_APP_SECRET") ||
+    readServerEnv("FACEBOOK_APP_SECRET") ||
+    "";
+  if (!raw) {
+    throw new Error("Missing state signing secret for Meta OAuth.");
+  }
+  return raw;
+}
+
+function base64UrlEncode(input: string | Buffer): string {
+  return Buffer.from(input)
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function base64UrlDecode(input: string): string {
+  const padded = input.replace(/-/g, "+").replace(/_/g, "/");
+  const padLen = (4 - (padded.length % 4)) % 4;
+  return Buffer.from(padded + "=".repeat(padLen), "base64").toString("utf8");
+}
+
+export function signMetaOAuthState(payload: Omit<MetaOAuthState, "ts">): string {
+  const full: MetaOAuthState = { ...payload, ts: Date.now() };
+  const encoded = base64UrlEncode(JSON.stringify(full));
+  const sig = crypto
+    .createHmac("sha256", getStateSigningKey())
+    .update(encoded, "utf8")
+    .digest();
+  return `${encoded}.${base64UrlEncode(sig)}`;
+}
+
+export function verifyMetaOAuthState(rawState: string): MetaOAuthState | null {
+  const parts = rawState.split(".");
+  if (parts.length !== 2) return null;
+  const [encoded, sigB64] = parts;
+  if (!encoded || !sigB64) return null;
+
+  try {
+    const expectedSig = base64UrlEncode(
+      crypto
+        .createHmac("sha256", getStateSigningKey())
+        .update(encoded, "utf8")
+        .digest()
+    );
+    const a = Buffer.from(sigB64, "utf8");
+    const b = Buffer.from(expectedSig, "utf8");
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+
+    const parsed = JSON.parse(base64UrlDecode(encoded)) as MetaOAuthState;
+    if (
+      !parsed ||
+      typeof parsed.organizationId !== "string" ||
+      typeof parsed.userId !== "string" ||
+      (parsed.app !== "meta_social" &&
+        parsed.app !== "instagram_direct" &&
+        parsed.app !== "facebook_messenger") ||
+      typeof parsed.ts !== "number"
+    ) {
+      return null;
+    }
+    if (Date.now() - parsed.ts > STATE_TTL_MS || Date.now() - parsed.ts < -60_000) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveMetaRedirectUri(requestOrigin: string): string {
+  const appOrigin = resolvePublicAppOrigin(requestOrigin).replace(/\/+$/, "");
+  return `${appOrigin}/api/integrations/meta/callback`;
+}
+
+export function buildMetaAuthUrl(requestOrigin: string, state: string): string | null {
+  const creds = getMetaAppConfig();
+  if (!creds) return null;
+
+  const url = new URL("https://www.facebook.com/v21.0/dialog/oauth");
+  url.searchParams.set("client_id", creds.appId);
+  url.searchParams.set("redirect_uri", resolveMetaRedirectUri(requestOrigin));
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("state", state);
+  url.searchParams.set("auth_type", "rerequest");
+
+  if (creds.configId) {
+    url.searchParams.set("config_id", creds.configId);
+    url.searchParams.set("override_default_response_type", "true");
+  } else {
+    url.searchParams.set("scope", META_OAUTH_SCOPES.join(","));
+  }
+
+  return url.toString();
+}
+
+async function safeMetaFetch(url: string, init: RequestInit): Promise<Response> {
+  const res = await fetch(url, {
+    ...init,
+    cache: "no-store",
+    redirect: "manual",
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (res.status >= 300 && res.status < 400) {
+    throw new Error("Unexpected redirect from upstream Meta API");
+  }
+  return res;
+}
+
+export async function exchangeMetaCodeForUserToken(
+  code: string,
+  requestOrigin: string
+): Promise<{ accessToken: string; expiresIn: number | null }> {
+  const creds = getMetaAppConfig();
+  if (!creds) throw new Error("Meta OAuth not configured");
+
+  const tokenUrl = new URL("https://graph.facebook.com/v21.0/oauth/access_token");
+  tokenUrl.searchParams.set("client_id", creds.appId);
+  tokenUrl.searchParams.set("client_secret", creds.appSecret);
+  tokenUrl.searchParams.set("redirect_uri", resolveMetaRedirectUri(requestOrigin));
+  tokenUrl.searchParams.set("code", code);
+
+  const shortRes = await safeMetaFetch(tokenUrl.toString(), { method: "GET" });
+  if (!shortRes.ok) {
+    throw new Error(`Meta token exchange failed (${shortRes.status})`);
+  }
+
+  const shortData = (await shortRes.json()) as {
+    access_token?: string;
+    expires_in?: number;
+  };
+  if (!shortData.access_token) {
+    throw new Error("Missing access_token from Meta");
+  }
+
+  // Upgrade to long-lived user token when available; fall back cleanly if Meta rejects it.
+  try {
+    const longUrl = new URL("https://graph.facebook.com/v21.0/oauth/access_token");
+    longUrl.searchParams.set("grant_type", "fb_exchange_token");
+    longUrl.searchParams.set("client_id", creds.appId);
+    longUrl.searchParams.set("client_secret", creds.appSecret);
+    longUrl.searchParams.set("fb_exchange_token", shortData.access_token);
+
+    const longRes = await safeMetaFetch(longUrl.toString(), { method: "GET" });
+    if (longRes.ok) {
+      const longData = (await longRes.json()) as {
+        access_token?: string;
+        expires_in?: number;
+      };
+      if (longData.access_token) {
+        return {
+          accessToken: longData.access_token,
+          expiresIn: typeof longData.expires_in === "number" ? longData.expires_in : null,
+        };
+      }
+    }
+  } catch {
+    // Keep short-lived token fallback
+  }
+
+  return {
+    accessToken: shortData.access_token,
+    expiresIn: typeof shortData.expires_in === "number" ? shortData.expires_in : null,
+  };
+}
+
+export function parseMetaPagesResponse(raw: unknown): MetaManagedPage[] {
+  if (!raw || typeof raw !== "object") return [];
+  const data = (raw as { data?: unknown }).data;
+  if (!Array.isArray(data)) return [];
+
+  const pages: MetaManagedPage[] = [];
+  for (const item of data) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const pageId = typeof row.id === "string" ? row.id.trim() : "";
+    const pageAccessToken = typeof row.access_token === "string" ? row.access_token.trim() : "";
+    if (!pageId || !pageAccessToken) continue;
+
+    const pageName = typeof row.name === "string" && row.name.trim() ? row.name.trim() : `Página ${pageId}`;
+    const igRaw = row.instagram_business_account;
+    let instagramAccount: MetaManagedPage["instagramAccount"] = null;
+    if (igRaw && typeof igRaw === "object") {
+      const ig = igRaw as Record<string, unknown>;
+      const igId = typeof ig.id === "string" ? ig.id.trim() : "";
+      if (igId) {
+        instagramAccount = {
+          id: igId,
+          username: typeof ig.username === "string" && ig.username.trim() ? ig.username.trim() : null,
+          name: typeof ig.name === "string" && ig.name.trim() ? ig.name.trim() : null,
+        };
+      }
+    }
+
+    pages.push({ pageId, pageName, pageAccessToken, instagramAccount });
+  }
+
+  return pages;
+}
+
+export async function fetchMetaPagesAndInstagram(
+  userAccessToken: string
+): Promise<MetaManagedPage[]> {
+  const url =
+    "https://graph.facebook.com/v21.0/me/accounts?fields=id,name,access_token,instagram_business_account{id,username,name}&limit=50";
+
+  const res = await safeMetaFetch(url, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${userAccessToken}`,
+      Accept: "application/json",
+    },
+  });
+
+  if (!res.ok) {
+    throw new Error(`Meta /me/accounts failed (${res.status})`);
+  }
+
+  const json = (await res.json()) as unknown;
+  return parseMetaPagesResponse(json);
+}
+
+export function selectPrimaryMetaPage(pages: MetaManagedPage[]): MetaManagedPage | null {
+  if (!Array.isArray(pages) || pages.length === 0) return null;
+  const withInstagram = pages.find((p) => p.instagramAccount !== null);
+  return withInstagram ?? pages[0] ?? null;
+}
+
+export async function subscribeMetaPageWebhooks(
+  pageId: string,
+  pageAccessToken: string
+): Promise<boolean> {
+  try {
+    const endpoint = `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/subscribed_apps`;
+    const body = new URLSearchParams({
+      subscribed_fields: "messages,messaging_postbacks,feed",
+    });
+    const res = await safeMetaFetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${pageAccessToken}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: body.toString(),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

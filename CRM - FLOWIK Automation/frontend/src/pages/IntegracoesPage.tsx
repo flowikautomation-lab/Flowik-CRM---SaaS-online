@@ -687,6 +687,64 @@ export function IntegracoesPage() {
   }, [loadIntegrations, searchParams, setSearchParams])
 
   useEffect(() => {
+    const metaOauthState = searchParams.get('meta_oauth')
+    if (!metaOauthState) return
+    const fbOk = searchParams.get('fb') === '1'
+    const igOk = searchParams.get('ig') === '1'
+    if (metaOauthState === 'connected') {
+      if (fbOk && igOk) {
+        toast.success('Facebook Messenger e Instagram Direct conectados automaticamente!')
+      } else {
+        toast.success(
+          'Facebook Messenger conectado! Vincule uma conta Instagram Profissional à sua Página para ativar o Instagram Direct também.'
+        )
+      }
+      void loadIntegrations({ silent: true })
+      window.dispatchEvent(new Event('flowik:integrations-changed'))
+    } else if (metaOauthState === 'not_configured') {
+      toast.error(
+        'App Meta ainda não configurado no servidor (META_APP_ID e META_APP_SECRET).'
+      )
+    } else if (metaOauthState === 'cancelled') {
+      toast.info('Conexão com Facebook & Instagram cancelada.')
+    } else if (metaOauthState === 'no_pages') {
+      toast.error(
+        'Nenhuma Página do Facebook encontrada na conta autorizada. Crie ou selecione uma Página vinculada ao Instagram Profissional e tente novamente.'
+      )
+    } else if (metaOauthState === 'forbidden') {
+      toast.error('Somente Owner e Admin podem conectar Facebook e Instagram.')
+    } else if (metaOauthState === 'plan_required') {
+      toast.error('Assine o plano Professional ou superior para conectar Facebook e Instagram.')
+    } else if (metaOauthState === 'trial_expired') {
+      toast.error('Seu período de teste expirou. Assine um plano para conectar integrações.')
+    } else if (metaOauthState === 'invalid_state') {
+      toast.error('Sessão de autorização expirada. Tente novamente.')
+    } else {
+      toast.error('Não foi possível concluir a conexão com a Meta.')
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('meta_oauth')
+    next.delete('fb')
+    next.delete('ig')
+    next.delete('reason')
+    next.delete('app')
+    setSearchParams(next, { replace: true })
+  }, [loadIntegrations, searchParams, setSearchParams])
+
+  const startMetaOneClickOAuth = (
+    app: 'meta_social' | 'instagram_direct' | 'facebook_messenger'
+  ) => {
+    const params = new URLSearchParams({
+      app,
+      tenant_id: currentTenant?.id || '',
+    })
+    if (currentTenant?.organization_id) {
+      params.set('org_id', currentTenant.organization_id)
+    }
+    window.location.assign(`/api/integrations/meta/start?${params.toString()}`)
+  }
+
+  useEffect(() => {
     if (loading) return
     const openId = searchParams.get('open')
     if (!openId) return
@@ -1168,6 +1226,51 @@ export function IntegracoesPage() {
         </div>
       </div>
 
+      {/* 1-Click Meta Connect Bar (Facebook Messenger + Instagram Direct) */}
+      {((!isTrial && (planSlug === 'professional' || planSlug === 'business')) ||
+        Boolean(profile?.is_super_admin)) && (() => {
+        const fbConnected = serverChannels.get('facebook_messenger')?.status === 'connected'
+        const igConnected = serverChannels.get('instagram_direct')?.status === 'connected'
+        const bothConnected = fbConnected && igConnected
+        return (
+          <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center -space-x-2 shrink-0">
+                <div className="w-9 h-9 rounded-lg bg-[#0084FF] text-white flex items-center justify-center ring-2 ring-[var(--crm-surface)]">
+                  <MessagesSquare className="w-4 h-4" />
+                </div>
+                <div className="w-9 h-9 rounded-lg bg-[#E1306C] text-white flex items-center justify-center ring-2 ring-[var(--crm-surface)]">
+                  <Camera className="w-4 h-4" />
+                </div>
+              </div>
+              <div className="min-w-0">
+                <p className="text-[14px] font-semibold text-[var(--crm-text)]">
+                  {bothConnected
+                    ? 'Facebook & Instagram conectados'
+                    : 'Conecte Facebook Messenger e Instagram Direct automaticamente em 1 clique'}
+                </p>
+                <p className="text-[12px] text-[var(--crm-text-muted)]">
+                  {bothConnected
+                    ? 'Suas contas estão sincronizadas e com webhooks prontos para Automações Sociais.'
+                    : 'Entre com sua conta Meta para vincular Página, Instagram Profissional e webhooks sem colar tokens.'}
+                </p>
+              </div>
+            </div>
+            <FintechButton
+              type="button"
+              variant={bothConnected ? 'secondary' : 'contrast'}
+              size="sm"
+              disabled={!canManage}
+              onClick={() => startMetaOneClickOAuth('meta_social')}
+              className="shrink-0"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>{bothConnected ? 'Reconectar Meta' : 'Conectar Facebook & Instagram'}</span>
+            </FintechButton>
+          </div>
+        )
+      })()}
+
       {/* 4-column responsive grid matching Figma Integrations */}
       {visibleApps.length === 0 ? (
         <FintechCard className="py-14 text-center space-y-1">
@@ -1227,6 +1330,13 @@ export function IntegracoesPage() {
                       state.primaryDto.publicConfig.connectedEmail && (
                         <p className="text-[12px] font-medium text-[var(--crm-success-text)] truncate">
                           {state.primaryDto.publicConfig.connectedEmail}
+                        </p>
+                      )}
+                    {state.connected &&
+                      typeof state.primaryDto?.publicConfig?.connectedAccountName === 'string' &&
+                      state.primaryDto.publicConfig.connectedAccountName && (
+                        <p className="text-[12px] font-medium text-[var(--crm-success-text)] truncate">
+                          {state.primaryDto.publicConfig.connectedAccountName}
                         </p>
                       )}
                   </div>
@@ -1412,10 +1522,79 @@ export function IntegracoesPage() {
               </div>
             )}
 
+            {(selectedChannel === 'instagram_direct' || selectedChannel === 'facebook_messenger') && (
+              <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 space-y-3">
+                <div className="space-y-1">
+                  <p className="text-[14px] font-semibold text-[var(--crm-text)]">
+                    Conexão automática em 1 clique (Facebook + Instagram)
+                  </p>
+                  <p className="text-[12px] text-[var(--crm-text-muted)]">
+                    Ao entrar com sua conta Facebook, o Flowik conecta automaticamente sua Página, a conta do Instagram Profissional vinculada e ativa os webhooks de comentários e mensagens.
+                  </p>
+                </div>
+                {typeof activeChannelDto?.publicConfig?.connectedAccountName === 'string' &&
+                  activeChannelDto.publicConfig.connectedAccountName && (
+                    <div className="flex items-center gap-2 text-[12px] text-[var(--crm-success-text)]">
+                      <Check className="w-4 h-4 shrink-0" />
+                      <span>
+                        Conectado como <strong>{activeChannelDto.publicConfig.connectedAccountName}</strong>
+                      </span>
+                    </div>
+                  )}
+                <FintechButton
+                  type="button"
+                  variant="contrast"
+                  disabled={!canManage}
+                  onClick={() => startMetaOneClickOAuth(selectedChannel)}
+                  className="w-full"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>
+                    {activeChannelDto?.status === 'connected'
+                      ? 'Reconectar com Meta (Facebook & Instagram)'
+                      : 'Continuar com Meta (Facebook & Instagram)'}
+                  </span>
+                </FintechButton>
+              </div>
+            )}
+
             {selectedChannel === 'google_calendar' || selectedChannel === 'google_sheets' ? (
               <details className="rounded-xl border border-[var(--crm-border)] px-4 py-3 space-y-3">
                 <summary className="text-[13px] font-medium text-[var(--crm-text-muted)] cursor-pointer select-none">
                   Configurações da {selectedChannel === 'google_sheets' ? 'planilha' : 'agenda'} e token manual (opcional)
+                </summary>
+                <div className="space-y-3.5 pt-3">
+                  {activeFields.map((field) => (
+                    <div key={field.name} className="space-y-1.5">
+                      <label className="block text-[13px] font-medium text-[var(--crm-text)]">
+                        {field.label}
+                      </label>
+                      <input
+                        type={field.type}
+                        required={false}
+                        value={draftConfig[field.name] || ''}
+                        placeholder={
+                          field.type === 'password' && activeChannelDto?.secretsMasked?.[field.name]
+                            ? `Salvo (${activeChannelDto.secretsMasked[field.name]}). Deixe em branco para manter`
+                            : field.placeholder
+                        }
+                        disabled={!canManage}
+                        onChange={(e) =>
+                          setDraftConfig((prev) => ({ ...prev, [field.name]: e.target.value }))
+                        }
+                        className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] focus:outline-none focus:border-[var(--crm-accent)] disabled:opacity-60"
+                      />
+                      {field.helper && (
+                        <p className="text-[12px] text-[var(--crm-text-muted)]">{field.helper}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </details>
+            ) : selectedChannel === 'instagram_direct' || selectedChannel === 'facebook_messenger' ? (
+              <details className="rounded-xl border border-[var(--crm-border)] px-4 py-3 space-y-3">
+                <summary className="text-[13px] font-medium text-[var(--crm-text-muted)] cursor-pointer select-none">
+                  Configuração avançada / tokens manuais (opcional)
                 </summary>
                 <div className="space-y-3.5 pt-3">
                   {activeFields.map((field) => (
