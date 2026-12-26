@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import { supabase } from '@/lib/supabase'
 import { useTenant } from '@/contexts/TenantContext'
 import { BrandLogo } from '@/components/BrandLogo'
@@ -13,7 +14,6 @@ import {
   ArrowLeft,
   Briefcase,
   Building2,
-  CheckCircle2,
   Globe,
   HelpCircle,
   Landmark,
@@ -175,11 +175,31 @@ export function OnboardingPage() {
 
       {/* Centered Card matching Figma Onboarding layout */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-[480px] rounded-2xl border border-[#272835] bg-[#14161F] p-7 sm:p-8 space-y-6">
+        <div className="w-full max-w-[520px] rounded-2xl border border-[#272835] bg-[#14161F] p-7 sm:p-8 space-y-6">
           {step === 1 && (
             <div className="space-y-5">
+              <div className="flex flex-col sm:flex-row items-center gap-4 rounded-2xl border border-[#272835] bg-[#0D0D12] p-4 transition-all duration-300">
+                <motion.img
+                  src="/images/flowy/flowy-welcome.png"
+                  alt="Flowy AI acenando boas-vindas"
+                  width={132}
+                  height={174}
+                  animate={{ y: [0, -6, 0] }}
+                  transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+                  className="hidden sm:block w-[120px] h-auto object-contain shrink-0 select-none"
+                />
+                <div className="flex-1 text-center sm:text-left space-y-1.5">
+                  <p className="text-[13px] leading-[19px] text-[#F8F9FB]">
+                    👋 Olá! Eu sou o <strong>Flowy AI</strong>, o mascote e assistente inteligente do Flowik CRM!
+                  </p>
+                  <p className="text-[12px] leading-[18px] text-[#A4ABB8]">
+                    Estou aqui para te ajudar a configurar sua conta, conectar suas primeiras integrações e ativar seus funis de vendas em minutos. Vamos começar?
+                  </p>
+                </div>
+              </div>
+
               <div className="text-center space-y-2">
-                <div className="mx-auto w-12 h-12 rounded-full border border-[#272835] bg-[#1A1B25] flex items-center justify-center text-[#F8F9FB]">
+                <div className="mx-auto w-11 h-11 rounded-full border border-[#272835] bg-[#1A1B25] flex items-center justify-center text-[#F8F9FB]">
                   <Building2 className="w-5 h-5" />
                 </div>
                 <h1 className="text-[22px] leading-[29px] font-semibold tracking-[-0.015em] text-[#F8F9FB]">
@@ -324,15 +344,26 @@ export function OnboardingPage() {
 
           {step === 5 && (
             <div className="space-y-5">
-              <div className="text-center space-y-2">
-                <div className="mx-auto w-12 h-12 rounded-full bg-[rgba(64,196,170,0.14)] border border-[rgba(64,196,170,0.3)] flex items-center justify-center text-[#40C4AA]">
-                  <CheckCircle2 className="w-6 h-6" />
-                </div>
+              <div className="text-center space-y-3">
+                <motion.img
+                  src="/images/flowy/flowy-success.png"
+                  alt="Flowy AI comemorando"
+                  width={168}
+                  height={161}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1, y: [0, -6, 0] }}
+                  transition={{
+                    opacity: { duration: 0.3 },
+                    scale: { type: 'spring', stiffness: 280, damping: 20 },
+                    y: { duration: 2.8, repeat: Infinity, ease: 'easeInOut' },
+                  }}
+                  className="mx-auto w-[140px] sm:w-[168px] h-auto object-contain select-none transition-all duration-300"
+                />
                 <h1 className="text-[22px] leading-[29px] font-semibold tracking-[-0.015em] text-[#F8F9FB]">
-                  Tudo pronto para ativar
+                  Parabéns! Conta configurada com sucesso.
                 </h1>
                 <p className="text-[13px] text-[#A4ABB8]">
-                  Revise as preferências iniciais antes de acessar o painel comercial.
+                  Agora o Flowy vai te mostrar o CRM! Revise as preferências iniciais antes de acessar o painel comercial.
                 </p>
               </div>
 

@@ -198,6 +198,15 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
   );
 
   const [onboardingTheme, setOnboardingTheme] = useState<"light" | "dark">("light");
+  const [completedCelebration, setCompletedCelebration] = useState(false);
+
+  useEffect(() => {
+    if (!completedCelebration) return;
+    const timer = window.setTimeout(() => {
+      window.location.assign("/crm/dashboard");
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [completedCelebration]);
 
   useEffect(() => {
     try {
@@ -348,7 +357,8 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
       if (!res.ok) {
         setErrorBanner(res.error || copy.controls.retry);
       } else if (res.completed || currentStepKey === "team") {
-        window.location.assign("/crm/dashboard");
+        setCompletedCelebration(true);
+        playRewardSound("celebrate", false);
         return;
       } else if (res.snapshot) {
         setSnapshot(res.snapshot);
@@ -711,7 +721,8 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           const res = await saveTeamStepAction({ invites: invitesDraft });
           if (!res.ok) return setErrorBanner(res.error || "Error");
           setInvitesDraft([]);
-          window.location.assign("/crm/dashboard");
+          setCompletedCelebration(true);
+          playRewardSound("celebrate", false);
           return;
         }
         case "sandbox": {
@@ -795,6 +806,13 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
     currentStepKey === "sandbox" ||
     currentStepKey === "whatsapp" ||
     currentStepKey === "knowledge";
+  const cardWidthClass = completedCelebration
+    ? "max-w-[580px]"
+    : isWideCard
+    ? "max-w-[660px]"
+    : currentStepKey === "welcome"
+    ? "max-w-[580px]"
+    : "max-w-[500px]";
 
   const pillSteps = useMemo(() => {
     return snapshot.steps.filter(
@@ -929,11 +947,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           transition={{ duration: MOTION_DURATIONS.normal, ease: MOTION_EASINGS.standard }}
           className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8"
         >
-          <div
-            className={`w-full transition-all duration-300 ${
-              isWideCard ? "max-w-[660px]" : "max-w-[500px]"
-            }`}
-          >
+          <div className={`w-full transition-all duration-300 ${cardWidthClass}`}>
             {/* Mobile compact step counter + progress bar */}
             <div className="md:hidden mb-4 space-y-2 px-1">
               <div className="flex items-center justify-between text-[12px] text-[var(--onb-text-muted)] tabular-nums">
@@ -958,31 +972,93 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
             </div>
 
             <div className="onboarding-card-shell rounded-3xl border border-[var(--onb-border)] bg-[var(--onb-surface)]/95 backdrop-blur-sm p-6 sm:p-8 shadow-2xl space-y-6">
-              {/* Animated Icon Medallion with fade-in / fade-out */}
-              <div className="flex justify-center">
-                <div className="onboarding-medallion w-14 h-14 rounded-full border border-[var(--onb-border)] bg-[var(--onb-surface-2)] flex items-center justify-center overflow-hidden">
-                  <AnimatePresence mode="wait" initial={false}>
-                    <m.span
-                      key={medallionKey}
-                      initial={
-                        reduceMotion
-                          ? { opacity: 1 }
-                          : { opacity: 0, scale: 0.72, y: 6 }
-                      }
-                      animate={{ opacity: 1, scale: 1, y: 0 }}
-                      exit={
-                        reduceMotion
-                          ? { opacity: 0 }
-                          : { opacity: 0, scale: 0.72, y: -6 }
-                      }
-                      transition={{ duration: 0.24, ease: MOTION_EASINGS.standard }}
-                      className="inline-flex items-center justify-center"
-                    >
-                      {renderStepMedallionIcon(currentStepKey, welcomeSubStep)}
-                    </m.span>
-                  </AnimatePresence>
-                </div>
-              </div>
+              {completedCelebration ? (
+                <m.div
+                  initial={reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.94, y: 10 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  transition={{ type: "spring", stiffness: 320, damping: 26 }}
+                  className="py-4 flex flex-col items-center text-center space-y-5"
+                >
+                  <m.img
+                    src="/images/flowy/flowy-success.png"
+                    alt="Flowy AI comemorando a configuração concluída"
+                    width={220}
+                    height={211}
+                    animate={reduceMotion ? undefined : { y: [0, -8, 0] }}
+                    transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
+                    className="w-[180px] sm:w-[220px] h-auto object-contain select-none transition-all duration-300 drop-shadow-[0_14px_28px_rgba(37,99,235,0.18)]"
+                  />
+                  <div className="space-y-2 max-w-md">
+                    <h1 className="text-[22px] sm:text-[24px] leading-[30px] font-semibold tracking-[-0.015em] text-[var(--onb-text)]">
+                      Parabéns! Conta configurada com sucesso.
+                    </h1>
+                    <p className="text-[14px] leading-[22px] text-[var(--onb-text-muted)]">
+                      Agora o Flowy vai te mostrar o CRM!
+                    </p>
+                  </div>
+                  <m.button
+                    type="button"
+                    whileHover={reduceMotion ? undefined : { y: -1 }}
+                    whileTap={reduceMotion ? undefined : { scale: 0.985 }}
+                    onClick={() => window.location.assign("/crm/dashboard")}
+                    className="w-full max-w-xs h-11 rounded-xl bg-[var(--onb-pill-bg)] hover:bg-[var(--onb-pill-hover)] text-[var(--onb-pill-fg)] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <span>Ir para o CRM agora</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </m.button>
+                  <p className="text-[12px] text-[var(--onb-text-subtle)]">
+                    Redirecionando automaticamente em instantes...
+                  </p>
+                </m.div>
+              ) : (
+                <>
+                  {/* Flowy AI Welcome Hero (first step) or Animated Icon Medallion */}
+                  {currentStepKey === "welcome" ? (
+                    <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 rounded-2xl border border-[var(--onb-border)] bg-[var(--onb-surface-2)]/85 p-4 transition-all duration-300">
+                      <m.img
+                        src="/images/flowy/flowy-welcome.png"
+                        alt="Flowy AI acenando boas-vindas"
+                        width={190}
+                        height={250}
+                        animate={reduceMotion ? undefined : { y: [0, -6, 0] }}
+                        transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
+                        className="w-[140px] sm:w-[190px] max-w-[44%] sm:max-w-[160px] h-auto object-contain shrink-0 select-none transition-all duration-300 drop-shadow-[0_10px_22px_rgba(37,99,235,0.16)]"
+                      />
+                      <div className="relative flex-1 rounded-2xl border border-[var(--onb-border)] bg-[var(--onb-surface)] px-4 py-3.5 text-center sm:text-left shadow-xs space-y-1.5">
+                        <p className="text-[13.5px] leading-[20px] text-[var(--onb-text)]">
+                          👋 Olá! Eu sou o <strong>Flowy AI</strong>, o mascote e assistente inteligente do Flowik CRM!
+                        </p>
+                        <p className="text-[12.5px] leading-[19px] text-[var(--onb-text-muted)]">
+                          Estou aqui para te ajudar a configurar sua conta, conectar suas primeiras integrações e ativar seus funis de vendas em minutos. Vamos começar?
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex justify-center">
+                      <div className="onboarding-medallion w-14 h-14 rounded-full border border-[var(--onb-border)] bg-[var(--onb-surface-2)] flex items-center justify-center overflow-hidden">
+                        <AnimatePresence mode="wait" initial={false}>
+                          <m.span
+                            key={medallionKey}
+                            initial={
+                              reduceMotion
+                                ? { opacity: 1 }
+                                : { opacity: 0, scale: 0.72, y: 6 }
+                            }
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={
+                              reduceMotion
+                                ? { opacity: 0 }
+                                : { opacity: 0, scale: 0.72, y: -6 }
+                            }
+                            transition={{ duration: 0.24, ease: MOTION_EASINGS.standard }}
+                            className="inline-flex items-center justify-center"
+                          >
+                            {renderStepMedallionIcon(currentStepKey, welcomeSubStep)}
+                          </m.span>
+                        </AnimatePresence>
+                      </div>
+                    </div>
+                  )}
 
               {/* Error Banner */}
               <AnimatePresence initial={false}>
@@ -1156,6 +1232,8 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                   )}
                 </div>
               </div>
+                </>
+              )}
             </div>
           </div>
         </m.main>

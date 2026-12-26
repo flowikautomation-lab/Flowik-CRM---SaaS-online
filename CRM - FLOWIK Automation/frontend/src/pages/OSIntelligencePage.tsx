@@ -927,23 +927,40 @@ export function OSIntelligencePage() {
               </div>
             </div>
           ) : messages.length === 0 ? (
-            <div className="min-h-full flex flex-col justify-center max-w-2xl w-full mx-auto px-6 py-10">
+            <div className="min-h-full flex flex-col justify-center max-w-3xl w-full mx-auto px-6 py-10">
               <div className="space-y-6">
-                <div className="space-y-3">
-                  <img
-                    src="/crm/flowik-mark.svg"
-                    alt="Flowik"
-                    width={44}
-                    height={26}
-                    className="h-7 w-auto object-contain select-none crm-logo-mark-canvas"
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                  <div className="space-y-2.5 flex-1 min-w-0">
+                    <div className="flex items-center gap-2.5">
+                      <img
+                        src="/crm/flowik-mark.svg"
+                        alt="Flowik"
+                        width={44}
+                        height={26}
+                        className="h-6 w-auto object-contain select-none crm-logo-mark-canvas"
+                      />
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--crm-border)] bg-[var(--crm-surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--crm-text-muted)]">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--crm-accent)] animate-pulse" aria-hidden="true" />
+                        Powered by Flowy AI
+                      </span>
+                    </div>
+                    <h1 className="text-[24px] leading-[31px] font-semibold tracking-[-0.015em] text-[var(--crm-text)]">
+                      Assistente Flowik
+                    </h1>
+                    <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-4 py-3 text-[13.5px] leading-[21px] text-[var(--crm-text)] shadow-xs max-w-xl transition-all duration-300">
+                      Olá! Eu sou o <strong>Flowy AI</strong>. Posso editar seus agentes, criar fluxos de automação, resumir seus leads ou analisar campanhas. O que deseja fazer hoje?
+                    </div>
+                  </div>
+
+                  <motion.img
+                    src="/images/flowy/flowy-assistant.png"
+                    alt="Flowy AI com headset e tablet digital"
+                    width={160}
+                    height={160}
+                    animate={{ y: [0, -6, 0] }}
+                    transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
+                    className="hidden sm:block w-28 sm:w-40 h-auto object-contain shrink-0 select-none transition-all duration-300 drop-shadow-[0_12px_26px_rgba(37,99,235,0.16)]"
                   />
-                  <h1 className="text-[24px] leading-[31px] font-semibold tracking-[-0.015em] text-[var(--crm-text)]">
-                    Assistente Flowik
-                  </h1>
-                  <p className="text-[14px] leading-[21px] text-[var(--crm-text-muted)] max-w-xl">
-                    Edite agentes de IA, crie fluxos, ajuste configurações do CRM e conecte
-                    integrações diretamente pela conversa.
-                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -953,11 +970,17 @@ export function OSIntelligencePage() {
                       type="button"
                       disabled={sending || quotaDepleted}
                       onClick={() => setDraft(item.prompt)}
-                      className="text-left p-4 rounded-2xl bg-[var(--crm-surface)] hover:bg-[var(--crm-surface-2)] border border-[var(--crm-border)] hover:border-[var(--crm-border-strong)] transition-colors cursor-pointer disabled:opacity-50 group"
+                      className="text-left p-4 rounded-2xl bg-[var(--crm-surface)] hover:bg-[var(--crm-surface-2)] border border-[var(--crm-border)] hover:border-[var(--crm-border-strong)] hover:-translate-y-0.5 transition-all duration-300 cursor-pointer disabled:opacity-50 group"
                     >
                       <p className="text-[14px] font-semibold text-[var(--crm-text)] flex items-center justify-between gap-2">
-                        <span>{item.title}</span>
-                        <ArrowUpRight className="w-4 h-4 text-[var(--crm-text-subtle)] group-hover:text-[var(--crm-text)] shrink-0" />
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full bg-[var(--crm-accent)]/60 group-hover:bg-[var(--crm-accent)] group-hover:scale-125 transition-all duration-300 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{item.title}</span>
+                        </span>
+                        <ArrowUpRight className="w-4 h-4 text-[var(--crm-text-subtle)] group-hover:text-[var(--crm-text)] shrink-0 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                       </p>
                       <p className="text-[13px] text-[var(--crm-text-muted)] mt-1 line-clamp-2">
                         {item.prompt}
@@ -978,13 +1001,13 @@ export function OSIntelligencePage() {
                   </div>
                 ) : (
                   <div key={msg.id} className="flex items-start gap-3.5">
-                    <div className="shrink-0 w-8 h-8 rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border)] flex items-center justify-center mt-0.5">
+                    <div className="shrink-0 w-10 h-10 rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border)] flex items-center justify-center p-0.5 mt-0.5 overflow-hidden transition-all duration-300">
                       <img
-                        src="/crm/flowik-mark.svg"
-                        alt="Flowik"
-                        width={20}
-                        height={12}
-                        className="h-3 w-auto object-contain crm-logo-mark-canvas"
+                        src="/images/flowy/flowy-assistant.png"
+                        alt="Flowy AI"
+                        width={40}
+                        height={40}
+                        className="w-full h-full object-contain select-none"
                       />
                     </div>
                     <div className="flex-1 min-w-0 space-y-3">

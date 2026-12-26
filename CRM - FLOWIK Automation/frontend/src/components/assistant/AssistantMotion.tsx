@@ -29,7 +29,7 @@ export function AssistantThinkingIndicator() {
       role="status"
       aria-live="polite"
     >
-      <div className="relative shrink-0 w-8 h-8 rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border-strong)] flex items-center justify-center">
+      <div className="relative shrink-0 w-10 h-10 rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border-strong)] flex items-center justify-center p-0.5 transition-all duration-300">
         {!prefersReduced && (
           <motion.span
             aria-hidden="true"
@@ -39,11 +39,11 @@ export function AssistantThinkingIndicator() {
           />
         )}
         <img
-          src="/crm/flowik-mark.svg"
-          alt="Flowik"
-          width={20}
-          height={12}
-          className="h-3 w-auto object-contain crm-logo-mark-canvas"
+          src="/images/flowy/flowy-help.png"
+          alt="Flowy AI pensando"
+          width={40}
+          height={40}
+          className="w-full h-full object-contain select-none rounded-full"
         />
       </div>
 

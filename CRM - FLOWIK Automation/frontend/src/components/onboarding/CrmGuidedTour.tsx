@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Plug,
   Radio,
+  Target,
   X,
 } from 'lucide-react'
 
@@ -88,6 +89,18 @@ export const CRM_TOUR_STEPS: TourStep[] = [
     accent: '#F59E0B',
   },
   {
+    id: 'ofertas',
+    target: 'ofertas',
+    route: '/ofertas',
+    routeLabel: 'Ofertas',
+    title: 'Acompanhe Ofertas e Meta Ads',
+    description:
+      'Aqui na aba Ofertas, você visualiza seus anúncios ativos do Meta Ads e o funil de vendas em tempo real!',
+    tip: 'Clique em qualquer nó do funil para ver os visitantes ao vivo e o anúncio de origem.',
+    icon: Target,
+    accent: '#0EA5E9',
+  },
+  {
     id: 'integracoes',
     target: 'integracoes',
     route: '/integracoes',
@@ -115,10 +128,10 @@ interface CrmGuidedTourProps {
 }
 
 const SPOTLIGHT_PAD = 6
-const POPOVER_WIDTH = 420
+const POPOVER_WIDTH = 460
 const POPOVER_GAP = 20
 const VIEWPORT_MARGIN = 18
-const ESTIMATED_POPOVER_HEIGHT = 296
+const ESTIMATED_POPOVER_HEIGHT = 340
 
 export function CrmGuidedTour({
   open,
@@ -364,8 +377,8 @@ export function CrmGuidedTour({
         }
         className={
           useSpotlight
-            ? 'fixed w-[min(420px,calc(100vw-24px))] rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] backdrop-blur-xl text-[var(--crm-text)] shadow-[0_24px_64px_rgba(0,0,0,0.28)]'
-            : 'fixed bottom-5 left-1/2 -translate-x-1/2 w-[min(420px,calc(100vw-24px))] rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] backdrop-blur-xl text-[var(--crm-text)] shadow-[0_24px_64px_rgba(0,0,0,0.28)]'
+            ? 'fixed w-[min(460px,calc(100vw-24px))] rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] backdrop-blur-xl text-[var(--crm-text)] shadow-[0_24px_64px_rgba(0,0,0,0.28)]'
+            : 'fixed bottom-5 left-1/2 -translate-x-1/2 w-[min(460px,calc(100vw-24px))] rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] backdrop-blur-xl text-[var(--crm-text)] shadow-[0_24px_64px_rgba(0,0,0,0.28)]'
         }
       >
         {/* Pointer arrow toward active sidebar item */}
@@ -378,27 +391,18 @@ export function CrmGuidedTour({
         )}
 
         <div className="p-5 sm:p-6 space-y-4">
-          {/* Top header bar */}
+          {/* Top header bar with step badge & close button */}
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.span
-                  key={step.id}
-                  initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.72, y: 4 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.72, y: -4 }}
-                  transition={{ duration: 0.2 }}
-                  className="w-9 h-9 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] flex items-center justify-center shrink-0"
-                  style={{ color: step.accent }}
-                >
-                  <StepIcon className="w-4.5 h-4.5" />
-                </motion.span>
-              </AnimatePresence>
-              <div className="min-w-0">
-                <span className="inline-flex items-center rounded-full border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--crm-text-muted)] whitespace-nowrap tabular-nums">
-                  Passo {stepIndex + 1} de {CRM_TOUR_STEPS.length}
-                </span>
-              </div>
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="w-7 h-7 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] flex items-center justify-center shrink-0"
+                style={{ color: step.accent }}
+              >
+                <StepIcon className="w-3.5 h-3.5" />
+              </span>
+              <span className="inline-flex items-center rounded-full border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--crm-text-muted)] whitespace-nowrap tabular-nums">
+                Passo {stepIndex + 1} de {CRM_TOUR_STEPS.length}
+              </span>
             </div>
 
             <button
@@ -411,32 +415,58 @@ export function CrmGuidedTour({
             </button>
           </div>
 
-          {/* Animated step copy */}
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={step.id}
-              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: -10 }}
-              transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="space-y-2.5"
-            >
-              <h2
-                id="crm-tour-title"
-                className="text-[17px] leading-[23px] font-semibold tracking-[-0.01em] text-[var(--crm-text)]"
+          {/* Flowy AI Avatar + Speech Bubble */}
+          <div className="flex items-start gap-3.5">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={isLast ? 'flowy-tour-done' : 'flowy-tour-active'}
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.86, y: 6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.86, y: -6 }}
+                transition={{ duration: 0.25 }}
+                className="shrink-0 w-20 h-20 sm:w-28 sm:h-28 rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/70 flex items-center justify-center p-1.5 transition-all duration-300"
               >
-                {step.title}
-              </h2>
-              <p className="text-[13.5px] leading-[21px] text-[var(--crm-text-muted)]">
-                {step.description}
-              </p>
-              {step.tip && (
-                <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3.5 py-2.5 text-[12px] leading-[18px] text-[var(--crm-text)]">
-                  {step.tip}
+                <img
+                  src={isLast ? '/images/flowy/flowy-success.png' : '/images/flowy/flowy-tour.png'}
+                  alt={isLast ? 'Flowy AI comemorando fim do tour' : 'Flowy AI guiando o tour'}
+                  width={112}
+                  height={112}
+                  className="w-full h-full object-contain select-none transition-all duration-300"
+                />
+              </motion.div>
+            </AnimatePresence>
+
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={step.id}
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: -10 }}
+                transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="flex-1 min-w-0 space-y-2"
+              >
+                <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--crm-accent)]">
+                  Flowy AI diz:
+                </span>
+                <h2
+                  id="crm-tour-title"
+                  className="text-[16px] leading-[22px] font-semibold tracking-[-0.01em] text-[var(--crm-text)]"
+                >
+                  {isLast ? 'Tour concluído!' : step.title}
+                </h2>
+                <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/80 px-3.5 py-2.5 text-[13px] leading-[19.5px] text-[var(--crm-text)] transition-all duration-300">
+                  {isLast
+                    ? 'Pronto! Você já conhece o básico. Se precisar de mim, basta clicar no Assistente Flowik!'
+                    : `👉 ${step.description}`}
                 </div>
-              )}
-            </motion.div>
-          </AnimatePresence>
+                {!isLast && step.tip && (
+                  <p className="text-[11.5px] leading-[17px] text-[var(--crm-text-muted)]">
+                    {step.tip}
+                  </p>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </div>
 
           {/* Animated progress dots */}
           <div className="flex items-center gap-1.5 pt-0.5" aria-hidden="true">
@@ -465,25 +495,26 @@ export function CrmGuidedTour({
           </div>
 
           {/* Spacious, single-line footer actions */}
-          <div className="flex items-center justify-between gap-3 pt-3 border-t border-[var(--crm-border)]">
-            {isFirst ? (
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[var(--crm-border)]">
+            <div className="flex items-center gap-3">
+              {!isFirst && (
+                <button
+                  type="button"
+                  onClick={handlePrev}
+                  className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Anterior</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onClose}
                 className="text-[12.5px] font-medium text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                Pular tour
+                Pular Tour
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handlePrev}
-                className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Voltar</span>
-              </button>
-            )}
+            </div>
 
             <motion.button
               type="button"
@@ -495,11 +526,13 @@ export function CrmGuidedTour({
               {isLast ? (
                 <>
                   <Check className="w-3.5 h-3.5" />
-                  <span>Começar a usar</span>
+                  <span>Concluir Tour</span>
                 </>
               ) : (
                 <>
-                  <span>Próximo</span>
+                  <span>
+                    Próximo (Passo {stepIndex + 1} de {CRM_TOUR_STEPS.length})
+                  </span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </>
               )}
