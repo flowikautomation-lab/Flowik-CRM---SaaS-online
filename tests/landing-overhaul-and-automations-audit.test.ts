@@ -59,9 +59,13 @@ describe("Landing, Pricing, AI CRM & Features Overhaul", () => {
     expect(hero).not.toContain("Atendimento 24/7");
     expect(hero).toContain("Começar com 3 dias grátis");
     const demo = read("src/components/landing/FlowikCrmDemoReel.tsx");
-    expect(demo).toContain("Fluxos de Automação");
-    expect(demo).toContain("Distribuição Automática");
-    expect(demo).toContain("dockChannels");
+    expect(demo).toContain("Pipeline estimado");
+    expect(demo).toContain("Qualificação de leads");
+    expect(demo).toContain("Volume de mensagens");
+    expect(demo).toContain("Distribuição do funil");
+    expect(demo).toContain("QualificationGauge");
+    expect(demo).not.toContain("Conexões");
+    expect(demo).not.toContain("msgChannel");
   });
 
   it("removes legacy English mock data (Elena Vance, Northstar Logistics, AI Voice) from marketing views and dicts", () => {

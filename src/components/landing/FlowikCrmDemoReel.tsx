@@ -1,280 +1,480 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
+  Activity,
+  ArrowDownLeft,
+  ArrowRight,
+  ArrowUpRight,
+  BarChart2,
   BarChart3,
+  Bell,
   Bot,
   Calendar,
-  CheckCheck,
-  Database,
-  FileText,
-  GitBranch,
-  Globe,
-  Inbox,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Gauge,
+  GitMerge,
+  Headphones,
+  Kanban,
   LayoutDashboard,
-  Languages,
   Mail,
-  MapPin,
-  MessageCircle,
   MessageSquare,
-  Mic,
-  Paperclip,
-  Plus,
+  Moon,
+  PieChart,
+  Plug,
   Repeat,
+  Search,
   Send,
+  Settings,
   Share2,
-  Shuffle,
-  Sparkles,
-  Tag,
+  SlidersHorizontal,
+  StickyNote,
+  Sun,
   Target,
+  TrendingUp,
+  UserCheck,
   Users,
-  Wand2,
-  Webhook,
+  Wallet,
   Workflow,
-  Zap,
 } from "lucide-react";
 import { useI18n } from "@/i18n/provider";
 
-type ChannelKey = "whatsapp" | "instagram" | "facebook";
+type PeriodKey = "90D" | "30D" | "7D" | "24H";
+type AttendanceTab = "today" | "pending";
+type ConvTab = "all" | "unread" | "ai";
+type ViewKey = "dashboard" | "inbox";
 
-interface DemoConversation {
-  id: string;
-  name: string;
-  initials: string;
-  avatarBg: string;
-  channel: ChannelKey;
-  channelLabel: string;
-  time: string;
-  preview: string;
-  unread?: boolean;
-  isAiActive?: boolean;
-  tags: string[];
-  stageBadge: string;
-  language: string;
-  location: string;
-  leadId: string;
-  firstContact: string;
-  assignedTo: string;
-  messages: Array<{
-    id: string;
-    from: "lead" | "ai";
-    text: string;
-    time: string;
-    meta?: string;
+interface PeriodStats {
+  rangeLabel: string;
+  pipeline: string;
+  delta: string;
+  todayConv: number;
+  todayAi: number;
+  pendingConv: number;
+  pendingAi: number;
+  newLeads: number;
+  totalLeads: number;
+  hot: number;
+  warm: number;
+  cold: number;
+  receivedTotal: number;
+  sentTotal: number;
+  bars: Array<{ label: string; recv: number; sent: number }>;
+  stages: Array<{
+    key: string;
+    color: string;
+    count: number;
+    pct: number;
+    value: string;
+    barPct: number;
   }>;
-  history: Array<{ date: string; text: string }>;
+}
+
+interface RecentConversation {
+  id: string;
+  initial: string;
+  name: string;
+  phone: string;
+  company: string;
+  stage: string;
+  preview: string;
+  time: string;
+  unread?: number;
+  aiActive: boolean;
+  tags: string[];
+  messages: Array<{ from: "lead" | "ai"; text: string; time: string }>;
 }
 
 interface DemoCopy {
-  chatsTitle: string;
-  filters: { all: string; unread: string; ai: string };
-  composerPlaceholder: string;
-  leadDetailsLabel: string;
-  crmMetaLabel: string;
-  interactionHistoryLabel: string;
-  leadIdLabel: string;
-  firstContactLabel: string;
-  ownerLabel: string;
-  addTagLabel: string;
-  viewAllLabel: string;
-  aiReplyBadge: string;
-  aiMenuTitle: string;
-  aiMenuActions: Array<{ id: string; label: string; preview: string }>;
-  teamMembers: Array<{ id: string; name: string; initials: string; color: string; online: boolean }>;
-  callouts: {
-    workflow: string;
-    collab: string;
-    omnichannel: string;
-    assignment: string;
-    crm: string;
-    smartReply: string;
+  dashboardTitle: string;
+  dashboardSubtitle: string;
+  filterBtn: string;
+  groups: {
+    principal: string;
+    operation: string;
+    others: string;
   };
-  dockChannels: Array<{ id: string; label: string; bg: string; fg: string }>;
-  conversations: DemoConversation[];
+  nav: {
+    dashboard: string;
+    inbox: string;
+    offers: string;
+    emails: string;
+    leads: string;
+    pipeline: string;
+    funnel: string;
+    calendar: string;
+    reminders: string;
+    socialAuto: string;
+    assistant: string;
+    agents: string;
+    followup: string;
+    flows: string;
+    activities: string;
+    integrations: string;
+    team: string;
+    reports: string;
+    usage: string;
+    settings: string;
+  };
+  helpCard: {
+    title: string;
+    body: string;
+    button: string;
+  };
+  cards: {
+    pipelineTitle: string;
+    pipelineLink: string;
+    deltaSuffix: string;
+    openFunnel: string;
+    openInbox: string;
+    attendanceTitle: string;
+    attendanceLink: string;
+    tabToday: string;
+    tabPending: string;
+    convToday: string;
+    convPending: string;
+    aiReplies: string;
+    newLeadsPeriod: string;
+    qualTitle: string;
+    qualLink: string;
+    totalLeads: string;
+    hot: string;
+    warm: string;
+    cold: string;
+    msgVolumeTitle: string;
+    received: string;
+    sent: string;
+    recentTitle: string;
+    recentRange: string;
+    tabAll: string;
+    tabUnread: string;
+    tabAi: string;
+    viewAll: string;
+    funnelTitle: string;
+    funnelMeta: (stages: number, leads: number) => string;
+    manageFunnel: string;
+    leadSingular: string;
+    leadPlural: string;
+    stageLabels: {
+      newLead: string;
+      qualified: string;
+      proposal: string;
+      won: string;
+    };
+  };
+  inbox: {
+    title: string;
+    searchPlaceholder: string;
+    aiActiveBadge: string;
+    aiSender: string;
+    takeOver: string;
+    composerPlaceholder: string;
+    send: string;
+    contactDetails: string;
+    companyLabel: string;
+    pipelineLabel: string;
+    stageLabel: string;
+    originLabel: string;
+    tagsLabel: string;
+    backToDashboard: string;
+  };
+  toggleThemeLabel: string;
+  periods: Record<PeriodKey, PeriodStats>;
+  conversations: RecentConversation[];
 }
 
 function getDemoCopy(locale: "pt-BR" | "es" | "en"): DemoCopy {
   if (locale === "en") {
     return {
-      chatsTitle: "Inbox",
-      filters: { all: "All", unread: "Unread", ai: "AI Active" },
-      composerPlaceholder: "Type a message or let Flowy AI reply...",
-      leadDetailsLabel: "Lead Details",
-      crmMetaLabel: "CRM Record",
-      interactionHistoryLabel: "Interaction History",
-      leadIdLabel: "Lead ID",
-      firstContactLabel: "First Contact",
-      ownerLabel: "Assigned To",
-      addTagLabel: "+ Add",
-      viewAllLabel: "View all",
-      aiReplyBadge: "AI Agent",
-      aiMenuTitle: "Flowy AI",
-      aiMenuActions: [
-        { id: "tone", label: "Adjust tone", preview: "Tone switched to consultative & warm." },
-        { id: "qualify", label: "Qualify lead", preview: "Score updated to 94/100 (Hot Lead)." },
-        { id: "calendar", label: "Book meeting", preview: "Tomorrow at 10:00 AM checked on Google Calendar." },
-        { id: "summary", label: "Summarize chat", preview: "Summary saved to lead CRM card." },
-      ],
-      teamMembers: [
-        { id: "juliana", name: "Juliana A.", initials: "JA", color: "bg-violet-500/30 text-violet-200", online: true },
-        { id: "pedro", name: "Pedro S.", initials: "PS", color: "bg-emerald-500/30 text-emerald-200", online: true },
-        { id: "lucas", name: "Lucas M.", initials: "LM", color: "bg-sky-500/30 text-sky-200", online: true },
-        { id: "carla", name: "Carla R.", initials: "CR", color: "bg-amber-500/30 text-amber-200", online: false },
-      ],
-      callouts: {
-        workflow: "Automation Flows",
-        collab: "AI + Human Team",
-        omnichannel: "Multichannel Inbox",
-        assignment: "Auto Assignment",
-        crm: "Integrated CRM",
-        smartReply: "AI Qualification & Calendar",
+      dashboardTitle: "Dashboard",
+      dashboardSubtitle: "Overview of support and sales funnel",
+      filterBtn: "Filter",
+      groups: {
+        principal: "MAIN",
+        operation: "OPERATION",
+        others: "OTHER",
       },
-      dockChannels: [
-        { id: "whatsapp", label: "WhatsApp", bg: "bg-[#25D366]", fg: "text-white" },
-        { id: "instagram", label: "Instagram", bg: "bg-gradient-to-tr from-[#F58529] via-[#DD2A7B] to-[#8134AF]", fg: "text-white" },
-        { id: "facebook", label: "Facebook", bg: "bg-[#1877F2]", fg: "text-white" },
-        { id: "messenger", label: "Messenger", bg: "bg-gradient-to-tr from-[#00B2FF] to-[#006AFF]", fg: "text-white" },
-        { id: "email", label: "Email", bg: "bg-[#EF4444]", fg: "text-white" },
-        { id: "meta-ads", label: "Meta Ads", bg: "bg-[#0668E1]", fg: "text-white" },
-        { id: "calendar", label: "Google Calendar", bg: "bg-[#4285F4]", fg: "text-white" },
-        { id: "sheets", label: "Google Sheets", bg: "bg-[#0F9D58]", fg: "text-white" },
-        { id: "gbp", label: "Google Business", bg: "bg-[#34A853]", fg: "text-white" },
-        { id: "webhook", label: "Webhooks", bg: "bg-[#7C3AED]", fg: "text-white" },
-        { id: "notion", label: "Notion", bg: "bg-zinc-900 border border-white/25", fg: "text-white" },
-        { id: "telegram", label: "Telegram", bg: "bg-[#229ED9]", fg: "text-white" },
-      ],
+      nav: {
+        dashboard: "Dashboard",
+        inbox: "Inbox",
+        offers: "Offers",
+        emails: "Emails",
+        leads: "Leads",
+        pipeline: "Pipeline",
+        funnel: "Funnel",
+        calendar: "Calendar",
+        reminders: "Reminders",
+        socialAuto: "Social Auto",
+        assistant: "Assistant",
+        agents: "Agents",
+        followup: "FollowUp",
+        flows: "Flows",
+        activities: "Activities",
+        integrations: "Integrations",
+        team: "Team",
+        reports: "Reports",
+        usage: "Usage",
+        settings: "Settings",
+      },
+      helpCard: {
+        title: "Need help?",
+        body: "Chat with a Flowik specialist for live support.",
+        button: "Contact support",
+      },
+      cards: {
+        pipelineTitle: "Estimated pipeline",
+        pipelineLink: "View funnel",
+        deltaSuffix: "in period",
+        openFunnel: "Open funnel",
+        openInbox: "Open inbox",
+        attendanceTitle: "Support",
+        attendanceLink: "+ Chats",
+        tabToday: "Today",
+        tabPending: "Pending",
+        convToday: "Chats today",
+        convPending: "Open chats",
+        aiReplies: "AI replies",
+        newLeadsPeriod: "New leads in period",
+        qualTitle: "Lead qualification",
+        qualLink: "View leads",
+        totalLeads: "Total leads",
+        hot: "Hot",
+        warm: "Warm",
+        cold: "Cold",
+        msgVolumeTitle: "Message volume",
+        received: "Received",
+        sent: "Sent",
+        recentTitle: "Recent chats",
+        recentRange: "Last 30d",
+        tabAll: "All",
+        tabUnread: "Unread",
+        tabAi: "AI active",
+        viewAll: "View all",
+        funnelTitle: "Funnel distribution",
+        funnelMeta: (stages, leads) => `${stages} stages · ${leads} leads`,
+        manageFunnel: "Manage funnel",
+        leadSingular: "lead",
+        leadPlural: "leads",
+        stageLabels: {
+          newLead: "New Lead",
+          qualified: "Qualified",
+          proposal: "Proposal sent",
+          won: "Closed won",
+        },
+      },
+      inbox: {
+        title: "Conversations",
+        searchPlaceholder: "Search contact or phone...",
+        aiActiveBadge: "AI active",
+        aiSender: "AI Assistant",
+        takeOver: "Take over chat",
+        composerPlaceholder: "Type a message or / for quick replies...",
+        send: "Send",
+        contactDetails: "Contact details",
+        companyLabel: "Company",
+        pipelineLabel: "Pipeline & source",
+        stageLabel: "Funnel stage",
+        originLabel: "Source",
+        tagsLabel: "Tags",
+        backToDashboard: "Dashboard",
+      },
+      toggleThemeLabel: "Toggle light or dark preview",
+      periods: {
+        "90D": {
+          rangeLabel: "Sep 20 to Dec 19, 2026",
+          pipeline: "$68,400.00",
+          delta: "+412.4%",
+          todayConv: 74,
+          todayAi: 389,
+          pendingConv: 9,
+          pendingAi: 61,
+          newLeads: 48,
+          totalLeads: 18,
+          hot: 9,
+          warm: 6,
+          cold: 3,
+          receivedTotal: 1284,
+          sentTotal: 1142,
+          bars: [
+            { label: "Oct 1", recv: 48, sent: 42 },
+            { label: "Oct 15", recv: 62, sent: 56 },
+            { label: "Nov 1", recv: 54, sent: 47 },
+            { label: "Nov 15", recv: 78, sent: 69 },
+            { label: "Nov 28", recv: 64, sent: 58 },
+            { label: "Dec 5", recv: 72, sent: 65 },
+            { label: "Dec 12", recv: 68, sent: 60 },
+            { label: "Dec 19", recv: 82, sent: 74 },
+          ],
+          stages: [
+            { key: "newLead", color: "#2563EB", count: 6, pct: 33, value: "$0.00", barPct: 50 },
+            { key: "qualified", color: "#10B981", count: 6, pct: 33, value: "$21,200.00", barPct: 50 },
+            { key: "proposal", color: "#F59E0B", count: 3, pct: 17, value: "$18,900.00", barPct: 26 },
+            { key: "won", color: "#10B981", count: 3, pct: 17, value: "$28,300.00", barPct: 26 },
+          ],
+        },
+        "30D": {
+          rangeLabel: "Nov 19 to Dec 19, 2026",
+          pipeline: "$101,500.00",
+          delta: "+645.8%",
+          todayConv: 28,
+          todayAi: 142,
+          pendingConv: 4,
+          pendingAi: 23,
+          newLeads: 16,
+          totalLeads: 6,
+          hot: 3,
+          warm: 2,
+          cold: 1,
+          receivedTotal: 439,
+          sentTotal: 389,
+          bars: [
+            { label: "12/12", recv: 44, sent: 39 },
+            { label: "13/12", recv: 60, sent: 53 },
+            { label: "14/12", recv: 36, sent: 31 },
+            { label: "15/12", recv: 73, sent: 66 },
+            { label: "16/12", recv: 50, sent: 46 },
+            { label: "17/12", recv: 65, sent: 57 },
+            { label: "18/12", recv: 56, sent: 50 },
+            { label: "19/12", recv: 70, sent: 62 },
+          ],
+          stages: [
+            { key: "newLead", color: "#2563EB", count: 2, pct: 33, value: "$0.00", barPct: 48 },
+            { key: "qualified", color: "#10B981", count: 2, pct: 33, value: "$31,000.00", barPct: 48 },
+            { key: "proposal", color: "#F59E0B", count: 1, pct: 17, value: "$28,500.00", barPct: 26 },
+            { key: "won", color: "#10B981", count: 1, pct: 17, value: "$42,000.00", barPct: 26 },
+          ],
+        },
+        "7D": {
+          rangeLabel: "Dec 12 to Dec 19, 2026",
+          pipeline: "$29,400.00",
+          delta: "+128.4%",
+          todayConv: 14,
+          todayAi: 68,
+          pendingConv: 2,
+          pendingAi: 11,
+          newLeads: 7,
+          totalLeads: 5,
+          hot: 3,
+          warm: 1,
+          cold: 1,
+          receivedTotal: 148,
+          sentTotal: 132,
+          bars: [
+            { label: "Mon", recv: 32, sent: 28 },
+            { label: "Tue", recv: 44, sent: 41 },
+            { label: "Wed", recv: 52, sent: 46 },
+            { label: "Thu", recv: 39, sent: 35 },
+            { label: "Fri", recv: 68, sent: 61 },
+            { label: "Sat", recv: 26, sent: 24 },
+            { label: "Sun", recv: 19, sent: 17 },
+          ],
+          stages: [
+            { key: "newLead", color: "#2563EB", count: 2, pct: 40, value: "$0.00", barPct: 54 },
+            { key: "qualified", color: "#10B981", count: 1, pct: 20, value: "$8,400.00", barPct: 28 },
+            { key: "proposal", color: "#F59E0B", count: 1, pct: 20, value: "$9,000.00", barPct: 28 },
+            { key: "won", color: "#10B981", count: 1, pct: 20, value: "$12,000.00", barPct: 28 },
+          ],
+        },
+        "24H": {
+          rangeLabel: "Last 24 hours",
+          pipeline: "$12,500.00",
+          delta: "+34.2%",
+          todayConv: 6,
+          todayAi: 29,
+          pendingConv: 1,
+          pendingAi: 4,
+          newLeads: 3,
+          totalLeads: 3,
+          hot: 2,
+          warm: 1,
+          cold: 0,
+          receivedTotal: 42,
+          sentTotal: 38,
+          bars: [
+            { label: "08h", recv: 12, sent: 10 },
+            { label: "10h", recv: 34, sent: 31 },
+            { label: "12h", recv: 22, sent: 20 },
+            { label: "14h", recv: 48, sent: 44 },
+            { label: "16h", recv: 36, sent: 32 },
+            { label: "18h", recv: 54, sent: 49 },
+            { label: "20h", recv: 28, sent: 25 },
+          ],
+          stages: [
+            { key: "newLead", color: "#2563EB", count: 1, pct: 33, value: "$0.00", barPct: 45 },
+            { key: "qualified", color: "#10B981", count: 1, pct: 33, value: "$4,500.00", barPct: 45 },
+            { key: "proposal", color: "#F59E0B", count: 1, pct: 34, value: "$8,000.00", barPct: 45 },
+            { key: "won", color: "#10B981", count: 0, pct: 0, value: "$0.00", barPct: 4 },
+          ],
+        },
+      },
       conversations: [
         {
           id: "mariana",
+          initial: "M",
           name: "Mariana Costa",
-          initials: "MC",
-          avatarBg: "bg-violet-500/25 text-violet-200 border-violet-400/30",
-          channel: "whatsapp",
-          channelLabel: "WhatsApp",
-          time: "18:11",
-          preview: "Can your AI qualify leads and book...",
-          unread: true,
-          isAiActive: true,
-          tags: ["Hot Lead", "Meta Ads", "Pro Plan"],
-          stageBadge: "Hot Lead",
-          language: "English",
-          location: "Miami, US",
-          leadId: "FLW-004821",
-          firstContact: "2026-12-20",
-          assignedTo: "Pedro S.",
+          phone: "+1 305 555-0192",
+          company: "Bella Vita Clinic",
+          stage: "Qualified",
+          preview: "Could you send the updated proposal...",
+          time: "13:37",
+          unread: 3,
+          aiActive: true,
+          tags: ["temp:hot"],
           messages: [
-            { id: "m1", from: "lead", text: "Hi! I saw your offer on Instagram. Looking for 24/7 AI replies for our sales team.", time: "18:04" },
-            { id: "m2", from: "ai", text: "Hello Mariana! Yes, Flowik handles WhatsApp, Instagram, and Facebook automatically. What is your email so I can send a tailored summary?", time: "18:05", meta: "Replied in 3s" },
-            { id: "m3", from: "lead", text: "mariana@bellavita.com, Bella Vita Clinic", time: "18:10" },
-            { id: "m4", from: "ai", text: "Awesome! Tomorrow at 10:00 AM is open on Google Calendar. Shall I reserve your demo slot now?", time: "18:11", meta: "Calendar synced" },
-          ],
-          history: [
-            { date: "Today", text: "Clicked Meta Ad • Campaign #04" },
-            { date: "Today", text: "Qualified 94/100 by AI Agent" },
-            { date: "18:11", text: "Google Calendar slot proposed" },
-          ],
-        },
-        {
-          id: "rafael",
-          name: "Rafael Oliveira",
-          initials: "RO",
-          avatarBg: "bg-emerald-500/25 text-emerald-200 border-emerald-400/30",
-          channel: "instagram",
-          channelLabel: "Instagram",
-          time: "17:47",
-          preview: "Commented INFO on your live stream",
-          isAiActive: true,
-          tags: ["IG Live", "Qualified"],
-          stageBadge: "Qualified",
-          language: "English",
-          location: "Austin, US",
-          leadId: "FLW-004819",
-          firstContact: "2026-12-19",
-          assignedTo: "Juliana A.",
-          messages: [
-            { id: "r1", from: "lead", text: "INFO — saw your live about automated comment-to-DM replies!", time: "17:45" },
-            { id: "r2", from: "ai", text: "Hey Rafael! Sent the guide right here in DM and saved your contact for 24h follow-up.", time: "17:47", meta: "Live automation" },
-          ],
-          history: [
-            { date: "Today", text: "Triggered Instagram Live keyword" },
-            { date: "17:47", text: "Follow-up 24h armed" },
-          ],
-        },
-        {
-          id: "camila",
-          name: "Camila Duarte",
-          initials: "CD",
-          avatarBg: "bg-sky-500/25 text-sky-200 border-sky-400/30",
-          channel: "facebook",
-          channelLabel: "Facebook",
-          time: "17:12",
-          preview: "Does it sync with Google Sheets?",
-          tags: ["Follow-Up 24h", "Sheets"],
-          stageBadge: "Warm Lead",
-          language: "English",
-          location: "New York, US",
-          leadId: "FLW-004815",
-          firstContact: "2026-12-18",
-          assignedTo: "Lucas M.",
-          messages: [
-            { id: "c1", from: "lead", text: "Does your CRM read product prices straight from Google Sheets?", time: "17:10" },
-            { id: "c2", from: "ai", text: "Yes! Connect Sheets in one click so every AI agent quotes real-time pricing accurately.", time: "17:12", meta: "Replied in 2s" },
-          ],
-          history: [
-            { date: "Dec 18", text: "Captured via Facebook Messenger" },
-            { date: "17:12", text: "Price catalog integration confirmed" },
+            { from: "lead", text: "Hi! Could you send the updated proposal for the annual plan?", time: "13:35" },
+            { from: "ai", text: "Hi Mariana! Sure, I just verified your requirements and prepared the annual option with 3 days free to test. Want me to reserve tomorrow at 10:00 AM on Google Calendar?", time: "13:37" },
           ],
         },
         {
           id: "lucas",
+          initial: "L",
           name: "Lucas Ferreira",
-          initials: "LF",
-          avatarBg: "bg-fuchsia-500/25 text-fuchsia-200 border-fuchsia-400/30",
-          channel: "whatsapp",
-          channelLabel: "WhatsApp",
-          time: "16:38",
-          preview: "Approved! Please issue the invoice",
-          tags: ["Post-sale", "Invoice"],
-          stageBadge: "Closed Won",
-          language: "English",
-          location: "Orlando, US",
-          leadId: "FLW-004802",
-          firstContact: "2026-12-14",
-          assignedTo: "Juliana A.",
+          phone: "+1 407 555-0148",
+          company: "Prime Auto Group",
+          stage: "Proposal sent",
+          preview: "Perfect, I will check with my partner...",
+          time: "13:37",
+          unread: 1,
+          aiActive: true,
+          tags: ["temp:warm"],
           messages: [
-            { id: "l1", from: "lead", text: "We approved the proposal! Can you send the invoice automatically?", time: "16:35" },
-            { id: "l2", from: "ai", text: "Invoice draft queued for 1-click manager approval and post-sale onboarding started!", time: "16:38", meta: "Post-sale active" },
-          ],
-          history: [
-            { date: "Dec 14", text: "First contact on WhatsApp" },
-            { date: "16:38", text: "Invoice approval card created" },
+            { from: "lead", text: "Perfect, I will check with my partner and get back to you.", time: "13:34" },
+            { from: "ai", text: "Sounds great, Lucas! I set a gentle 24h follow-up reminder so you can reply whenever ready.", time: "13:37" },
           ],
         },
         {
-          id: "bianca",
-          name: "Bianca Martins",
-          initials: "BM",
-          avatarBg: "bg-amber-500/25 text-amber-200 border-amber-400/30",
-          channel: "whatsapp",
-          channelLabel: "WhatsApp",
-          time: "16:05",
-          preview: "Thanks! Confirmed for Friday 14:00",
-          isAiActive: true,
-          tags: ["Scheduled", "Reminder"],
-          stageBadge: "Scheduled",
-          language: "English",
-          location: "Toronto, CA",
-          leadId: "FLW-004796",
-          firstContact: "2026-12-12",
-          assignedTo: "Pedro S.",
+          id: "camila",
+          initial: "C",
+          name: "Camila Mendes",
+          phone: "+1 512 555-0164",
+          company: "Atelier Mendes",
+          stage: "New Lead",
+          preview: "I would like to know how it works...",
+          time: "18/12",
+          aiActive: false,
+          tags: ["temp:warm"],
           messages: [
-            { id: "b1", from: "lead", text: "Thanks! Confirmed for Friday at 2:00 PM.", time: "16:03" },
-            { id: "b2", from: "ai", text: "Perfect, Bianca! Added to Google Calendar with an automatic WhatsApp reminder 2h prior.", time: "16:05", meta: "Reminder armed" },
+            { from: "lead", text: "I would like to know how the Instagram live automation works.", time: "14:12" },
+            { from: "ai", text: "Whenever someone comments your keyword on a post or live, Flowik replies in Direct automatically.", time: "14:12" },
           ],
-          history: [
-            { date: "Dec 12", text: "Entered via Offer funnel" },
-            { date: "16:05", text: "Meeting reminder scheduled" },
+        },
+        {
+          id: "rafael",
+          initial: "R",
+          name: "Rafael Almeida",
+          phone: "+1 646 555-0183",
+          company: "Vertex Solar",
+          stage: "Closed won",
+          preview: "Contract signed! When do we start...",
+          time: "18/12",
+          aiActive: true,
+          tags: ["temp:hot"],
+          messages: [
+            { from: "lead", text: "Contract signed! When do we start onboarding?", time: "16:20" },
+            { from: "ai", text: "Welcome aboard, Rafael! Your workspace is unlocked and onboarding is ready right now.", time: "16:21" },
           ],
         },
       ],
@@ -283,184 +483,292 @@ function getDemoCopy(locale: "pt-BR" | "es" | "en"): DemoCopy {
 
   if (locale === "es") {
     return {
-      chatsTitle: "Inbox",
-      filters: { all: "Todos", unread: "No leídos", ai: "IA Activa" },
-      composerPlaceholder: "Escribe un mensaje o deja que Flowy AI responda...",
-      leadDetailsLabel: "Detalles del Lead",
-      crmMetaLabel: "Datos del CRM",
-      interactionHistoryLabel: "Historial",
-      leadIdLabel: "Lead ID",
-      firstContactLabel: "Primer contacto",
-      ownerLabel: "Asignado a",
-      addTagLabel: "+ Tag",
-      viewAllLabel: "Ver todo",
-      aiReplyBadge: "Agente IA",
-      aiMenuTitle: "Flowy AI",
-      aiMenuActions: [
-        { id: "tone", label: "Ajustar tono", preview: "Tono cambiado a consultivo y cercano." },
-        { id: "qualify", label: "Calificar lead", preview: "Puntuación actualizada: 94/100 (Caliente)." },
-        { id: "calendar", label: "Agendar cita", preview: "Mañana 10:00 libre en Google Calendar." },
-        { id: "summary", label: "Resumir chat", preview: "Resumen guardado en la ficha del CRM." },
-      ],
-      teamMembers: [
-        { id: "juliana", name: "Juliana A.", initials: "JA", color: "bg-violet-500/30 text-violet-200", online: true },
-        { id: "pedro", name: "Pedro S.", initials: "PS", color: "bg-emerald-500/30 text-emerald-200", online: true },
-        { id: "lucas", name: "Lucas M.", initials: "LM", color: "bg-sky-500/30 text-sky-200", online: true },
-        { id: "carla", name: "Carla R.", initials: "CR", color: "bg-amber-500/30 text-amber-200", online: false },
-      ],
-      callouts: {
-        workflow: "Flujos de Automatización",
-        collab: "IA + Equipo Humano",
-        omnichannel: "Inbox Multicanal",
-        assignment: "Asignación Automática",
-        crm: "CRM Integrado",
-        smartReply: "Calificación & Agenda IA",
+      dashboardTitle: "Dashboard",
+      dashboardSubtitle: "Visión general de atención y embudo",
+      filterBtn: "Filtrar",
+      groups: {
+        principal: "PRINCIPAL",
+        operation: "OPERACIÓN",
+        others: "OTROS",
       },
-      dockChannels: [
-        { id: "whatsapp", label: "WhatsApp", bg: "bg-[#25D366]", fg: "text-white" },
-        { id: "instagram", label: "Instagram", bg: "bg-gradient-to-tr from-[#F58529] via-[#DD2A7B] to-[#8134AF]", fg: "text-white" },
-        { id: "facebook", label: "Facebook", bg: "bg-[#1877F2]", fg: "text-white" },
-        { id: "messenger", label: "Messenger", bg: "bg-gradient-to-tr from-[#00B2FF] to-[#006AFF]", fg: "text-white" },
-        { id: "email", label: "E-mail", bg: "bg-[#EF4444]", fg: "text-white" },
-        { id: "meta-ads", label: "Meta Ads", bg: "bg-[#0668E1]", fg: "text-white" },
-        { id: "calendar", label: "Google Calendar", bg: "bg-[#4285F4]", fg: "text-white" },
-        { id: "sheets", label: "Google Sheets", bg: "bg-[#0F9D58]", fg: "text-white" },
-        { id: "gbp", label: "Google Business", bg: "bg-[#34A853]", fg: "text-white" },
-        { id: "webhook", label: "Webhooks", bg: "bg-[#7C3AED]", fg: "text-white" },
-        { id: "notion", label: "Notion", bg: "bg-zinc-900 border border-white/25", fg: "text-white" },
-        { id: "telegram", label: "Telegram", bg: "bg-[#229ED9]", fg: "text-white" },
-      ],
+      nav: {
+        dashboard: "Dashboard",
+        inbox: "Inbox",
+        offers: "Ofertas",
+        emails: "E-mails",
+        leads: "Leads",
+        pipeline: "Pipeline",
+        funnel: "Embudo",
+        calendar: "Agenda",
+        reminders: "Recordatorios",
+        socialAuto: "Auto Sociales",
+        assistant: "Asistente",
+        agents: "Agentes",
+        followup: "FollowUp",
+        flows: "Flujos",
+        activities: "Activities",
+        integrations: "Integraciones",
+        team: "Equipo",
+        reports: "Reportes",
+        usage: "Consumo",
+        settings: "Ajustes",
+      },
+      helpCard: {
+        title: "¿Necesitas ayuda?",
+        body: "Habla con un especialista de Flowik para soporte.",
+        button: "Hablar con soporte",
+      },
+      cards: {
+        pipelineTitle: "Pipeline estimado",
+        pipelineLink: "Ver embudo",
+        deltaSuffix: "en el período",
+        openFunnel: "Abrir embudo",
+        openInbox: "Abrir inbox",
+        attendanceTitle: "Atención",
+        attendanceLink: "+ Chats",
+        tabToday: "Hoy",
+        tabPending: "Pendientes",
+        convToday: "Conversaciones hoy",
+        convPending: "Pendientes",
+        aiReplies: "Respuestas de IA",
+        newLeadsPeriod: "Nuevos leads en el período",
+        qualTitle: "Calificación de leads",
+        qualLink: "Ver leads",
+        totalLeads: "Total de leads",
+        hot: "Caliente",
+        warm: "Tibio",
+        cold: "Frío",
+        msgVolumeTitle: "Volumen de mensajes",
+        received: "Recibidos",
+        sent: "Enviados",
+        recentTitle: "Conversaciones recientes",
+        recentRange: "Últimos 30d",
+        tabAll: "Todas",
+        tabUnread: "No leídas",
+        tabAi: "IA activa",
+        viewAll: "Ver todas",
+        funnelTitle: "Distribución del embudo",
+        funnelMeta: (stages, leads) => `${stages} etapas · ${leads} leads`,
+        manageFunnel: "Gestionar embudo",
+        leadSingular: "lead",
+        leadPlural: "leads",
+        stageLabels: {
+          newLead: "Nuevo Lead",
+          qualified: "Calificado",
+          proposal: "Propuesta enviada",
+          won: "Cerrado ganado",
+        },
+      },
+      inbox: {
+        title: "Conversaciones",
+        searchPlaceholder: "Buscar contacto o teléfono...",
+        aiActiveBadge: "IA activa",
+        aiSender: "Asistente IA",
+        takeOver: "Asumir conversación",
+        composerPlaceholder: "Escribe un mensaje o / para respuestas rápidas...",
+        send: "Enviar",
+        contactDetails: "Datos del contacto",
+        companyLabel: "Empresa",
+        pipelineLabel: "Pipeline y origen",
+        stageLabel: "Etapa del embudo",
+        originLabel: "Origen",
+        tagsLabel: "Tags",
+        backToDashboard: "Dashboard",
+      },
+      toggleThemeLabel: "Alternar vista clara u oscura",
+      periods: {
+        "90D": {
+          rangeLabel: "20 sep a 19 dic 2026",
+          pipeline: "$68,400.00",
+          delta: "+412,4%",
+          todayConv: 74,
+          todayAi: 389,
+          pendingConv: 9,
+          pendingAi: 61,
+          newLeads: 48,
+          totalLeads: 18,
+          hot: 9,
+          warm: 6,
+          cold: 3,
+          receivedTotal: 1284,
+          sentTotal: 1142,
+          bars: [
+            { label: "01/10", recv: 48, sent: 42 },
+            { label: "15/10", recv: 62, sent: 56 },
+            { label: "01/11", recv: 54, sent: 47 },
+            { label: "15/11", recv: 78, sent: 69 },
+            { label: "28/11", recv: 64, sent: 58 },
+            { label: "05/12", recv: 72, sent: 65 },
+            { label: "12/12", recv: 68, sent: 60 },
+            { label: "19/12", recv: 82, sent: 74 },
+          ],
+          stages: [
+            { key: "newLead", color: "#2563EB", count: 6, pct: 33, value: "$0.00", barPct: 50 },
+            { key: "qualified", color: "#10B981", count: 6, pct: 33, value: "$21,200.00", barPct: 50 },
+            { key: "proposal", color: "#F59E0B", count: 3, pct: 17, value: "$18,900.00", barPct: 26 },
+            { key: "won", color: "#10B981", count: 3, pct: 17, value: "$28,300.00", barPct: 26 },
+          ],
+        },
+        "30D": {
+          rangeLabel: "19 nov a 19 dic 2026",
+          pipeline: "$101,500.00",
+          delta: "+645,8%",
+          todayConv: 28,
+          todayAi: 142,
+          pendingConv: 4,
+          pendingAi: 23,
+          newLeads: 16,
+          totalLeads: 6,
+          hot: 3,
+          warm: 2,
+          cold: 1,
+          receivedTotal: 439,
+          sentTotal: 389,
+          bars: [
+            { label: "12/12", recv: 44, sent: 39 },
+            { label: "13/12", recv: 60, sent: 53 },
+            { label: "14/12", recv: 36, sent: 31 },
+            { label: "15/12", recv: 73, sent: 66 },
+            { label: "16/12", recv: 50, sent: 46 },
+            { label: "17/12", recv: 65, sent: 57 },
+            { label: "18/12", recv: 56, sent: 50 },
+            { label: "19/12", recv: 70, sent: 62 },
+          ],
+          stages: [
+            { key: "newLead", color: "#2563EB", count: 2, pct: 33, value: "$0.00", barPct: 48 },
+            { key: "qualified", color: "#10B981", count: 2, pct: 33, value: "$31,000.00", barPct: 48 },
+            { key: "proposal", color: "#F59E0B", count: 1, pct: 17, value: "$28,500.00", barPct: 26 },
+            { key: "won", color: "#10B981", count: 1, pct: 17, value: "$42,000.00", barPct: 26 },
+          ],
+        },
+        "7D": {
+          rangeLabel: "12 dic a 19 dic 2026",
+          pipeline: "$29,400.00",
+          delta: "+128,4%",
+          todayConv: 14,
+          todayAi: 68,
+          pendingConv: 2,
+          pendingAi: 11,
+          newLeads: 7,
+          totalLeads: 5,
+          hot: 3,
+          warm: 1,
+          cold: 1,
+          receivedTotal: 148,
+          sentTotal: 132,
+          bars: [
+            { label: "Lun", recv: 32, sent: 28 },
+            { label: "Mar", recv: 44, sent: 41 },
+            { label: "Mié", recv: 52, sent: 46 },
+            { label: "Jue", recv: 39, sent: 35 },
+            { label: "Vie", recv: 68, sent: 61 },
+            { label: "Sáb", recv: 26, sent: 24 },
+            { label: "Dom", recv: 19, sent: 17 },
+          ],
+          stages: [
+            { key: "newLead", color: "#2563EB", count: 2, pct: 40, value: "$0.00", barPct: 54 },
+            { key: "qualified", color: "#10B981", count: 1, pct: 20, value: "$8,400.00", barPct: 28 },
+            { key: "proposal", color: "#F59E0B", count: 1, pct: 20, value: "$9,000.00", barPct: 28 },
+            { key: "won", color: "#10B981", count: 1, pct: 20, value: "$12,000.00", barPct: 28 },
+          ],
+        },
+        "24H": {
+          rangeLabel: "Últimas 24 horas",
+          pipeline: "$12,500.00",
+          delta: "+34,2%",
+          todayConv: 6,
+          todayAi: 29,
+          pendingConv: 1,
+          pendingAi: 4,
+          newLeads: 3,
+          totalLeads: 3,
+          hot: 2,
+          warm: 1,
+          cold: 0,
+          receivedTotal: 42,
+          sentTotal: 38,
+          bars: [
+            { label: "08h", recv: 12, sent: 10 },
+            { label: "10h", recv: 34, sent: 31 },
+            { label: "12h", recv: 22, sent: 20 },
+            { label: "14h", recv: 48, sent: 44 },
+            { label: "16h", recv: 36, sent: 32 },
+            { label: "18h", recv: 54, sent: 49 },
+            { label: "20h", recv: 28, sent: 25 },
+          ],
+          stages: [
+            { key: "newLead", color: "#2563EB", count: 1, pct: 33, value: "$0.00", barPct: 45 },
+            { key: "qualified", color: "#10B981", count: 1, pct: 33, value: "$4,500.00", barPct: 45 },
+            { key: "proposal", color: "#F59E0B", count: 1, pct: 34, value: "$8,000.00", barPct: 45 },
+            { key: "won", color: "#10B981", count: 0, pct: 0, value: "$0.00", barPct: 4 },
+          ],
+        },
+      },
       conversations: [
         {
           id: "mariana",
+          initial: "M",
           name: "Mariana Costa",
-          initials: "MC",
-          avatarBg: "bg-violet-500/25 text-violet-200 border-violet-400/30",
-          channel: "whatsapp",
-          channelLabel: "WhatsApp",
-          time: "18:11",
-          preview: "¿La IA califica leads y agenda...?",
-          unread: true,
-          isAiActive: true,
-          tags: ["Lead Caliente", "Meta Ads", "Plan Pro"],
-          stageBadge: "Lead Caliente",
-          language: "Español",
-          location: "Madrid, ES",
-          leadId: "FLW-004821",
-          firstContact: "20/12/2026",
-          assignedTo: "Pedro S.",
+          phone: "+34 612 555 019",
+          company: "Clínica Bella Vita",
+          stage: "Calificado",
+          preview: "¿Puedes enviarme la propuesta actu...",
+          time: "13:37",
+          unread: 3,
+          aiActive: true,
+          tags: ["temp:caliente"],
           messages: [
-            { id: "m1", from: "lead", text: "¡Hola! Vi su oferta en Instagram. Buscamos respuestas IA 24/7 para el equipo comercial.", time: "18:04" },
-            { id: "m2", from: "ai", text: "¡Hola Mariana! Sí, atendemos WhatsApp, Instagram y Facebook al instante. ¿Me compartes tu correo para enviarte el resumen?", time: "18:05", meta: "Respondido en 3s" },
-            { id: "m3", from: "lead", text: "mariana@bellavita.es, Clínica Bella Vita", time: "18:10" },
-            { id: "m4", from: "ai", text: "¡Genial! Mañana a las 10:00 está libre en Google Calendar. ¿Reservo tu demostración?", time: "18:11", meta: "Agenda sincronizada" },
-          ],
-          history: [
-            { date: "Hoy", text: "Clic en anuncio Meta • Campaña #04" },
-            { date: "Hoy", text: "Calificado 94/100 por Agente IA" },
-            { date: "18:11", text: "Horario propuesto en Google Calendar" },
-          ],
-        },
-        {
-          id: "rafael",
-          name: "Rafael Oliveira",
-          initials: "RO",
-          avatarBg: "bg-emerald-500/25 text-emerald-200 border-emerald-400/30",
-          channel: "instagram",
-          channelLabel: "Instagram",
-          time: "17:47",
-          preview: "Comentó QUIERO en tu live",
-          isAiActive: true,
-          tags: ["IG Live", "Calificado"],
-          stageBadge: "Calificado",
-          language: "Español",
-          location: "CDMX, MX",
-          leadId: "FLW-004819",
-          firstContact: "19/12/2026",
-          assignedTo: "Juliana A.",
-          messages: [
-            { id: "r1", from: "lead", text: "QUIERO — vi tu live sobre respuestas automáticas en DM.", time: "17:45" },
-            { id: "r2", from: "ai", text: "¡Listo Rafael! Te envié el enlace por Direct y activé el follow-up de 24h.", time: "17:47", meta: "Automación Live" },
-          ],
-          history: [
-            { date: "Hoy", text: "Palabra clave detectada en Live" },
-            { date: "17:47", text: "Follow-up 24h programado" },
-          ],
-        },
-        {
-          id: "camila",
-          name: "Camila Duarte",
-          initials: "CD",
-          avatarBg: "bg-sky-500/25 text-sky-200 border-sky-400/30",
-          channel: "facebook",
-          channelLabel: "Facebook",
-          time: "17:12",
-          preview: "¿Se conecta con Google Sheets?",
-          tags: ["Follow-Up 24h", "Sheets"],
-          stageBadge: "Lead Tibio",
-          language: "Español",
-          location: "Bogotá, CO",
-          leadId: "FLW-004815",
-          firstContact: "18/12/2026",
-          assignedTo: "Lucas M.",
-          messages: [
-            { id: "c1", from: "lead", text: "¿El CRM consulta precios directamente desde Google Sheets?", time: "17:10" },
-            { id: "c2", from: "ai", text: "¡Sí! Conecta Sheets en un clic y la IA responde siempre con precios actualizados.", time: "17:12", meta: "Respondido en 2s" },
-          ],
-          history: [
-            { date: "18/12", text: "Captado por Facebook Messenger" },
-            { date: "17:12", text: "Catálogo de precios confirmado" },
+            { from: "lead", text: "¡Hola! ¿Puedes enviarme la propuesta actualizada?", time: "13:35" },
+            { from: "ai", text: "¡Claro, Mariana! Ya preparé la propuesta anual. ¿Te reservo mañana a las 10:00 en Google Calendar?", time: "13:37" },
           ],
         },
         {
           id: "lucas",
+          initial: "L",
           name: "Lucas Ferreira",
-          initials: "LF",
-          avatarBg: "bg-fuchsia-500/25 text-fuchsia-200 border-fuchsia-400/30",
-          channel: "whatsapp",
-          channelLabel: "WhatsApp",
-          time: "16:38",
-          preview: "¡Aprobado! Pueden emitir factura",
-          tags: ["Postventa", "Factura"],
-          stageBadge: "Cerrado Ganado",
-          language: "Español",
-          location: "Lisboa, PT",
-          leadId: "FLW-004802",
-          firstContact: "14/12/2026",
-          assignedTo: "Juliana A.",
+          phone: "+34 622 555 048",
+          company: "Auto Prime",
+          stage: "Propuesta enviada",
+          preview: "Perfecto, hablo con mi socio y vuel...",
+          time: "13:37",
+          unread: 1,
+          aiActive: true,
+          tags: ["temp:tibio"],
           messages: [
-            { id: "l1", from: "lead", text: "¡Aprobamos la propuesta! ¿Pueden enviar la factura automáticamente?", time: "16:35" },
-            { id: "l2", from: "ai", text: "Borrador de factura listo para aprobación en 1 clic y postventa activada.", time: "16:38", meta: "Postventa activa" },
-          ],
-          history: [
-            { date: "14/12", text: "Primer contacto por WhatsApp" },
-            { date: "16:38", text: "Factura en espera de aprobación" },
+            { from: "lead", text: "Perfecto, hablo con mi socio y vuelvo a escribir.", time: "13:34" },
+            { from: "ai", text: "¡Genial, Lucas! Dejé un recordatorio automático de 24h para retomar cuando gustes.", time: "13:37" },
           ],
         },
         {
-          id: "bianca",
-          name: "Bianca Martins",
-          initials: "BM",
-          avatarBg: "bg-amber-500/25 text-amber-200 border-amber-400/30",
-          channel: "whatsapp",
-          channelLabel: "WhatsApp",
-          time: "16:05",
-          preview: "¡Confirmado para el viernes 14:00!",
-          isAiActive: true,
-          tags: ["Agendado", "Recordatorio"],
-          stageBadge: "Agendado",
-          language: "Español",
-          location: "Barcelona, ES",
-          leadId: "FLW-004796",
-          firstContact: "12/12/2026",
-          assignedTo: "Pedro S.",
+          id: "camila",
+          initial: "C",
+          name: "Camila Mendes",
+          phone: "+52 55 5550 1642",
+          company: "Atelier Mendes",
+          stage: "Nuevo Lead",
+          preview: "Me gustaría entender cómo funcion...",
+          time: "18/12",
+          aiActive: false,
+          tags: ["temp:tibio"],
           messages: [
-            { id: "b1", from: "lead", text: "¡Gracias! Confirmado para el viernes a las 14:00.", time: "16:03" },
-            { id: "b2", from: "ai", text: "Perfecto Bianca. Guardado en Google Calendar con recordatorio 2h antes.", time: "16:05", meta: "Recordatorio activo" },
+            { from: "lead", text: "Me gustaría entender cómo funciona la automatización en Instagram.", time: "14:12" },
+            { from: "ai", text: "Cuando alguien comenta tu palabra clave en un post o live, Flowik responde por Direct automáticamente.", time: "14:12" },
           ],
-          history: [
-            { date: "12/12", text: "Ingresó desde Ofertas" },
-            { date: "16:05", text: "Recordatorio automático creado" },
+        },
+        {
+          id: "rafael",
+          initial: "R",
+          name: "Rafael Almeida",
+          phone: "+57 310 555 0183",
+          company: "Vertex Solar",
+          stage: "Cerrado ganado",
+          preview: "¡Contrato firmado! ¿Cuándo empez...",
+          time: "18/12",
+          aiActive: true,
+          tags: ["temp:caliente"],
+          messages: [
+            { from: "lead", text: "¡Contrato firmado! ¿Cuándo empezamos?", time: "16:20" },
+            { from: "ai", text: "¡Bienvenido, Rafael! Tu espacio ya está desbloqueado y listo para conectar.", time: "16:21" },
           ],
         },
       ],
@@ -468,239 +776,374 @@ function getDemoCopy(locale: "pt-BR" | "es" | "en"): DemoCopy {
   }
 
   return {
-    chatsTitle: "Inbox",
-    filters: { all: "Todas", unread: "Não lidas", ai: "IA Ativa" },
-    composerPlaceholder: "Digite uma mensagem ou deixe a Flowy AI responder...",
-    leadDetailsLabel: "Detalhes do Lead",
-    crmMetaLabel: "Dados do CRM",
-    interactionHistoryLabel: "Histórico de Interações",
-    leadIdLabel: "Lead ID",
-    firstContactLabel: "Primeiro contato",
-    ownerLabel: "Responsável",
-    addTagLabel: "+ Tag",
-    viewAllLabel: "Ver tudo",
-    aiReplyBadge: "Agente IA",
-    aiMenuTitle: "Flowy AI",
-    aiMenuActions: [
-      { id: "tone", label: "Ajustar tom", preview: "Tom ajustado para consultivo e próximo." },
-      { id: "qualify", label: "Qualificar lead", preview: "Score atualizado para 94/100 (Lead Quente)." },
-      { id: "calendar", label: "Agendar reunião", preview: "Amanhã às 10:00 livre no Google Calendar." },
-      { id: "summary", label: "Resumir conversa", preview: "Resumo salvo automaticamente no CRM." },
-    ],
-    teamMembers: [
-      { id: "juliana", name: "Juliana A.", initials: "JA", color: "bg-violet-500/30 text-violet-200", online: true },
-      { id: "pedro", name: "Pedro S.", initials: "PS", color: "bg-emerald-500/30 text-emerald-200", online: true },
-      { id: "lucas", name: "Lucas M.", initials: "LM", color: "bg-sky-500/30 text-sky-200", online: true },
-      { id: "carla", name: "Carla R.", initials: "CR", color: "bg-amber-500/30 text-amber-200", online: false },
-    ],
-    callouts: {
-      workflow: "Fluxos de Automação",
-      collab: "IA + Equipe Humana",
-      omnichannel: "Inbox Multicanal",
-      assignment: "Distribuição Automática",
-      crm: "CRM Integrado",
-      smartReply: "Qualificação & Agenda IA",
+    dashboardTitle: "Dashboard",
+    dashboardSubtitle: "Visão geral do atendimento e do funil",
+    filterBtn: "Filtrar",
+    groups: {
+      principal: "PRINCIPAL",
+      operation: "OPERAÇÃO",
+      others: "OUTROS",
     },
-    dockChannels: [
-      { id: "whatsapp", label: "WhatsApp", bg: "bg-[#25D366]", fg: "text-white" },
-      { id: "instagram", label: "Instagram", bg: "bg-gradient-to-tr from-[#F58529] via-[#DD2A7B] to-[#8134AF]", fg: "text-white" },
-      { id: "facebook", label: "Facebook", bg: "bg-[#1877F2]", fg: "text-white" },
-      { id: "messenger", label: "Messenger", bg: "bg-gradient-to-tr from-[#00B2FF] to-[#006AFF]", fg: "text-white" },
-      { id: "email", label: "E-mail", bg: "bg-[#EF4444]", fg: "text-white" },
-      { id: "meta-ads", label: "Meta Ads", bg: "bg-[#0668E1]", fg: "text-white" },
-      { id: "calendar", label: "Google Calendar", bg: "bg-[#4285F4]", fg: "text-white" },
-      { id: "sheets", label: "Google Sheets", bg: "bg-[#0F9D58]", fg: "text-white" },
-      { id: "gbp", label: "Google Meu Negócio", bg: "bg-[#34A853]", fg: "text-white" },
-      { id: "webhook", label: "Webhooks", bg: "bg-[#7C3AED]", fg: "text-white" },
-      { id: "notion", label: "Notion", bg: "bg-zinc-900 border border-white/25", fg: "text-white" },
-      { id: "telegram", label: "Telegram", bg: "bg-[#229ED9]", fg: "text-white" },
-    ],
+    nav: {
+      dashboard: "Dashboard",
+      inbox: "Inbox",
+      offers: "Ofertas",
+      emails: "E-mails",
+      leads: "Leads",
+      pipeline: "Pipeline",
+      funnel: "Funil",
+      calendar: "Agenda",
+      reminders: "Lembretes",
+      socialAuto: "Automações Sociais",
+      assistant: "Assistente",
+      agents: "Agentes",
+      followup: "FollowUp",
+      flows: "Fluxos",
+      activities: "Activities",
+      integrations: "Integrações",
+      team: "Equipe",
+      reports: "Relatórios",
+      usage: "Consumo",
+      settings: "Configurações",
+    },
+    helpCard: {
+      title: "Precisa de ajuda?",
+      body: "Fale com um especialista da Flowik para obter suporte.",
+      button: "Falar com o suporte",
+    },
+    cards: {
+      pipelineTitle: "Pipeline estimado",
+      pipelineLink: "Ver funil",
+      deltaSuffix: "no período",
+      openFunnel: "Abrir funil",
+      openInbox: "Abrir inbox",
+      attendanceTitle: "Atendimento",
+      attendanceLink: "+ Conversas",
+      tabToday: "Hoje",
+      tabPending: "Pendentes",
+      convToday: "Conversas hoje",
+      convPending: "Pendentes",
+      aiReplies: "Respostas da IA",
+      newLeadsPeriod: "Novos leads no período",
+      qualTitle: "Qualificação de leads",
+      qualLink: "Ver contatos",
+      totalLeads: "Total de leads",
+      hot: "Quente",
+      warm: "Morno",
+      cold: "Frio",
+      msgVolumeTitle: "Volume de mensagens",
+      received: "Recebidas",
+      sent: "Enviadas",
+      recentTitle: "Conversas recentes",
+      recentRange: "Últimos 30d",
+      tabAll: "Todas",
+      tabUnread: "Não lidas",
+      tabAi: "IA ativa",
+      viewAll: "Ver todas",
+      funnelTitle: "Distribuição do funil",
+      funnelMeta: (stages, leads) => `${stages} etapas · ${leads} leads`,
+      manageFunnel: "Gerenciar funil",
+      leadSingular: "lead",
+      leadPlural: "leads",
+      stageLabels: {
+        newLead: "Novo Lead",
+        qualified: "Qualificado",
+        proposal: "Proposta enviada",
+        won: "Fechado ganho",
+      },
+    },
+    inbox: {
+      title: "Conversas",
+      searchPlaceholder: "Buscar contato ou telefone...",
+      aiActiveBadge: "IA ativa",
+      aiSender: "Assistente IA",
+      takeOver: "Assumir conversa",
+      composerPlaceholder: "Digite uma mensagem ou / para respostas rápidas...",
+      send: "Enviar",
+      contactDetails: "Dados do contato",
+      companyLabel: "Empresa",
+      pipelineLabel: "Pipeline e origem",
+      stageLabel: "Estágio do funil",
+      originLabel: "Origem",
+      tagsLabel: "Tags",
+      backToDashboard: "Dashboard",
+    },
+    toggleThemeLabel: "Alternar prévia clara ou escura",
+    periods: {
+      "90D": {
+        rangeLabel: "20 set a 19 dez 2026",
+        pipeline: "R$ 248.900,00",
+        delta: "+412,4%",
+        todayConv: 74,
+        todayAi: 389,
+        pendingConv: 9,
+        pendingAi: 61,
+        newLeads: 48,
+        totalLeads: 18,
+        hot: 9,
+        warm: 6,
+        cold: 3,
+        receivedTotal: 1284,
+        sentTotal: 1142,
+        bars: [
+          { label: "01/10", recv: 48, sent: 42 },
+          { label: "15/10", recv: 62, sent: 56 },
+          { label: "01/11", recv: 54, sent: 47 },
+          { label: "15/11", recv: 78, sent: 69 },
+          { label: "28/11", recv: 64, sent: 58 },
+          { label: "05/12", recv: 72, sent: 65 },
+          { label: "12/12", recv: 68, sent: 60 },
+          { label: "19/12", recv: 82, sent: 74 },
+        ],
+        stages: [
+          { key: "newLead", color: "#2563EB", count: 6, pct: 33, value: "R$ 0,00", barPct: 50 },
+          { key: "qualified", color: "#10B981", count: 6, pct: 33, value: "R$ 74.400,00", barPct: 50 },
+          { key: "proposal", color: "#F59E0B", count: 3, pct: 17, value: "R$ 68.500,00", barPct: 26 },
+          { key: "won", color: "#10B981", count: 3, pct: 17, value: "R$ 106.000,00", barPct: 26 },
+        ],
+      },
+      "30D": {
+        rangeLabel: "19 nov a 19 dez 2026",
+        pipeline: "R$ 101.500,00",
+        delta: "+645,8%",
+        todayConv: 28,
+        todayAi: 142,
+        pendingConv: 4,
+        pendingAi: 23,
+        newLeads: 16,
+        totalLeads: 6,
+        hot: 3,
+        warm: 2,
+        cold: 1,
+        receivedTotal: 439,
+        sentTotal: 389,
+        bars: [
+          { label: "12/12", recv: 44, sent: 39 },
+          { label: "13/12", recv: 60, sent: 53 },
+          { label: "14/12", recv: 36, sent: 31 },
+          { label: "15/12", recv: 73, sent: 66 },
+          { label: "16/12", recv: 50, sent: 46 },
+          { label: "17/12", recv: 65, sent: 57 },
+          { label: "18/12", recv: 56, sent: 50 },
+          { label: "19/12", recv: 70, sent: 62 },
+        ],
+        stages: [
+          { key: "newLead", color: "#2563EB", count: 2, pct: 33, value: "R$ 0,00", barPct: 48 },
+          { key: "qualified", color: "#10B981", count: 2, pct: 33, value: "R$ 31.000,00", barPct: 48 },
+          { key: "proposal", color: "#F59E0B", count: 1, pct: 17, value: "R$ 28.500,00", barPct: 26 },
+          { key: "won", color: "#10B981", count: 1, pct: 17, value: "R$ 42.000,00", barPct: 26 },
+        ],
+      },
+      "7D": {
+        rangeLabel: "12 dez a 19 dez 2026",
+        pipeline: "R$ 29.400,00",
+        delta: "+128,4%",
+        todayConv: 14,
+        todayAi: 68,
+        pendingConv: 2,
+        pendingAi: 11,
+        newLeads: 7,
+        totalLeads: 5,
+        hot: 3,
+        warm: 1,
+        cold: 1,
+        receivedTotal: 148,
+        sentTotal: 132,
+        bars: [
+          { label: "Seg", recv: 32, sent: 28 },
+          { label: "Ter", recv: 44, sent: 41 },
+          { label: "Qua", recv: 52, sent: 46 },
+          { label: "Qui", recv: 39, sent: 35 },
+          { label: "Sex", recv: 68, sent: 61 },
+          { label: "Sáb", recv: 26, sent: 24 },
+          { label: "Dom", recv: 19, sent: 17 },
+        ],
+        stages: [
+          { key: "newLead", color: "#2563EB", count: 2, pct: 40, value: "R$ 0,00", barPct: 54 },
+          { key: "qualified", color: "#10B981", count: 1, pct: 20, value: "R$ 8.400,00", barPct: 28 },
+          { key: "proposal", color: "#F59E0B", count: 1, pct: 20, value: "R$ 9.000,00", barPct: 28 },
+          { key: "won", color: "#10B981", count: 1, pct: 20, value: "R$ 12.000,00", barPct: 28 },
+        ],
+      },
+      "24H": {
+        rangeLabel: "Últimas 24 horas",
+        pipeline: "R$ 12.500,00",
+        delta: "+34,2%",
+        todayConv: 6,
+        todayAi: 29,
+        pendingConv: 1,
+        pendingAi: 4,
+        newLeads: 3,
+        totalLeads: 3,
+        hot: 2,
+        warm: 1,
+        cold: 0,
+        receivedTotal: 42,
+        sentTotal: 38,
+        bars: [
+          { label: "08h", recv: 12, sent: 10 },
+          { label: "10h", recv: 34, sent: 31 },
+          { label: "12h", recv: 22, sent: 20 },
+          { label: "14h", recv: 48, sent: 44 },
+          { label: "16h", recv: 36, sent: 32 },
+          { label: "18h", recv: 54, sent: 49 },
+          { label: "20h", recv: 28, sent: 25 },
+        ],
+        stages: [
+          { key: "newLead", color: "#2563EB", count: 1, pct: 33, value: "R$ 0,00", barPct: 45 },
+          { key: "qualified", color: "#10B981", count: 1, pct: 33, value: "R$ 4.500,00", barPct: 45 },
+          { key: "proposal", color: "#F59E0B", count: 1, pct: 34, value: "R$ 8.000,00", barPct: 45 },
+          { key: "won", color: "#10B981", count: 0, pct: 0, value: "R$ 0,00", barPct: 4 },
+        ],
+      },
+    },
     conversations: [
       {
         id: "mariana",
+        initial: "M",
         name: "Mariana Costa",
-        initials: "MC",
-        avatarBg: "bg-violet-500/25 text-violet-200 border-violet-400/30",
-        channel: "whatsapp",
-        channelLabel: "WhatsApp",
-        time: "18:11",
-        preview: "A IA qualifica os leads e agenda...?",
-        unread: true,
-        isAiActive: true,
-        tags: ["Lead Quente", "Meta Ads", "Plano Pro"],
-        stageBadge: "Lead Quente",
-        language: "Português",
-        location: "São Paulo, BR",
-        leadId: "FLW-004821",
-        firstContact: "20/12/2026",
-        assignedTo: "Pedro S.",
+        phone: "5541988124501",
+        company: "Clínica Bella Vita",
+        stage: "Qualificado",
+        preview: "Pode me enviar a proposta atualizada...",
+        time: "13:37",
+        unread: 3,
+        aiActive: true,
+        tags: ["temp:quente"],
         messages: [
-          { id: "m1", from: "lead", text: "Oi! Vi a oferta no Instagram. Preciso de IA atendendo 24h no WhatsApp da nossa clínica.", time: "18:04" },
-          { id: "m2", from: "ai", text: "Oi, Mariana! Atendemos WhatsApp, Instagram e Facebook automaticamente. Qual seu e-mail para enviarmos a proposta?", time: "18:05", meta: "Respondido em 3s" },
-          { id: "m3", from: "lead", text: "mariana@bellavita.com.br, Clínica Bella Vita", time: "18:10" },
-          { id: "m4", from: "ai", text: "Perfeito! Amanhã às 10:00 está livre no Google Calendar. Posso confirmar sua demonstração?", time: "18:11", meta: "Agenda sincronizada" },
-        ],
-        history: [
-          { date: "Hoje", text: "Clicou no anúncio Meta • Campanha #04" },
-          { date: "Hoje", text: "Qualificada 94/100 pelo Agente IA" },
-          { date: "18:11", text: "Horário sugerido no Google Calendar" },
-        ],
-      },
-      {
-        id: "rafael",
-        name: "Rafael Oliveira",
-        initials: "RO",
-        avatarBg: "bg-emerald-500/25 text-emerald-200 border-emerald-400/30",
-        channel: "instagram",
-        channelLabel: "Instagram",
-        time: "17:47",
-        preview: "Comentou QUERO na sua live",
-        isAiActive: true,
-        tags: ["IG Live", "Qualificado"],
-        stageBadge: "Qualificado",
-        language: "Português",
-        location: "Curitiba, BR",
-        leadId: "FLW-004819",
-        firstContact: "19/12/2026",
-        assignedTo: "Juliana A.",
-        messages: [
-          { id: "r1", from: "lead", text: "QUERO! Vi na live a automação de comentário para o Direct.", time: "17:45" },
-          { id: "r2", from: "ai", text: "Pronto, Rafael! Enviei o link aqui no Direct e programei o follow-up de 24h.", time: "17:47", meta: "Automação Live" },
-        ],
-        history: [
-          { date: "Hoje", text: "Palavra-chave detectada na Live" },
-          { date: "17:47", text: "Follow-up 24h agendado" },
-        ],
-      },
-      {
-        id: "camila",
-        name: "Camila Duarte",
-        initials: "CD",
-        avatarBg: "bg-sky-500/25 text-sky-200 border-sky-400/30",
-        channel: "facebook",
-        channelLabel: "Facebook",
-        time: "17:12",
-        preview: "Integra com Google Sheets?",
-        tags: ["Follow-Up 24h", "Sheets"],
-        stageBadge: "Lead Morno",
-        language: "Português",
-        location: "Belo Horizonte, BR",
-        leadId: "FLW-004815",
-        firstContact: "18/12/2026",
-        assignedTo: "Lucas M.",
-        messages: [
-          { id: "c1", from: "lead", text: "O agente de IA consulta planos direto na nossa planilha do Google Sheets?", time: "17:10" },
-          { id: "c2", from: "ai", text: "Sim! Você conecta em 1 clique e a IA sempre informa valores e produtos atualizados.", time: "17:12", meta: "Respondido em 2s" },
-        ],
-        history: [
-          { date: "18/12", text: "Captada pelo Facebook Messenger" },
-          { date: "17:12", text: "Catálogo de preços confirmado" },
+          { from: "lead", text: "Olá! Pode me enviar a proposta atualizada do plano anual?", time: "13:35" },
+          { from: "ai", text: "Olá, Mariana! Claro, já preparei as condições do plano anual. Posso reservar amanhã às 10:00 no Google Calendar?", time: "13:37" },
         ],
       },
       {
         id: "lucas",
+        initial: "L",
         name: "Lucas Ferreira",
-        initials: "LF",
-        avatarBg: "bg-fuchsia-500/25 text-fuchsia-200 border-fuchsia-400/30",
-        channel: "whatsapp",
-        channelLabel: "WhatsApp",
-        time: "16:38",
-        preview: "Aprovado! Pode emitir a nota fiscal",
-        tags: ["Pós-venda", "Nota Fiscal"],
-        stageBadge: "Fechado",
-        language: "Português",
-        location: "Porto Alegre, BR",
-        leadId: "FLW-004802",
-        firstContact: "14/12/2026",
-        assignedTo: "Juliana A.",
+        phone: "5511993447820",
+        company: "Prime Auto",
+        stage: "Proposta enviada",
+        preview: "Perfeito, falo com meu sócio e retorno...",
+        time: "13:37",
+        unread: 1,
+        aiActive: true,
+        tags: ["temp:morno"],
         messages: [
-          { id: "l1", from: "lead", text: "Fechamos o contrato! Conseguem emitir a nota fiscal automaticamente?", time: "16:35" },
-          { id: "l2", from: "ai", text: "Rascunho de nota fiscal enviado para sua aprovação em 1 clique e pós-venda ativado!", time: "16:38", meta: "Pós-venda ativo" },
-        ],
-        history: [
-          { date: "14/12", text: "Primeiro contato no WhatsApp" },
-          { date: "16:38", text: "Card de aprovação de nota criado" },
+          { from: "lead", text: "Perfeito, falo com meu sócio e retorno ainda hoje.", time: "13:34" },
+          { from: "ai", text: "Combinado, Lucas! Já agendei um lembrete automático para retomarmos caso precise de ajuda.", time: "13:37" },
         ],
       },
       {
-        id: "bianca",
-        name: "Bianca Martins",
-        initials: "BM",
-        avatarBg: "bg-amber-500/25 text-amber-200 border-amber-400/30",
-        channel: "whatsapp",
-        channelLabel: "WhatsApp",
-        time: "16:05",
-        preview: "Perfeito! Confirmado sexta às 14h",
-        isAiActive: true,
-        tags: ["Agendado", "Lembrete"],
-        stageBadge: "Agendado",
-        language: "Português",
-        location: "Florianópolis, BR",
-        leadId: "FLW-004796",
-        firstContact: "12/12/2026",
-        assignedTo: "Pedro S.",
+        id: "camila",
+        initial: "C",
+        name: "Camila Mendes",
+        phone: "5521987021194",
+        company: "Atelier Mendes",
+        stage: "Novo Lead",
+        preview: "Gostaria de entender como funciona a...",
+        time: "18/12",
+        aiActive: false,
+        tags: ["temp:morno"],
         messages: [
-          { id: "b1", from: "lead", text: "Obrigada! Confirmado para sexta-feira às 14h.", time: "16:03" },
-          { id: "b2", from: "ai", text: "Combinado, Bianca! Agendado no Google Calendar com lembrete automático 2h antes.", time: "16:05", meta: "Lembrete ativo" },
+          { from: "lead", text: "Gostaria de entender como funciona a automação de comentários no Instagram.", time: "14:12" },
+          { from: "ai", text: "Sempre que alguém comenta a palavra-chave configurada, a IA envia a mensagem automaticamente no Direct.", time: "14:12" },
         ],
-        history: [
-          { date: "12/12", text: "Entrou pelo funil de Ofertas" },
-          { date: "16:05", text: "Lembrete automático criado" },
+      },
+      {
+        id: "rafael",
+        initial: "R",
+        name: "Rafael Almeida",
+        phone: "5531995603312",
+        company: "Vertex Solar",
+        stage: "Fechado ganho",
+        preview: "Contrato assinado! Quando começam...",
+        time: "18/12",
+        aiActive: true,
+        tags: ["temp:quente"],
+        messages: [
+          { from: "lead", text: "Contrato assinado! Quando começamos a configuração?", time: "16:20" },
+          { from: "ai", text: "Bem-vindo, Rafael! Seu workspace já foi liberado e o onboarding está pronto para começar.", time: "16:21" },
         ],
       },
     ],
   };
 }
 
-function ChannelDotIcon({ channel }: { channel: ChannelKey }) {
-  if (channel === "whatsapp") {
-    return (
-      <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#25D366] text-white shrink-0">
-        <MessageCircle className="h-2.5 w-2.5" />
-      </span>
-    );
-  }
-  if (channel === "instagram") {
-    return (
-      <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-gradient-to-tr from-[#F58529] via-[#DD2A7B] to-[#8134AF] text-white shrink-0">
-        <Share2 className="h-2.5 w-2.5" />
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#1877F2] text-white shrink-0">
-      <Globe className="h-2.5 w-2.5" />
-    </span>
-  );
-}
+/**
+ * Exact semicircular segmented tick gauge matching the real Flowik CRM Dashboard.
+ */
+function QualificationGauge({
+  total,
+  hot,
+  warm,
+  cold,
+  totalLabel,
+  light,
+}: {
+  total: number;
+  hot: number;
+  warm: number;
+  cold: number;
+  totalLabel: string;
+  light: boolean;
+}) {
+  const tickCount = 26;
+  const cx = 110;
+  const cy = 96;
+  const innerR = 62;
+  const outerR = 78;
 
-function DockIcon({ id }: { id: string }) {
-  switch (id) {
-    case "whatsapp":
-      return <MessageCircle className="w-4 h-4" />;
-    case "instagram":
-      return <Share2 className="w-4 h-4" />;
-    case "facebook":
-      return <Globe className="w-4 h-4" />;
-    case "messenger":
-      return <MessageSquare className="w-4 h-4" />;
-    case "email":
-      return <Mail className="w-4 h-4" />;
-    case "meta-ads":
-      return <Target className="w-4 h-4" />;
-    case "calendar":
-      return <Calendar className="w-4 h-4" />;
-    case "sheets":
-      return <Database className="w-4 h-4" />;
-    case "gbp":
-      return <MapPin className="w-4 h-4" />;
-    case "webhook":
-      return <Webhook className="w-4 h-4" />;
-    case "notion":
-      return <FileText className="w-4 h-4" />;
-    default:
-      return <Send className="w-4 h-4" />;
-  }
+  const sum = Math.max(hot + warm + cold, 1);
+  const hotTicks = Math.round((hot / sum) * tickCount);
+  const warmTicks = Math.round((warm / sum) * tickCount);
+
+  const ticks = Array.from({ length: tickCount }, (_, i) => {
+    const angle = Math.PI - (i / (tickCount - 1)) * Math.PI;
+    const x1 = cx + innerR * Math.cos(angle);
+    const y1 = cy - innerR * Math.sin(angle);
+    const x2 = cx + outerR * Math.cos(angle);
+    const y2 = cy - outerR * Math.sin(angle);
+
+    let color = light ? "#CBD5E1" : "#334155";
+    if (i < hotTicks) {
+      color = light ? "#0D9488" : "#10B981";
+    } else if (i < hotTicks + warmTicks) {
+      color = "#F59E0B";
+    }
+
+    return { i, x1, y1, x2, y2, color };
+  });
+
+  return (
+    <div className="relative flex flex-col items-center justify-center">
+      <svg viewBox="0 0 220 110" className="w-full max-w-[196px] h-auto" aria-hidden="true">
+        {ticks.map((t) => (
+          <line
+            key={t.i}
+            x1={t.x1}
+            y1={t.y1}
+            x2={t.x2}
+            y2={t.y2}
+            stroke={t.color}
+            strokeWidth="3.6"
+            strokeLinecap="round"
+            style={{ transition: "stroke 260ms ease" }}
+          />
+        ))}
+      </svg>
+      <div className="absolute bottom-[10px] inset-x-0 text-center pointer-events-none">
+        <p className={`text-[9.5px] leading-tight ${light ? "text-zinc-500" : "text-zinc-400"}`}>
+          {totalLabel}
+        </p>
+        <p
+          className={`text-[22px] font-semibold leading-tight tabular-nums ${
+            light ? "text-[#0F172A]" : "text-white"
+          }`}
+        >
+          {total}
+        </p>
+      </div>
+    </div>
+  );
 }
 
 export function FlowikCrmDemoReel({ compact = false }: { compact?: boolean }) {
@@ -708,555 +1151,901 @@ export function FlowikCrmDemoReel({ compact = false }: { compact?: boolean }) {
   const prefersReducedMotion = useReducedMotion();
   const copy = useMemo(() => getDemoCopy(locale), [locale]);
 
-  const [filter, setFilter] = useState<"all" | "unread" | "ai">("all");
-  const [selectedId, setSelectedId] = useState<string>(copy.conversations[0].id);
-  const [assignedId, setAssignedId] = useState<string>("pedro");
-  const [activeAiAction, setActiveAiAction] = useState<string | null>(null);
+  const [period, setPeriod] = useState<PeriodKey>("30D");
+  const [attendanceTab, setAttendanceTab] = useState<AttendanceTab>("today");
+  const [convTab, setConvTab] = useState<ConvTab>("all");
+  const [previewLight, setPreviewLight] = useState(false);
+  const [activeView, setActiveView] = useState<ViewKey>("dashboard");
+  const [selectedConvId, setSelectedConvId] = useState<string>(copy.conversations[0].id);
 
-  const visibleConversations = useMemo(() => {
-    if (filter === "unread") return copy.conversations.filter((c) => c.unread);
-    if (filter === "ai") return copy.conversations.filter((c) => c.isAiActive);
+  const stats = copy.periods[period];
+  const maxBar = useMemo(
+    () => Math.max(...stats.bars.flatMap((b) => [b.recv, b.sent]), 80),
+    [stats.bars]
+  );
+
+  const filteredConversations = useMemo(() => {
+    if (convTab === "unread") return copy.conversations.filter((c) => Boolean(c.unread));
+    if (convTab === "ai") return copy.conversations.filter((c) => c.aiActive);
     return copy.conversations;
-  }, [copy.conversations, filter]);
+  }, [copy.conversations, convTab]);
 
-  const activeConversation =
-    copy.conversations.find((c) => c.id === selectedId) ?? copy.conversations[0];
-  const activeMember =
-    copy.teamMembers.find((m) => m.id === assignedId) ?? copy.teamMembers[1];
-  const aiPreview = copy.aiMenuActions.find((a) => a.id === activeAiAction)?.preview;
+  const selectedConv =
+    copy.conversations.find((c) => c.id === selectedConvId) ?? copy.conversations[0];
 
-  const railIcons = [
-    { id: "dash", Icon: LayoutDashboard, active: false },
-    { id: "inbox", Icon: Inbox, active: true },
-    { id: "offers", Icon: Target, active: false },
-    { id: "leads", Icon: Users, active: false },
-    { id: "flows", Icon: GitBranch, active: false, highlight: true },
-    { id: "calendar", Icon: Calendar, active: false },
-    { id: "followup", Icon: Repeat, active: false },
-    { id: "reports", Icon: BarChart3, active: false },
+  const surfaceBg = previewLight ? "bg-[#F6F7F9]" : "bg-[#090A0E]";
+  const cardBg = previewLight
+    ? "bg-white border-[#E5E7EB]"
+    : "bg-[#111318] border-white/[0.08]";
+  const headingText = previewLight ? "text-[#0F172A]" : "text-white";
+  const mutedText = previewLight ? "text-[#64748B]" : "text-zinc-400";
+  const dividerColor = previewLight ? "border-[#E5E7EB]" : "border-white/[0.07]";
+  const contrastPill = previewLight
+    ? "bg-[#0F172A] text-white"
+    : "bg-white text-[#0B0D12]";
+  const ghostBtn = previewLight
+    ? "bg-white border-[#E2E8F0] text-[#0F172A] hover:bg-[#F8FAFC]"
+    : "bg-[#161922] border-white/[0.1] text-white hover:bg-white/[0.07]";
+
+  const sidebarGroups: Array<{
+    title: string;
+    items: Array<{
+      id: string;
+      label: string;
+      Icon: React.ComponentType<{ className?: string }>;
+      active?: boolean;
+      view?: ViewKey;
+    }>;
+  }> = [
+    {
+      title: copy.groups.principal,
+      items: [
+        { id: "dashboard", label: copy.nav.dashboard, Icon: LayoutDashboard, active: activeView === "dashboard", view: "dashboard" },
+        { id: "inbox", label: copy.nav.inbox, Icon: MessageSquare, active: activeView === "inbox", view: "inbox" },
+        { id: "offers", label: copy.nav.offers, Icon: Target },
+        { id: "emails", label: copy.nav.emails, Icon: Mail },
+        { id: "leads", label: copy.nav.leads, Icon: Users },
+        { id: "pipeline", label: copy.nav.pipeline, Icon: Kanban },
+        { id: "funnel", label: copy.nav.funnel, Icon: SlidersHorizontal },
+        { id: "calendar", label: copy.nav.calendar, Icon: Calendar },
+        { id: "reminders", label: copy.nav.reminders, Icon: StickyNote },
+      ],
+    },
+    {
+      title: copy.groups.operation,
+      items: [
+        { id: "social", label: copy.nav.socialAuto, Icon: Share2 },
+        { id: "assistant", label: copy.nav.assistant, Icon: Bot },
+        { id: "agents", label: copy.nav.agents, Icon: GitMerge },
+        { id: "followup", label: copy.nav.followup, Icon: Repeat },
+        { id: "flows", label: copy.nav.flows, Icon: Workflow },
+        { id: "activities", label: copy.nav.activities, Icon: Activity },
+      ],
+    },
+    {
+      title: copy.groups.others,
+      items: [
+        { id: "integrations", label: copy.nav.integrations, Icon: Plug },
+        { id: "team", label: copy.nav.team, Icon: UserCheck },
+        { id: "reports", label: copy.nav.reports, Icon: BarChart3 },
+        { id: "usage", label: copy.nav.usage, Icon: Gauge },
+        { id: "settings", label: copy.nav.settings, Icon: Settings },
+      ],
+    },
   ];
 
   const ease = [0.22, 1, 0.36, 1] as const;
 
   return (
-    <div className="relative mx-auto w-full text-left select-none lg:px-14 xl:px-16 pb-8">
-      {/* === 6 Floating Annotated Callout Pills + Curved SVG Arrows (Desktop lg+) === */}
-      {!compact && (
-        <div className="hidden lg:block pointer-events-none">
-          {/* Left-Top: Fluxos de Automação */}
-          <motion.div
-            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: -16 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.55, delay: 0.2, ease }}
-            className="absolute -left-6 xl:-left-16 top-[168px] z-30 flex flex-col items-start"
-          >
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#11111A]/95 backdrop-blur-md px-3 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.75)]">
-              <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#7C3AED] to-[#4F46E5] flex items-center justify-center text-white shrink-0">
-                <Workflow className="w-3.5 h-3.5" />
-              </span>
-              <span className="text-[11px] font-semibold text-white whitespace-nowrap leading-tight">
-                {copy.callouts.workflow}
-              </span>
-            </div>
-            <svg width="78" height="36" viewBox="0 0 78 36" fill="none" className="ml-10 -mt-0.5 text-emerald-400">
-              <path d="M4 2 C12 28, 46 28, 72 20" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              <path d="M64 15 L73 20 L66 27" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </motion.div>
+    <div className="relative mx-auto w-full text-left select-none">
+      {/* Authentic Flowik CRM Application Frame */}
+      <div
+        className={`relative rounded-2xl border overflow-hidden transition-colors duration-300 shadow-[0_32px_95px_-20px_rgba(0,0,0,0.9)] ${
+          previewLight ? "border-white/25" : "border-white/[0.11]"
+        } ${surfaceBg}`}
+      >
+        <div className="flex min-w-0">
+          {/* === REAL FLOWIK CRM DARK SIDEBAR === */}
+          <aside className="hidden md:flex flex-col justify-between relative w-[184px] lg:w-[196px] shrink-0 bg-[#0A0B0F] border-r border-white/[0.08] px-2.5 py-3">
+            {/* Collapse Chevron Circle matching real AppLayout */}
+            <span
+              className="hidden lg:inline-flex items-center justify-center w-5 h-5 rounded-full bg-white text-[#0A0B0F] shadow-md absolute -right-2.5 top-[18px] z-10 pointer-events-none"
+              aria-hidden="true"
+            >
+              <ChevronLeft className="w-3 h-3 stroke-[2.2]" />
+            </span>
 
-          {/* Left-Mid: IA + Equipe Humana */}
-          <motion.div
-            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: -16 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.55, delay: 0.35, ease }}
-            className="absolute -left-6 xl:-left-14 top-[312px] z-30 flex items-center"
-          >
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#11111A]/95 backdrop-blur-md px-3 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.75)]">
-              <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#10B981] to-[#22D3EE] flex items-center justify-center text-[#06110E] shrink-0">
-                <Sparkles className="w-3.5 h-3.5" />
-              </span>
-              <span className="text-[11px] font-semibold text-white whitespace-nowrap leading-tight">
-                {copy.callouts.collab}
-              </span>
-            </div>
-            <svg width="74" height="38" viewBox="0 0 74 38" fill="none" className="-ml-1 mt-6 text-[#22D3EE]">
-              <path d="M4 32 C28 32, 48 22, 68 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              <path d="M59 8 L69 7 L66 17" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </motion.div>
-
-          {/* Left-Bottom: Inbox Multicanal */}
-          <motion.div
-            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.45, ease }}
-            className="absolute -left-2 xl:-left-10 bottom-[42px] z-30 flex flex-col items-start"
-          >
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#11111A]/95 backdrop-blur-md px-3 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.75)]">
-              <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#6366F1] to-[#8B5CF6] flex items-center justify-center text-white shrink-0">
-                <Inbox className="w-3.5 h-3.5" />
-              </span>
-              <span className="text-[11px] font-semibold text-white whitespace-nowrap">
-                {copy.callouts.omnichannel}
-              </span>
-            </div>
-            <svg width="76" height="44" viewBox="0 0 76 44" fill="none" className="ml-8 -mt-1 text-emerald-400">
-              <path d="M6 2 C8 30, 38 38, 70 36" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              <path d="M63 30 L71 36 L63 42" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </motion.div>
-
-          {/* Right-Top: Distribuição Automática */}
-          <motion.div
-            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.55, delay: 0.25, ease }}
-            className="absolute -right-6 xl:-right-16 -top-[18px] z-30 flex items-center"
-          >
-            <svg width="56" height="40" viewBox="0 0 56 40" fill="none" className="mt-6 mr-1 text-[#22D3EE]">
-              <path d="M52 10 C32 10, 18 18, 6 32" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              <path d="M6 22 L5 33 L15 31" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#11111A]/95 backdrop-blur-md px-3 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.75)]">
-              <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#10B981] to-[#2DD4BF] flex items-center justify-center text-[#05110E] shrink-0">
-                <Shuffle className="w-3.5 h-3.5" />
-              </span>
-              <span className="text-[11px] font-semibold text-white whitespace-nowrap">
-                {copy.callouts.assignment}
-              </span>
-            </div>
-          </motion.div>
-
-          {/* Right-Mid: CRM Integrado */}
-          <motion.div
-            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.55, delay: 0.38, ease }}
-            className="absolute -right-6 xl:-right-16 top-[168px] z-30 flex flex-col items-end"
-          >
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#11111A]/95 backdrop-blur-md px-3 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.75)]">
-              <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#3B82F6] to-[#6366F1] flex items-center justify-center text-white shrink-0">
-                <Tag className="w-3.5 h-3.5" />
-              </span>
-              <span className="text-[11px] font-semibold text-white whitespace-nowrap">
-                {copy.callouts.crm}
-              </span>
-            </div>
-            <svg width="60" height="44" viewBox="0 0 60 44" fill="none" className="mr-8 -mt-1 text-emerald-400">
-              <path d="M52 2 C46 28, 28 34, 6 32" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              <path d="M13 26 L5 32 L13 38" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </motion.div>
-
-          {/* Right-Lower: Qualificação & Agenda IA */}
-          <motion.div
-            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.55, delay: 0.5, ease }}
-            className="absolute -right-6 xl:-right-16 bottom-[122px] z-30 flex flex-col items-end"
-          >
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#11111A]/95 backdrop-blur-md px-3 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.75)]">
-              <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#8B5CF6] to-[#22D3EE] flex items-center justify-center text-white shrink-0">
-                <Languages className="w-3.5 h-3.5" />
-              </span>
-              <span className="text-[11px] font-semibold text-white whitespace-nowrap">
-                {copy.callouts.smartReply}
-              </span>
-            </div>
-            <svg width="78" height="36" viewBox="0 0 78 36" fill="none" className="mr-14 -mt-1 text-[#22D3EE]">
-              <path d="M72 2 C60 28, 30 30, 6 20" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              <path d="M14 16 L5 20 L11 28" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </motion.div>
-        </div>
-      )}
-
-      {/* === Authentic Flowik CRM macOS App Window === */}
-      <div className="relative rounded-2xl border border-white/[0.13] bg-[#0B0B11] shadow-[0_32px_96px_rgba(0,0,0,0.92)] overflow-hidden">
-        {/* Top macOS Chrome */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/[0.07] bg-[#0E0E15]">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#FF5F56]/90" />
-            <span className="w-2.5 h-2.5 rounded-full bg-[#FFBD2E]/90" />
-            <span className="w-2.5 h-2.5 rounded-full bg-[#27C93F]/90" />
-          </div>
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-0.5 text-[10px] font-mono text-zinc-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span>app.flowik.online / crm / inbox</span>
-          </div>
-          <div className="hidden sm:flex items-center gap-1.5 text-[10px] font-mono text-[#C4B5FD]">
-            <Zap className="w-3 h-3" />
-            <span>IA 24/7</span>
-          </div>
-        </div>
-
-        {/* 4-Column CRM Workspace Shell */}
-        <div
-          className={`grid grid-cols-1 md:grid-cols-12 ${
-            compact ? "min-h-[380px]" : "min-h-[470px] sm:min-h-[500px]"
-          }`}
-        >
-          {/* Col 1: Slim Icon Sidebar */}
-          <aside className="hidden md:flex md:col-span-1 flex-col items-center justify-between py-3.5 border-r border-white/[0.07] bg-[#08080D]">
-            <div className="flex flex-col items-center gap-2.5 w-full">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#8B5CF6] to-[#4F46E5] flex items-center justify-center text-white text-xs font-bold shadow-[0_6px_18px_rgba(124,58,237,0.45)] mb-1">
-                F
-              </div>
-              {railIcons.map(({ id, Icon, active, highlight }) => (
-                <div
-                  key={id}
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
-                    active
-                      ? "bg-[#8B5CF6]/20 text-[#C4B5FD] border border-[#8B5CF6]/35"
-                      : highlight
-                      ? "bg-emerald-400/12 text-emerald-300 border border-emerald-400/25"
-                      : "text-zinc-500 hover:text-zinc-300"
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
+            <div>
+              {/* Flowik CRM Brand Header */}
+              <div className="flex items-center gap-2 px-1.5 pb-3">
+                <img
+                  src="/flowik-logo.png"
+                  alt="Flowik CRM"
+                  className="h-4.5 w-auto object-contain brightness-110 shrink-0"
+                />
+                <div className="leading-none">
+                  <p className="text-[12px] font-semibold tracking-tight text-white">Flowik</p>
+                  <p className="text-[8.5px] font-medium text-zinc-500 mt-[2px]">CRM</p>
                 </div>
-              ))}
-            </div>
-            <img
-              src="/images/flowy/flowy-assistant.png"
-              alt="Flowy AI"
-              className="w-8 h-8 object-contain"
-            />
-          </aside>
-
-          {/* Col 2: Conversations List */}
-          <div className="md:col-span-3 border-b md:border-b-0 md:border-r border-white/[0.07] bg-[#0B0B11] flex flex-col">
-            <div className="p-3 border-b border-white/[0.06]">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-semibold text-white">{copy.chatsTitle}</h3>
-                <span className="rounded-full bg-[#8B5CF6]/20 border border-[#8B5CF6]/30 px-1.5 py-0.5 text-[9px] font-mono text-[#E9D5FF]">
-                  {visibleConversations.length}
-                </span>
               </div>
-              <div className="flex items-center gap-1 text-[10px]">
-                {(["all", "unread", "ai"] as const).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setFilter(key)}
-                    className={`px-2 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                      filter === key
-                        ? "bg-white text-[#09090B] font-semibold"
-                        : "text-zinc-400 hover:text-white bg-white/[0.04]"
-                    }`}
-                  >
-                    {copy.filters[key]}
-                  </button>
+
+              {/* Real Collapsible Navigation Groups */}
+              <div className="space-y-1.5">
+                {sidebarGroups.map((group) => (
+                  <div key={group.title}>
+                    <div className="flex items-center justify-between px-2 pb-1 text-[8.5px] font-semibold tracking-[0.08em] text-zinc-500 uppercase">
+                      <span>{group.title}</span>
+                      <ChevronDown className="w-2.5 h-2.5 opacity-60" />
+                    </div>
+                    <div className="space-y-[1px]">
+                      {group.items.map(({ id, label, Icon, active, view }) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            if (view) setActiveView(view);
+                          }}
+                          className={`w-full flex items-center gap-2 px-2.5 py-[3.5px] rounded-lg text-[10.5px] font-medium transition-colors text-left ${
+                            active
+                              ? "bg-white text-[#0B0D12] font-semibold shadow-sm"
+                              : view
+                              ? "text-zinc-300 hover:bg-white/[0.06] hover:text-white cursor-pointer"
+                              : "text-zinc-400/90 hover:bg-white/[0.04] cursor-default"
+                          }`}
+                        >
+                          <Icon
+                            className={`w-3 h-3 shrink-0 ${
+                              active ? "text-[#0B0D12] stroke-[2.2]" : "text-zinc-400 stroke-[1.75]"
+                            }`}
+                          />
+                          <span className="truncate">{label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             </div>
 
-            <div className="flex-1 divide-y divide-white/[0.04] overflow-hidden">
-              {visibleConversations.map((conv) => {
-                const isSelected = conv.id === activeConversation.id;
-                return (
-                  <button
-                    key={conv.id}
-                    type="button"
-                    onClick={() => setSelectedId(conv.id)}
-                    className={`w-full text-left px-3 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer ${
-                      isSelected
-                        ? "bg-[#8B5CF6]/[0.12] border-l-2 border-l-[#8B5CF6]"
-                        : "hover:bg-white/[0.03] border-l-2 border-l-transparent"
-                    }`}
-                  >
-                    <div className="relative shrink-0 mt-0.5">
-                      <div
-                        className={`w-8 h-8 rounded-full border flex items-center justify-center text-[10px] font-semibold ${conv.avatarBg}`}
+            {/* Bottom Support Card & Profile Footer */}
+            <div className="pt-2 space-y-2">
+              {!compact && (
+                <div className="rounded-xl bg-white px-2.5 py-2 text-[#0F172A] shadow-sm">
+                  <div className="flex items-center gap-1.5 text-[9.5px] font-semibold">
+                    <Headphones className="w-3 h-3 text-[#0F172A] shrink-0" />
+                    <span>{copy.helpCard.title}</span>
+                  </div>
+                  <p className="mt-0.5 text-[8px] leading-snug text-zinc-500">
+                    {copy.helpCard.body}
+                  </p>
+                  <div className="mt-1.5 rounded-md border border-zinc-300 py-0.5 text-center text-[8.5px] font-semibold text-[#0F172A]">
+                    {copy.helpCard.button}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 px-1 pt-1">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-6 h-6 rounded-full bg-white/[0.09] border border-white/[0.12] flex items-center justify-center text-[9.5px] font-semibold text-white shrink-0">
+                    A
+                  </span>
+                  <div className="min-w-0 leading-tight">
+                    <p className="text-[10px] font-semibold text-white truncate">Ana Silva</p>
+                    <p className="text-[8.5px] text-zinc-500 truncate">equipe@flowik.online</p>
+                  </div>
+                </div>
+                <span className="w-4.5 h-4.5 rounded-full bg-white text-[#0A0B0F] flex items-center justify-center shrink-0">
+                  <ChevronRight className="w-2.5 h-2.5 stroke-[2.4]" />
+                </span>
+              </div>
+            </div>
+          </aside>
+
+          {/* === MAIN CONTENT AREA === */}
+          <div className="flex-1 min-w-0 p-3 sm:p-4 flex flex-col">
+            <AnimatePresence mode="wait">
+              {activeView === "dashboard" ? (
+                <motion.div
+                  key="dashboard-view"
+                  initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={{ duration: 0.25, ease }}
+                  className="space-y-2.5 flex-1 flex flex-col"
+                >
+                  {/* Dashboard Header */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className={`text-[18px] sm:text-[21px] font-semibold tracking-[-0.02em] leading-tight ${headingText}`}>
+                        {copy.dashboardTitle}
+                      </h3>
+                      <p className={`text-[10.5px] sm:text-[11.5px] mt-0.5 ${mutedText}`}>
+                        {copy.dashboardSubtitle}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewLight((v) => !v)}
+                        aria-label={copy.toggleThemeLabel}
+                        title={copy.toggleThemeLabel}
+                        className={`w-7 h-7 rounded-full inline-flex items-center justify-center transition-colors cursor-pointer ${
+                          previewLight
+                            ? "text-[#475569] hover:bg-black/[0.06]"
+                            : "text-zinc-400 hover:bg-white/[0.08] hover:text-white"
+                        }`}
                       >
-                        {conv.initials}
-                      </div>
-                      <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-[#0B0B11] p-[1px]">
-                        <ChannelDotIcon channel={conv.channel} />
+                        {previewLight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+                      </button>
+                      <span
+                        className={`w-7 h-7 rounded-full hidden sm:inline-flex items-center justify-center ${
+                          previewLight ? "text-[#475569]" : "text-zinc-400"
+                        }`}
+                      >
+                        <Search className="w-3.5 h-3.5" />
+                      </span>
+                      <span
+                        className={`w-7 h-7 rounded-full inline-flex items-center justify-center relative ${
+                          previewLight ? "text-[#475569]" : "text-zinc-400"
+                        }`}
+                      >
+                        <Bell className="w-3.5 h-3.5" />
+                        <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-400" />
                       </span>
                     </div>
+                  </div>
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-[11px] font-semibold text-white truncate">
-                          {conv.name}
-                        </span>
-                        <span className="text-[9px] font-mono text-zinc-500 shrink-0">
-                          {conv.time}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-zinc-400 truncate mt-0.5">
-                        {conv.preview}
-                      </p>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {conv.tags.slice(0, 2).map((tag) => (
-                          <span
-                            key={tag}
-                            className="rounded px-1.5 py-[1px] text-[8.5px] font-medium bg-white/[0.06] text-zinc-300 border border-white/[0.06]"
+                  {/* Period Filter Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div
+                      className={`inline-flex items-center gap-0.5 p-0.5 rounded-lg border ${cardBg}`}
+                    >
+                      {(["90D", "30D", "7D", "24H"] as PeriodKey[]).map((key) => {
+                        const isActive = period === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setPeriod(key)}
+                            className={`px-2.5 py-1 rounded-md text-[10px] font-semibold transition-colors cursor-pointer tabular-nums ${
+                              isActive
+                                ? contrastPill
+                                : previewLight
+                                ? "text-[#64748B] hover:text-[#0F172A]"
+                                : "text-zinc-400 hover:text-white"
+                            }`}
                           >
-                            {tag}
+                            {key}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10px] font-medium ${cardBg} ${headingText}`}
+                      >
+                        <Calendar className={`w-3 h-3 ${mutedText}`} />
+                        <span className="tabular-nums">{stats.rangeLabel}</span>
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10px] font-medium ${cardBg} ${headingText}`}
+                      >
+                        <SlidersHorizontal className={`w-3 h-3 ${mutedText}`} />
+                        <span>{copy.filterBtn}</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Row 1: 3 KPI Cards */}
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                    {/* Card 1: Pipeline estimado */}
+                    <div className={`rounded-xl border p-3.5 flex flex-col justify-between transition-colors ${cardBg}`}>
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`inline-flex items-center gap-1.5 text-[10.5px] font-medium ${headingText}`}>
+                            <Wallet className={`w-3 h-3 ${mutedText}`} />
+                            <span>{copy.cards.pipelineTitle}</span>
                           </span>
-                        ))}
+                          <span className={`text-[9.5px] ${mutedText}`}>{copy.cards.pipelineLink}</span>
+                        </div>
+                        <p className={`mt-2.5 text-[22px] sm:text-[24px] font-semibold tracking-[-0.025em] tabular-nums leading-none ${headingText}`}>
+                          {stats.pipeline}
+                        </p>
+                        <p className="mt-2 inline-flex items-center gap-1 text-[10px] font-medium text-emerald-500">
+                          <TrendingUp className="w-3 h-3 shrink-0" />
+                          <span className="tabular-nums">
+                            {stats.delta} {copy.cards.deltaSuffix}
+                          </span>
+                        </p>
+                      </div>
+
+                      <div className="mt-4 grid grid-cols-2 gap-2">
+                        <span
+                          className={`inline-flex items-center justify-center gap-1 rounded-lg py-1.5 px-2 text-[10px] font-semibold ${contrastPill}`}
+                        >
+                          <ArrowUpRight className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{copy.cards.openFunnel}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setActiveView("inbox")}
+                          className={`inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 px-2 text-[10px] font-semibold transition-colors cursor-pointer ${ghostBtn}`}
+                        >
+                          <ArrowDownLeft className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{copy.cards.openInbox}</span>
+                        </button>
                       </div>
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
 
-          {/* Col 3: Center Chat Thread + Floating Team Assignment & Flowy AI Popovers */}
-          <div className="md:col-span-5 relative flex flex-col justify-between bg-[#0D0D14] p-3.5 sm:p-4 border-b md:border-b-0 md:border-r border-white/[0.07]">
-            {/* Chat header */}
-            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.07]">
-              <div className="flex items-center gap-2 min-w-0">
-                <div
-                  className={`w-7 h-7 rounded-full border flex items-center justify-center text-[10px] font-semibold shrink-0 ${activeConversation.avatarBg}`}
-                >
-                  {activeConversation.initials}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-white truncate">
-                    {activeConversation.name}
-                  </p>
-                  <p className="text-[9.5px] text-zinc-400 flex items-center gap-1">
-                    <ChannelDotIcon channel={activeConversation.channel} />
-                    <span>{activeConversation.channelLabel}</span>
-                    <span className="text-zinc-600">·</span>
-                    <span className="text-emerald-300 font-mono">{activeMember.name}</span>
-                  </p>
-                </div>
-              </div>
-              <span className="rounded-full bg-emerald-500/15 border border-emerald-400/25 px-2 py-0.5 text-[9px] font-mono text-emerald-300 shrink-0">
-                IA 24/7
-              </span>
-            </div>
+                    {/* Card 2: Atendimento */}
+                    <div className={`rounded-xl border p-3.5 flex flex-col justify-between transition-colors ${cardBg}`}>
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`inline-flex items-center gap-1.5 text-[10.5px] font-medium ${headingText}`}>
+                            <MessageSquare className={`w-3 h-3 ${mutedText}`} />
+                            <span>{copy.cards.attendanceTitle}</span>
+                          </span>
+                          <span className={`text-[9.5px] ${mutedText}`}>{copy.cards.attendanceLink}</span>
+                        </div>
 
-            {/* Floating Top-Right Team Assignment Dropdown (like Reference Image 4) */}
-            <motion.div
-              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.25, ease }}
-              className="hidden sm:block absolute top-11 right-3 z-20 w-[132px] rounded-xl border border-white/[0.14] bg-[#13131D]/98 backdrop-blur-md p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.85)]"
-            >
-              {copy.teamMembers.map((member) => {
-                const isSelected = member.id === assignedId;
-                return (
-                  <button
-                    key={member.id}
-                    type="button"
-                    onClick={() => setAssignedId(member.id)}
-                    className={`w-full flex items-center gap-2 rounded-lg px-2 py-1 text-[10px] transition-colors cursor-pointer ${
-                      isSelected
-                        ? "bg-[#8B5CF6]/25 text-white font-semibold"
-                        : "text-zinc-300 hover:bg-white/[0.06]"
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        member.online ? "bg-emerald-400" : "bg-zinc-600"
-                      }`}
-                    />
-                    <span
-                      className={`w-5 h-5 rounded-full flex items-center justify-center text-[8.5px] font-semibold shrink-0 ${member.color}`}
-                    >
-                      {member.initials}
-                    </span>
-                    <span className="truncate">{member.name}</span>
-                  </button>
-                );
-              })}
-            </motion.div>
+                        <div
+                          className={`mt-2.5 inline-flex items-center p-0.5 rounded-lg border ${
+                            previewLight ? "bg-[#F8FAFC] border-[#E5E7EB]" : "bg-[#0B0D12] border-white/[0.08]"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setAttendanceTab("today")}
+                            className={`px-2.5 py-0.5 rounded-md text-[9.5px] font-semibold transition-colors cursor-pointer ${
+                              attendanceTab === "today" ? contrastPill : mutedText
+                            }`}
+                          >
+                            {copy.cards.tabToday}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAttendanceTab("pending")}
+                            className={`px-2.5 py-0.5 rounded-md text-[9.5px] font-semibold transition-colors cursor-pointer ${
+                              attendanceTab === "pending" ? contrastPill : mutedText
+                            }`}
+                          >
+                            {copy.cards.tabPending}
+                          </button>
+                        </div>
 
-            {/* Messages Thread */}
-            <div className="flex-1 py-4 space-y-3 overflow-hidden relative z-10">
-              {activeConversation.messages.map((msg, idx) => (
-                <motion.div
-                  key={`${activeConversation.id}-${msg.id}`}
-                  initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.28, delay: idx * 0.06 }}
-                  className={`flex flex-col ${msg.from === "ai" ? "items-end" : "items-start"}`}
-                >
-                  <div
-                    className={`max-w-[82%] rounded-2xl px-3 py-2 text-[11px] leading-relaxed ${
-                      msg.from === "ai"
-                        ? "rounded-tr-sm bg-gradient-to-br from-[#7C3AED] to-[#4F46E5] text-white shadow-[0_8px_22px_rgba(124,58,237,0.32)]"
-                        : "rounded-tl-sm bg-white/[0.07] border border-white/[0.09] text-zinc-100"
-                    }`}
-                  >
-                    {msg.from === "ai" && (
-                      <div className="flex items-center gap-1 text-[9px] font-mono text-violet-100/90 mb-0.5">
-                        <Sparkles className="w-2.5 h-2.5" />
-                        <span>{copy.aiReplyBadge}</span>
+                        <div className="mt-3 grid grid-cols-2 gap-3">
+                          <div>
+                            <p className={`text-[9.5px] ${mutedText}`}>
+                              {attendanceTab === "today" ? copy.cards.convToday : copy.cards.convPending}
+                            </p>
+                            <p className={`mt-0.5 text-[18px] font-semibold tabular-nums leading-tight ${headingText}`}>
+                              {attendanceTab === "today" ? stats.todayConv : stats.pendingConv}
+                            </p>
+                          </div>
+                          <div>
+                            <p className={`text-[9.5px] ${mutedText}`}>{copy.cards.aiReplies}</p>
+                            <p className={`mt-0.5 text-[18px] font-semibold tabular-nums leading-tight ${headingText}`}>
+                              {attendanceTab === "today" ? stats.todayAi : stats.pendingAi}
+                            </p>
+                          </div>
+                        </div>
                       </div>
-                    )}
-                    <p>{msg.text}</p>
+
+                      <div className={`mt-3 pt-2.5 border-t flex items-center justify-between text-[10px] ${dividerColor}`}>
+                        <span className={mutedText}>{copy.cards.newLeadsPeriod}</span>
+                        <span className={`font-semibold tabular-nums ${headingText}`}>{stats.newLeads}</span>
+                      </div>
+                    </div>
+
+                    {/* Card 3: Qualificação de leads (Semicircular Tick Gauge) */}
+                    <div className={`rounded-xl border p-3.5 flex flex-col justify-between transition-colors ${cardBg}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`inline-flex items-center gap-1.5 text-[10.5px] font-medium ${headingText}`}>
+                          <PieChart className={`w-3 h-3 ${mutedText}`} />
+                          <span>{copy.cards.qualTitle}</span>
+                        </span>
+                        <span className={`text-[9.5px] ${mutedText}`}>{copy.cards.qualLink}</span>
+                      </div>
+
+                      <div className="my-1">
+                        <QualificationGauge
+                          total={stats.totalLeads}
+                          hot={stats.hot}
+                          warm={stats.warm}
+                          cold={stats.cold}
+                          totalLabel={copy.cards.totalLeads}
+                          light={previewLight}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-center gap-3 text-[9.5px]">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          <span className={mutedText}>{copy.cards.hot}</span>
+                          <span className={`font-semibold tabular-nums ${headingText}`}>{stats.hot}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                          <span className={mutedText}>{copy.cards.warm}</span>
+                          <span className={`font-semibold tabular-nums ${headingText}`}>{stats.warm}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className={`w-1.5 h-1.5 rounded-full ${previewLight ? "bg-slate-400" : "bg-slate-500"}`} />
+                          <span className={mutedText}>{copy.cards.cold}</span>
+                          <span className={`font-semibold tabular-nums ${headingText}`}>{stats.cold}</span>
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="mt-1 flex items-center gap-1.5 px-1 text-[9px] font-mono text-zinc-500">
-                    <span>{msg.time}</span>
-                    {msg.from === "ai" && <CheckCheck className="w-2.5 h-2.5 text-emerald-400" />}
-                    {msg.meta && <span className="text-[#A78BFA]">{msg.meta}</span>}
+
+                  {/* Row 2: Volume de mensagens (8 cols) + Conversas recentes (4 cols) */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                    {/* Volume de mensagens */}
+                    <div className={`lg:col-span-8 rounded-xl border p-3.5 transition-colors ${cardBg}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={`inline-flex items-center gap-1.5 text-[10.5px] font-medium ${headingText}`}>
+                          <BarChart2 className={`w-3 h-3 ${mutedText}`} />
+                          <span>{copy.cards.msgVolumeTitle}</span>
+                        </span>
+                        <div className="flex items-center gap-3 text-[9.5px]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
+                            <span className={mutedText}>{copy.cards.received}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-[#2DD4BF]" />
+                            <span className={mutedText}>{copy.cards.sent}</span>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="mt-2.5 flex items-center gap-5">
+                        <div>
+                          <p className={`text-[9.5px] inline-flex items-center gap-1 ${mutedText}`}>
+                            <span>{copy.cards.received}</span>
+                            <ArrowDownLeft className="w-2.5 h-2.5 text-[#3B82F6]" />
+                          </p>
+                          <p className={`text-[18px] font-semibold tabular-nums leading-tight ${headingText}`}>
+                            {stats.receivedTotal.toLocaleString()}
+                          </p>
+                        </div>
+                        <div>
+                          <p className={`text-[9.5px] inline-flex items-center gap-1 ${mutedText}`}>
+                            <span>{copy.cards.sent}</span>
+                            <ArrowUpRight className="w-2.5 h-2.5 text-[#2DD4BF]" />
+                          </p>
+                          <p className={`text-[18px] font-semibold tabular-nums leading-tight ${headingText}`}>
+                            {stats.sentTotal.toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Grouped Bar Chart (Blue #2563EB + Teal #2DD4BF) */}
+                      <div className="mt-2.5 flex flex-col">
+                        <div className="relative h-[126px] sm:h-[138px] pl-6">
+                          {[80, 60, 40, 20, 0].map((tick) => {
+                            const topPct = ((80 - tick) / 80) * 100;
+                            return (
+                              <div
+                                key={tick}
+                                className="absolute inset-x-0 flex items-center -translate-y-1/2"
+                                style={{ top: `${topPct}%` }}
+                              >
+                                <span className={`w-5 text-[8.5px] leading-none tabular-nums ${mutedText}`}>
+                                  {tick}
+                                </span>
+                                <div
+                                  className={`flex-1 border-t ${
+                                    previewLight ? "border-[#E5E7EB]" : "border-white/[0.06]"
+                                  }`}
+                                />
+                              </div>
+                            );
+                          })}
+
+                          <div className="relative z-10 h-full flex items-end justify-around gap-1.5 sm:gap-2.5 px-1">
+                            {stats.bars.map((bar, idx) => {
+                              const recvH = Math.max(8, Math.round((bar.recv / maxBar) * 100));
+                              const sentH = Math.max(8, Math.round((bar.sent / maxBar) * 100));
+                              return (
+                                <div key={`${period}-${bar.label}`} className="flex-1 flex items-end justify-center gap-[3px] sm:gap-1 h-full">
+                                  <motion.div
+                                    initial={prefersReducedMotion ? { scaleY: 1 } : { scaleY: 0 }}
+                                    animate={{ scaleY: 1 }}
+                                    transition={{ duration: 0.45, delay: idx * 0.035, ease }}
+                                    style={{ height: `${recvH}%`, transformOrigin: "bottom" }}
+                                    className="w-[7px] sm:w-[10px] rounded-t-[3px] bg-[#2563EB]"
+                                  />
+                                  <motion.div
+                                    initial={prefersReducedMotion ? { scaleY: 1 } : { scaleY: 0 }}
+                                    animate={{ scaleY: 1 }}
+                                    transition={{ duration: 0.45, delay: idx * 0.035 + 0.06, ease }}
+                                    style={{ height: `${sentH}%`, transformOrigin: "bottom" }}
+                                    className="w-[7px] sm:w-[10px] rounded-t-[3px] bg-[#2DD4BF]"
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="pl-6 mt-1.5 flex items-center justify-around gap-1.5 sm:gap-2.5 px-1">
+                          {stats.bars.map((bar) => (
+                            <span
+                              key={`lbl-${period}-${bar.label}`}
+                              className={`flex-1 text-center text-[8.5px] tabular-nums whitespace-nowrap ${mutedText}`}
+                            >
+                              {bar.label}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Conversas recentes */}
+                    <div className={`lg:col-span-4 rounded-xl border p-3.5 flex flex-col justify-between transition-colors ${cardBg}`}>
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`inline-flex items-center gap-1.5 text-[10.5px] font-medium ${headingText}`}>
+                            <MessageSquare className={`w-3 h-3 ${mutedText}`} />
+                            <span>{copy.cards.recentTitle}</span>
+                          </span>
+                          <span className={`text-[9px] ${mutedText}`}>{copy.cards.recentRange}</span>
+                        </div>
+
+                        <div className={`mt-2.5 flex items-center gap-3 border-b pb-1.5 text-[9.5px] ${dividerColor}`}>
+                          {([
+                            { id: "all", label: copy.cards.tabAll },
+                            { id: "unread", label: copy.cards.tabUnread },
+                            { id: "ai", label: copy.cards.tabAi },
+                          ] as Array<{ id: ConvTab; label: string }>).map((t) => (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => setConvTab(t.id)}
+                              className={`font-semibold transition-colors cursor-pointer pb-1 -mb-[7px] border-b-2 ${
+                                convTab === t.id
+                                  ? previewLight
+                                    ? "text-[#0F172A] border-[#0F172A]"
+                                    : "text-white border-white"
+                                  : `${mutedText} border-transparent`
+                              }`}
+                            >
+                              {t.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="mt-2 divide-y divide-white/[0.04]">
+                          {filteredConversations.map((conv) => (
+                            <button
+                              key={conv.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedConvId(conv.id);
+                                setActiveView("inbox");
+                              }}
+                              className={`w-full flex items-center gap-2.5 py-2 px-1 rounded-lg text-left transition-colors cursor-pointer ${
+                                previewLight ? "hover:bg-[#F8FAFC]" : "hover:bg-white/[0.04]"
+                              }`}
+                            >
+                              <span
+                                className={`w-6.5 h-6.5 rounded-full flex items-center justify-center text-[10px] font-semibold shrink-0 ${
+                                  previewLight
+                                    ? "bg-[#E2E8F0] text-[#0F172A]"
+                                    : "bg-white/[0.1] text-white"
+                                }`}
+                              >
+                                {conv.initial}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-1">
+                                  <p className={`text-[10.5px] font-semibold truncate ${headingText}`}>
+                                    {conv.name}
+                                  </p>
+                                  <span className={`text-[8.5px] tabular-nums shrink-0 ${mutedText}`}>
+                                    {conv.time}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between gap-1 mt-0.5">
+                                  <p className={`text-[9.5px] truncate ${mutedText}`}>{conv.preview}</p>
+                                  {conv.unread && (
+                                    <span className="inline-flex items-center justify-center min-w-[14px] h-[14px] px-1 rounded-full bg-[#2563EB] text-white text-[8.5px] font-semibold tabular-nums shrink-0">
+                                      {conv.unread}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <ChevronRight className={`w-3 h-3 shrink-0 opacity-60 ${mutedText}`} />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveView("inbox")}
+                        className={`mt-2.5 w-full inline-flex items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[10px] font-semibold transition-colors cursor-pointer ${ghostBtn}`}
+                      >
+                        <span>{copy.cards.viewAll}</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Row 3: Distribuição do funil */}
+                  {!compact && (
+                    <div className={`rounded-xl border p-3.5 transition-colors ${cardBg}`}>
+                      <div className="flex items-center justify-between gap-2 mb-2.5">
+                        <div>
+                          <p className={`text-[11px] font-semibold ${headingText}`}>
+                            {copy.cards.funnelTitle}
+                          </p>
+                          <p className={`text-[9px] mt-0.5 tabular-nums ${mutedText}`}>
+                            {copy.cards.funnelMeta(stats.stages.length, stats.totalLeads)}
+                          </p>
+                        </div>
+                        <span className={`inline-flex items-center gap-0.5 text-[9.5px] font-medium ${mutedText}`}>
+                          <span>{copy.cards.manageFunnel}</span>
+                          <ChevronRight className="w-3 h-3" />
+                        </span>
+                      </div>
+
+                      <div className="space-y-2">
+                        {stats.stages.map((st) => {
+                          const stageLabel =
+                            copy.cards.stageLabels[st.key as keyof DemoCopy["cards"]["stageLabels"]];
+                          const leadWord =
+                            st.count === 1 ? copy.cards.leadSingular : copy.cards.leadPlural;
+                          return (
+                            <div
+                              key={st.key}
+                              className="grid grid-cols-12 items-center gap-2 text-[9.5px]"
+                            >
+                              <div className="col-span-4 sm:col-span-3 flex items-center gap-2 min-w-0">
+                                <span
+                                  className="w-2 h-2 rounded-full shrink-0"
+                                  style={{ backgroundColor: st.color }}
+                                />
+                                <span className={`truncate font-medium ${headingText}`}>
+                                  {stageLabel}
+                                </span>
+                              </div>
+                              <div className="col-span-4 sm:col-span-5">
+                                <div
+                                  className={`h-[5px] w-full rounded-full overflow-hidden ${
+                                    previewLight ? "bg-[#E2E8F0]" : "bg-white/[0.08]"
+                                  }`}
+                                >
+                                  <motion.div
+                                    initial={prefersReducedMotion ? { width: `${st.barPct}%` } : { width: 0 }}
+                                    animate={{ width: `${st.barPct}%` }}
+                                    transition={{ duration: 0.5, ease }}
+                                    className="h-full rounded-full"
+                                    style={{ backgroundColor: st.color }}
+                                  />
+                                </div>
+                              </div>
+                              <div className={`hidden sm:block sm:col-span-2 text-right tabular-nums ${mutedText}`}>
+                                {st.count} {leadWord} ({st.pct}%)
+                              </div>
+                              <div className={`col-span-4 sm:col-span-2 text-right font-semibold tabular-nums ${headingText}`}>
+                                {st.value}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </motion.div>
+              ) : (
+                /* === SECONDARY REAL INBOX VIEW (opened via sidebar/buttons) === */
+                <motion.div
+                  key="inbox-view"
+                  initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={{ duration: 0.25, ease }}
+                  className="flex-1 flex flex-col gap-3 min-h-[420px]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveView("dashboard")}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10px] font-semibold cursor-pointer ${ghostBtn}`}
+                    >
+                      <ChevronLeft className="w-3 h-3" />
+                      <span>{copy.inbox.backToDashboard}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewLight((v) => !v)}
+                      aria-label={copy.toggleThemeLabel}
+                      className={`w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer ${
+                        previewLight ? "text-[#475569]" : "text-zinc-400"
+                      }`}
+                    >
+                      {previewLight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+
+                  <div className={`flex-1 rounded-xl border overflow-hidden grid grid-cols-1 lg:grid-cols-12 ${cardBg}`}>
+                    {/* Left Conversations List */}
+                    <div className={`lg:col-span-4 border-b lg:border-b-0 lg:border-r p-3 ${dividerColor}`}>
+                      <div className="flex items-center justify-between mb-2">
+                        <p className={`text-[12px] font-semibold ${headingText}`}>{copy.inbox.title}</p>
+                        <span className={`text-[9.5px] tabular-nums ${mutedText}`}>{copy.conversations.length}</span>
+                      </div>
+                      <div
+                        className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[9.5px] mb-2.5 ${dividerColor} ${mutedText}`}
+                      >
+                        <Search className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{copy.inbox.searchPlaceholder}</span>
+                      </div>
+                      <div className="space-y-1">
+                        {copy.conversations.map((conv) => {
+                          const isSelected = conv.id === selectedConv.id;
+                          return (
+                            <button
+                              key={conv.id}
+                              type="button"
+                              onClick={() => setSelectedConvId(conv.id)}
+                              className={`w-full flex items-center gap-2 p-2 rounded-lg text-left transition-colors cursor-pointer ${
+                                isSelected
+                                  ? previewLight
+                                    ? "bg-[#F1F5F9]"
+                                    : "bg-white/[0.08]"
+                                  : previewLight
+                                  ? "hover:bg-[#F8FAFC]"
+                                  : "hover:bg-white/[0.04]"
+                              }`}
+                            >
+                              <span
+                                className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-semibold shrink-0 ${
+                                  previewLight ? "bg-[#0F172A] text-white" : "bg-white text-[#0A0B0F]"
+                                }`}
+                              >
+                                {conv.initial}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-1">
+                                  <p className={`text-[10.5px] font-semibold truncate ${headingText}`}>{conv.name}</p>
+                                  <span className={`text-[8.5px] tabular-nums ${mutedText}`}>{conv.time}</span>
+                                </div>
+                                <p className={`text-[9.5px] truncate mt-0.5 ${mutedText}`}>{conv.preview}</p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Center Chat Thread (No channel badges inside bubbles!) */}
+                    <div className="lg:col-span-5 flex flex-col justify-between p-3">
+                      <div>
+                        <div className={`flex items-center justify-between gap-2 pb-2.5 border-b ${dividerColor}`}>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-semibold shrink-0 ${
+                                previewLight ? "bg-[#0F172A] text-white" : "bg-white text-[#0A0B0F]"
+                              }`}
+                            >
+                              {selectedConv.initial}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <p className={`text-[11px] font-semibold truncate ${headingText}`}>{selectedConv.name}</p>
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 text-emerald-500 px-1.5 py-0.5 text-[8.5px] font-semibold">
+                                  <span className="w-1 h-1 rounded-full bg-emerald-500 animate-pulse" />
+                                  {copy.inbox.aiActiveBadge}
+                                </span>
+                              </div>
+                              <p className={`text-[9px] tabular-nums ${mutedText}`}>{selectedConv.phone}</p>
+                            </div>
+                          </div>
+                          <span className={`hidden sm:inline-flex items-center rounded-lg border px-2 py-1 text-[9px] font-medium ${ghostBtn}`}>
+                            {copy.inbox.takeOver}
+                          </span>
+                        </div>
+
+                        <div className="py-4 space-y-3">
+                          {selectedConv.messages.map((msg, i) => (
+                            <div
+                              key={i}
+                              className={`flex ${msg.from === "ai" ? "justify-end" : "justify-start"}`}
+                            >
+                              <div
+                                className={`max-w-[85%] rounded-xl border px-3 py-2 text-[10.5px] leading-relaxed ${
+                                  msg.from === "ai"
+                                    ? previewLight
+                                      ? "bg-[#F8FAFC] border-[#E2E8F0] text-[#0F172A]"
+                                      : "bg-[#181B24] border-white/[0.1] text-white"
+                                    : previewLight
+                                    ? "bg-white border-[#E5E7EB] text-[#0F172A]"
+                                    : "bg-[#111318] border-white/[0.08] text-zinc-100"
+                                }`}
+                              >
+                                {msg.from === "ai" && (
+                                  <p className={`inline-flex items-center gap-1 text-[8.5px] font-medium mb-1 ${mutedText}`}>
+                                    <Bot className="w-2.5 h-2.5" />
+                                    <span>{copy.inbox.aiSender}</span>
+                                  </p>
+                                )}
+                                <p>{msg.text}</p>
+                                <p className={`mt-1 text-right text-[8.5px] tabular-nums ${mutedText}`}>
+                                  {msg.time}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className={`flex items-center gap-2 pt-2.5 border-t ${dividerColor}`}>
+                        <div className={`flex-1 rounded-lg border px-2.5 py-1.5 text-[9.5px] ${dividerColor} ${mutedText}`}>
+                          {copy.inbox.composerPlaceholder}
+                        </div>
+                        <span className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[9.5px] font-semibold ${contrastPill}`}>
+                          <Send className="w-2.5 h-2.5" />
+                          <span>{copy.inbox.send}</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Right Lead Info Panel */}
+                    <div className={`hidden lg:block lg:col-span-3 border-l p-3 space-y-3 ${dividerColor}`}>
+                      <p className={`text-[10.5px] font-semibold ${headingText}`}>{copy.inbox.contactDetails}</p>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-semibold shrink-0 ${
+                            previewLight ? "bg-[#0F172A] text-white" : "bg-white text-[#0A0B0F]"
+                          }`}
+                        >
+                          {selectedConv.initial}
+                        </span>
+                        <div className="min-w-0">
+                          <p className={`text-[10.5px] font-semibold truncate ${headingText}`}>{selectedConv.name}</p>
+                          <p className={`text-[9px] truncate ${mutedText}`}>{selectedConv.company}</p>
+                        </div>
+                      </div>
+                      <div className={`pt-2 border-t space-y-2 text-[9.5px] ${dividerColor}`}>
+                        <p className={`font-semibold ${headingText}`}>{copy.inbox.pipelineLabel}</p>
+                        <div>
+                          <p className={`text-[8.5px] ${mutedText}`}>{copy.inbox.stageLabel}</p>
+                          <div className={`mt-1 rounded-md border px-2 py-1 font-medium ${dividerColor} ${headingText}`}>
+                            {selectedConv.stage}
+                          </div>
+                        </div>
+                        <div>
+                          <p className={`text-[8.5px] ${mutedText}`}>{copy.inbox.originLabel}</p>
+                          <div className={`mt-1 rounded-md border px-2 py-1 font-medium ${dividerColor} ${headingText}`}>
+                            WhatsApp
+                          </div>
+                        </div>
+                        <div>
+                          <p className={`text-[8.5px] mb-1 ${mutedText}`}>{copy.inbox.tagsLabel}</p>
+                          <div className="flex flex-wrap gap-1">
+                            {selectedConv.tags.map((tag) => (
+                              <span
+                                key={tag}
+                                className={`rounded-full border px-2 py-0.5 text-[8.5px] ${dividerColor} ${mutedText}`}
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </motion.div>
-              ))}
-            </div>
-
-            {/* Bottom Composer + Floating Flowy AI Action Popover (like Reference Image 4) */}
-            <div className="relative pt-2 border-t border-white/[0.07]">
-              <motion.div
-                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, delay: 0.35, ease }}
-                className="hidden sm:block mb-2 w-[178px] rounded-xl border border-white/[0.14] bg-[#13131D]/98 backdrop-blur-md p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.85)]"
-              >
-                <div className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold text-[#C4B5FD] border-b border-white/[0.07] mb-1">
-                  <Bot className="w-3 h-3" />
-                  <span>{copy.aiMenuTitle}</span>
-                </div>
-                {copy.aiMenuActions.map((act) => (
-                  <button
-                    key={act.id}
-                    type="button"
-                    onClick={() => setActiveAiAction(act.id === activeAiAction ? null : act.id)}
-                    className={`w-full flex items-center gap-2 rounded-lg px-2 py-1 text-[10px] transition-colors cursor-pointer ${
-                      activeAiAction === act.id
-                        ? "bg-[#8B5CF6]/25 text-white font-medium"
-                        : "text-zinc-300 hover:bg-white/[0.06]"
-                    }`}
-                  >
-                    <Wand2 className="w-3 h-3 text-[#A78BFA] shrink-0" />
-                    <span className="truncate">{act.label}</span>
-                  </button>
-                ))}
-                {aiPreview && (
-                  <p className="mt-1 px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-400/20 text-[9px] text-emerald-300 leading-snug">
-                    {aiPreview}
-                  </p>
-                )}
-              </motion.div>
-
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.10] bg-[#0A0A10] px-3 py-2">
-                <span className="text-[10.5px] text-zinc-500 truncate">
-                  {copy.composerPlaceholder}
-                </span>
-                <div className="flex items-center gap-2 text-zinc-400 shrink-0">
-                  <Sparkles className="w-3.5 h-3.5 text-[#A78BFA]" />
-                  <Paperclip className="w-3.5 h-3.5" />
-                  <Mic className="w-3.5 h-3.5" />
-                </div>
-              </div>
-            </div>
+              )}
+            </AnimatePresence>
           </div>
-
-          {/* Col 4: Integrated CRM Lead Details Drawer */}
-          <aside className="md:col-span-3 bg-[#0B0B11] p-3.5 flex flex-col gap-3.5">
-            <div className="flex items-center gap-2.5">
-              <div
-                className={`w-9 h-9 rounded-full border flex items-center justify-center text-xs font-semibold shrink-0 ${activeConversation.avatarBg}`}
-              >
-                {activeConversation.initials}
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-white truncate">
-                  {activeConversation.name}
-                </p>
-                <span className="inline-flex items-center rounded-md bg-[#8B5CF6]/20 border border-[#8B5CF6]/35 px-1.5 py-0.5 text-[9px] font-medium text-[#E9D5FF] mt-0.5">
-                  {activeConversation.stageBadge}
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-1.5 text-[10px] text-zinc-400 pb-3 border-b border-white/[0.06]">
-              <div className="flex items-center gap-2">
-                <ChannelDotIcon channel={activeConversation.channel} />
-                <span className="text-zinc-200">{activeConversation.channelLabel}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Languages className="w-3 h-3 text-zinc-500" />
-                <span>{activeConversation.language}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <MapPin className="w-3 h-3 text-zinc-500" />
-                <span>{activeConversation.location}</span>
-              </div>
-            </div>
-
-            <div className="space-y-2 pb-3 border-b border-white/[0.06]">
-              <p className="text-[10px] font-semibold text-zinc-300 flex items-center gap-1.5">
-                <Tag className="w-3 h-3 text-[#A78BFA]" />
-                <span>{copy.leadDetailsLabel}</span>
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {activeConversation.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-md border border-white/[0.10] bg-white/[0.05] px-2 py-0.5 text-[9.5px] text-zinc-200"
-                  >
-                    {tag}
-                  </span>
-                ))}
-                <span className="inline-flex items-center gap-0.5 rounded-md border border-dashed border-white/[0.18] px-1.5 py-0.5 text-[9.5px] text-zinc-400">
-                  <Plus className="w-2.5 h-2.5" />
-                  <span>{copy.addTagLabel.replace("+ ", "")}</span>
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-1.5 text-[10px] pb-3 border-b border-white/[0.06]">
-              <p className="font-semibold text-zinc-300 mb-1">{copy.crmMetaLabel}</p>
-              <div className="flex justify-between gap-2">
-                <span className="text-zinc-500">{copy.leadIdLabel}</span>
-                <span className="font-mono text-zinc-200">{activeConversation.leadId}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-zinc-500">{copy.firstContactLabel}</span>
-                <span className="font-mono text-zinc-200">{activeConversation.firstContact}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-zinc-500">{copy.ownerLabel}</span>
-                <span className="text-emerald-300 font-medium">{activeMember.name}</span>
-              </div>
-            </div>
-
-            <div className="space-y-2 flex-1">
-              <p className="text-[10px] font-semibold text-zinc-300">
-                {copy.interactionHistoryLabel}
-              </p>
-              <div className="space-y-1.5">
-                {activeConversation.history.map((item, i) => (
-                  <div key={i} className="flex items-start gap-2 text-[9.5px]">
-                    <span className="font-mono text-zinc-500 shrink-0 w-10">{item.date}</span>
-                    <span className="text-zinc-300 leading-snug">{item.text}</span>
-                  </div>
-                ))}
-              </div>
-              <p className="text-[9.5px] text-[#A78BFA] font-medium pt-0.5">{copy.viewAllLabel}</p>
-            </div>
-          </aside>
         </div>
       </div>
-
-      {/* === Bottom Floating Multichannel Integrations Dock (like Reference Image 4) === */}
-      <motion.div
-        initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.55, delay: 0.4, ease }}
-        className="relative z-20 -mt-5 mx-auto w-fit max-w-full rounded-2xl border border-white/[0.14] bg-[#101018]/95 backdrop-blur-xl px-3 sm:px-4 py-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.85)]"
-      >
-        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
-          {copy.dockChannels.map((ch) => (
-            <span
-              key={ch.id}
-              title={ch.label}
-              aria-label={ch.label}
-              className={`inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full shadow-md transition-transform hover:-translate-y-0.5 ${ch.bg} ${ch.fg}`}
-            >
-              <DockIcon id={ch.id} />
-            </span>
-          ))}
-        </div>
-      </motion.div>
     </div>
   );
 }
