@@ -62,14 +62,31 @@ function buildCspHeader(nonce: string): string {
     }
   }
 
+  const appOrigins = new Set<string>(["https://flowik.online"]);
+  const configuredAppUrl =
+    readServerEnv("NEXT_PUBLIC_APP_URL") ||
+    readServerEnv("FLOWIK_APP_URL") ||
+    "";
+  if (configuredAppUrl) {
+    try {
+      const parsedApp = new URL(configuredAppUrl);
+      if (parsedApp.protocol === "https:") {
+        appOrigins.add(parsedApp.origin);
+      }
+    } catch {
+      // Keep default canonical origin
+    }
+  }
+  const appOriginList = Array.from(appOrigins).join(" ");
+
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' https://challenges.cloudflare.com https://js.stripe.com${isDev ? " 'unsafe-eval'" : ""}`,
+    `script-src 'self' 'nonce-${nonce}' ${appOriginList} https://challenges.cloudflare.com https://js.stripe.com${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data: https://fonts.gstatic.com",
     "media-src 'self' blob: data:",
-    `connect-src 'self' ${supabaseOrigin} ${supabaseWs} https://api.stripe.com https://r.stripe.com https://m.stripe.network https://q.stripe.com https://challenges.cloudflare.com https://*.ingest.sentry.io`,
+    `connect-src 'self' ${appOriginList} ${supabaseOrigin} ${supabaseWs} https://api.stripe.com https://r.stripe.com https://m.stripe.network https://q.stripe.com https://challenges.cloudflare.com https://*.ingest.sentry.io`,
     "frame-src https://js.stripe.com https://hooks.stripe.com https://m.stripe.network https://challenges.cloudflare.com",
     "frame-ancestors 'none'",
     "object-src 'none'",
@@ -133,6 +150,28 @@ function applySecurityHeaders(
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const hostHeader = (
+    request.headers.get("x-forwarded-host") ||
+    request.headers.get("host") ||
+    request.nextUrl.host ||
+    ""
+  )
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  const isReadMethod = request.method === "GET" || request.method === "HEAD";
+  if (
+    hostHeader === "www.flowik.online" &&
+    isReadMethod &&
+    !pathname.startsWith("/api/")
+  ) {
+    const canonicalUrl = new URL(
+      `${pathname}${request.nextUrl.search}`,
+      "https://flowik.online"
+    );
+    return NextResponse.redirect(canonicalUrl, 308);
+  }
+
   const requestId = request.headers.get("x-request-id") || crypto.randomUUID();
   const nonce = btoa(crypto.randomUUID());
   const csp = buildCspHeader(nonce);

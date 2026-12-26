@@ -3,6 +3,10 @@ import { readServerEnv } from "@/lib/env";
 import { buildCfAccessHeaders, getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
 import { extractWahaInboundMessage } from "@/lib/whatsapp/inbound-ingest";
 import { resolveWahaOutboundChatId } from "@/lib/whatsapp/types";
+import {
+  hasRecentGreetingOrReply,
+  stripDuplicateGreeting,
+} from "@/lib/whatsapp/greeting-guard";
 
 export interface DirectAiFallbackResult {
   handled: boolean;
@@ -286,10 +290,17 @@ export async function runDirectAiReplyFallback(params: {
   const address = String(tenant.business_address || prefLoc.address || empInfo.localizacao || "").trim();
   const mapsUrl = String(tenant.google_maps_url || prefLoc.google_maps_url || empInfo.google_maps_url || "").trim();
 
+  const alreadyGreetedRecently = hasRecentGreetingOrReply(recentMsgs || []);
+
   const contextParts: string[] = [
     `Você é ${agent?.nome || "o assistente comercial"} da empresa "${tenant.nome}".`,
     "Responda em português do Brasil de forma natural, útil, objetiva e cordial, em até 3 frases.",
   ];
+  if (alreadyGreetedRecently) {
+    contextParts.push(
+      'REGRA OBRIGATÓRIA DE CONTINUIDADE: você já respondeu/cumprimentou este cliente recentemente. NÃO repita saudações ("Bom dia", "Boa tarde", "Boa noite", "Olá", "Oi", "Tudo bem?"). Vá direto ao ponto da resposta.'
+    );
+  }
   if (agent?.personalidade) contextParts.push(`Tom/Personalidade: ${agent.personalidade}`);
   if (agent?.prompt) contextParts.push(`Instruções: ${agent.prompt}`);
   else if (tenant.ia_prompt) contextParts.push(`Instruções: ${tenant.ia_prompt}`);
@@ -368,7 +379,7 @@ export async function runDirectAiReplyFallback(params: {
     return { handled: false, reason: "llm_unavailable_admin_notified" };
   }
 
-  const replyText = llmReply.text;
+  const replyText = stripDuplicateGreeting(llmReply.text, alreadyGreetedRecently);
   const provider = llmReply.provider;
 
   // Send via WAHA directly (resolving @lid to canonical @c.us via telefone)

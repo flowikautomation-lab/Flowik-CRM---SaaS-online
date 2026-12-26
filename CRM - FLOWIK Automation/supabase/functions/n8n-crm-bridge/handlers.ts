@@ -247,6 +247,80 @@ function getEnabledChannels(cfg: unknown, mode: "ler" | "enviar"): string[] {
     .map(([key]) => key);
 }
 
+const GREETING_WINDOW_MS = 6 * 60 * 60 * 1000;
+const GREET_HEAD_RE =
+  /^(?:bom\s+dia|boa\s+tarde|boa\s+noite|ol[aá]|oi+|e\s+a[ií]|eai)/i;
+const NAME_AFTER_GREET_RE =
+  /^(?:,\s*|\s+)([A-ZÀ-Ý][a-zà-ÿ]+(?:\s+[A-ZÀ-Ý][a-zà-ÿ]+)?)(?=[!,.?…])/;
+const NON_NAME_WORDS = new Set([
+  "claro", "sim", "não", "nao", "temos", "posso", "segue", "perfeito",
+  "ótimo", "otimo", "combinado", "entendi", "tudo", "obrigado", "obrigada",
+  "aqui", "vou", "estou", "somos", "nossa", "nosso",
+]);
+const FOLLOWUP_HOW_ARE_YOU_RE =
+  /^(?:tudo\s+(?:bem|bom|certo|ótimo|otimo)|como\s+(?:vai|voc[eê]\s+est[aá]|est[aá]))(?:\s+com\s+voc[eê])?(?:\s*[!.,?…]+|\s+|$)/i;
+
+function hasRecentOutboundReply(
+  msgs: Array<{ direcao?: string | null; enviada_em?: string | null; conteudo?: string | null }>
+): boolean {
+  const nowMs = Date.now();
+  for (const m of msgs) {
+    if (m.direcao !== "out") continue;
+    if (m.enviada_em) {
+      const ts = new Date(m.enviada_em).getTime();
+      if (!Number.isNaN(ts) && nowMs - ts > GREETING_WINDOW_MS) continue;
+    }
+    if (String(m.conteudo || "").trim().length > 0) return true;
+  }
+  return false;
+}
+
+function stripDuplicateGreeting(reply: string, alreadyGreetedRecently: boolean): string {
+  const trimmed = String(reply || "").trim();
+  if (!alreadyGreetedRecently || !trimmed) return trimmed;
+
+  const stripBlock = (block: string): string => {
+    let out = block.trim();
+    let strippedAny = false;
+    for (let step = 0; step < 3; step++) {
+      const gm = out.match(GREET_HEAD_RE);
+      if (!gm) break;
+      strippedAny = true;
+      out = out.slice(gm[0].length);
+      const nm = out.match(NAME_AFTER_GREET_RE);
+      if (nm && !NON_NAME_WORDS.has(nm[1].split(/\s+/)[0].toLowerCase())) {
+        out = out.slice(nm[0].length);
+      }
+      out = out.replace(/^[,;:!?.…\s]+/, "");
+    }
+    if (!strippedAny) {
+      const hm = out.match(FOLLOWUP_HOW_ARE_YOU_RE);
+      if (!hm) return out.trim();
+      out = out.slice(hm[0].length).replace(/^[,;:!?.…\s]+/, "");
+    } else {
+      for (let step = 0; step < 2; step++) {
+        const hm = out.match(FOLLOWUP_HOW_ARE_YOU_RE);
+        if (!hm) break;
+        out = out.slice(hm[0].length).replace(/^[,;:!?.…\s]+/, "");
+      }
+    }
+    return out.trim();
+  };
+
+  const paragraphs = trimmed.split(/\n\s*\n/);
+  const firstCleaned = stripBlock(paragraphs[0] || "");
+  if (firstCleaned.length > 0) {
+    const cap = firstCleaned.charAt(0).toUpperCase() + firstCleaned.slice(1);
+    return [cap, ...paragraphs.slice(1)].join("\n\n").trim();
+  }
+  const rest = paragraphs.slice(1).map((p) => p.trim()).filter(Boolean);
+  if (rest.length > 0) {
+    rest[0] = rest[0].charAt(0).toUpperCase() + rest[0].slice(1);
+    return rest.join("\n\n").trim();
+  }
+  return trimmed;
+}
+
 export async function handleIngest(admin: AdminClient, b: Record<string, unknown>) {
   const session = str(b.session, 128);
   const chatId = str(b.chatId, 160);
@@ -854,6 +928,8 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     );
   }
 
+  const alreadyGreetedRecently = hasRecentOutboundReply(recentMsgs || []);
+
   if (recentMsgs && recentMsgs.length > 0) {
     const chronological = [...recentMsgs].reverse();
     const last = chronological[chronological.length - 1];
@@ -877,6 +953,12 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
       });
       parts.push(`[HISTÓRICO RECENTE DA CONVERSA]\n${historyLines.join("\n")}`);
     }
+  }
+
+  if (alreadyGreetedRecently) {
+    parts.push(
+      '[REGRA DE CONTINUIDADE — PROIBIDO REPETIR SAUDAÇÃO] Você JÁ cumprimentou/respondeu este lead recentemente nesta conversa. NÃO comece a resposta com "Bom dia", "Boa tarde", "Boa noite", "Olá", "Oi" nem "Tudo bem?". Vá direto ao ponto da resposta.'
+    );
   }
 
   if (flowDirectives.length > 0) {
@@ -915,6 +997,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     replyDelaySeconds,
     mensagensPicadas,
     debounceSeconds,
+    alreadyGreetedRecently,
     sessionKey,
     systemContext: parts.join("\n\n"),
     handoverMessage: "",
@@ -1098,14 +1181,27 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
 
   const nowIso = new Date().toISOString();
 
+  let finalReplyText = replyText;
   if (replyText) {
+    const { data: recentOut } = await admin
+      .from("messages")
+      .select("direcao, enviada_em, conteudo")
+      .eq("tenant_id", tenantId)
+      .eq("contact_id", contactId)
+      .eq("direcao", "out")
+      .order("enviada_em", { ascending: false })
+      .limit(3);
+    if (hasRecentOutboundReply(recentOut || [])) {
+      finalReplyText = stripDuplicateGreeting(replyText, true);
+    }
+
     await admin.from("messages").insert({
       tenant_id: tenantId,
       contact_id: contactId,
       direcao: "out",
       remetente: "ia",
       tipo: "texto",
-      conteudo: replyText,
+      conteudo: finalReplyText,
       enviada_em: nowIso,
     });
   }
