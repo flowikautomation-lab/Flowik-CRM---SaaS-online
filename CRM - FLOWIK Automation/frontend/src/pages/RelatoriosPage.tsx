@@ -492,7 +492,7 @@ export function RelatoriosPage() {
       />
 
       {/* Executive ROI Hero Card */}
-      <motion.section
+      <motion.section data-tour-focus="relatorios-bi"
         initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.42, ease: CARD_EASE }}

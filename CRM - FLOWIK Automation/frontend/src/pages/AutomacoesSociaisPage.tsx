@@ -458,37 +458,39 @@ export function AutomacoesSociaisPage() {
         />
       )}
 
-      <UnderlineTabs
-        activeId={activeTab}
-        onChange={(id) => setActiveTab(id as RuleType)}
-        tabs={[
-          {
-            id: 'comment_to_dm',
-            label: 'Comentário → Direct',
-            count: rules.filter((r) => r.tipo === 'comment_to_dm').length,
-          },
-          {
-            id: 'comment_auto_reply',
-            label: 'Resposta em Comentários',
-            count: rules.filter((r) => r.tipo === 'comment_auto_reply').length,
-          },
-          {
-            id: 'live_keyword_dm',
-            label: 'Lives (Palavra-chave)',
-            count: rules.filter((r) => r.tipo === 'live_keyword_dm').length,
-          },
-          {
-            id: 'new_follower_dm',
-            label: 'Novos Seguidores',
-            count: rules.filter((r) => r.tipo === 'new_follower_dm').length,
-          },
-          {
-            id: 'social_inbox_ai',
-            label: 'IA no Inbox (IG & FB)',
-            count: rules.filter((r) => r.tipo === 'social_inbox_ai').length,
-          },
-        ]}
-      />
+      <div data-tour-focus="social-rules">
+        <UnderlineTabs
+          activeId={activeTab}
+          onChange={(id) => setActiveTab(id as RuleType)}
+          tabs={[
+            {
+              id: 'comment_to_dm',
+              label: 'Comentário → Direct',
+              count: rules.filter((r) => r.tipo === 'comment_to_dm').length,
+            },
+            {
+              id: 'comment_auto_reply',
+              label: 'Resposta em Comentários',
+              count: rules.filter((r) => r.tipo === 'comment_auto_reply').length,
+            },
+            {
+              id: 'live_keyword_dm',
+              label: 'Lives (Palavra-chave)',
+              count: rules.filter((r) => r.tipo === 'live_keyword_dm').length,
+            },
+            {
+              id: 'new_follower_dm',
+              label: 'Novos Seguidores',
+              count: rules.filter((r) => r.tipo === 'new_follower_dm').length,
+            },
+            {
+              id: 'social_inbox_ai',
+              label: 'IA no Inbox (IG & FB)',
+              count: rules.filter((r) => r.tipo === 'social_inbox_ai').length,
+            },
+          ]}
+        />
+      </div>
 
       {/* Realtime Livestream Detection Bar */}
       {activeTab === 'live_keyword_dm' && (

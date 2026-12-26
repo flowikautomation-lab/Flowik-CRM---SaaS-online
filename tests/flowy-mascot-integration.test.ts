@@ -12,6 +12,7 @@ const REQUIRED_FLOWY_ASSETS = [
   "flowy-assistant.png",
   "flowy-success.png",
   "flowy-help.png",
+  "flowy-ai-glasses.png",
 ] as const;
 
 describe("Flowy AI Mascot Integration", () => {
@@ -52,19 +53,51 @@ describe("Flowy AI Mascot Integration", () => {
     expect(crmOnboarding).not.toMatch(/#8B5CF6|#7C3AED|#A78BFA/i);
   });
 
-  it("integrates Flowy avatar, Ofertas step, and exact controls into CrmGuidedTour", () => {
+  it("refactors CrmGuidedTour with loose Flowy poses, Lucide icons, in-page focus targets, and no redundant header or emojis", () => {
     const tour = read(
       "CRM - FLOWIK Automation/frontend/src/components/onboarding/CrmGuidedTour.tsx"
     );
-    expect(tour).toContain("/images/flowy/flowy-tour.png");
-    expect(tour).toContain("/images/flowy/flowy-success.png");
-    expect(tour).toContain("Flowy AI diz:");
-    expect(tour).toContain("target: 'ofertas'");
+    expect(tour).not.toContain("Flowy AI diz:");
+    expect(tour).not.toContain("👉");
+    expect(tour).toContain("data-tour-focus");
+    expect(tour).toContain("Lightbulb");
+    expect(tour).toContain("Sparkles");
+    expect(tour).toContain("Brain");
     expect(tour).toContain("Pular Tour");
     expect(tour).toContain("Anterior");
     expect(tour).toContain("Concluir Tour");
-    expect(tour).toContain("Pronto! Você já conhece o básico. Se precisar de mim, basta clicar no Assistente Flowik!");
     expect(tour).toContain("flowik-crm-tour-mask");
+
+    for (const pose of [
+      "/images/flowy/flowy-welcome.png",
+      "/images/flowy/flowy-integrations.png",
+      "/images/flowy/flowy-tour.png",
+      "/images/flowy/flowy-offers.png",
+      "/images/flowy/flowy-assistant.png",
+      "/images/flowy/flowy-ai-glasses.png",
+      "/images/flowy/flowy-leads.png",
+      "/images/flowy/flowy-help.png",
+      "/images/flowy/flowy-success.png",
+    ]) {
+      expect(tour, `CrmGuidedTour must include ${pose}`).toContain(pose);
+    }
+
+    for (const target of [
+      "dashboard",
+      "conexoes",
+      "ofertas",
+      "inbox",
+      "pipeline",
+      "agentes",
+      "followup",
+      "automacoes-sociais",
+      "relatorios",
+      "equipe",
+      "emails",
+      "integracoes",
+    ]) {
+      expect(tour, `CrmGuidedTour must target ${target}`).toContain(`target: '${target}'`);
+    }
   });
 
   it("refactors Assistente Flowik and thinking indicator with Flowy AI assets", () => {

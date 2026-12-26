@@ -395,7 +395,10 @@ export function DashboardPage() {
       )}
 
       {/* Period & Date Filter Toolbar matching Figma 12M / 1M / 7D / 24H + Date + Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div
+        data-tour-focus="dashboard-metrics"
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      >
         <SegmentedControl
           value={customRange ? (0 as PeriodPreset) : periodo}
           onChange={handleSelectPeriod}

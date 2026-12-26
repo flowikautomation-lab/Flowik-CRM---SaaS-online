@@ -1346,7 +1346,7 @@ export function RoteadoresPage() {
       ) : (
         <>
           {/* Bloco superior estilo "Your Accounts" do frame Recipients */}
-          <section className="space-y-3">
+          <section data-tour-focus="agentes-studio" className="space-y-3">
             <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">Criar agente</h2>
             <FintechCard className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">

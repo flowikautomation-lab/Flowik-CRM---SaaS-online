@@ -426,7 +426,8 @@ export function PipelinePage() {
         <ErrorStateCard description={error} onRetry={() => void loadData()} />
       ) : (
         <>
-          <FintechCard padding="p-4" className="flex flex-wrap items-center justify-between gap-3">
+          <div data-tour-focus="pipeline-board">
+            <FintechCard padding="p-4" className="flex flex-wrap items-center justify-between gap-3">
             <div className="relative flex-1 min-w-[220px] max-w-sm">
               <Search className="w-4 h-4 text-[var(--crm-text-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -449,6 +450,7 @@ export function PipelinePage() {
               onChange={setTempFilter}
             />
           </FintechCard>
+          </div>
 
           {stages.length === 0 ? (
             <EmptyStateCard

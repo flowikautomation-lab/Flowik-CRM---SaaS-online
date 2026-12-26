@@ -505,7 +505,7 @@ export function ConexoesPage() {
       />
 
       {/* Seção 1: Canal WhatsApp gerenciado */}
-      <section className="space-y-4">
+      <section data-tour-focus="conexoes-channels" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
             Canal WhatsApp

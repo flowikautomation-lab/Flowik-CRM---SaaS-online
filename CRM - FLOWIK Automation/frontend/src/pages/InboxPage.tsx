@@ -775,7 +775,10 @@ export function InboxPage() {
   return (
     <div className="flex h-full overflow-hidden bg-[var(--crm-bg)]">
       {/* Coluna esquerda: lista de conversas */}
-      <aside className="h-full w-[310px] shrink-0 border-r border-[var(--crm-border)] bg-[var(--crm-surface)] flex flex-col">
+      <aside
+        data-tour-focus="inbox-workspace"
+        className="h-full w-[310px] shrink-0 border-r border-[var(--crm-border)] bg-[var(--crm-surface)] flex flex-col"
+      >
         <div className="p-4 pl-6 border-b border-[var(--crm-border)] space-y-3 shrink-0">
           <div className="flex items-center justify-between gap-2">
             <h1 className="text-[16px] font-semibold text-[var(--crm-text)]">Conversas</h1>

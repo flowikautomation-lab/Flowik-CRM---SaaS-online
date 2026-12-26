@@ -314,7 +314,7 @@ export function FollowUpPage() {
       />
 
       {/* KPI cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div data-tour-focus="followup-board" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
           { label: 'Regras ativas', value: stats.regrasAtivas, icon: Repeat, tone: 'text-[var(--crm-accent)]' },
           { label: 'Na fila (pendentes)', value: stats.pendentes, icon: Clock, tone: 'text-[var(--crm-warning)]' },

@@ -537,7 +537,7 @@ export function EmailsPage() {
         title="E-mails"
         subtitle="Domínio próprio, caixa de entrada unificada, campanhas segmentadas, respostas com IA e resumo diário."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-tour-focus="emails-hub" className="flex flex-wrap items-center gap-2">
             {domain ? (
               <StatusBadge tone={domain.verified ? 'success' : 'warning'} dot>
                 {domain.from_email}

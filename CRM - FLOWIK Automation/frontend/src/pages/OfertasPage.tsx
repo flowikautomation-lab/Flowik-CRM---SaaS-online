@@ -1587,7 +1587,7 @@ window.flowikIdentify({
         title="Ofertas"
         subtitle="Rastreie campanhas do Meta Ads ponta a ponta, visualize drop-off por etapa e acompanhe leads ao vivo."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-tour-focus="ofertas-actions" className="flex flex-wrap items-center gap-2">
             {selectedOffer && (
               <StatusBadge tone={realtimeLive ? 'success' : 'neutral'} dot>
                 {realtimeLive ? 'Tempo real ativo' : 'Reconectando'}

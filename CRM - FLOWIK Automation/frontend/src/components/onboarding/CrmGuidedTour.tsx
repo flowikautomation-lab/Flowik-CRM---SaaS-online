@@ -4,25 +4,37 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowLeft,
   ArrowRight,
-  Bot,
+  BarChart3,
+  Brain,
   Check,
+  CheckCircle2,
   Kanban,
-  LayoutDashboard,
+  Lightbulb,
+  Link2,
+  Mail,
   MessageSquare,
   Plug,
   Radio,
-  Target,
+  Repeat,
+  Share2,
+  Sparkles,
+  Users,
   X,
+  Zap,
 } from 'lucide-react'
 
 interface TourStep {
   id: string
   target: string
+  focusTarget?: string
+  centered?: boolean
   route: string
   routeLabel: string
   title: string
   description: string
-  tip?: string
+  tip: string
+  mascot: string
+  mascotAlt: string
   icon: React.ComponentType<{ className?: string }>
   accent: string
 }
@@ -31,86 +43,212 @@ export const CRM_TOUR_STEPS: TourStep[] = [
   {
     id: 'dashboard',
     target: 'dashboard',
+    focusTarget: 'dashboard-metrics',
     route: '/dashboard',
     routeLabel: 'Dashboard',
-    title: 'Bem-vindo ao Flowik CRM',
+    title: 'Bem-vindo ao Flowik CRM!',
     description:
-      'Acompanhe em um só lugar o pipeline estimado, atendimentos do dia, qualificação de leads e conversas recentes.',
-    tip: 'Use os filtros de período (90D, 30D, 7D, 24H) para analisar sua operação.',
-    icon: LayoutDashboard,
-    accent: '#2563EB',
+      'Aqui você acompanha o pulso da sua operação: faturamento, conversas do dia e pipeline de leads em tempo real.',
+    tip: 'Use os filtros de período no topo (90D, 30D, 7D, 24H) para analisar o desempenho de campanhas.',
+    mascot: '/images/flowy/flowy-welcome.png',
+    mascotAlt: 'Flowy AI acenando boas-vindas',
+    icon: Sparkles,
+    accent: '#0066FF',
   },
   {
     id: 'conexoes',
     target: 'conexoes',
+    focusTarget: 'conexoes-channels',
     route: '/conexoes',
     routeLabel: 'Conexões',
-    title: 'Conecte seu WhatsApp',
+    title: 'Conecte seus Canais',
     description:
-      'Clique em “Gerar QR Code” e aponte a câmera do WhatsApp no celular em Aparelhos conectados.',
-    tip: 'O status sincroniza em tempo real quando seu número conecta ou desconecta.',
-    icon: Radio,
+      'Conecte seu WhatsApp via QR Code e integre suas contas de anúncios em minutos para ativar a automação de leads.',
+    tip: 'É por aqui que o Flowik capta seus leads e envia mensagens automáticas instantâneas.',
+    mascot: '/images/flowy/flowy-integrations.png',
+    mascotAlt: 'Flowy AI conectando cabo de integração',
+    icon: Zap,
     accent: '#10B981',
-  },
-  {
-    id: 'agentes',
-    target: 'agentes',
-    route: '/roteadores',
-    routeLabel: 'Agentes',
-    title: 'Configure seu Agente de IA',
-    description:
-      'Defina o prompt de identidade da sua empresa, base de conhecimento, skills, produtos, FAQ, objeções e horários.',
-    tip: 'Você também escolhe o tempo de espera e ativa ou desativa mensagens picadas.',
-    icon: Bot,
-    accent: '#3B82F6',
-  },
-  {
-    id: 'inbox',
-    target: 'inbox',
-    route: '/inbox',
-    routeLabel: 'Inbox',
-    title: 'Atendimento no Inbox',
-    description:
-      'Veja textos, áudios, fotos e a foto de perfil do lead em tempo real. Pause ou retome a IA em um clique.',
-    tip: 'Grave e envie áudios diretamente pelo navegador sem sair do CRM.',
-    icon: MessageSquare,
-    accent: '#06B6D4',
-  },
-  {
-    id: 'pipeline',
-    target: 'pipeline',
-    route: '/pipeline',
-    routeLabel: 'Pipeline',
-    title: 'Organize seu Pipeline Kanban',
-    description:
-      'Arraste leads entre etapas e acompanhe oportunidades quentes, mornas e frias conforme o engajamento.',
-    tip: 'As mudanças ficam salvas imediatamente para toda a equipe.',
-    icon: Kanban,
-    accent: '#F59E0B',
   },
   {
     id: 'ofertas',
     target: 'ofertas',
+    focusTarget: 'ofertas-actions',
     route: '/ofertas',
     routeLabel: 'Ofertas',
-    title: 'Acompanhe Ofertas e Meta Ads',
+    title: 'Configure suas Ofertas e Meta Ads',
     description:
-      'Aqui na aba Ofertas, você visualiza seus anúncios ativos do Meta Ads e o funil de vendas em tempo real!',
-    tip: 'Clique em qualquer nó do funil para ver os visitantes ao vivo e o anúncio de origem.',
-    icon: Target,
+      'Sincronize campanhas ativas do Meta Ads com um clique, rastreie de onde vem cada venda ou abandono e crie funis de oferta.',
+    tip: 'O pixel exclusivo do Flowik mapeia públicos e tags automaticamente.',
+    mascot: '/images/flowy/flowy-tour.png',
+    mascotAlt: 'Flowy AI apontando com ponteiro luminoso',
+    icon: Link2,
     accent: '#0EA5E9',
+  },
+  {
+    id: 'ofertas-neural',
+    target: 'ofertas',
+    focusTarget: 'ofertas-neural',
+    route: '/ofertas',
+    routeLabel: 'Linha do Tempo Neural',
+    title: 'Acompanhe Leads ao Vivo!',
+    description:
+      'Visualize pessoas navegando na sua página de vendas, VSL e checkout em tempo real. Veja em qual etapa do funil cada lead está.',
+    tip: 'Clique em qualquer nó do fluxo para listar os leads ativos naquela etapa exata.',
+    mascot: '/images/flowy/flowy-offers.png',
+    mascotAlt: 'Flowy AI apresentando funil de ofertas',
+    icon: Radio,
+    accent: '#06B6D4',
+  },
+  {
+    id: 'inbox',
+    target: 'inbox',
+    focusTarget: 'inbox-workspace',
+    route: '/inbox',
+    routeLabel: 'Inbox',
+    title: 'Atendimento no Inbox',
+    description:
+      'Centralize todas as conversas do WhatsApp, Instagram e Facebook. Envie áudios, mídias e acompanhe cada canal identificado.',
+    tip: 'Você pode pausar ou retomar a IA de atendimento com apenas um clique no topo da conversa.',
+    mascot: '/images/flowy/flowy-assistant.png',
+    mascotAlt: 'Flowy AI com headset e tablet',
+    icon: MessageSquare,
+    accent: '#2563EB',
+  },
+  {
+    id: 'pipeline',
+    target: 'pipeline',
+    focusTarget: 'pipeline-board',
+    route: '/pipeline',
+    routeLabel: 'Pipeline',
+    title: 'Organize seu Pipeline Kanban',
+    description:
+      'Arraste oportunidades entre etapas e acompanhe rapidamente quais leads estão quentes, mornos ou frios.',
+    tip: 'Todas as movimentações ficam sincronizadas em tempo real para toda a equipe.',
+    mascot: '/images/flowy/flowy-leads.png',
+    mascotAlt: 'Flowy AI analisando leads',
+    icon: Kanban,
+    accent: '#F59E0B',
+  },
+  {
+    id: 'agentes',
+    target: 'agentes',
+    focusTarget: 'agentes-studio',
+    route: '/roteadores',
+    routeLabel: 'Agentes',
+    title: 'Crie e Treine seus Agentes de IA',
+    description:
+      'Configure agentes de IA autônomos. Insira o material de treinamento da sua empresa e deixe a IA qualificar leads e agendar reuniões 24/7.',
+    tip: 'Defina regras e gatilhos para transferir para um humano quando o lead estiver quente.',
+    mascot: '/images/flowy/flowy-ai-glasses.png',
+    mascotAlt: 'Flowy AI com óculos e tablet de dados',
+    icon: Brain,
+    accent: '#0066FF',
+  },
+  {
+    id: 'followup',
+    target: 'followup',
+    focusTarget: 'followup-board',
+    route: '/followup',
+    routeLabel: 'FollowUp',
+    title: 'FollowUp Automático',
+    description:
+      'Configure cadências inteligentes para recuperar leads sem resposta, frios ou que desmarcaram reuniões.',
+    tip: 'Acompanhe na fila tudo o que foi agendado, enviado e respondido automaticamente.',
+    mascot: '/images/flowy/flowy-help.png',
+    mascotAlt: 'Flowy AI pensando com lâmpada de insight',
+    icon: Repeat,
+    accent: '#0EA5E9',
+  },
+  {
+    id: 'automacoes-sociais',
+    target: 'automacoes-sociais',
+    focusTarget: 'social-rules',
+    route: '/automacoes-sociais',
+    routeLabel: 'Automações Sociais',
+    title: 'Automações em Redes e Lives',
+    description:
+      'Responda comentários em posts, Reels e Lives do Instagram e Facebook, dê boas-vindas a novos seguidores e ative a IA no Direct.',
+    tip: 'Todas as mensagens enviadas e recebidas aparecem automaticamente no Inbox com o nome do canal.',
+    mascot: '/images/flowy/flowy-tour.png',
+    mascotAlt: 'Flowy AI apresentando automações sociais',
+    icon: Share2,
+    accent: '#E1306C',
+  },
+  {
+    id: 'relatorios',
+    target: 'relatorios',
+    focusTarget: 'relatorios-bi',
+    route: '/relatorios',
+    routeLabel: 'Relatórios & BI',
+    title: 'Relatórios e BI Comercial',
+    description:
+      'Analise conversão, desempenho comercial e o ROI gerado pelo Flowik CRM com dados consolidados da sua empresa.',
+    tip: 'Exporte o resumo de BI quando precisar compartilhar resultados com sócios ou equipe.',
+    mascot: '/images/flowy/flowy-leads.png',
+    mascotAlt: 'Flowy AI revisando relatórios',
+    icon: BarChart3,
+    accent: '#10B981',
+  },
+  {
+    id: 'equipe',
+    target: 'equipe',
+    focusTarget: 'equipe-board',
+    route: '/equipe',
+    routeLabel: 'Equipe',
+    title: 'Gerencie Equipes e Permissões',
+    description:
+      'Convide colaboradores, crie equipes personalizadas, defina o que cada perfil pode acessar e distribua leads automaticamente.',
+    tip: 'Use a aba Performance para acompanhar entregas e conversões por membro.',
+    mascot: '/images/flowy/flowy-welcome.png',
+    mascotAlt: 'Flowy AI acolhendo a equipe',
+    icon: Users,
+    accent: '#2563EB',
+  },
+  {
+    id: 'emails',
+    target: 'emails',
+    focusTarget: 'emails-hub',
+    route: '/emails',
+    routeLabel: 'E-mails',
+    title: 'E-mail Marketing e Inbox',
+    description:
+      'Conecte seu domínio próprio, gerencie conversas em threads, dispare campanhas segmentadas e acompanhe resumos diários com IA.',
+    tip: 'Leads capturados em formulários ou conversas podem receber e-mails de boas-vindas automaticamente.',
+    mascot: '/images/flowy/flowy-assistant.png',
+    mascotAlt: 'Flowy AI gerenciando e-mails',
+    icon: Mail,
+    accent: '#06B6D4',
   },
   {
     id: 'integracoes',
     target: 'integracoes',
+    focusTarget: 'integracoes-hub',
     route: '/integracoes',
     routeLabel: 'Integrações',
-    title: 'Conecte seus aplicativos',
+    title: 'Conecte seus Aplicativos',
     description:
-      'Integre Google Calendar, Google Sheets, Webhooks e WhatsApp para a IA consultar dados e agendar reuniões.',
+      'Integre Google Calendar, Google Sheets, Google Meu Negócio, Instagram, Facebook, E-mail e Webhooks em um só painel.',
     tip: 'Reabra este tour quando quiser pelo menu da sua conta, em “Tour guiado”.',
+    mascot: '/images/flowy/flowy-integrations.png',
+    mascotAlt: 'Flowy AI conectando aplicativos',
     icon: Plug,
     accent: '#40C4AA',
+  },
+  {
+    id: 'conclusao',
+    target: 'dashboard',
+    centered: true,
+    route: '/dashboard',
+    routeLabel: 'Conclusão',
+    title: 'Tudo Pronto para Decolar!',
+    description:
+      'Você já conhece as principais ferramentas do Flowik CRM para captar, qualificar e converter leads com inteligência.',
+    tip: 'Sempre que precisar de ajuda para ajustar agentes, fluxos ou campanhas, chame o Assistente Flowik.',
+    mascot: '/images/flowy/flowy-success.png',
+    mascotAlt: 'Flowy AI comemorando com confetes',
+    icon: CheckCircle2,
+    accent: '#10B981',
   },
 ]
 
@@ -121,17 +259,30 @@ interface RectBox {
   height: number
 }
 
+type Placement = 'right' | 'left' | 'bottom' | 'top' | 'center'
+
 interface CrmGuidedTourProps {
   open: boolean
   onClose: () => void
   onEnsureSidebarExpanded?: () => void
 }
 
-const SPOTLIGHT_PAD = 6
-const POPOVER_WIDTH = 460
-const POPOVER_GAP = 20
+const SPOTLIGHT_PAD = 8
+const POPOVER_WIDTH = 520
+const POPOVER_GAP = 18
 const VIEWPORT_MARGIN = 18
-const ESTIMATED_POPOVER_HEIGHT = 340
+const ESTIMATED_POPOVER_HEIGHT = 310
+
+function findVisibleElement(selector: string, vw: number): HTMLElement | null {
+  const candidates = document.querySelectorAll<HTMLElement>(selector)
+  for (const el of Array.from(candidates)) {
+    const r = el.getBoundingClientRect()
+    if (r.width > 12 && r.height > 12 && r.right > 0 && r.left < vw) {
+      return el
+    }
+  }
+  return null
+}
 
 export function CrmGuidedTour({
   open,
@@ -153,22 +304,20 @@ export function CrmGuidedTour({
   const isLast = stepIndex === CRM_TOUR_STEPS.length - 1
   const StepIcon = step.icon
 
-  // Reset to step 0 and make sure desktop sidebar is expanded whenever the tour opens
   useEffect(() => {
     if (!open) return
     setStepIndex(0)
     onEnsureSidebarExpanded?.()
   }, [open, onEnsureSidebarExpanded])
 
-  // Auto-navigate to the active step's page so the user learns live inside each screen
+  // Auto-navigate to the active step's page so the user learns inside each real screen
   useEffect(() => {
     if (!open) return
-    const targetRoute = step.route
     if (
-      location.pathname !== targetRoute &&
-      !location.pathname.startsWith(`${targetRoute}/`)
+      location.pathname !== step.route &&
+      !location.pathname.startsWith(`${step.route}/`)
     ) {
-      navigate(targetRoute)
+      navigate(step.route)
     }
   }, [open, step.route, location.pathname, navigate])
 
@@ -181,21 +330,18 @@ export function CrmGuidedTour({
     const vh = window.innerHeight
     setViewport({ width: vw, height: vh })
 
-    if (vw < 1024) {
+    if (step.centered || vw < 1024) {
       setTargetRect(null)
       return
     }
 
-    const candidates = document.querySelectorAll<HTMLElement>(
-      `[data-tour="${step.target}"]`
-    )
+    // Prefer in-page content anchor first, then fall back to sidebar item
     let visibleEl: HTMLElement | null = null
-    for (const el of Array.from(candidates)) {
-      const r = el.getBoundingClientRect()
-      if (r.width > 0 && r.height > 0 && r.left >= -4 && r.right <= vw) {
-        visibleEl = el
-        break
-      }
+    if (step.focusTarget) {
+      visibleEl = findVisibleElement(`[data-tour-focus="${step.focusTarget}"]`, vw)
+    }
+    if (!visibleEl) {
+      visibleEl = findVisibleElement(`[data-tour="${step.target}"]`, vw)
     }
 
     if (!visibleEl) {
@@ -205,24 +351,45 @@ export function CrmGuidedTour({
 
     visibleEl.scrollIntoView({ block: 'nearest', behavior: 'auto' })
     const r = visibleEl.getBoundingClientRect()
+    const top = Math.max(6, r.top - SPOTLIGHT_PAD)
+    const left = Math.max(6, r.left - SPOTLIGHT_PAD)
+    const maxW = Math.min(vw - left - 6, r.width + SPOTLIGHT_PAD * 2)
+    const maxH = Math.min(vh - top - 6, r.height + SPOTLIGHT_PAD * 2)
+
+    if (maxW <= 16 || maxH <= 16) {
+      setTargetRect(null)
+      return
+    }
+
     setTargetRect({
-      top: Math.max(4, r.top - SPOTLIGHT_PAD),
-      left: Math.max(4, r.left - SPOTLIGHT_PAD),
-      width: r.width + SPOTLIGHT_PAD * 2,
-      height: r.height + SPOTLIGHT_PAD * 2,
+      top,
+      left,
+      width: maxW,
+      height: maxH,
     })
-  }, [open, step.target])
+  }, [open, step.centered, step.focusTarget, step.target])
 
   useLayoutEffect(() => {
     if (!open) return
     measureTarget()
     const raf = window.requestAnimationFrame(measureTarget)
-    const timer = window.setTimeout(measureTarget, 220)
+    const t1 = window.setTimeout(measureTarget, 120)
+    const t2 = window.setTimeout(measureTarget, 350)
+    const t3 = window.setTimeout(measureTarget, 750)
+
+    const observer = new MutationObserver(() => {
+      measureTarget()
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+
     window.addEventListener('resize', measureTarget)
     window.addEventListener('scroll', measureTarget, true)
     return () => {
       window.cancelAnimationFrame(raf)
-      window.clearTimeout(timer)
+      window.clearTimeout(t1)
+      window.clearTimeout(t2)
+      window.clearTimeout(t3)
+      observer.disconnect()
       window.removeEventListener('resize', measureTarget)
       window.removeEventListener('scroll', measureTarget, true)
     }
@@ -249,40 +416,99 @@ export function CrmGuidedTour({
 
   if (!open) return null
 
-  const useSpotlight = targetRect !== null && viewport.width >= 1024
+  const useSpotlight = targetRect !== null && viewport.width >= 1024 && !step.centered
 
+  let placement: Placement = 'center'
   let popoverTop = 0
   let popoverLeft = 0
-  let arrowTop = 30
+  let arrowStyle: React.CSSProperties = {}
+  let arrowClasses = ''
 
   if (useSpotlight && targetRect) {
-    const targetCenterY = targetRect.top + targetRect.height / 2
-    popoverLeft = Math.min(
-      viewport.width - POPOVER_WIDTH - VIEWPORT_MARGIN,
-      targetRect.left + targetRect.width + POPOVER_GAP
-    )
-    const rawTop = targetCenterY - 52
-    popoverTop = Math.max(
-      VIEWPORT_MARGIN,
-      Math.min(viewport.height - ESTIMATED_POPOVER_HEIGHT - VIEWPORT_MARGIN, rawTop)
-    )
-    arrowTop = Math.max(
-      26,
-      Math.min(ESTIMATED_POPOVER_HEIGHT - 36, targetCenterY - popoverTop - 7)
-    )
+    const spaceRight = viewport.width - (targetRect.left + targetRect.width)
+    const spaceLeft = targetRect.left
+    const spaceBottom = viewport.height - (targetRect.top + targetRect.height)
+    const spaceTop = targetRect.top
+    const actualWidth = Math.min(POPOVER_WIDTH, viewport.width - VIEWPORT_MARGIN * 2)
+
+    if (spaceBottom >= ESTIMATED_POPOVER_HEIGHT + POPOVER_GAP) {
+      placement = 'bottom'
+      popoverTop = targetRect.top + targetRect.height + POPOVER_GAP
+      popoverLeft = Math.max(
+        VIEWPORT_MARGIN,
+        Math.min(
+          viewport.width - actualWidth - VIEWPORT_MARGIN,
+          targetRect.left + targetRect.width / 2 - actualWidth / 2
+        )
+      )
+      const arrowLeft = Math.max(
+        28,
+        Math.min(actualWidth - 40, targetRect.left + targetRect.width / 2 - popoverLeft - 7)
+      )
+      arrowStyle = { left: arrowLeft }
+      arrowClasses = '-top-[7px] border-l border-t'
+    } else if (spaceTop >= ESTIMATED_POPOVER_HEIGHT + POPOVER_GAP) {
+      placement = 'top'
+      popoverTop = Math.max(
+        VIEWPORT_MARGIN,
+        targetRect.top - ESTIMATED_POPOVER_HEIGHT - POPOVER_GAP
+      )
+      popoverLeft = Math.max(
+        VIEWPORT_MARGIN,
+        Math.min(
+          viewport.width - actualWidth - VIEWPORT_MARGIN,
+          targetRect.left + targetRect.width / 2 - actualWidth / 2
+        )
+      )
+      const arrowLeft = Math.max(
+        28,
+        Math.min(actualWidth - 40, targetRect.left + targetRect.width / 2 - popoverLeft - 7)
+      )
+      arrowStyle = { left: arrowLeft }
+      arrowClasses = '-bottom-[7px] border-r border-b'
+    } else if (spaceRight >= actualWidth + POPOVER_GAP + VIEWPORT_MARGIN) {
+      placement = 'right'
+      popoverLeft = targetRect.left + targetRect.width + POPOVER_GAP
+      const targetCenterY = targetRect.top + targetRect.height / 2
+      popoverTop = Math.max(
+        VIEWPORT_MARGIN,
+        Math.min(viewport.height - ESTIMATED_POPOVER_HEIGHT - VIEWPORT_MARGIN, targetCenterY - 90)
+      )
+      const arrowTop = Math.max(
+        28,
+        Math.min(ESTIMATED_POPOVER_HEIGHT - 40, targetCenterY - popoverTop - 7)
+      )
+      arrowStyle = { top: arrowTop }
+      arrowClasses = '-left-[7px] border-l border-b'
+    } else if (spaceLeft >= actualWidth + POPOVER_GAP + VIEWPORT_MARGIN) {
+      placement = 'left'
+      popoverLeft = targetRect.left - actualWidth - POPOVER_GAP
+      const targetCenterY = targetRect.top + targetRect.height / 2
+      popoverTop = Math.max(
+        VIEWPORT_MARGIN,
+        Math.min(viewport.height - ESTIMATED_POPOVER_HEIGHT - VIEWPORT_MARGIN, targetCenterY - 90)
+      )
+      const arrowTop = Math.max(
+        28,
+        Math.min(ESTIMATED_POPOVER_HEIGHT - 40, targetCenterY - popoverTop - 7)
+      )
+      arrowStyle = { top: arrowTop }
+      arrowClasses = '-right-[7px] border-r border-t'
+    } else {
+      placement = 'center'
+    }
   }
 
   const handleNext = () => {
-    if (isLast) {
-      onClose()
-    } else {
-      setStepIndex((i) => Math.min(CRM_TOUR_STEPS.length - 1, i + 1))
-    }
+    if (isLast) onClose()
+    else setStepIndex((i) => Math.min(CRM_TOUR_STEPS.length - 1, i + 1))
   }
 
   const handlePrev = () => {
     setStepIndex((i) => Math.max(0, i - 1))
   }
+
+  const isPositioned = placement !== 'center' && useSpotlight
 
   return (
     <div
@@ -291,7 +517,7 @@ export function CrmGuidedTour({
       aria-modal="true"
       aria-labelledby="crm-tour-title"
     >
-      {/* Subtle dimmed overlay so the live page underneath remains clearly legible */}
+      {/* Dimmed backdrop with smooth cutout around the highlighted in-page element */}
       {useSpotlight && targetRect ? (
         <svg
           className="fixed inset-0 w-full h-full pointer-events-auto"
@@ -308,8 +534,8 @@ export function CrmGuidedTour({
                 y={targetRect.top}
                 width={targetRect.width}
                 height={targetRect.height}
-                rx="12"
-                ry="12"
+                rx="14"
+                ry="14"
                 fill="black"
               />
             </mask>
@@ -333,7 +559,7 @@ export function CrmGuidedTour({
         />
       )}
 
-      {/* Spring-animated spotlight ring smoothly gliding between sidebar items */}
+      {/* Soft cyan-blue highlight ring gliding smoothly to each element */}
       {useSpotlight && targetRect && (
         <motion.div
           aria-hidden="true"
@@ -349,24 +575,19 @@ export function CrmGuidedTour({
               ? { duration: 0 }
               : { type: 'spring', stiffness: 360, damping: 32 }
           }
-          className="fixed pointer-events-none rounded-[12px]"
+          className="fixed pointer-events-none rounded-[14px]"
           style={{
             boxShadow:
-              '0 0 0 2px rgba(255, 255, 255, 0.96), 0 0 0 6px rgba(37, 99, 235, 0.34), 0 0 28px rgba(37, 99, 235, 0.28)',
+              '0 0 0 2px rgba(255, 255, 255, 0.96), 0 0 0 6px rgba(0, 102, 255, 0.28), 0 0 32px rgba(0, 229, 255, 0.30)',
           }}
-        >
-          <span
-            className="absolute -top-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-[#2563EB] ring-2 ring-white"
-            aria-hidden="true"
-          />
-        </motion.div>
+        />
       )}
 
-      {/* Crisp spacious Framer Motion Popover Card */}
+      {/* Clean, borderless-mascot popover card */}
       <motion.div
-        initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+        initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
         animate={
-          useSpotlight
+          isPositioned
             ? { opacity: 1, scale: 1, y: 0, top: popoverTop, left: popoverLeft }
             : { opacity: 1, scale: 1, y: 0 }
         }
@@ -376,29 +597,28 @@ export function CrmGuidedTour({
             : { type: 'spring', stiffness: 340, damping: 30 }
         }
         className={
-          useSpotlight
-            ? 'fixed w-[min(460px,calc(100vw-24px))] rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] backdrop-blur-xl text-[var(--crm-text)] shadow-[0_24px_64px_rgba(0,0,0,0.28)]'
-            : 'fixed bottom-5 left-1/2 -translate-x-1/2 w-[min(460px,calc(100vw-24px))] rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] backdrop-blur-xl text-[var(--crm-text)] shadow-[0_24px_64px_rgba(0,0,0,0.28)]'
+          isPositioned
+            ? 'fixed w-[min(520px,calc(100vw-24px))] rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] text-[var(--crm-text)] shadow-[0_24px_64px_rgba(0,0,0,0.28)]'
+            : 'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(520px,calc(100vw-24px))] rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] text-[var(--crm-text)] shadow-[0_24px_64px_rgba(0,0,0,0.28)]'
         }
       >
-        {/* Pointer arrow toward active sidebar item */}
-        {useSpotlight && (
+        {isPositioned && (
           <div
             aria-hidden="true"
-            className="absolute -left-[7px] w-3.5 h-3.5 rotate-45 border-l border-b border-[var(--crm-border-strong)] bg-[var(--crm-surface)]"
-            style={{ top: arrowTop }}
+            className={`absolute w-3.5 h-3.5 rotate-45 border-[var(--crm-border-strong)] bg-[var(--crm-surface)] ${arrowClasses}`}
+            style={arrowStyle}
           />
         )}
 
         <div className="p-5 sm:p-6 space-y-4">
-          {/* Top header bar with step badge & close button */}
+          {/* Minimal header row: step icon, step counter badge, close button */}
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
               <span
-                className="w-7 h-7 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] flex items-center justify-center shrink-0"
+                className="w-7 h-7 rounded-full bg-[var(--crm-surface-2)] flex items-center justify-center shrink-0"
                 style={{ color: step.accent }}
               >
-                <StepIcon className="w-3.5 h-3.5" />
+                <StepIcon className="w-4 h-4" />
               </span>
               <span className="inline-flex items-center rounded-full border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--crm-text-muted)] whitespace-nowrap tabular-nums">
                 Passo {stepIndex + 1} de {CRM_TOUR_STEPS.length}
@@ -415,61 +635,69 @@ export function CrmGuidedTour({
             </button>
           </div>
 
-          {/* Flowy AI Avatar + Speech Bubble */}
-          <div className="flex items-start gap-3.5">
+          {/* Loose floating Flowy mascot directly on card surface + fluid copy */}
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5">
             <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={isLast ? 'flowy-tour-done' : 'flowy-tour-active'}
-                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.86, y: 6 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.86, y: -6 }}
-                transition={{ duration: 0.25 }}
-                className="shrink-0 w-20 h-20 sm:w-28 sm:h-28 rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/70 flex items-center justify-center p-1.5 transition-all duration-300"
-              >
-                <img
-                  src={isLast ? '/images/flowy/flowy-success.png' : '/images/flowy/flowy-tour.png'}
-                  alt={isLast ? 'Flowy AI comemorando fim do tour' : 'Flowy AI guiando o tour'}
-                  width={112}
-                  height={112}
-                  className="w-full h-full object-contain select-none transition-all duration-300"
-                />
-              </motion.div>
+              <motion.img
+                key={step.id}
+                src={step.mascot}
+                alt={step.mascotAlt}
+                width={144}
+                height={144}
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.88, y: 6 }}
+                animate={
+                  reduceMotion
+                    ? { opacity: 1 }
+                    : { opacity: 1, scale: 1, y: [0, -5, 0] }
+                }
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.88, y: -6 }}
+                transition={
+                  reduceMotion
+                    ? { duration: 0.16 }
+                    : {
+                        opacity: { duration: 0.22 },
+                        scale: { duration: 0.22 },
+                        y: { duration: 3.2, repeat: Infinity, ease: 'easeInOut' },
+                      }
+                }
+                className="w-28 sm:w-36 h-auto object-contain shrink-0 select-none"
+              />
             </AnimatePresence>
 
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
-                key={step.id}
+                key={`${step.id}-copy`}
                 initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 10 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: -10 }}
                 transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="flex-1 min-w-0 space-y-2"
+                className="flex-1 min-w-0 space-y-3 text-center sm:text-left pt-1"
               >
-                <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--crm-accent)]">
-                  Flowy AI diz:
-                </span>
                 <h2
                   id="crm-tour-title"
-                  className="text-[16px] leading-[22px] font-semibold tracking-[-0.01em] text-[var(--crm-text)]"
+                  className="text-[19px] leading-[25px] font-semibold tracking-[-0.015em] text-[var(--crm-text)]"
                 >
-                  {isLast ? 'Tour concluído!' : step.title}
+                  {step.title}
                 </h2>
-                <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/80 px-3.5 py-2.5 text-[13px] leading-[19.5px] text-[var(--crm-text)] transition-all duration-300">
-                  {isLast
-                    ? 'Pronto! Você já conhece o básico. Se precisar de mim, basta clicar no Assistente Flowik!'
-                    : `👉 ${step.description}`}
-                </div>
-                {!isLast && step.tip && (
-                  <p className="text-[11.5px] leading-[17px] text-[var(--crm-text-muted)]">
+
+                <p className="text-[13.5px] leading-[21px] text-[var(--crm-text)]/90 flex items-start justify-center sm:justify-start gap-2">
+                  <StepIcon className="w-4 h-4 shrink-0 mt-1 opacity-85" />
+                  <span>{step.description}</span>
+                </p>
+
+                <p className="text-[12.5px] leading-[19px] text-[var(--crm-text-muted)] flex items-start justify-center sm:justify-start gap-2">
+                  <Lightbulb className="w-4 h-4 shrink-0 mt-0.5 text-[#F59E0B]" />
+                  <span>
+                    <strong className="font-medium text-[var(--crm-text)]">Dica:</strong>{' '}
                     {step.tip}
-                  </p>
-                )}
+                  </span>
+                </p>
               </motion.div>
             </AnimatePresence>
           </div>
 
-          {/* Animated progress dots */}
-          <div className="flex items-center gap-1.5 pt-0.5" aria-hidden="true">
+          {/* Progress indicator dots */}
+          <div className="flex items-center gap-1.5 pt-1" aria-hidden="true">
             {CRM_TOUR_STEPS.map((s, idx) => {
               const active = idx === stepIndex
               const passed = idx < stepIndex
@@ -479,14 +707,18 @@ export function CrmGuidedTour({
                   type="button"
                   onClick={() => setStepIndex(idx)}
                   animate={{
-                    width: active ? 24 : 8,
+                    width: active ? 22 : 7,
                     backgroundColor: active
-                      ? 'var(--crm-accent)'
+                      ? '#0066FF'
                       : passed
-                      ? 'var(--crm-success)'
+                      ? '#10B981'
                       : 'var(--crm-border-strong)',
                   }}
-                  transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }}
+                  transition={
+                    reduceMotion
+                      ? { duration: 0 }
+                      : { type: 'spring', stiffness: 420, damping: 32 }
+                  }
                   className="h-1.5 rounded-full cursor-pointer"
                   aria-label={`Ir para passo ${idx + 1}: ${s.routeLabel}`}
                 />
@@ -494,7 +726,7 @@ export function CrmGuidedTour({
             })}
           </div>
 
-          {/* Spacious, single-line footer actions */}
+          {/* Footer controls */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[var(--crm-border)]">
             <div className="flex items-center gap-3">
               {!isFirst && (

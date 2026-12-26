@@ -1171,20 +1171,22 @@ export function IntegracoesPage() {
 
   return (
     <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
-      <PageHeader
-        title="Integrações"
-        subtitle="Conecte e sincronize aplicativos externos com o Flowik CRM"
-        actions={
-          <FintechButton
-            variant="contrast"
-            onClick={() => openAppModal(CATALOG_APPS[0])}
-            disabled={!canManage}
-          >
-            <Plus className="w-4 h-4" />
-            <span>Nova integração</span>
-          </FintechButton>
-        }
-      />
+      <div data-tour-focus="integracoes-hub">
+        <PageHeader
+          title="Integrações"
+          subtitle="Conecte e sincronize aplicativos externos com o Flowik CRM"
+          actions={
+            <FintechButton
+              variant="contrast"
+              onClick={() => openAppModal(CATALOG_APPS[0])}
+              disabled={!canManage}
+            >
+              <Plus className="w-4 h-4" />
+              <span>Nova integração</span>
+            </FintechButton>
+          }
+        />
+      </div>
 
       {isTrial && (
         <div

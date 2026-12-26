@@ -425,18 +425,20 @@ export function EquipePage() {
         </div>
       )}
 
-      <UnderlineTabs<EquipeTab>
-        activeId={tab}
-        onChange={setTab}
-        tabs={[
-          { id: 'membros', label: 'Membros e Convites', count: members.length },
-          { id: 'equipes', label: 'Equipes', count: teams.length },
-          { id: 'distribuicao', label: 'Distribuição de Leads' },
-          ...(canManageWorkspace
-            ? [{ id: 'performance' as const, label: 'Performance & Gestor' }]
-            : []),
-        ]}
-      />
+      <div data-tour-focus="equipe-board">
+        <UnderlineTabs<EquipeTab>
+          activeId={tab}
+          onChange={setTab}
+          tabs={[
+            { id: 'membros', label: 'Membros e Convites', count: members.length },
+            { id: 'equipes', label: 'Equipes', count: teams.length },
+            { id: 'distribuicao', label: 'Distribuição de Leads' },
+            ...(canManageWorkspace
+              ? [{ id: 'performance' as const, label: 'Performance & Gestor' }]
+              : []),
+          ]}
+        />
+      </div>
 
       {error ? (
         <ErrorStateCard description={error} onRetry={() => void loadAll()} />
