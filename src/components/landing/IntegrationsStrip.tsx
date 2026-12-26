@@ -142,23 +142,21 @@ function LogoWebhooks() {
 const TOP_ROW_LOGOS = [
   { name: "WhatsApp", Logo: LogoWhatsApp },
   { name: "Instagram", Logo: LogoInstagram },
-  { name: "Twilio", Logo: LogoTwilio },
-  { name: "Vapi AI", Logo: LogoVapi },
-  { name: "OpenAI", Logo: LogoOpenAI },
+  { name: "Meta Ads", Logo: LogoMeta },
+  { name: "Google Calendar", Logo: LogoCalendly },
+  { name: "Google Sheets", Logo: LogoGoogleCloud },
   { name: "Stripe", Logo: LogoStripe },
-  { name: "HubSpot", Logo: LogoHubSpot },
-  { name: "Google Cloud", Logo: LogoGoogleCloud },
+  { name: "OpenAI", Logo: LogoOpenAI },
 ];
 
 const BOTTOM_ROW_LOGOS = [
-  { name: "Meta", Logo: LogoMeta },
+  { name: "Meta Business", Logo: LogoMeta },
   { name: "n8n Flow", Logo: LogoN8n },
   { name: "Supabase", Logo: LogoSupabase },
   { name: "Resend", Logo: LogoResend },
-  { name: "Slack", Logo: LogoSlack },
-  { name: "Calendly", Logo: LogoCalendly },
-  { name: "Zapier", Logo: LogoZapier },
+  { name: "Telegram", Logo: LogoSlack },
   { name: "Webhooks", Logo: LogoWebhooks },
+  { name: "Google Business", Logo: LogoGoogleCloud },
 ];
 
 function MarqueeRow({

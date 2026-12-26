@@ -529,6 +529,20 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
         };
 
   const ease = [0.22, 1, 0.36, 1] as const;
+  const backdropSlides = [
+    { src: "/images/login-backdrop.png", alt: "Flowik CRM workspace atmosphere 1" },
+    { src: "/images/login-backdrop-2.png", alt: "Flowik CRM workspace atmosphere 2" },
+    { src: "/images/login-backdrop-3.png", alt: "Flowik CRM workspace atmosphere 3" },
+  ];
+  const [backdropIdx, setBackdropIdx] = useState(0);
+
+  useEffect(() => {
+    if (prefersReducedMotion) return;
+    const timer = window.setInterval(() => {
+      setBackdropIdx((prev) => (prev + 1) % backdropSlides.length);
+    }, 6500);
+    return () => window.clearInterval(timer);
+  }, [prefersReducedMotion, backdropSlides.length]);
 
   return (
     <div className="crm-theme min-h-screen w-full bg-[#08090D] text-[#F8F9FB] grid grid-cols-1 lg:grid-cols-12">
@@ -872,7 +886,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
         </footer>
       </div>
 
-      {/* Right Editorial Artwork Showcase using /images/login-backdrop.png */}
+      {/* Right Editorial Artwork Showcase — smooth 3-image realistic loop */}
       <aside className="hidden lg:block lg:col-span-7 p-3 lg:p-4 bg-[#08090D]">
         <motion.div
           initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 1.03 }}
@@ -880,11 +894,18 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
           transition={{ duration: 0.7, ease }}
           className="relative h-full min-h-[calc(100vh-2rem)] w-full rounded-[28px] overflow-hidden border border-white/10"
         >
-          <img
-            src="/images/login-backdrop.png"
-            alt="Flowik CRM"
-            className="absolute inset-0 h-full w-full object-cover object-center"
-          />
+          <AnimatePresence mode="sync" initial={false}>
+            <motion.img
+              key={backdropSlides[backdropIdx].src}
+              src={backdropSlides[backdropIdx].src}
+              alt={backdropSlides[backdropIdx].alt}
+              initial={{ opacity: 0, scale: 1.04 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 1.1, ease }}
+              className="absolute inset-0 h-full w-full object-cover object-center"
+            />
+          </AnimatePresence>
           <div className="absolute inset-0 bg-gradient-to-t from-[#08090D]/90 via-[#08090D]/20 to-[#08090D]/35" />
 
           <div className="relative z-10 h-full flex flex-col justify-between p-10">
@@ -893,13 +914,31 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
               <span>{backdropCopy.badge}</span>
             </div>
 
-            <div className="max-w-xl space-y-3">
-              <h2 className="text-[34px] leading-[40px] font-semibold tracking-[-0.025em] text-white">
-                {backdropCopy.headline}
-              </h2>
-              <p className="text-[15px] leading-[22px] text-white/80">
-                {backdropCopy.sub}
-              </p>
+            <div className="flex items-end justify-between gap-6">
+              <div className="max-w-xl space-y-3">
+                <h2 className="text-[34px] leading-[40px] font-semibold tracking-[-0.025em] text-white">
+                  {backdropCopy.headline}
+                </h2>
+                <p className="text-[15px] leading-[22px] text-white/80">
+                  {backdropCopy.sub}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-1.5 pb-1 shrink-0" aria-label="Galeria">
+                {backdropSlides.map((slide, idx) => (
+                  <button
+                    key={slide.src}
+                    type="button"
+                    onClick={() => setBackdropIdx(idx)}
+                    aria-label={`Imagem ${idx + 1}`}
+                    className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                      idx === backdropIdx
+                        ? "w-6 bg-white"
+                        : "w-1.5 bg-white/40 hover:bg-white/70"
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
           </div>
         </motion.div>

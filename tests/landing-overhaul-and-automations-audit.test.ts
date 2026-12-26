@@ -117,6 +117,44 @@ describe("Landing, Pricing, AI CRM & Features Overhaul", () => {
     expect(layout).toContain("ChevronDown");
   });
 
+  it("includes Meta Business Partner badge in Navbar, ChannelsShowcaseSection on Home, Customized pricing WhatsApp CTA, 3-image login loop, and unified trial CTA", () => {
+    const navbar = read("src/components/landing/Navbar.tsx");
+    expect(navbar).toContain("Meta Business Partner");
+    expect(navbar).toContain("max-w-6xl");
+
+    const homePage = read("src/app/page.tsx");
+    const channels = read("src/components/landing/ChannelsShowcaseSection.tsx");
+    expect(homePage).toContain("ChannelsShowcaseSection");
+    expect(channels).toContain("Conecte todos os canais que seus clientes já usam.");
+    expect(channels).toContain("WhatsApp");
+    expect(channels).toContain("Instagram");
+    expect(channels).toContain("Facebook");
+    expect(channels).not.toContain("—");
+
+    const pricing = read("src/components/landing/PricingSection.tsx");
+    expect(pricing).toContain("Customized pricing");
+    expect(pricing).toContain("https://wa.me/554198850821?text=");
+
+    const ai = read("src/components/landing/AiCrmPageView.tsx");
+    expect(ai).not.toContain("Veja a qualificação de leads funcionando na prática");
+
+    for (const rel of [
+      "src/components/landing/HeroSection.tsx",
+      "src/components/landing/PricingSection.tsx",
+      "src/components/landing/FeaturesPageView.tsx",
+      "src/components/landing/AiCrmPageView.tsx",
+    ]) {
+      expect(read(rel), `${rel} should use unified CTA`).not.toContain("Testar 3 dias grátis");
+    }
+
+    const authCard = read("src/components/auth/AuthCard.tsx");
+    expect(authCard).toContain("/images/login-backdrop.png");
+    expect(authCard).toContain("/images/login-backdrop-2.png");
+    expect(authCard).toContain("/images/login-backdrop-3.png");
+    expect(fs.existsSync(path.resolve("public/images/login-backdrop-2.png"))).toBe(true);
+    expect(fs.existsSync(path.resolve("public/images/login-backdrop-3.png"))).toBe(true);
+  });
+
   it("AiCrmPageView showcases Flowy mascot, lead cooling speed data, Framer Motion, and strictly avoids conversion terminology", () => {
     const ai = read("src/components/landing/AiCrmPageView.tsx");
     expect(ai).toContain("framer-motion");

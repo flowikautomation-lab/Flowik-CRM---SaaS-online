@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import { headers } from "next/headers";
 import { Navbar } from "@/components/landing/Navbar";
 import { HeroSection } from "@/components/landing/HeroSection";
+import { ChannelsShowcaseSection } from "@/components/landing/ChannelsShowcaseSection";
 import { IntegrationsStrip } from "@/components/landing/IntegrationsStrip";
 
 const ChemiclyBentoSection = dynamic(() =>
@@ -51,6 +52,7 @@ export default async function HomePage() {
       <Navbar />
       <main>
         <HeroSection />
+        <ChannelsShowcaseSection />
         <IntegrationsStrip />
         <ChemiclyBentoSection />
         <MetricsSection />

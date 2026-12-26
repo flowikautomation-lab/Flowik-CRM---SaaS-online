@@ -48,9 +48,9 @@ export function Navbar() {
 
   return (
     <header className="fixed top-0 inset-x-0 z-50 px-3 sm:px-6 pt-3.5 sm:pt-4 pointer-events-none">
-      <div className="mx-auto max-w-5xl pointer-events-auto">
+      <div className="mx-auto max-w-6xl pointer-events-auto">
         <div
-          className={`flex items-center justify-between gap-2 sm:gap-4 h-14 px-3 sm:px-5 rounded-full border backdrop-blur-xl backdrop-saturate-150 transition-all duration-300 ${
+          className={`flex items-center justify-between gap-3 sm:gap-5 h-14 px-4 sm:px-6 rounded-full border backdrop-blur-xl backdrop-saturate-150 transition-all duration-300 ${
             scrolled
               ? "bg-[#09090F]/65 border-white/[0.16] shadow-[0_12px_40px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.12)]"
               : "bg-[#0B0B12]/45 border-white/[0.12] shadow-[0_8px_32px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.09)]"
@@ -58,6 +58,49 @@ export function Navbar() {
         >
           <div className="shrink-0 flex items-center whitespace-nowrap">
             <FlowikLogo href="/" size="sm" />
+            <span
+              className="hidden sm:block h-5 w-px bg-white/[0.15] mx-2.5 lg:mx-3"
+              aria-hidden="true"
+            />
+            <span
+              className="hidden sm:inline-flex items-center gap-1.5 select-none"
+              title="Meta Business Partner"
+              aria-label="Meta Business Partner"
+            >
+              <svg
+                viewBox="0 0 36 22"
+                fill="none"
+                className="w-6 h-4 shrink-0"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient id="metaLoopGradNav" x1="0%" y1="50%" x2="100%" y2="50%">
+                    <stop offset="0%" stopColor="#0081FB" />
+                    <stop offset="55%" stopColor="#0064E0" />
+                    <stop offset="100%" stopColor="#0081FB" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M4.2 15.6C4.2 11.4 6.9 5.2 11.2 5.2C14.1 5.2 16.2 7.8 18 11.2C19.8 14.6 21.9 17.2 24.8 17.2C29.1 17.2 31.8 11 31.8 6.8C31.8 4.9 30.6 3.8 29 3.8C26.4 3.8 24 6.4 21.8 10.6L20.1 13.8"
+                  stroke="url(#metaLoopGradNav)"
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M31.8 6.8C31.8 11 29.1 17.2 24.8 17.2C21.9 17.2 19.8 14.6 18 11.2C16.2 7.8 14.1 5.2 11.2 5.2C6.9 5.2 4.2 11.4 4.2 15.6C4.2 17.5 5.4 18.6 7 18.6C9.6 18.6 12 16 14.2 11.8L15.9 8.6"
+                  stroke="#0081FB"
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
+                  strokeOpacity="0.92"
+                />
+              </svg>
+              <span className="flex flex-col leading-none text-left">
+                <span className="text-[11px] font-semibold tracking-tight text-white">Meta</span>
+                <span className="text-[8px] font-medium tracking-[0.02em] text-zinc-300/90 mt-[1px]">
+                  Business Partner
+                </span>
+              </span>
+            </span>
           </div>
 
           <nav

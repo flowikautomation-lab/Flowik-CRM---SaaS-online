@@ -9,6 +9,7 @@ import {
   Check,
   CreditCard,
   Layers,
+  MessageCircle,
   Minus,
   Share2,
   ShieldCheck,
@@ -689,6 +690,90 @@ export function PricingSection({
             );
           })}
         </div>
+
+        {/* Customized Pricing Plan Card (Direct WhatsApp Contact) */}
+        <motion.div
+          initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 18 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.4 }}
+          className="mt-6 rounded-2xl border border-white/[0.12] bg-gradient-to-br from-[#0D0D14] via-[#0A0A10] to-[#0D1114] p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
+        >
+          <div className="space-y-3 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h3 className="text-lg sm:text-xl font-semibold text-white tracking-tight">
+                Customized pricing
+              </h3>
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-mono text-emerald-300">
+                <Sparkles className="w-2.5 h-2.5" />
+                {locale === "pt-BR"
+                  ? "100% sob medida"
+                  : locale === "es"
+                  ? "100% a medida"
+                  : "100% tailored"}
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+              {locale === "pt-BR"
+                ? "Precisa de mais números de WhatsApp, volume maior de leads, créditos de IA ou integrações exclusivas? Montamos um plano 100% personalizado de acordo com a necessidade da sua empresa."
+                : locale === "es"
+                ? "¿Necesitas más números de WhatsApp, mayor volumen de leads, créditos de IA o integraciones dedicadas? Diseñamos un plan 100% personalizado para tu empresa."
+                : "Need custom WhatsApp capacity, higher lead volume, dedicated AI credits, or tailored integrations? We build a 100% customized plan around your operation."}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs text-zinc-200">
+              {(locale === "pt-BR"
+                ? [
+                    "Limites personalizados de leads, usuários e créditos IA",
+                    "Quantidade sob medida de números WhatsApp e equipes",
+                    "Automações, fluxos e integrações exclusivas",
+                    "Onboarding dedicado, suporte prioritário e SLA próprio",
+                  ]
+                : locale === "es"
+                ? [
+                    "Límites a medida de leads, usuarios y créditos IA",
+                    "Cantidad personalizada de números WhatsApp y equipos",
+                    "Automatizaciones, flujos e integraciones dedicadas",
+                    "Onboarding exclusivo, soporte prioritario y SLA propio",
+                  ]
+                : [
+                    "Custom limits for leads, seats, and AI credits",
+                    "Tailored WhatsApp numbers and multi-team routing",
+                    "Dedicated automation flows and custom integrations",
+                    "Dedicated onboarding, priority support, and custom SLA",
+                  ]
+              ).map((item) => (
+                <div key={item} className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                  <span>{item}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="shrink-0 flex flex-col items-stretch sm:items-end gap-2">
+            <a
+              href={`https://wa.me/554198850821?text=${encodeURIComponent(
+                locale === "pt-BR"
+                  ? "Olá! Tenho interesse no plano Customized pricing (100% personalizado) do Flowik CRM. Gostaria de conversar sobre as necessidades da minha empresa."
+                  : locale === "es"
+                  ? "¡Hola! Me interesa el plan Customized pricing (100% personalizado) de Flowik CRM. Quisiera conversar sobre las necesidades de mi empresa."
+                  : "Hi! I'm interested in Flowik CRM's Customized pricing plan. I'd like to discuss a tailored setup for my company."
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-6 py-3 text-xs sm:text-sm font-semibold text-[#04120C] transition-colors shadow-[0_12px_30px_rgba(16,185,129,0.22)] whitespace-nowrap"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>
+                {locale === "pt-BR"
+                  ? "Fale conosco"
+                  : locale === "es"
+                  ? "Habla con nosotros"
+                  : "Talk to us"}
+              </span>
+            </a>
+          </div>
+        </motion.div>
 
         {/* Categorized Complete Comparison Table */}
         {showComparisonTable && (

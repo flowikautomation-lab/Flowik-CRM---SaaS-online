@@ -127,7 +127,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
     heroHighlight: "Atendimento rápido sem perder tempo.",
     heroSub:
       "Conheça o Flowy AI e os Agentes de IA do Flowik CRM. Eles respondem cada cliente em WhatsApp, Instagram, Facebook e E-mail 24h por dia, fazem a qualificação de leads com precisão e entregam compradores prontos para sua equipe vender mais.",
-    primaryCta: "Testar 3 dias grátis",
+    primaryCta: "Começar com 3 dias grátis",
     secondaryCta: "Ver em quanto tempo um lead esfria",
     trustPoints: [
       "Resposta em menos de 5 segundos",
@@ -237,7 +237,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
         desc: "Garante atendimento de qualidade sem atrasos para sua equipe focar apenas em fechar negócios.",
       },
     ],
-    scenariosTitle: "Veja a qualificação de leads funcionando na prática",
+    scenariosTitle: "",
     scenariosSub:
       "Sem menus robóticos. A IA entende áudio, texto, imagem e comentário, e conduz o cliente até o próximo passo.",
     buyerLabel: "Mensagem do cliente",
@@ -322,7 +322,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
     roiDealsLabel: "Vendas extras estimadas",
     roiHoursLabel: "Horas ganhas da equipe",
     roiDisclaimer: "Estimativa ilustrativa baseada na velocidade de primeiro atendimento 24/7.",
-    roiCta: "Testar 3 dias grátis",
+    roiCta: "Começar com 3 dias grátis",
     compareTitle: "Venda mais sem deixar seu time preso respondendo dúvidas repetidas",
     compareSub: "Compare uma rotina lenta com atendimento manual versus uma operação apoiada pelo Flowy AI.",
     beforeTitle: "Sem IA integrada ao CRM",
@@ -362,7 +362,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
         desc: "Acompanhe a qualificação de leads em tempo real e receba clientes prontos para fechar.",
       },
     ],
-    launchCtaPrimary: "Testar 3 dias grátis",
+    launchCtaPrimary: "Começar com 3 dias grátis",
     launchCtaSecondary: "Ver todos os planos",
   },
   en: {
@@ -371,7 +371,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
     heroHighlight: "Fast support without wasting time.",
     heroSub:
       "Meet Flowy AI and Flowik CRM's AI Agents. They reply across WhatsApp, Instagram, Facebook, and Email 24/7, handle lead qualification accurately, and hand sales-ready buyers directly to your team.",
-    primaryCta: "Start 3-day free trial",
+    primaryCta: "Start with 3 days free",
     secondaryCta: "See how fast leads cool down",
     trustPoints: [
       "Replies in under 5 seconds",
@@ -481,7 +481,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
         desc: "Delivers fast, high-quality care so your team spends time closing deals.",
       },
     ],
-    scenariosTitle: "See lead qualification in real life",
+    scenariosTitle: "",
     scenariosSub:
       "No rigid bot menus. AI understands voice notes, text, images, and comments, guiding every buyer smoothly.",
     buyerLabel: "Customer message",
@@ -562,7 +562,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
     roiDealsLabel: "Extra sales estimated",
     roiHoursLabel: "Team hours saved",
     roiDisclaimer: "Illustrative estimate based on instant 24/7 first response.",
-    roiCta: "Start 3-day free trial",
+    roiCta: "Start with 3 days free",
     compareTitle: "Sell more without trapping your team in repetitive chats",
     compareSub: "Compare slow manual triage against an operation powered by Flowy AI.",
     beforeTitle: "Without CRM-native AI",
@@ -590,7 +590,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
       { step: "02", title: "Teach your business", desc: "Add products, FAQs, objections, and your brand voice." },
       { step: "03", title: "Focus on selling", desc: "Watch live lead qualification and close ready buyers." },
     ],
-    launchCtaPrimary: "Start 3-day free trial",
+    launchCtaPrimary: "Start with 3 days free",
     launchCtaSecondary: "View all plans",
   },
   es: {
@@ -599,7 +599,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
     heroHighlight: "Atención rápida sin perder tiempo.",
     heroSub:
       "Conoce a Flowy AI y los Agentes de IA de Flowik CRM. Responden en WhatsApp, Instagram, Facebook y E-mail 24/7, realizan la calificación de leads con precisión y entregan clientes listos para vender.",
-    primaryCta: "Probar 3 días gratis",
+    primaryCta: "Empezar con 3 días gratis",
     secondaryCta: "Ver qué tan rápido se enfría un lead",
     trustPoints: [
       "Respuesta en menos de 5 segundos",
@@ -709,7 +709,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
         desc: "Garantiza atención de calidad sin demoras para enfocarte en cerrar.",
       },
     ],
-    scenariosTitle: "Mira la calificación de leads en la práctica",
+    scenariosTitle: "",
     scenariosSub: "Sin menús robóticos. La IA entiende audio, texto, imagen y comentarios.",
     buyerLabel: "Mensaje del cliente",
     aiStepsLabel: "Lo que resolvió la IA en segundos",
@@ -788,7 +788,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
     roiDealsLabel: "Ventas extra estimadas",
     roiHoursLabel: "Horas ahorradas",
     roiDisclaimer: "Estimación ilustrativa basada en atención rápida 24/7.",
-    roiCta: "Probar 3 días gratis",
+    roiCta: "Empezar con 3 días gratis",
     compareTitle: "Vende más sin atrapar a tu equipo en preguntas repetitivas",
     compareSub: "Compara la gestión manual lenta frente a Flowy AI integrado en el CRM.",
     beforeTitle: "Sin IA en el CRM",
@@ -816,7 +816,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
       { step: "02", title: "Enseña tu negocio", desc: "Carga productos, FAQ, objeciones y tu tono de voz." },
       { step: "03", title: "Enfócate en vender", desc: "Sigue la calificación de leads en vivo y cierra más ventas." },
     ],
-    launchCtaPrimary: "Probar 3 días gratis",
+    launchCtaPrimary: "Empezar con 3 días gratis",
     launchCtaSecondary: "Ver todos los planes",
   },
 };
@@ -836,7 +836,6 @@ export function AiCrmPageView() {
   const [avgTicket, setAvgTicket] = useState(defaultTicket);
   const [speedId, setSpeedId] = useState<SpeedOption["id"]>("2h");
   const [activeMascotTab, setActiveMascotTab] = useState<"assistant" | "agents">("assistant");
-  const [activeScenarioId, setActiveScenarioId] = useState<string>(copy.scenarios[0].id);
 
   const effectiveTicket = avgTicket < minTicket || avgTicket > maxTicket ? defaultTicket : avgTicket;
   const selectedSpeed = copy.speedOptions.find((o) => o.id === speedId) ?? copy.speedOptions[1];
@@ -850,7 +849,6 @@ export function AiCrmPageView() {
 
   const currentMascot =
     copy.mascotTabs.find((t) => t.id === activeMascotTab) ?? copy.mascotTabs[0];
-  const scenario = copy.scenarios.find((s) => s.id === activeScenarioId) ?? copy.scenarios[0];
 
   const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -924,27 +922,27 @@ export function AiCrmPageView() {
             </div>
           </div>
 
-          {/* Right: Flowy AI Hero Showcase */}
-          <div className="lg:col-span-5 relative flex items-center justify-center min-h-[300px] sm:min-h-[360px]">
-            <div className="absolute w-64 h-64 rounded-full bg-[#8B5CF6]/20 blur-3xl pointer-events-none" />
+          {/* Right: Flowy AI Hero Showcase with generous clearance for floating badges */}
+          <div className="lg:col-span-5 relative flex items-center justify-center min-h-[340px] sm:min-h-[390px] px-4 sm:px-10">
+            <div className="absolute w-60 h-60 rounded-full bg-[#8B5CF6]/20 blur-3xl pointer-events-none" />
             <motion.img
               src="/images/flowy/flowy-welcome.png"
               alt="Flowy AI — Flowik CRM"
               animate={prefersReducedMotion ? undefined : { y: [0, -8, 0] }}
               transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
-              className="relative z-10 w-56 sm:w-72 h-auto object-contain drop-shadow-[0_24px_50px_rgba(139,92,246,0.28)]"
+              className="relative z-10 w-44 sm:w-56 h-auto object-contain drop-shadow-[0_24px_50px_rgba(139,92,246,0.28)]"
             />
 
             <motion.div
               initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: -16 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.35, duration: 0.4 }}
-              className="hidden sm:flex items-center gap-2.5 absolute bottom-6 left-0 z-20 rounded-xl border border-emerald-400/30 bg-[#0D1112]/95 backdrop-blur-md px-3.5 py-2.5 shadow-2xl"
+              className="hidden sm:flex items-center gap-2.5 absolute bottom-2 -left-2 xl:-left-8 z-20 rounded-xl border border-emerald-400/30 bg-[#0D1112]/95 backdrop-blur-md px-3.5 py-2.5 shadow-2xl"
             >
               <Zap className="w-4 h-4 text-emerald-400 shrink-0" />
               <div>
-                <p className="text-[11px] font-semibold text-white">{copy.heroFloat1Title}</p>
-                <p className="text-[10px] font-mono text-zinc-400">{copy.heroFloat1Sub}</p>
+                <p className="text-[11px] font-semibold text-white whitespace-nowrap">{copy.heroFloat1Title}</p>
+                <p className="text-[10px] font-mono text-zinc-400 whitespace-nowrap">{copy.heroFloat1Sub}</p>
               </div>
             </motion.div>
 
@@ -952,12 +950,12 @@ export function AiCrmPageView() {
               initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: 16 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.45, duration: 0.4 }}
-              className="hidden sm:flex items-center gap-2.5 absolute top-8 right-0 z-20 rounded-xl border border-[#8B5CF6]/35 bg-[#100D18]/95 backdrop-blur-md px-3.5 py-2.5 shadow-2xl"
+              className="hidden sm:flex items-center gap-2.5 absolute top-2 -right-2 xl:-right-8 z-20 rounded-xl border border-[#8B5CF6]/35 bg-[#100D18]/95 backdrop-blur-md px-3.5 py-2.5 shadow-2xl"
             >
               <Mic className="w-4 h-4 text-[#C4B5FD] shrink-0" />
               <div>
-                <p className="text-[11px] font-semibold text-white">{copy.heroFloat2Title}</p>
-                <p className="text-[10px] font-mono text-zinc-400">{copy.heroFloat2Sub}</p>
+                <p className="text-[11px] font-semibold text-white whitespace-nowrap">{copy.heroFloat2Title}</p>
+                <p className="text-[10px] font-mono text-zinc-400 whitespace-nowrap">{copy.heroFloat2Sub}</p>
               </div>
             </motion.div>
           </div>
@@ -1152,107 +1150,7 @@ export function AiCrmPageView() {
         </div>
       </section>
 
-      {/* 4. Real Lead Qualification Scenarios */}
-      <section className="py-20 border-t border-white/[0.06]">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6">
-          <div className="text-center max-w-2xl mx-auto mb-10">
-            <h2 className="text-2xl sm:text-4xl font-semibold tracking-[-0.025em] text-white">
-              {copy.scenariosTitle}
-            </h2>
-            <p className="mt-3 text-xs sm:text-sm text-zinc-400 leading-relaxed">
-              {copy.scenariosSub}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap justify-center gap-2 mb-6">
-            {copy.scenarios.map((s) => {
-              const active = s.id === scenario.id;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setActiveScenarioId(s.id)}
-                  className={`rounded-lg px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
-                    active
-                      ? "bg-white text-[#09090B] font-semibold"
-                      : "border border-white/[0.10] bg-white/[0.03] text-zinc-300 hover:bg-white/[0.07]"
-                  }`}
-                >
-                  {s.tabLabel}
-                </button>
-              );
-            })}
-          </div>
-
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={scenario.id}
-              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
-              transition={{ duration: 0.28 }}
-              className="rounded-2xl border border-white/[0.09] bg-[#0B0B10] p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6"
-            >
-              <div className="lg:col-span-5 space-y-4">
-                <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400">
-                  <span className="inline-flex items-center gap-1.5 text-emerald-300">
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    {scenario.channel}
-                  </span>
-                  <span>{scenario.timeNote}</span>
-                </div>
-                <div className="rounded-xl border border-white/[0.08] bg-[#111118] p-4">
-                  <p className="text-[10px] font-mono uppercase text-zinc-500 mb-1.5">
-                    {copy.buyerLabel}
-                  </p>
-                  <p className="text-sm font-semibold text-white">{scenario.buyerName}</p>
-                  <p className="text-[11px] text-zinc-400 mb-3">{scenario.buyerRole}</p>
-                  <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
-                    {scenario.incomingText}
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-300">
-                  <Calendar className="w-3.5 h-3.5" />
-                  {scenario.outcomeBadge}
-                </span>
-              </div>
-
-              <div className="lg:col-span-7 space-y-4 flex flex-col justify-between">
-                <div>
-                  <p className="text-[11px] font-mono uppercase tracking-wider text-[#C4B5FD] mb-3">
-                    {copy.aiStepsLabel}
-                  </p>
-                  <div className="space-y-2.5">
-                    {scenario.aiSteps.map((st) => (
-                      <div
-                        key={st}
-                        className="flex items-start gap-2.5 rounded-lg border border-white/[0.07] bg-[#101017] px-3.5 py-2.5 text-xs sm:text-sm text-zinc-200"
-                      >
-                        <CheckCircle2 className="w-4 h-4 text-[#A78BFA] shrink-0 mt-0.5" />
-                        <span>{st}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-[#8B5CF6]/25 bg-[#8B5CF6]/[0.07] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <p className="text-[10px] font-mono uppercase text-[#C4B5FD] mb-1">
-                      {copy.closerLabel}
-                    </p>
-                    <p className="text-xs text-zinc-200 leading-relaxed">{scenario.closerSummary}</p>
-                  </div>
-                  <span className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[10px] font-mono text-emerald-300 shrink-0">
-                    {scenario.savedTime}
-                  </span>
-                </div>
-              </div>
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      </section>
-
-      {/* 5. Interactive Sales Impact Simulator */}
+      {/* 4. Interactive Sales Impact Simulator */}
       <section id="roi-simulator" className="py-20 border-t border-white/[0.06]">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <div className="text-center max-w-2xl mx-auto mb-12">

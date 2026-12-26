@@ -45,8 +45,8 @@ export function FeaturesPageView() {
           eyebrow: "FUNCIONALIDADES REAIS DO FLOWIK CRM",
           heroTitle: "Tudo para atender rápido, qualificar leads e escalar vendas com IA",
           heroSub:
-            "Conheça cada módulo que já roda dentro do Flowik CRM — sem promessas genéricas, com métricas claras e automação real em WhatsApp, Instagram, Facebook e E-mail.",
-          heroPrimaryCta: "Testar 3 dias grátis",
+            "Conheça cada módulo que já roda dentro do Flowik CRM, sem promessas genéricas, com métricas claras e automação real em WhatsApp, Instagram, Facebook e E-mail.",
+          heroPrimaryCta: "Começar com 3 dias grátis",
           heroSecondaryCta: "Ver planos e limites",
           pillars: [
             { icon: Zap, title: "< 5 segundos", desc: "Tempo médio de resposta e qualificação de leads 24h." },
@@ -141,8 +141,8 @@ export function FeaturesPageView() {
           eyebrow: "FUNCIONALIDADES REALES DE FLOWIK CRM",
           heroTitle: "Todo para atender rápido, calificar leads y escalar ventas con IA",
           heroSub:
-            "Descubre cada módulo que ya opera en Flowik CRM — con métricas claras y automatización real en WhatsApp, Instagram, Facebook y E-mail.",
-          heroPrimaryCta: "Probar 3 días gratis",
+            "Descubre cada módulo que ya opera en Flowik CRM, con métricas claras y automatización real en WhatsApp, Instagram, Facebook y E-mail.",
+          heroPrimaryCta: "Empezar con 3 días gratis",
           heroSecondaryCta: "Ver planes y límites",
           pillars: [
             { icon: Zap, title: "< 5 segundos", desc: "Tiempo medio de respuesta y calificación 24/7." },
@@ -236,8 +236,8 @@ export function FeaturesPageView() {
           eyebrow: "REAL FLOWIK CRM CAPABILITIES",
           heroTitle: "Everything to reply fast, qualify leads, and scale sales with AI",
           heroSub:
-            "Explore every real module running inside Flowik CRM — with measurable outcomes across WhatsApp, Instagram, Facebook, and Email.",
-          heroPrimaryCta: "Start 3-day free trial",
+            "Explore every real module running inside Flowik CRM, with measurable outcomes across WhatsApp, Instagram, Facebook, and Email.",
+          heroPrimaryCta: "Start with 3 days free",
           heroSecondaryCta: "View plans & limits",
           pillars: [
             { icon: Zap, title: "< 5 seconds", desc: "Average reply and lead qualification time 24/7." },
