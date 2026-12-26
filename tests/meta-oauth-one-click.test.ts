@@ -2,14 +2,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  META_ADS_SCOPES,
   META_FACEBOOK_ONLY_SCOPES,
   META_OAUTH_SCOPES,
   buildMetaAuthUrl,
+  parseMetaAdAccountsResponse,
   parseMetaPagesResponse,
+  selectPrimaryMetaAdAccount,
   selectPrimaryMetaPage,
   signMetaOAuthState,
   verifyMetaOAuthState,
 } from "@/lib/integrations/meta-oauth";
+import { CHANNEL_KEYS } from "@/lib/integrations/channels";
+import { evaluateIntegrationAccess } from "@config/access";
 import {
   INSTAGRAM_OAUTH_SCOPES,
   buildInstagramAuthUrl,
@@ -270,5 +275,52 @@ describe("Meta & Standalone Instagram 1-click OAuth + live_comments", () => {
     expect(integracoesPage).toContain("Conectar Instagram");
     expect(integracoesPage).toContain("Conectar Facebook");
     expect(integracoesPage).toContain("flowik:integrations-changed");
+  });
+
+  it("builds Meta Ads 1-click OAuth URL without forcing social config_id and parses ad accounts", () => {
+    process.env.META_OAUTH_CONFIG_ID = "987654321";
+
+    const adsUrl = new URL(
+      buildMetaAuthUrl("https://flowik.online", "ads.state", "meta_ads")!
+    );
+    expect(adsUrl.searchParams.get("config_id")).toBeNull();
+    expect(adsUrl.searchParams.get("scope")?.split(",")).toEqual([
+      ...META_ADS_SCOPES,
+    ]);
+
+    const accounts = parseMetaAdAccountsResponse({
+      data: [
+        { id: "111222", name: "Conta Pausada", currency: "brl", account_status: 2 },
+        { id: "act_333444", account_id: "333444", name: "Conta Principal", currency: "BRL", account_status: 1 },
+      ],
+    });
+    expect(accounts).toHaveLength(2);
+    expect(accounts[0].id).toBe("act_111222");
+    expect(selectPrimaryMetaAdAccount(accounts)?.id).toBe("act_333444");
+
+    expect(CHANNEL_KEYS).toContain("meta_ads");
+    expect(
+      evaluateIntegrationAccess({
+        planSlug: "start",
+        role: "owner",
+        channel: "meta_ads",
+        isMutation: true,
+        isTrial: true,
+      }).allowed
+    ).toBe(true);
+
+    const root = process.cwd();
+    const metaAdsRoute = fs.readFileSync(
+      path.join(root, "src/app/api/integrations/meta-ads/route.ts"),
+      "utf8"
+    );
+    const ofertasPage = fs.readFileSync(
+      path.join(root, "CRM - FLOWIK Automation/frontend/src/pages/OfertasPage.tsx"),
+      "utf8"
+    );
+    expect(metaAdsRoute).toContain("campaignNamesById");
+    expect(metaAdsRoute).toContain("spendByAdId");
+    expect(ofertasPage).toContain("Conectar Meta Ads");
+    expect(ofertasPage).toContain("/api/integrations/meta-ads");
   });
 });

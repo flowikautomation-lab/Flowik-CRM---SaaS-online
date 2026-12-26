@@ -8,8 +8,10 @@ import {
 } from "@/lib/integrations/channels";
 import {
   exchangeMetaCodeForUserToken,
+  fetchMetaAdAccounts,
   fetchMetaPagesAndInstagram,
   getMetaAppConfig,
+  selectPrimaryMetaAdAccount,
   selectPrimaryMetaPage,
   subscribeMetaPageWebhooks,
   verifyMetaOAuthState,
@@ -17,9 +19,9 @@ import {
 
 /**
  * GET /api/integrations/meta/callback
- * Exchanges the Meta OAuth code for a long-lived user token, fetches managed Facebook
- * Pages + linked Instagram Business Accounts, saves encrypted tokens in
- * `channel_integrations` for both channels, and auto-subscribes page webhooks.
+ * Handles Meta OAuth callbacks for:
+ *  - meta_ads: connects Meta Ad Account for real-time insights on /crm/ofertas
+ *  - meta_social / facebook_messenger / instagram_direct: connects Page + IG Direct + webhooks
  */
 export async function GET(req: NextRequest) {
   const origin = req.nextUrl.origin;
@@ -27,35 +29,108 @@ export async function GET(req: NextRequest) {
   const rawState = req.nextUrl.searchParams.get("state");
   const oauthError = req.nextUrl.searchParams.get("error");
 
-  if (oauthError) {
-    return NextResponse.redirect(`${origin}/crm/integracoes?meta_oauth=cancelled`);
-  }
-  if (!code || !rawState) {
-    return NextResponse.redirect(`${origin}/crm/integracoes?meta_oauth=invalid_state`);
-  }
+  const state = rawState ? verifyMetaOAuthState(rawState) : null;
+  const returnTo = state?.returnTo === "/crm/ofertas" ? "/crm/ofertas" : "/crm/integracoes";
+  const paramKey = state?.app === "meta_ads" ? "meta_ads" : "meta_oauth";
 
-  const state = verifyMetaOAuthState(rawState);
-  if (!state) {
-    return NextResponse.redirect(`${origin}/crm/integracoes?meta_oauth=invalid_state`);
+  if (oauthError) {
+    return NextResponse.redirect(`${origin}${returnTo}?${paramKey}=cancelled`);
+  }
+  if (!code || !rawState || !state) {
+    return NextResponse.redirect(`${origin}${returnTo}?${paramKey}=invalid_state`);
   }
 
   const metaConfig = getMetaAppConfig();
   if (!metaConfig) {
-    return NextResponse.redirect(`${origin}/crm/integracoes?meta_oauth=not_configured`);
+    return NextResponse.redirect(`${origin}${returnTo}?${paramKey}=not_configured`);
   }
 
   const admin = createSupabaseAdminClient();
   if (!admin) {
-    return NextResponse.redirect(`${origin}/crm/integracoes?meta_oauth=error`);
+    return NextResponse.redirect(`${origin}${returnTo}?${paramKey}=error`);
   }
 
   try {
     const userToken = await exchangeMetaCodeForUserToken(code, origin);
+    const nowIso = new Date().toISOString();
+
+    if (state.app === "meta_ads") {
+      const accounts = await fetchMetaAdAccounts(userToken.accessToken);
+      const selected = selectPrimaryMetaAdAccount(accounts);
+      if (!selected) {
+        return NextResponse.redirect(`${origin}${returnTo}?${paramKey}=no_ad_accounts`);
+      }
+
+      const { data: existingAds } = await admin
+        .from("channel_integrations")
+        .select("id, webhook_token, public_config")
+        .eq("organization_id", state.organizationId)
+        .eq("channel", "meta_ads")
+        .maybeSingle();
+
+      const webhookToken =
+        existingAds?.webhook_token || crypto.randomBytes(24).toString("base64url");
+      const adsSecrets: Record<string, string> = {
+        accessToken: userToken.accessToken,
+        appSecret: metaConfig.appSecret,
+      };
+      const adsPublicConfig: Record<string, unknown> = {
+        ...((existingAds?.public_config as Record<string, unknown> | undefined) || {}),
+        authMethod: "oauth",
+        adAccountId: selected.id,
+        accountId: selected.accountId,
+        adAccountName: selected.name,
+        currency: selected.currency,
+        timezoneName: selected.timezoneName,
+        connectedAccountName: selected.name,
+        adAccounts: accounts.map((a) => ({
+          id: a.id,
+          accountId: a.accountId,
+          name: a.name,
+          currency: a.currency,
+          accountStatus: a.accountStatus,
+        })),
+      };
+
+      const { error: adsErr } = await admin.from("channel_integrations").upsert(
+        {
+          organization_id: state.organizationId,
+          tenant_id: state.tenantId,
+          channel: "meta_ads",
+          display_name: CHANNEL_CATALOG.meta_ads.label,
+          status: "connected",
+          public_config: adsPublicConfig,
+          secrets_encrypted: encryptChannelSecrets(
+            state.organizationId,
+            "meta_ads",
+            adsSecrets
+          ),
+          secrets_masked: buildMaskedSecrets(adsSecrets),
+          webhook_token: webhookToken,
+          sync_enabled: true,
+          last_tested_at: nowIso,
+          last_error: null,
+          updated_by: state.userId,
+          updated_at: nowIso,
+          ...(existingAds ? {} : { created_by: state.userId }),
+        },
+        { onConflict: "organization_id,channel" }
+      );
+
+      if (adsErr) {
+        return NextResponse.redirect(
+          `${origin}${returnTo}?${paramKey}=error&reason=db_save_failed`
+        );
+      }
+
+      return NextResponse.redirect(`${origin}${returnTo}?${paramKey}=connected`);
+    }
+
     const pages = await fetchMetaPagesAndInstagram(userToken.accessToken);
     const selected = selectPrimaryMetaPage(pages);
 
     if (!selected) {
-      return NextResponse.redirect(`${origin}/crm/integracoes?meta_oauth=no_pages`);
+      return NextResponse.redirect(`${origin}${returnTo}?${paramKey}=no_pages`);
     }
 
     const webhookSubscribed = await subscribeMetaPageWebhooks(
@@ -63,7 +138,6 @@ export async function GET(req: NextRequest) {
       selected.pageAccessToken
     );
 
-    const nowIso = new Date().toISOString();
     const availablePages = pages.map((p) => ({
       pageId: p.pageId,
       pageName: p.pageName,
@@ -123,7 +197,7 @@ export async function GET(req: NextRequest) {
 
     if (fbErr) {
       return NextResponse.redirect(
-        `${origin}/crm/integracoes?meta_oauth=error&reason=db_save_failed`
+        `${origin}${returnTo}?${paramKey}=error&reason=db_save_failed`
       );
     }
 
@@ -179,9 +253,9 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.redirect(
-      `${origin}/crm/integracoes?meta_oauth=connected&fb=1&ig=${igConnected ? "1" : "0"}`
+      `${origin}${returnTo}?${paramKey}=connected&fb=1&ig=${igConnected ? "1" : "0"}`
     );
   } catch {
-    return NextResponse.redirect(`${origin}/crm/integracoes?meta_oauth=error`);
+    return NextResponse.redirect(`${origin}${returnTo}?${paramKey}=error`);
   }
 }

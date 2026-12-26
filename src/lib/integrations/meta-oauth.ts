@@ -1,15 +1,28 @@
 import crypto from "crypto";
 import { readServerEnv, resolvePublicAppOrigin } from "@/lib/env";
 
-export type MetaOAuthApp = "meta_social" | "instagram_direct" | "facebook_messenger";
+export type MetaOAuthApp =
+  | "meta_social"
+  | "instagram_direct"
+  | "facebook_messenger"
+  | "meta_ads";
 
 export interface MetaOAuthState {
   organizationId: string;
   tenantId: string | null;
   userId: string;
   app: MetaOAuthApp;
-  returnTo?: "/crm/integracoes";
+  returnTo?: "/crm/integracoes" | "/crm/ofertas";
   ts: number;
+}
+
+export interface MetaAdAccount {
+  id: string;
+  accountId: string;
+  name: string;
+  currency: string;
+  accountStatus: number;
+  timezoneName: string | null;
 }
 
 export interface MetaManagedPage {
@@ -37,6 +50,11 @@ export const META_FACEBOOK_ONLY_SCOPES = [
   "pages_read_engagement",
   "pages_manage_metadata",
   "pages_messaging",
+] as const;
+
+export const META_ADS_SCOPES = [
+  "ads_read",
+  "business_management",
 ] as const;
 
 export const META_OAUTH_SCOPES = [
@@ -138,7 +156,8 @@ export function verifyMetaOAuthState(rawState: string): MetaOAuthState | null {
       typeof parsed.userId !== "string" ||
       (parsed.app !== "meta_social" &&
         parsed.app !== "instagram_direct" &&
-        parsed.app !== "facebook_messenger") ||
+        parsed.app !== "facebook_messenger" &&
+        parsed.app !== "meta_ads") ||
       typeof parsed.ts !== "number"
     ) {
       return null;
@@ -171,6 +190,17 @@ export function buildMetaAuthUrl(
   url.searchParams.set("response_type", "code");
   url.searchParams.set("state", state);
   url.searchParams.set("auth_type", "rerequest");
+
+  if (app === "meta_ads") {
+    const adsConfigId = (readServerEnv("META_ADS_OAUTH_CONFIG_ID") || "").trim();
+    if (adsConfigId) {
+      url.searchParams.set("config_id", adsConfigId);
+      url.searchParams.set("override_default_response_type", "true");
+    } else {
+      url.searchParams.set("scope", META_ADS_SCOPES.join(","));
+    }
+    return url.toString();
+  }
 
   if (app === "facebook_messenger") {
     const fbOnlyConfigId = (readServerEnv("META_FB_OAUTH_CONFIG_ID") || "").trim();
@@ -346,4 +376,78 @@ export async function subscribeMetaPageWebhooks(
   } catch {
     return false;
   }
+}
+
+export function parseMetaAdAccountsResponse(raw: unknown): MetaAdAccount[] {
+  if (!raw || typeof raw !== "object") return [];
+  const data = (raw as { data?: unknown }).data;
+  if (!Array.isArray(data)) return [];
+
+  const accounts: MetaAdAccount[] = [];
+  for (const item of data) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const rawId = String(row.id || row.account_id || "").trim();
+    if (!rawId) continue;
+
+    const normalizedId = rawId.startsWith("act_") ? rawId : `act_${rawId}`;
+    const accountId =
+      typeof row.account_id === "string" && row.account_id.trim()
+        ? row.account_id.trim()
+        : normalizedId.replace(/^act_/, "");
+    const name =
+      typeof row.name === "string" && row.name.trim()
+        ? row.name.trim()
+        : `Conta ${accountId}`;
+    const currency =
+      typeof row.currency === "string" && row.currency.trim()
+        ? row.currency.trim().toUpperCase()
+        : "BRL";
+    const accountStatus = Number(row.account_status ?? 0) || 0;
+    const timezoneName =
+      typeof row.timezone_name === "string" && row.timezone_name.trim()
+        ? row.timezone_name.trim()
+        : null;
+
+    accounts.push({
+      id: normalizedId,
+      accountId,
+      name,
+      currency,
+      accountStatus,
+      timezoneName,
+    });
+  }
+
+  return accounts;
+}
+
+export async function fetchMetaAdAccounts(
+  userAccessToken: string
+): Promise<MetaAdAccount[]> {
+  const url =
+    "https://graph.facebook.com/v21.0/me/adaccounts?fields=id,account_id,name,currency,account_status,timezone_name&limit=50";
+
+  const res = await safeMetaFetch(url, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${userAccessToken}`,
+      Accept: "application/json",
+    },
+  });
+
+  if (!res.ok) {
+    throw new Error(`Meta /me/adaccounts failed (${res.status})`);
+  }
+
+  const json = (await res.json()) as unknown;
+  return parseMetaAdAccountsResponse(json);
+}
+
+export function selectPrimaryMetaAdAccount(
+  accounts: MetaAdAccount[]
+): MetaAdAccount | null {
+  if (!Array.isArray(accounts) || accounts.length === 0) return null;
+  const active = accounts.find((a) => a.accountStatus === 1);
+  return active ?? accounts[0] ?? null;
 }

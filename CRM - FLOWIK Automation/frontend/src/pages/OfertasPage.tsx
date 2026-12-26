@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   DndContext,
   PointerSensor,
@@ -21,6 +21,7 @@ import {
   Activity,
   ArrowRight,
   ArrowUpRight,
+  BarChart3,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -28,6 +29,8 @@ import {
   Code2,
   Copy,
   CreditCard,
+  DollarSign,
+  ExternalLink,
   Eye,
   FileText,
   Filter,
@@ -435,9 +438,54 @@ function SortableStageEditorCard({
   )
 }
 
+interface MetaAdAccountDTO {
+  id: string
+  accountId: string
+  name: string
+  currency: string
+  accountStatus: number
+}
+
+interface MetaAdsInsightsDTO {
+  connected: boolean
+  tokenExpired: boolean
+  error?: string
+  adAccounts: MetaAdAccountDTO[]
+  selectedAccount: MetaAdAccountDTO | null
+  summary: {
+    spend: number
+    impressions: number
+    clicks: number
+    ctr: number
+    cpc: number
+    cpm: number
+    reach: number
+  } | null
+  campaignNamesById: Record<string, string>
+  adsetNamesById: Record<string, string>
+  adNamesById: Record<string, string>
+  spendByCampaignId: Record<string, number>
+  spendByAdId: Record<string, number>
+  clicksByAdId: Record<string, number>
+}
+
+function formatMoney(value: number, currency = 'BRL'): string {
+  try {
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency: currency || 'BRL',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value)
+  } catch {
+    return `R$ ${value.toFixed(2)}`
+  }
+}
+
 export function OfertasPage() {
   const { currentTenant } = useTenant()
   const tenantId = currentTenant?.id
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const [offers, setOffers] = useState<OfferRow[]>([])
   const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null)
@@ -469,6 +517,9 @@ export function OfertasPage() {
   const [waConnected, setWaConnected] = useState(false)
   const [emailConnected, setEmailConnected] = useState(false)
   const [metaConnected, setMetaConnected] = useState(false)
+  const [metaAds, setMetaAds] = useState<MetaAdsInsightsDTO | null>(null)
+  const [loadingMetaAds, setLoadingMetaAds] = useState(false)
+  const [switchingAdAccount, setSwitchingAdAccount] = useState(false)
 
   const [offerModalOpen, setOfferModalOpen] = useState(false)
   const [editingOffer, setEditingOffer] = useState<OfferRow | null>(null)
@@ -580,6 +631,95 @@ export function OfertasPage() {
   useEffect(() => {
     void loadOffers()
   }, [loadOffers])
+
+  const loadMetaAdsInsights = useCallback(async () => {
+    if (!currentTenant?.organization_id) return
+    setLoadingMetaAds(true)
+    try {
+      const res = await fetch(`/api/integrations/meta-ads?period=${encodeURIComponent(period)}`, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: { 'x-organization-id': currentTenant.organization_id },
+      })
+      if (!res.ok) return
+      const data = (await res.json()) as MetaAdsInsightsDTO
+      setMetaAds(data)
+    } catch {
+      // Non-blocking insights load
+    } finally {
+      setLoadingMetaAds(false)
+    }
+  }, [currentTenant?.organization_id, period])
+
+  useEffect(() => {
+    void loadMetaAdsInsights()
+  }, [loadMetaAdsInsights])
+
+  useEffect(() => {
+    const state = searchParams.get('meta_ads')
+    if (!state) return
+    if (state === 'connected') {
+      toast.success('Meta Ads conectado com sucesso! Carregando métricas reais das campanhas.')
+      void loadMetaAdsInsights()
+    } else if (state === 'not_configured') {
+      toast.error('App Meta ainda não configurado no servidor (META_APP_ID / META_APP_SECRET).')
+    } else if (state === 'cancelled') {
+      toast.info('Conexão com Meta Ads cancelada.')
+    } else if (state === 'no_ad_accounts') {
+      toast.error('Nenhuma conta de anúncios encontrada no perfil Meta autorizado.')
+    } else if (state === 'forbidden') {
+      toast.error('Somente Owner e Admin podem conectar o Meta Ads.')
+    } else if (state === 'trial_expired') {
+      toast.error('Seu período de teste expirou. Assine um plano para conectar o Meta Ads.')
+    } else if (state === 'invalid_state') {
+      toast.error('Sessão de autorização expirada. Tente novamente.')
+    } else {
+      toast.error('Não foi possível conectar o Meta Ads.')
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('meta_ads')
+    next.delete('app')
+    next.delete('reason')
+    setSearchParams(next, { replace: true })
+  }, [loadMetaAdsInsights, searchParams, setSearchParams])
+
+  const startMetaAdsOAuth = () => {
+    const params = new URLSearchParams({
+      app: 'meta_ads',
+      return_to: '/crm/ofertas',
+      tenant_id: currentTenant?.id || '',
+    })
+    if (currentTenant?.organization_id) {
+      params.set('org_id', currentTenant.organization_id)
+    }
+    window.location.assign(`/api/integrations/meta/start?${params.toString()}`)
+  }
+
+  const handleSwitchAdAccount = async (adAccountId: string) => {
+    if (!currentTenant?.organization_id || !adAccountId) return
+    setSwitchingAdAccount(true)
+    try {
+      const res = await fetch('/api/integrations/meta-ads', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-organization-id': currentTenant.organization_id,
+        },
+        body: JSON.stringify({ adAccountId }),
+      })
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string }
+        throw new Error(err.error || 'Erro ao trocar conta de anúncios.')
+      }
+      toast.success('Conta de anúncios atualizada!')
+      await loadMetaAdsInsights()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao trocar conta.')
+    } finally {
+      setSwitchingAdAccount(false)
+    }
+  }
 
   useEffect(() => {
     if (!currentTenant?.organization_id) return
@@ -1265,6 +1405,16 @@ window.flowikIdentify({
                 {realtimeLive ? 'Tempo real ativo' : 'Reconectando'}
               </StatusBadge>
             )}
+            {metaAds?.connected && !metaAds.tokenExpired ? (
+              <StatusBadge tone="success" dot>
+                Meta Ads conectado
+              </StatusBadge>
+            ) : (
+              <FintechButton variant="secondary" size="md" onClick={startMetaAdsOAuth}>
+                <BarChart3 className="w-4 h-4 text-[#1877F2]" />
+                Conectar Meta Ads
+              </FintechButton>
+            )}
             <FintechButton variant="contrast" size="md" onClick={openCreateOfferModal}>
               <Plus className="w-4 h-4" />
               Nova Oferta
@@ -1353,6 +1503,20 @@ window.flowikIdentify({
                         <ArrowUpRight className="w-3 h-3" />
                       </span>
                     </Link>
+                    <button
+                      type="button"
+                      onClick={startMetaAdsOAuth}
+                      className="w-full flex items-center justify-between gap-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] px-3 py-2 text-[12px] hover:border-[var(--crm-border-strong)] transition-colors cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2 font-medium text-[var(--crm-text)]">
+                        <BarChart3 className="w-3.5 h-3.5 text-[#1877F2]" />
+                        Meta Ads (Gerenciador)
+                      </span>
+                      <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${metaAds?.connected && !metaAds.tokenExpired ? 'text-[var(--crm-success-text)]' : 'text-[var(--crm-accent)]'}`}>
+                        {metaAds?.connected && !metaAds.tokenExpired ? 'Conectado' : 'Conectar 1 clique'}
+                        <ArrowUpRight className="w-3 h-3" />
+                      </span>
+                    </button>
                     <Link
                       to="/integracoes"
                       className="flex items-center justify-between gap-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] px-3 py-2 text-[12px] hover:border-[var(--crm-border-strong)] transition-colors"
@@ -1525,6 +1689,141 @@ window.flowikIdentify({
 
               {activeTab === 'funil' && (
                 <div className="space-y-6">
+                  {/* Real-Time Meta Ads Live Strip */}
+                  {!metaAds?.connected ? (
+                    <FintechCard padding="p-4" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-lg bg-[#1877F2] text-white flex items-center justify-center shrink-0">
+                          <BarChart3 className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[14px] font-semibold text-[var(--crm-text)]">
+                            Conecte o Meta Ads em 1 clique
+                          </p>
+                          <p className="text-[12px] text-[var(--crm-text-muted)]">
+                            Traga investimento real, cliques, impressões, CTR, CPC, CPA e os nomes reais das suas campanhas e anúncios ao vivo.
+                          </p>
+                        </div>
+                      </div>
+                      <FintechButton
+                        variant="contrast"
+                        size="sm"
+                        onClick={startMetaAdsOAuth}
+                        className="shrink-0"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Conectar Meta Ads
+                      </FintechButton>
+                    </FintechCard>
+                  ) : metaAds.tokenExpired ? (
+                    <FintechCard padding="p-4" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-[rgba(255,189,76,0.4)] bg-[var(--crm-warning-soft)]">
+                      <div className="space-y-0.5">
+                        <p className="text-[13px] font-semibold text-[var(--crm-warning)]">
+                          Autorização do Meta Ads expirada
+                        </p>
+                        <p className="text-[12px] text-[var(--crm-text-muted)]">
+                          {metaAds.error || 'Reconecte sua conta de anúncios para continuar vendo métricas em tempo real.'}
+                        </p>
+                      </div>
+                      <FintechButton variant="contrast" size="sm" onClick={startMetaAdsOAuth} className="shrink-0">
+                        Reconectar Meta Ads
+                      </FintechButton>
+                    </FintechCard>
+                  ) : (
+                    <FintechCard padding="p-4" className="space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <span className="w-7 h-7 rounded-lg bg-[#1877F2] text-white flex items-center justify-center shrink-0">
+                            <BarChart3 className="w-3.5 h-3.5" />
+                          </span>
+                          <span className="text-[13px] font-semibold text-[var(--crm-text)]">
+                            Meta Ads ao vivo
+                          </span>
+                          {metaAds.adAccounts.length > 1 ? (
+                            <select
+                              disabled={switchingAdAccount}
+                              value={metaAds.selectedAccount?.id || ''}
+                              onChange={(e) => void handleSwitchAdAccount(e.target.value)}
+                              className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-2.5 py-1 text-[12px] text-[var(--crm-text)]"
+                            >
+                              {metaAds.adAccounts.map((acc) => (
+                                <option key={acc.id} value={acc.id}>
+                                  {acc.name} ({acc.currency})
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <StatusBadge tone="success" dot>
+                              {metaAds.selectedAccount?.name || metaAds.selectedAccount?.id}
+                            </StatusBadge>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <FintechButton
+                            variant="secondary"
+                            size="sm"
+                            loading={loadingMetaAds}
+                            onClick={() => void loadMetaAdsInsights()}
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            Sincronizar
+                          </FintechButton>
+                          <FintechButton variant="ghost" size="sm" onClick={startMetaAdsOAuth}>
+                            Reconectar
+                          </FintechButton>
+                        </div>
+                      </div>
+
+                      {metaAds.summary && (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                          <div className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-3">
+                            <p className="text-[11px] text-[var(--crm-text-subtle)]">Investimento</p>
+                            <p className="mt-1 text-[16px] font-semibold tabular-nums text-[var(--crm-text)]">
+                              {formatMoney(metaAds.summary.spend, metaAds.selectedAccount?.currency)}
+                            </p>
+                          </div>
+                          <div className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-3">
+                            <p className="text-[11px] text-[var(--crm-text-subtle)]">Cliques</p>
+                            <p className="mt-1 text-[16px] font-semibold tabular-nums text-[var(--crm-text)]">
+                              {metaAds.summary.clicks.toLocaleString('pt-BR')}
+                            </p>
+                          </div>
+                          <div className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-3">
+                            <p className="text-[11px] text-[var(--crm-text-subtle)]">Impressões</p>
+                            <p className="mt-1 text-[16px] font-semibold tabular-nums text-[var(--crm-text)]">
+                              {metaAds.summary.impressions.toLocaleString('pt-BR')}
+                            </p>
+                          </div>
+                          <div className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-3">
+                            <p className="text-[11px] text-[var(--crm-text-subtle)]">CTR</p>
+                            <p className="mt-1 text-[16px] font-semibold tabular-nums text-[var(--crm-text)]">
+                              {metaAds.summary.ctr.toFixed(2)}%
+                            </p>
+                          </div>
+                          <div className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-3">
+                            <p className="text-[11px] text-[var(--crm-text-subtle)]">CPC</p>
+                            <p className="mt-1 text-[16px] font-semibold tabular-nums text-[var(--crm-text)]">
+                              {formatMoney(metaAds.summary.cpc, metaAds.selectedAccount?.currency)}
+                            </p>
+                          </div>
+                          <div className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-3">
+                            <p className="text-[11px] text-[var(--crm-text-subtle)] inline-flex items-center gap-1">
+                              <DollarSign className="w-3 h-3" /> CPA do Funil
+                            </p>
+                            <p className="mt-1 text-[16px] font-semibold tabular-nums text-[var(--crm-success-text)]">
+                              {metrics.totalConversions > 0
+                                ? formatMoney(
+                                    metaAds.summary.spend / metrics.totalConversions,
+                                    metaAds.selectedAccount?.currency
+                                  )
+                                : '—'}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </FintechCard>
+                  )}
+
                   {/* KPI Summary */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <FintechCard>
@@ -1748,6 +2047,12 @@ window.flowikIdentify({
                                 <th className="py-2.5 px-3 font-medium">Conjunto / Termo</th>
                                 <th className="py-2.5 px-3 font-medium">Anúncio / Criativo</th>
                                 <th className="py-2.5 px-3 font-medium">Fonte</th>
+                                {metaAds?.connected && !metaAds.tokenExpired && (
+                                  <>
+                                    <th className="py-2.5 px-3 font-medium text-right">Investimento</th>
+                                    <th className="py-2.5 px-3 font-medium text-right">CPA</th>
+                                  </>
+                                )}
                                 <th className="py-2.5 px-3 font-medium text-right">Sessões</th>
                                 <th className="py-2.5 px-3 font-medium text-right">Conversões</th>
                                 <th className="py-2.5 pl-3 font-medium text-right">Taxa</th>
@@ -1756,6 +2061,13 @@ window.flowikIdentify({
                             <tbody>
                               {metrics.attribution.map((row) => {
                                 const selected = adFilterKey === row.key
+                                const resolvedCamp = metaAds?.campaignNamesById?.[row.campaign]
+                                const resolvedAdset = metaAds?.adsetNamesById?.[row.adset]
+                                const resolvedAd = metaAds?.adNamesById?.[row.ad]
+                                const rowSpend =
+                                  metaAds?.spendByAdId?.[row.ad] ??
+                                  metaAds?.spendByCampaignId?.[row.campaign] ??
+                                  null
                                 return (
                                   <tr
                                     key={row.key}
@@ -1769,17 +2081,43 @@ window.flowikIdentify({
                                     }`}
                                   >
                                     <td className="py-2.5 pr-4 font-medium text-[var(--crm-text)]">
-                                      {row.campaign}
+                                      <div>{resolvedCamp || row.campaign}</div>
+                                      {resolvedCamp && (
+                                        <div className="text-[11px] font-mono text-[var(--crm-text-subtle)]">{row.campaign}</div>
+                                      )}
                                     </td>
                                     <td className="py-2.5 px-3 text-[var(--crm-text-muted)]">
-                                      {row.adset}
+                                      <div>{resolvedAdset || row.adset}</div>
+                                      {resolvedAdset && (
+                                        <div className="text-[11px] font-mono text-[var(--crm-text-subtle)]">{row.adset}</div>
+                                      )}
                                     </td>
                                     <td className="py-2.5 px-3 text-[var(--crm-text-muted)]">
-                                      {row.ad}
+                                      <div>{resolvedAd || row.ad}</div>
+                                      {resolvedAd && (
+                                        <div className="text-[11px] font-mono text-[var(--crm-text-subtle)]">{row.ad}</div>
+                                      )}
                                     </td>
                                     <td className="py-2.5 px-3">
                                       <StatusBadge tone="neutral">{row.utmSource}</StatusBadge>
                                     </td>
+                                    {metaAds?.connected && !metaAds.tokenExpired && (
+                                      <>
+                                        <td className="py-2.5 px-3 text-right tabular-nums text-[var(--crm-text)]">
+                                          {rowSpend !== null
+                                            ? formatMoney(rowSpend, metaAds.selectedAccount?.currency)
+                                            : '—'}
+                                        </td>
+                                        <td className="py-2.5 px-3 text-right tabular-nums text-[var(--crm-text)]">
+                                          {rowSpend !== null && row.conversions > 0
+                                            ? formatMoney(
+                                                rowSpend / row.conversions,
+                                                metaAds.selectedAccount?.currency
+                                              )
+                                            : '—'}
+                                        </td>
+                                      </>
+                                    )}
                                     <td className="py-2.5 px-3 text-right tabular-nums text-[var(--crm-text)]">
                                       {row.sessions}
                                     </td>

@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/fintech'
 import {
   AlertCircle,
+  BarChart3,
   Bell,
   Calendar,
   Camera,
@@ -49,6 +50,7 @@ type ChannelKey =
   | 'whatsapp_meta'
   | 'instagram_direct'
   | 'facebook_messenger'
+  | 'meta_ads'
   | 'google_calendar'
   | 'google_sheets'
   | 'google_business'
@@ -70,6 +72,7 @@ type CatalogId =
   | 'telegram'
   | 'instagram_direct'
   | 'facebook_messenger'
+  | 'meta_ads'
   | 'olx'
   | 'webmotors'
 
@@ -118,6 +121,7 @@ const TRIAL_ALLOWED_APPS = new Set<CatalogId>([
   'google_sheets',
   'google_business',
   'custom_email',
+  'meta_ads',
   'webhooks',
 ])
 
@@ -258,6 +262,20 @@ const CATALOG_APPS: CatalogApp[] = [
     tileFg: '#FFFFFF',
     icon: MessagesSquare,
     scopes: 'pages_messaging',
+  },
+  {
+    id: 'meta_ads',
+    channels: ['meta_ads'],
+    name: 'Meta Ads',
+    description: 'Conecte sua conta de anúncios em 1 clique para rastrear investimento, cliques e CPA real na página Ofertas.',
+    category: 'automacao',
+    minimumPlan: 'start',
+    availability: 'active',
+    docsUrl: 'https://developers.facebook.com/docs/marketing-apis',
+    tileBg: '#1877F2',
+    tileFg: '#FFFFFF',
+    icon: BarChart3,
+    scopes: 'ads_read, business_management',
   },
   {
     id: 'olx',
@@ -456,6 +474,22 @@ const CHANNEL_FIELDS: Partial<Record<ChannelKey, FieldSpec[]>> = {
       label: 'App Secret (opcional)',
       placeholder: 'App Secret do Meta Developers',
       type: 'password',
+    },
+  ],
+  meta_ads: [
+    {
+      name: 'adAccountId',
+      label: 'Ad Account ID',
+      placeholder: 'act_123456789012345',
+      type: 'text',
+      required: true,
+    },
+    {
+      name: 'accessToken',
+      label: 'Access Token (ads_read)',
+      placeholder: 'EAAG...',
+      type: 'password',
+      required: true,
     },
   ],
 }
@@ -732,7 +766,7 @@ export function IntegracoesPage() {
   }, [loadIntegrations, searchParams, setSearchParams])
 
   const startMetaOneClickOAuth = (
-    app: 'meta_social' | 'instagram_direct' | 'facebook_messenger'
+    app: 'meta_social' | 'instagram_direct' | 'facebook_messenger' | 'meta_ads'
   ) => {
     const params = new URLSearchParams({
       app,
@@ -1665,6 +1699,42 @@ export function IntegracoesPage() {
               </div>
             )}
 
+            {selectedChannel === 'meta_ads' && (
+              <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 space-y-3">
+                <div className="space-y-1">
+                  <p className="text-[14px] font-semibold text-[var(--crm-text)]">
+                    Conectar Meta Ads em 1 clique
+                  </p>
+                  <p className="text-[12px] text-[var(--crm-text-muted)]">
+                    Autorize sua conta de anúncios para importar investimento real, cliques, impressões, CPA e nomes reais das campanhas diretamente na página Ofertas.
+                  </p>
+                </div>
+                {typeof activeChannelDto?.publicConfig?.connectedAccountName === 'string' &&
+                  activeChannelDto.publicConfig.connectedAccountName && (
+                    <div className="flex items-center gap-2 text-[12px] text-[var(--crm-success-text)]">
+                      <Check className="w-4 h-4 shrink-0" />
+                      <span>
+                        Conectado como <strong>{activeChannelDto.publicConfig.connectedAccountName}</strong>
+                      </span>
+                    </div>
+                  )}
+                <FintechButton
+                  type="button"
+                  variant="contrast"
+                  disabled={!canManage}
+                  onClick={() => startMetaOneClickOAuth('meta_ads')}
+                  className="w-full"
+                >
+                  <BarChart3 className="w-4 h-4" />
+                  <span>
+                    {activeChannelDto?.status === 'connected'
+                      ? 'Reconectar Meta Ads'
+                      : 'Continuar com Meta Ads'}
+                  </span>
+                </FintechButton>
+              </div>
+            )}
+
             {selectedChannel === 'google_calendar' || selectedChannel === 'google_sheets' ? (
               <details className="rounded-xl border border-[var(--crm-border)] px-4 py-3 space-y-3">
                 <summary className="text-[13px] font-medium text-[var(--crm-text-muted)] cursor-pointer select-none">
@@ -1698,7 +1768,7 @@ export function IntegracoesPage() {
                   ))}
                 </div>
               </details>
-            ) : selectedChannel === 'instagram_direct' || selectedChannel === 'facebook_messenger' ? (
+            ) : selectedChannel === 'instagram_direct' || selectedChannel === 'facebook_messenger' || selectedChannel === 'meta_ads' ? (
               <details className="rounded-xl border border-[var(--crm-border)] px-4 py-3 space-y-3">
                 <summary className="text-[13px] font-medium text-[var(--crm-text-muted)] cursor-pointer select-none">
                   Configuração avançada / tokens manuais (opcional)

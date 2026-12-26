@@ -8,6 +8,7 @@ export const CHANNEL_KEYS = [
   "whatsapp_meta",
   "instagram_direct",
   "facebook_messenger",
+  "meta_ads",
   "google_calendar",
   "google_sheets",
   "google_business",
@@ -28,6 +29,7 @@ export interface ChannelMeta {
     | "whatsapp"
     | "instagram"
     | "facebook"
+    | "meta_ads"
     | "google_calendar"
     | "google_sheets"
     | "google_business"
@@ -70,6 +72,13 @@ export const CHANNEL_CATALOG: Record<ChannelKey, ChannelMeta> = {
     label: "Facebook Messenger",
     providerLabel: "Meta Graph API",
     supportsMetaChallenge: true,
+  },
+  meta_ads: {
+    key: "meta_ads",
+    group: "meta_ads",
+    label: "Meta Ads",
+    providerLabel: "Meta Marketing API v21.0",
+    supportsMetaChallenge: false,
   },
   google_calendar: {
     key: "google_calendar",
@@ -141,6 +150,7 @@ export const CHANNEL_SECRET_FIELDS: Record<ChannelKey, readonly string[]> = {
   whatsapp_meta: ["accessToken", "appSecret"],
   instagram_direct: ["accessToken", "appSecret"],
   facebook_messenger: ["pageAccessToken", "appSecret"],
+  meta_ads: ["accessToken", "appSecret"],
   google_calendar: ["accessToken"],
   google_sheets: ["accessToken"],
   google_business: ["accessToken"],
@@ -188,6 +198,12 @@ export const instagramDirectSchema = z.object({
 export const facebookMessengerSchema = z.object({
   pageId: z.string().trim().min(5, "Informe o Page ID.").max(64),
   pageAccessToken: z.string().trim().min(10).max(2048).optional(),
+  appSecret: z.string().trim().min(8).max(512).optional(),
+});
+
+export const metaAdsSchema = z.object({
+  adAccountId: z.string().trim().min(3, "Informe o Ad Account ID (ex: act_123456).").max(64),
+  accessToken: z.string().trim().min(10).max(2048).optional(),
   appSecret: z.string().trim().min(8).max(512).optional(),
 });
 
@@ -291,6 +307,9 @@ export function parseChannelConfig(
       break;
     case "facebook_messenger":
       parsed = facebookMessengerSchema.parse(cleaned);
+      break;
+    case "meta_ads":
+      parsed = metaAdsSchema.parse(cleaned);
       break;
     case "google_calendar":
       parsed = googleCalendarSchema.parse(cleaned);
@@ -506,6 +525,27 @@ export async function testChannelConnectionLive(
           `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}?fields=id,name`
         );
         headers["Authorization"] = `Bearer ${pageAccessToken}`;
+        break;
+      }
+
+      case "meta_ads": {
+        const rawAdAccountId = (publicConfig.adAccountId || "").trim();
+        const accessToken = secrets.accessToken;
+        if (!rawAdAccountId || !accessToken) {
+          return {
+            ok: false,
+            status: "error",
+            error: "Credenciais Meta Ads incompletas (Ad Account ID e Access Token obrigatórios).",
+            testedAt,
+          };
+        }
+        const normalizedId = rawAdAccountId.startsWith("act_")
+          ? rawAdAccountId
+          : `act_${rawAdAccountId}`;
+        url = assertSafeExternalUrl(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(normalizedId)}?fields=id,account_id,name,currency,account_status`
+        );
+        headers["Authorization"] = `Bearer ${accessToken}`;
         break;
       }
 
@@ -795,6 +835,7 @@ export function normalizeInboundLeadPayload(
     case "google_sheets":
     case "google_business":
     case "custom_email":
+    case "meta_ads":
     case "notion":
       return null;
 

@@ -641,6 +641,7 @@ export type IntegrationAppKey =
   | "telegram"
   | "instagram_direct"
   | "facebook_messenger"
+  | "meta_ads"
   | "olx"
   | "webmotors";
 
@@ -657,6 +658,7 @@ export const INTEGRATION_PLAN_ACCESS: Record<IntegrationAppKey, IntegrationPlanR
   custom_email: { minimumPlan: "start", availability: "active" },
   whatsapp_waha: { minimumPlan: "start", availability: "active" },
   whatsapp_meta: { minimumPlan: "start", availability: "active" },
+  meta_ads: { minimumPlan: "start", availability: "active" },
 
   // Professional & Business plans
   notion: { minimumPlan: "professional", availability: "active" },
@@ -677,6 +679,7 @@ export const TRIAL_ALLOWED_INTEGRATIONS: ReadonlySet<IntegrationAppKey> = new Se
   "google_sheets",
   "google_business",
   "custom_email",
+  "meta_ads",
   "webhooks",
 ]);
 

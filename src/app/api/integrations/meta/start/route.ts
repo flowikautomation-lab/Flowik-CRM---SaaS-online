@@ -11,8 +11,8 @@ import {
 } from "@/lib/integrations/meta-oauth";
 
 /**
- * GET /api/integrations/meta/start?app=meta_social|instagram_direct|facebook_messenger&tenant_id=...&org_id=...
- * Starts the 1-click Meta OAuth flow to connect Facebook Messenger and linked Instagram Direct.
+ * GET /api/integrations/meta/start?app=meta_social|instagram_direct|facebook_messenger|meta_ads&return_to=...
+ * Starts the 1-click Meta OAuth flow for Messenger, Instagram, or Meta Ads.
  */
 export async function GET(req: NextRequest) {
   const rawApp = req.nextUrl.searchParams.get("app");
@@ -22,12 +22,18 @@ export async function GET(req: NextRequest) {
   } else if (
     rawApp === "meta_social" ||
     rawApp === "instagram_direct" ||
-    rawApp === "facebook_messenger"
+    rawApp === "facebook_messenger" ||
+    rawApp === "meta_ads"
   ) {
     app = rawApp;
   } else {
     return NextResponse.json({ error: "Aplicativo Meta inválido." }, { status: 400 });
   }
+
+  const returnToParam = req.nextUrl.searchParams.get("return_to");
+  const returnTo: "/crm/integracoes" | "/crm/ofertas" =
+    returnToParam === "/crm/ofertas" ? "/crm/ofertas" : "/crm/integracoes";
+  const paramKey = app === "meta_ads" ? "meta_ads" : "meta_oauth";
 
   const origin = req.nextUrl.origin;
 
@@ -40,19 +46,19 @@ export async function GET(req: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    return NextResponse.redirect(`${origin}/login?redirect=/crm/integracoes`);
+    return NextResponse.redirect(`${origin}/login?redirect=${encodeURIComponent(returnTo)}`);
   }
 
   if (!isMetaOAuthConfigured()) {
     return NextResponse.redirect(
-      `${origin}/crm/integracoes?meta_oauth=not_configured&app=${encodeURIComponent(app)}`
+      `${origin}${returnTo}?${paramKey}=not_configured&app=${encodeURIComponent(app)}`
     );
   }
 
   const admin = createSupabaseAdminClient();
   if (!admin) {
     return NextResponse.redirect(
-      `${origin}/crm/integracoes?meta_oauth=error&app=${encodeURIComponent(app)}`
+      `${origin}${returnTo}?${paramKey}=error&app=${encodeURIComponent(app)}`
     );
   }
 
@@ -86,7 +92,7 @@ export async function GET(req: NextRequest) {
 
   if (!organizationId) {
     return NextResponse.redirect(
-      `${origin}/crm/integracoes?meta_oauth=error&app=${encodeURIComponent(app)}`
+      `${origin}${returnTo}?${paramKey}=error&app=${encodeURIComponent(app)}`
     );
   }
 
@@ -104,7 +110,7 @@ export async function GET(req: NextRequest) {
   const canManage = isSuperAdmin || member?.role === "owner" || member?.role === "admin";
   if (!canManage) {
     return NextResponse.redirect(
-      `${origin}/crm/integracoes?meta_oauth=forbidden&app=${encodeURIComponent(app)}`
+      `${origin}${returnTo}?${paramKey}=forbidden&app=${encodeURIComponent(app)}`
     );
   }
 
@@ -112,20 +118,27 @@ export async function GET(req: NextRequest) {
     const entitlements = await getServerWorkspaceEntitlements(organizationId);
     if (entitlements.readOnly) {
       return NextResponse.redirect(
-        `${origin}/crm/integracoes?meta_oauth=trial_expired&app=${encodeURIComponent(app)}`
+        `${origin}${returnTo}?${paramKey}=trial_expired&app=${encodeURIComponent(app)}`
       );
     }
+
+    const accessChannel =
+      app === "meta_ads"
+        ? "meta_ads"
+        : app === "facebook_messenger"
+          ? "facebook_messenger"
+          : "instagram_direct";
 
     const decision = evaluateIntegrationAccess({
       planSlug: entitlements.planSlug,
       role: member?.role,
-      channel: app === "facebook_messenger" ? "facebook_messenger" : "instagram_direct",
+      channel: accessChannel,
       isMutation: true,
       isTrial: entitlements.isTrial,
     });
     if (!decision.allowed) {
       return NextResponse.redirect(
-        `${origin}/crm/integracoes?meta_oauth=plan_required&app=${encodeURIComponent(app)}`
+        `${origin}${returnTo}?${paramKey}=plan_required&app=${encodeURIComponent(app)}`
       );
     }
   }
@@ -146,13 +159,13 @@ export async function GET(req: NextRequest) {
     tenantId,
     userId: user.id,
     app,
-    returnTo: "/crm/integracoes",
+    returnTo,
   });
 
   const authUrl = buildMetaAuthUrl(origin, state, app);
   if (!authUrl) {
     return NextResponse.redirect(
-      `${origin}/crm/integracoes?meta_oauth=not_configured&app=${encodeURIComponent(app)}`
+      `${origin}${returnTo}?${paramKey}=not_configured&app=${encodeURIComponent(app)}`
     );
   }
 
