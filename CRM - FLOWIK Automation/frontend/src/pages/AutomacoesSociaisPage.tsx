@@ -377,7 +377,7 @@ export function AutomacoesSociaisPage() {
     <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
       <PageHeader
         title="Automações Sociais"
-        subtitle="Automatize comentários, Direct/Inbox no Instagram e Facebook e felicitações de aniversário com IA."
+        subtitle="Automatize comentários em posts, Reels e Lives do Instagram, Facebook e lembretes de aniversário com IA."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge tone={igConnected ? 'success' : 'neutral'} dot={igConnected}>
@@ -432,7 +432,11 @@ export function AutomacoesSociaisPage() {
         <EmptyStateCard
           icon={activeTab === 'birthday_reminder' ? Cake : MessageCircle}
           title="Nenhuma regra cadastrada nesta categoria"
-          description="Crie sua primeira regra para que o Agente de IA responda automaticamente mantendo o tom da sua marca."
+          description={
+            activeTab === 'comment_to_dm'
+              ? 'Crie sua primeira regra para responder palavras-chave em posts, Reels e Lives do Instagram enviando Direct automaticamente.'
+              : 'Crie sua primeira regra para que o Agente de IA responda automaticamente mantendo o tom da sua marca.'
+          }
           action={
             <FintechButton variant="primary" onClick={openNewRule}>
               <Plus className="w-4 h-4" /> Criar regra

@@ -149,7 +149,7 @@ export async function GET(req: NextRequest) {
     returnTo: "/crm/integracoes",
   });
 
-  const authUrl = buildMetaAuthUrl(origin, state);
+  const authUrl = buildMetaAuthUrl(origin, state, app);
   if (!authUrl) {
     return NextResponse.redirect(
       `${origin}/crm/integracoes?meta_oauth=not_configured&app=${encodeURIComponent(app)}`

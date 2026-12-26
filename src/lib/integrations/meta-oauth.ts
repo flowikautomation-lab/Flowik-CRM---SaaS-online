@@ -32,11 +32,15 @@ export interface MetaAppConfig {
 const STATE_TTL_MS = 10 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 15_000;
 
-export const META_OAUTH_SCOPES = [
+export const META_FACEBOOK_ONLY_SCOPES = [
   "pages_show_list",
   "pages_read_engagement",
   "pages_manage_metadata",
   "pages_messaging",
+] as const;
+
+export const META_OAUTH_SCOPES = [
+  ...META_FACEBOOK_ONLY_SCOPES,
   "instagram_basic",
   "instagram_manage_comments",
   "instagram_manage_messages",
@@ -153,7 +157,11 @@ export function resolveMetaRedirectUri(requestOrigin: string): string {
   return `${appOrigin}/api/integrations/meta/callback`;
 }
 
-export function buildMetaAuthUrl(requestOrigin: string, state: string): string | null {
+export function buildMetaAuthUrl(
+  requestOrigin: string,
+  state: string,
+  app: MetaOAuthApp = "meta_social"
+): string | null {
   const creds = getMetaAppConfig();
   if (!creds) return null;
 
@@ -163,6 +171,17 @@ export function buildMetaAuthUrl(requestOrigin: string, state: string): string |
   url.searchParams.set("response_type", "code");
   url.searchParams.set("state", state);
   url.searchParams.set("auth_type", "rerequest");
+
+  if (app === "facebook_messenger") {
+    const fbOnlyConfigId = (readServerEnv("META_FB_OAUTH_CONFIG_ID") || "").trim();
+    if (fbOnlyConfigId) {
+      url.searchParams.set("config_id", fbOnlyConfigId);
+      url.searchParams.set("override_default_response_type", "true");
+    } else {
+      url.searchParams.set("scope", META_FACEBOOK_ONLY_SCOPES.join(","));
+    }
+    return url.toString();
+  }
 
   if (creds.configId) {
     url.searchParams.set("config_id", creds.configId);

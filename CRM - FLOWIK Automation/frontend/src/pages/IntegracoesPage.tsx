@@ -744,6 +744,46 @@ export function IntegracoesPage() {
     window.location.assign(`/api/integrations/meta/start?${params.toString()}`)
   }
 
+  const startInstagramStandaloneOAuth = () => {
+    const params = new URLSearchParams({
+      tenant_id: currentTenant?.id || '',
+    })
+    if (currentTenant?.organization_id) {
+      params.set('org_id', currentTenant.organization_id)
+    }
+    window.location.assign(`/api/integrations/instagram/start?${params.toString()}`)
+  }
+
+  useEffect(() => {
+    const igOauthState = searchParams.get('ig_oauth')
+    if (!igOauthState) return
+    if (igOauthState === 'connected') {
+      toast.success('Instagram conectado com sucesso (sem precisar do Facebook)!')
+      void loadIntegrations({ silent: true })
+      window.dispatchEvent(new Event('flowik:integrations-changed'))
+    } else if (igOauthState === 'not_configured') {
+      toast.error(
+        'Login direto do Instagram ainda não configurado no servidor (INSTAGRAM_APP_ID e INSTAGRAM_APP_SECRET).'
+      )
+    } else if (igOauthState === 'cancelled') {
+      toast.info('Conexão com o Instagram cancelada.')
+    } else if (igOauthState === 'forbidden') {
+      toast.error('Somente Owner e Admin podem conectar o Instagram.')
+    } else if (igOauthState === 'plan_required') {
+      toast.error('Assine o plano Professional ou superior para conectar o Instagram.')
+    } else if (igOauthState === 'trial_expired') {
+      toast.error('Seu período de teste expirou. Assine um plano para conectar integrações.')
+    } else if (igOauthState === 'invalid_state') {
+      toast.error('Sessão de autorização expirada. Tente novamente.')
+    } else {
+      toast.error('Não foi possível concluir a conexão com o Instagram.')
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('ig_oauth')
+    next.delete('reason')
+    setSearchParams(next, { replace: true })
+  }, [loadIntegrations, searchParams, setSearchParams])
+
   useEffect(() => {
     if (loading) return
     const openId = searchParams.get('open')
@@ -1251,22 +1291,43 @@ export function IntegracoesPage() {
                 </p>
                 <p className="text-[12px] text-[var(--crm-text-muted)]">
                   {bothConnected
-                    ? 'Suas contas estão sincronizadas e com webhooks prontos para Automações Sociais.'
-                    : 'Entre com sua conta Meta para vincular Página, Instagram Profissional e webhooks sem colar tokens.'}
+                    ? 'Suas contas estão sincronizadas e com webhooks prontos para Automações Sociais (posts, Reels e Lives).'
+                    : 'Conecte o Instagram sozinho, apenas o Facebook ou os dois juntos sem colar tokens.'}
                 </p>
               </div>
             </div>
-            <FintechButton
-              type="button"
-              variant={bothConnected ? 'secondary' : 'contrast'}
-              size="sm"
-              disabled={!canManage}
-              onClick={() => startMetaOneClickOAuth('meta_social')}
-              className="shrink-0"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>{bothConnected ? 'Reconectar Meta' : 'Conectar Facebook & Instagram'}</span>
-            </FintechButton>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <FintechButton
+                type="button"
+                variant={igConnected ? 'secondary' : 'contrast'}
+                size="sm"
+                disabled={!canManage}
+                onClick={() => startInstagramStandaloneOAuth()}
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>{igConnected ? 'Reconectar Instagram' : 'Conectar Instagram'}</span>
+              </FintechButton>
+              <FintechButton
+                type="button"
+                variant={fbConnected ? 'secondary' : 'contrast'}
+                size="sm"
+                disabled={!canManage}
+                onClick={() => startMetaOneClickOAuth('facebook_messenger')}
+              >
+                <MessagesSquare className="w-3.5 h-3.5" />
+                <span>{fbConnected ? 'Reconectar Facebook' : 'Conectar Facebook'}</span>
+              </FintechButton>
+              <FintechButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={!canManage}
+                onClick={() => startMetaOneClickOAuth('meta_social')}
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>{bothConnected ? 'Reconectar ambos' : 'Facebook + Instagram'}</span>
+              </FintechButton>
+            </div>
           </div>
         )
       })()}
@@ -1522,14 +1583,14 @@ export function IntegracoesPage() {
               </div>
             )}
 
-            {(selectedChannel === 'instagram_direct' || selectedChannel === 'facebook_messenger') && (
+            {selectedChannel === 'instagram_direct' && (
               <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 space-y-3">
                 <div className="space-y-1">
                   <p className="text-[14px] font-semibold text-[var(--crm-text)]">
-                    Conexão automática em 1 clique (Facebook + Instagram)
+                    Conectar Instagram em 1 clique
                   </p>
                   <p className="text-[12px] text-[var(--crm-text-muted)]">
-                    Ao entrar com sua conta Facebook, o Flowik conecta automaticamente sua Página, a conta do Instagram Profissional vinculada e ativa os webhooks de comentários e mensagens.
+                    Conecte diretamente sua conta profissional do Instagram sem precisar de Página do Facebook, ativando webhooks de comentários, Lives e Direct automaticamente.
                   </p>
                 </div>
                 {typeof activeChannelDto?.publicConfig?.connectedAccountName === 'string' &&
@@ -1545,14 +1606,60 @@ export function IntegracoesPage() {
                   type="button"
                   variant="contrast"
                   disabled={!canManage}
-                  onClick={() => startMetaOneClickOAuth(selectedChannel)}
+                  onClick={() => startInstagramStandaloneOAuth()}
+                  className="w-full"
+                >
+                  <Camera className="w-4 h-4" />
+                  <span>
+                    {activeChannelDto?.status === 'connected'
+                      ? 'Reconectar Instagram'
+                      : 'Continuar com Instagram (sem precisar do Facebook)'}
+                  </span>
+                </FintechButton>
+                <FintechButton
+                  type="button"
+                  variant="secondary"
+                  disabled={!canManage}
+                  onClick={() => startMetaOneClickOAuth('instagram_direct')}
                   className="w-full"
                 >
                   <ExternalLink className="w-4 h-4" />
+                  <span>Ou conectar via Página do Facebook (Facebook + Instagram)</span>
+                </FintechButton>
+              </div>
+            )}
+
+            {selectedChannel === 'facebook_messenger' && (
+              <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 space-y-3">
+                <div className="space-y-1">
+                  <p className="text-[14px] font-semibold text-[var(--crm-text)]">
+                    Conectar Facebook Messenger em 1 clique
+                  </p>
+                  <p className="text-[12px] text-[var(--crm-text-muted)]">
+                    Escolha sua Página do Facebook para ativar o Messenger e automações de comentários. Não exige conta do Instagram.
+                  </p>
+                </div>
+                {typeof activeChannelDto?.publicConfig?.connectedAccountName === 'string' &&
+                  activeChannelDto.publicConfig.connectedAccountName && (
+                    <div className="flex items-center gap-2 text-[12px] text-[var(--crm-success-text)]">
+                      <Check className="w-4 h-4 shrink-0" />
+                      <span>
+                        Conectado como <strong>{activeChannelDto.publicConfig.connectedAccountName}</strong>
+                      </span>
+                    </div>
+                  )}
+                <FintechButton
+                  type="button"
+                  variant="contrast"
+                  disabled={!canManage}
+                  onClick={() => startMetaOneClickOAuth('facebook_messenger')}
+                  className="w-full"
+                >
+                  <MessagesSquare className="w-4 h-4" />
                   <span>
                     {activeChannelDto?.status === 'connected'
-                      ? 'Reconectar com Meta (Facebook & Instagram)'
-                      : 'Continuar com Meta (Facebook & Instagram)'}
+                      ? 'Reconectar Facebook'
+                      : 'Continuar com Facebook'}
                   </span>
                 </FintechButton>
               </div>

@@ -461,7 +461,22 @@ export async function testChannelConnectionLive(
       case "instagram_direct": {
         const igAccountId = publicConfig.igAccountId;
         const accessToken = secrets.accessToken;
-        if (!igAccountId || !accessToken) {
+        if (!accessToken) {
+          return {
+            ok: false,
+            status: "error",
+            error: "Credenciais Instagram Direct incompletas (Access Token obrigatório).",
+            testedAt,
+          };
+        }
+        if (publicConfig.apiHost === "graph.instagram.com") {
+          url = assertSafeExternalUrl(
+            "https://graph.instagram.com/v21.0/me?fields=user_id,username,name"
+          );
+          headers["Authorization"] = `Bearer ${accessToken}`;
+          break;
+        }
+        if (!igAccountId) {
           return {
             ok: false,
             status: "error",

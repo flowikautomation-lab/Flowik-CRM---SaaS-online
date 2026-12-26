@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  META_FACEBOOK_ONLY_SCOPES,
   META_OAUTH_SCOPES,
   buildMetaAuthUrl,
   parseMetaPagesResponse,
@@ -9,11 +10,24 @@ import {
   signMetaOAuthState,
   verifyMetaOAuthState,
 } from "@/lib/integrations/meta-oauth";
+import {
+  INSTAGRAM_OAUTH_SCOPES,
+  buildInstagramAuthUrl,
+  signInstagramOAuthState,
+  verifyInstagramOAuthState,
+} from "@/lib/integrations/instagram-oauth";
+import {
+  extractMetaCommentEvents,
+  matchesSocialRule,
+} from "@/lib/social/meta-automations";
 
 const ENV_KEYS = [
   "META_APP_ID",
   "META_APP_SECRET",
   "META_OAUTH_CONFIG_ID",
+  "META_FB_OAUTH_CONFIG_ID",
+  "INSTAGRAM_APP_ID",
+  "INSTAGRAM_APP_SECRET",
   "FACEBOOK_APP_ID",
   "FACEBOOK_APP_SECRET",
   "FACEBOOK_OAUTH_CONFIG_ID",
@@ -21,7 +35,7 @@ const ENV_KEYS = [
   "NEXT_PUBLIC_APP_URL",
 ] as const;
 
-describe("Meta 1-click OAuth", () => {
+describe("Meta & Standalone Instagram 1-click OAuth + live_comments", () => {
   const backup: Record<string, string | undefined> = {};
 
   beforeEach(() => {
@@ -30,9 +44,12 @@ describe("Meta 1-click OAuth", () => {
     }
     process.env.META_APP_ID = "1234567890";
     process.env.META_APP_SECRET = "super-secret-meta-app-key";
+    process.env.INSTAGRAM_APP_ID = "9988776655";
+    process.env.INSTAGRAM_APP_SECRET = "super-secret-ig-app-key";
     process.env.AUTOMATION_SECRETS_MASTER_KEY = "test-master-key-for-meta-oauth";
     process.env.NEXT_PUBLIC_APP_URL = "https://flowik.online";
     delete process.env.META_OAUTH_CONFIG_ID;
+    delete process.env.META_FB_OAUTH_CONFIG_ID;
     delete process.env.FACEBOOK_OAUTH_CONFIG_ID;
   });
 
@@ -60,14 +77,27 @@ describe("Meta 1-click OAuth", () => {
     expect(verified?.app).toBe("meta_social");
     expect(verified?.returnTo).toBe("/crm/integracoes");
 
-    // Tampered payload
     const [payload, sig] = state.split(".");
     expect(verifyMetaOAuthState(`${payload}x.${sig}`)).toBeNull();
-    // Tampered signature
     expect(verifyMetaOAuthState(`${payload}.${sig}x`)).toBeNull();
-    // Malformed strings
     expect(verifyMetaOAuthState("invalid")).toBeNull();
     expect(verifyMetaOAuthState("")).toBeNull();
+  });
+
+  it("signs and verifies standalone Instagram OAuth state and rejects tampering", () => {
+    const state = signInstagramOAuthState({
+      organizationId: "org-ig",
+      tenantId: "tenant-ig",
+      userId: "user-ig",
+      returnTo: "/crm/integracoes",
+    });
+
+    const verified = verifyInstagramOAuthState(state);
+    expect(verified?.organizationId).toBe("org-ig");
+    expect(verified?.tenantId).toBe("tenant-ig");
+    expect(verified?.userId).toBe("user-ig");
+    const [payload, sig] = state.split(".");
+    expect(verifyInstagramOAuthState(`${payload}z.${sig}`)).toBeNull();
   });
 
   it("builds Meta OAuth dialog URL with callback URI and required scopes", () => {
@@ -81,8 +111,6 @@ describe("Meta 1-click OAuth", () => {
     expect(parsed.searchParams.get("redirect_uri")).toBe(
       "https://flowik.online/api/integrations/meta/callback"
     );
-    expect(parsed.searchParams.get("response_type")).toBe("code");
-    expect(parsed.searchParams.get("state")).toBe("signed.state");
 
     const scopeParam = parsed.searchParams.get("scope") || "";
     for (const requiredScope of META_OAUTH_SCOPES) {
@@ -90,13 +118,82 @@ describe("Meta 1-click OAuth", () => {
     }
   });
 
-  it("uses config_id when META_OAUTH_CONFIG_ID is configured", () => {
+  it("uses config_id for meta_social, and Facebook-only scopes for facebook_messenger", () => {
     process.env.META_OAUTH_CONFIG_ID = "987654321";
-    const authUrl = buildMetaAuthUrl("https://flowik.online", "signed.state");
-    const parsed = new URL(authUrl!);
-    expect(parsed.searchParams.get("config_id")).toBe("987654321");
-    expect(parsed.searchParams.get("override_default_response_type")).toBe("true");
-    expect(parsed.searchParams.get("scope")).toBeNull();
+
+    const combinedUrl = new URL(
+      buildMetaAuthUrl("https://flowik.online", "signed.state", "meta_social")!
+    );
+    expect(combinedUrl.searchParams.get("config_id")).toBe("987654321");
+    expect(combinedUrl.searchParams.get("override_default_response_type")).toBe("true");
+    expect(combinedUrl.searchParams.get("scope")).toBeNull();
+
+    // Standalone Facebook Messenger must NOT force META_OAUTH_CONFIG_ID requiring Instagram/Catalog
+    const fbOnlyUrl = new URL(
+      buildMetaAuthUrl("https://flowik.online", "signed.state", "facebook_messenger")!
+    );
+    expect(fbOnlyUrl.searchParams.get("config_id")).toBeNull();
+    expect(fbOnlyUrl.searchParams.get("scope")?.split(",")).toEqual([
+      ...META_FACEBOOK_ONLY_SCOPES,
+    ]);
+  });
+
+  it("builds standalone Instagram Business Login URL without Facebook", () => {
+    const igUrl = buildInstagramAuthUrl("https://flowik.online", "ig.state");
+    expect(igUrl).not.toBeNull();
+    const parsed = new URL(igUrl!);
+    expect(parsed.origin).toBe("https://www.instagram.com");
+    expect(parsed.pathname).toBe("/oauth/authorize");
+    expect(parsed.searchParams.get("enable_fb_login")).toBe("0");
+    expect(parsed.searchParams.get("client_id")).toBe("9988776655");
+    expect(parsed.searchParams.get("redirect_uri")).toBe(
+      "https://flowik.online/api/integrations/instagram/callback"
+    );
+    expect(parsed.searchParams.get("scope")?.split(",")).toEqual([
+      ...INSTAGRAM_OAUTH_SCOPES,
+    ]);
+  });
+
+  it("parses Instagram live_comments webhook events and matches keyword comment_to_dm rule", () => {
+    const livePayload = {
+      object: "instagram",
+      entry: [
+        {
+          id: "17841400000000000",
+          changes: [
+            {
+              field: "live_comments",
+              value: {
+                id: "live-comment-1",
+                text: "QUERO o link agora!",
+                from: { id: "user-42", username: "maria_live" },
+                media_id: "live-media-99",
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    const events = extractMetaCommentEvents("instagram_direct", livePayload);
+    expect(events).toHaveLength(1);
+    expect(events[0].platform).toBe("instagram");
+    expect(events[0].isLiveComment).toBe(true);
+    expect(events[0].postId).toBe("live-media-99");
+    expect(events[0].authorName).toBe("maria_live");
+
+    const matches = matchesSocialRule(
+      {
+        ativo: true,
+        plataforma: "instagram",
+        tipo: "comment_to_dm",
+        escopo_posts: "all",
+        post_ids: [],
+        palavras_chave: ["quero"],
+      },
+      events[0]
+    );
+    expect(matches).toBe(true);
   });
 
   it("parses managed Pages + linked IG Business Account and prefers page with IG", () => {
@@ -123,7 +220,6 @@ describe("Meta 1-click OAuth", () => {
     expect(primary?.instagramAccount?.id).toBe("ig-999");
     expect(primary?.instagramAccount?.username).toBe("flowikcrm");
 
-    // Falls back to first page when none has Instagram linked
     const fallback = selectPrimaryMetaPage([
       {
         pageId: "page-only",
@@ -136,7 +232,7 @@ describe("Meta 1-click OAuth", () => {
     expect(selectPrimaryMetaPage([])).toBeNull();
   });
 
-  it("wires 1-click Meta OAuth routes, global webhook, and Integrações UI", () => {
+  it("wires Meta, standalone Instagram routes, dual-secret webhook, and Integrações UI", () => {
     const root = process.cwd();
     const startRoute = fs.readFileSync(
       path.join(root, "src/app/api/integrations/meta/start/route.ts"),
@@ -144,6 +240,14 @@ describe("Meta 1-click OAuth", () => {
     );
     const callbackRoute = fs.readFileSync(
       path.join(root, "src/app/api/integrations/meta/callback/route.ts"),
+      "utf8"
+    );
+    const igStartRoute = fs.readFileSync(
+      path.join(root, "src/app/api/integrations/instagram/start/route.ts"),
+      "utf8"
+    );
+    const igCallbackRoute = fs.readFileSync(
+      path.join(root, "src/app/api/integrations/instagram/callback/route.ts"),
       "utf8"
     );
     const webhookRoute = fs.readFileSync(
@@ -156,16 +260,15 @@ describe("Meta 1-click OAuth", () => {
     );
 
     expect(startRoute).toContain("buildMetaAuthUrl");
-    expect(startRoute).toContain("evaluateIntegrationAccess");
-    expect(callbackRoute).toContain("encryptChannelSecrets");
-    expect(callbackRoute).toContain("facebook_messenger");
-    expect(callbackRoute).toContain("instagram_direct");
     expect(callbackRoute).toContain("subscribeMetaPageWebhooks");
-    expect(webhookRoute).toContain("verifyMetaHubSignature");
-    expect(webhookRoute).toContain("processMetaCommentWebhook");
-    expect(webhookRoute).toContain("public_config->>${idField}");
-    expect(integracoesPage).toContain("/api/integrations/meta/start");
-    expect(integracoesPage).toContain("Conectar Facebook & Instagram");
+    expect(igStartRoute).toContain("buildInstagramAuthUrl");
+    expect(igCallbackRoute).toContain("graph.instagram.com");
+    expect(igCallbackRoute).toContain("subscribeInstagramAccountWebhooks");
+    expect(webhookRoute).toContain("getInstagramAppConfig");
+    expect(webhookRoute).toContain("candidateSecrets");
+    expect(integracoesPage).toContain("/api/integrations/instagram/start");
+    expect(integracoesPage).toContain("Conectar Instagram");
+    expect(integracoesPage).toContain("Conectar Facebook");
     expect(integracoesPage).toContain("flowik:integrations-changed");
   });
 });

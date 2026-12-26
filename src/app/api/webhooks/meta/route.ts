@@ -10,6 +10,7 @@ import {
   getMetaAppConfig,
   getMetaWebhookVerifyToken,
 } from "@/lib/integrations/meta-oauth";
+import { getInstagramAppConfig } from "@/lib/integrations/instagram-oauth";
 import { timingSafeEqualHex } from "@/lib/security/crypto";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import { extractClientIp } from "@/lib/security/session";
@@ -67,7 +68,13 @@ export async function POST(req: NextRequest) {
   }
 
   const metaConfig = getMetaAppConfig();
-  if (!metaConfig) {
+  const igConfig = getInstagramAppConfig();
+  const candidateSecrets = [
+    metaConfig?.appSecret,
+    igConfig?.appSecret,
+  ].filter((s): s is string => Boolean(s));
+
+  if (candidateSecrets.length === 0) {
     return NextResponse.json({ error: "Meta app not configured" }, { status: 503 });
   }
 
@@ -77,7 +84,10 @@ export async function POST(req: NextRequest) {
   }
 
   const hubSig = req.headers.get("x-hub-signature-256");
-  if (!verifyMetaHubSignature(rawBody, hubSig, metaConfig.appSecret)) {
+  const signatureValid = candidateSecrets.some((secret) =>
+    verifyMetaHubSignature(rawBody, hubSig, secret)
+  );
+  if (!signatureValid) {
     return NextResponse.json({ error: "Invalid X-Hub-Signature-256" }, { status: 401 });
   }
 

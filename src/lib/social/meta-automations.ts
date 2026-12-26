@@ -9,6 +9,7 @@ export interface MetaCommentEvent {
   authorName: string | null;
   text: string;
   postCaption: string | null;
+  isLiveComment?: boolean;
 }
 
 export interface SocialAutomationRuleRow {
@@ -57,17 +58,26 @@ export function extractMetaCommentEvents(
       const field = String(change.field || "");
       const value = (change.value ?? {}) as Record<string, unknown>;
 
-      // Instagram comment webhook
-      if (channel === "instagram_direct" && field === "comments") {
+      // Instagram comment and live_comments webhooks
+      if (
+        channel === "instagram_direct" &&
+        (field === "comments" || field === "live_comments")
+      ) {
         const commentId = typeof value.id === "string" ? value.id : "";
         const text = typeof value.text === "string" ? value.text : "";
         if (!commentId || !text) continue;
         const from = (value.from ?? {}) as Record<string, unknown>;
         const media = (value.media ?? {}) as Record<string, unknown>;
+        const postId =
+          typeof media.id === "string"
+            ? media.id
+            : typeof value.media_id === "string"
+              ? value.media_id
+              : null;
         events.push({
           platform: "instagram",
           commentId,
-          postId: typeof media.id === "string" ? media.id : null,
+          postId,
           authorId: typeof from.id === "string" ? from.id : null,
           authorName:
             typeof from.username === "string"
@@ -77,6 +87,7 @@ export function extractMetaCommentEvents(
                 : null,
           text,
           postCaption: typeof media.caption === "string" ? media.caption : null,
+          isLiveComment: field === "live_comments",
         });
       }
 
@@ -283,6 +294,11 @@ export async function processMetaCommentWebhook(params: {
   const accountId = String(
     integration.public_config?.igAccountId || integration.public_config?.pageId || "me"
   ).trim();
+  const graphHost =
+    integration.channel === "instagram_direct" &&
+    integration.public_config?.apiHost === "graph.instagram.com"
+      ? "https://graph.instagram.com"
+      : "https://graph.facebook.com";
 
   let actionsSent = 0;
 
@@ -317,7 +333,7 @@ export async function processMetaCommentWebhook(params: {
       } else {
         try {
           if (rule.tipo === "comment_auto_reply") {
-            const url = `https://graph.facebook.com/v21.0/${encodeURIComponent(event.commentId)}/replies`;
+            const url = `${graphHost}/v21.0/${encodeURIComponent(event.commentId)}/replies`;
             const res = await fetch(url, {
               method: "POST",
               headers: {
@@ -331,10 +347,12 @@ export async function processMetaCommentWebhook(params: {
               status = "sent";
             } else {
               status = "failed";
-              errorMessage = `Meta Graph API HTTP ${res.status}`;
+              errorMessage = event.isLiveComment
+                ? `Comentários de Live do Instagram aceitam resposta privada via Direct (HTTP ${res.status}).`
+                : `Meta Graph API HTTP ${res.status}`;
             }
           } else {
-            const url = `https://graph.facebook.com/v21.0/${encodeURIComponent(accountId)}/messages`;
+            const url = `${graphHost}/v21.0/${encodeURIComponent(accountId)}/messages`;
             const res = await fetch(url, {
               method: "POST",
               headers: {
