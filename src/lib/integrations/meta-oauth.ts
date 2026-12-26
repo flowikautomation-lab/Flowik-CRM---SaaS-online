@@ -36,10 +36,17 @@ export interface MetaManagedPage {
   } | null;
 }
 
+export interface MetaInstagramAccount {
+  id: string;
+  username: string | null;
+  name: string | null;
+}
+
 export interface MetaAppConfig {
   appId: string;
   appSecret: string;
   configId: string | null;
+  igConfigId: string | null;
 }
 
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -77,9 +84,15 @@ export function getMetaAppConfig(): MetaAppConfig | null {
       readServerEnv("FACEBOOK_OAUTH_CONFIG_ID") ||
       ""
     ).trim() || null;
+  const igConfigId =
+    (
+      readServerEnv("META_IG_OAUTH_CONFIG_ID") ||
+      readServerEnv("INSTAGRAM_OAUTH_CONFIG_ID") ||
+      ""
+    ).trim() || null;
 
   if (!appId || !appSecret) return null;
-  return { appId, appSecret, configId };
+  return { appId, appSecret, configId, igConfigId };
 }
 
 export function isMetaOAuthConfigured(): boolean {
@@ -209,6 +222,19 @@ export function buildMetaAuthUrl(
       url.searchParams.set("override_default_response_type", "true");
     } else {
       url.searchParams.set("scope", META_FACEBOOK_ONLY_SCOPES.join(","));
+    }
+    return url.toString();
+  }
+
+  if (app === "instagram_direct") {
+    if (creds.igConfigId) {
+      url.searchParams.set("config_id", creds.igConfigId);
+      url.searchParams.set("override_default_response_type", "true");
+    } else if (creds.configId) {
+      url.searchParams.set("config_id", creds.configId);
+      url.searchParams.set("override_default_response_type", "true");
+    } else {
+      url.searchParams.set("scope", META_OAUTH_SCOPES.join(","));
     }
     return url.toString();
   }
@@ -450,4 +476,163 @@ export function selectPrimaryMetaAdAccount(
   if (!Array.isArray(accounts) || accounts.length === 0) return null;
   const active = accounts.find((a) => a.accountStatus === 1);
   return active ?? accounts[0] ?? null;
+}
+
+export function extractTargetIdsFromDebugToken(
+  raw: unknown,
+  scopePrefixes: string[]
+): string[] {
+  if (!raw || typeof raw !== "object") return [];
+  const data = (raw as { data?: unknown }).data;
+  if (!data || typeof data !== "object") return [];
+  const granular = (data as { granular_scopes?: unknown }).granular_scopes;
+  if (!Array.isArray(granular)) return [];
+
+  const found = new Set<string>();
+  for (const item of granular) {
+    if (!item || typeof item !== "object") continue;
+    const entry = item as { scope?: unknown; target_ids?: unknown };
+    const scope = typeof entry.scope === "string" ? entry.scope : "";
+    const matches = scopePrefixes.some(
+      (prefix) => scope === prefix || scope.startsWith(prefix)
+    );
+    if (!matches || !Array.isArray(entry.target_ids)) continue;
+    for (const rawId of entry.target_ids) {
+      const id = String(rawId || "").trim();
+      if (id) found.add(id);
+    }
+  }
+  return Array.from(found);
+}
+
+/**
+ * Discovers Instagram Professional accounts granted via Meta Unified Login (SUAT),
+ * even when no Facebook Page is linked to the account.
+ */
+export async function fetchUnifiedInstagramAccounts(
+  accessToken: string
+): Promise<MetaInstagramAccount[]> {
+  const results = new Map<string, MetaInstagramAccount>();
+
+  // 1) Try /me/assigned_instagram_accounts first (standard for Business SUAT)
+  try {
+    const res = await safeMetaFetch(
+      "https://graph.facebook.com/v21.0/me/assigned_instagram_accounts?fields=id,username,name&limit=50",
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/json",
+        },
+      }
+    );
+    if (res.ok) {
+      const json = (await res.json().catch(() => ({}))) as { data?: unknown };
+      if (Array.isArray(json.data)) {
+        for (const item of json.data) {
+          if (!item || typeof item !== "object") continue;
+          const row = item as Record<string, unknown>;
+          const id = String(row.id || "").trim();
+          if (!id) continue;
+          results.set(id, {
+            id,
+            username:
+              typeof row.username === "string" && row.username.trim()
+                ? row.username.trim()
+                : null,
+            name:
+              typeof row.name === "string" && row.name.trim()
+                ? row.name.trim()
+                : null,
+          });
+        }
+      }
+    }
+  } catch {
+    // Fall through to debug_token discovery
+  }
+
+  if (results.size > 0) {
+    return Array.from(results.values());
+  }
+
+  // 2) Fallback: inspect granular_scopes via /debug_token to find granted IG asset IDs
+  const creds = getMetaAppConfig();
+  if (!creds) return [];
+
+  try {
+    const appToken = `${creds.appId}|${creds.appSecret}`;
+    const debugUrl = new URL("https://graph.facebook.com/v21.0/debug_token");
+    debugUrl.searchParams.set("input_token", accessToken);
+    debugUrl.searchParams.set("access_token", appToken);
+
+    const debugRes = await safeMetaFetch(debugUrl.toString(), { method: "GET" });
+    if (!debugRes.ok) return [];
+
+    const debugJson = (await debugRes.json().catch(() => ({}))) as unknown;
+    const igIds = extractTargetIdsFromDebugToken(debugJson, [
+      "instagram_basic",
+      "instagram_manage_messages",
+      "instagram_manage_comments",
+      "instagram_content_publish",
+    ]).slice(0, 5);
+
+    for (const igId of igIds) {
+      try {
+        const profileRes = await safeMetaFetch(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(igId)}?fields=id,username,name`,
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              Accept: "application/json",
+            },
+          }
+        );
+        if (profileRes.ok) {
+          const p = (await profileRes.json().catch(() => ({}))) as Record<string, unknown>;
+          results.set(igId, {
+            id: igId,
+            username:
+              typeof p.username === "string" && p.username.trim()
+                ? p.username.trim()
+                : null,
+            name:
+              typeof p.name === "string" && p.name.trim() ? p.name.trim() : null,
+          });
+        } else {
+          results.set(igId, { id: igId, username: null, name: null });
+        }
+      } catch {
+        results.set(igId, { id: igId, username: null, name: null });
+      }
+    }
+  } catch {
+    return [];
+  }
+
+  return Array.from(results.values());
+}
+
+export async function subscribeMetaInstagramWebhooks(
+  igAccountId: string,
+  accessToken: string
+): Promise<boolean> {
+  try {
+    const endpoint = `https://graph.facebook.com/v21.0/${encodeURIComponent(igAccountId)}/subscribed_apps`;
+    const body = new URLSearchParams({
+      subscribed_fields: "comments,live_comments,messages",
+    });
+    const res = await safeMetaFetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: body.toString(),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }

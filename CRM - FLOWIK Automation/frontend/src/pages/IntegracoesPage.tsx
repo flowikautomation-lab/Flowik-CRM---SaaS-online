@@ -728,9 +728,11 @@ export function IntegracoesPage() {
     if (metaOauthState === 'connected') {
       if (fbOk && igOk) {
         toast.success('Facebook Messenger e Instagram Direct conectados automaticamente!')
+      } else if (!fbOk && igOk) {
+        toast.success('Instagram Direct conectado automaticamente!')
       } else {
         toast.success(
-          'Facebook Messenger conectado! Vincule uma conta Instagram Profissional à sua Página para ativar o Instagram Direct também.'
+          'Facebook Messenger conectado! Vincule uma conta Instagram Profissional ou use o botão Conectar Instagram.'
         )
       }
       void loadIntegrations({ silent: true })
@@ -797,7 +799,7 @@ export function IntegracoesPage() {
       window.dispatchEvent(new Event('flowik:integrations-changed'))
     } else if (igOauthState === 'not_configured') {
       toast.error(
-        'Login direto do Instagram ainda não configurado no servidor (INSTAGRAM_APP_ID e INSTAGRAM_APP_SECRET).'
+        'Login do Instagram ainda não configurado no servidor (defina META_IG_OAUTH_CONFIG_ID para Login Unificado).'
       )
     } else if (igOauthState === 'cancelled') {
       toast.info('Conexão com o Instagram cancelada.')

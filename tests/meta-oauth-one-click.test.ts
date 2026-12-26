@@ -6,6 +6,7 @@ import {
   META_FACEBOOK_ONLY_SCOPES,
   META_OAUTH_SCOPES,
   buildMetaAuthUrl,
+  extractTargetIdsFromDebugToken,
   parseMetaAdAccountsResponse,
   parseMetaPagesResponse,
   selectPrimaryMetaAdAccount,
@@ -30,6 +31,7 @@ const ENV_KEYS = [
   "META_APP_ID",
   "META_APP_SECRET",
   "META_OAUTH_CONFIG_ID",
+  "META_IG_OAUTH_CONFIG_ID",
   "META_FB_OAUTH_CONFIG_ID",
   "INSTAGRAM_APP_ID",
   "INSTAGRAM_APP_SECRET",
@@ -54,6 +56,7 @@ describe("Meta & Standalone Instagram 1-click OAuth + live_comments", () => {
     process.env.AUTOMATION_SECRETS_MASTER_KEY = "test-master-key-for-meta-oauth";
     process.env.NEXT_PUBLIC_APP_URL = "https://flowik.online";
     delete process.env.META_OAUTH_CONFIG_ID;
+    delete process.env.META_IG_OAUTH_CONFIG_ID;
     delete process.env.META_FB_OAUTH_CONFIG_ID;
     delete process.env.FACEBOOK_OAUTH_CONFIG_ID;
   });
@@ -322,5 +325,46 @@ describe("Meta & Standalone Instagram 1-click OAuth + live_comments", () => {
     expect(metaAdsRoute).toContain("spendByAdId");
     expect(ofertasPage).toContain("Conectar Meta Ads");
     expect(ofertasPage).toContain("/api/integrations/meta-ads");
+  });
+
+  it("supports Meta Unified Login (Instagram Login Compatible) with META_IG_OAUTH_CONFIG_ID", () => {
+    process.env.META_OAUTH_CONFIG_ID = "111111111";
+    process.env.META_IG_OAUTH_CONFIG_ID = "2532355974280903";
+
+    const igUnifiedUrl = new URL(
+      buildMetaAuthUrl("https://flowik.online", "ig.unified", "instagram_direct")!
+    );
+    expect(igUnifiedUrl.searchParams.get("config_id")).toBe("2532355974280903");
+    expect(igUnifiedUrl.searchParams.get("override_default_response_type")).toBe("true");
+    expect(igUnifiedUrl.searchParams.get("scope")).toBeNull();
+
+    const extracted = extractTargetIdsFromDebugToken(
+      {
+        data: {
+          granular_scopes: [
+            { scope: "instagram_basic", target_ids: ["178414001", "178414002"] },
+            { scope: "instagram_manage_messages", target_ids: ["178414001"] },
+            { scope: "ads_read", target_ids: ["999999"] },
+          ],
+        },
+      },
+      ["instagram_basic", "instagram_manage_messages"]
+    );
+    expect(extracted).toEqual(["178414001", "178414002"]);
+
+    const root = process.cwd();
+    const igStart = fs.readFileSync(
+      path.join(root, "src/app/api/integrations/instagram/start/route.ts"),
+      "utf8"
+    );
+    const metaCallback = fs.readFileSync(
+      path.join(root, "src/app/api/integrations/meta/callback/route.ts"),
+      "utf8"
+    );
+    expect(igStart).toContain("hasUnifiedIg");
+    expect(igStart).toContain("signMetaOAuthState");
+    expect(metaCallback).toContain("fetchUnifiedInstagramAccounts");
+    expect(metaCallback).toContain("subscribeMetaInstagramWebhooks");
+    expect(metaCallback).toContain("fbConnected");
   });
 });

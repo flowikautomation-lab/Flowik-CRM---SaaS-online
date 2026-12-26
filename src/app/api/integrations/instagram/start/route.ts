@@ -8,10 +8,16 @@ import {
   isInstagramOAuthConfigured,
   signInstagramOAuthState,
 } from "@/lib/integrations/instagram-oauth";
+import {
+  buildMetaAuthUrl,
+  getMetaAppConfig,
+  signMetaOAuthState,
+} from "@/lib/integrations/meta-oauth";
 
 /**
  * GET /api/integrations/instagram/start?tenant_id=...&org_id=...
- * Initiates standalone Instagram Business Login OAuth (no Facebook Page required).
+ * Initiates Instagram Business Login OAuth (prefers Meta Unified Login via
+ * META_IG_OAUTH_CONFIG_ID when configured, with legacy standalone fallback).
  */
 export async function GET(req: NextRequest) {
   const origin = req.nextUrl.origin;
@@ -28,7 +34,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(`${origin}/login?redirect=/crm/integracoes`);
   }
 
-  if (!isInstagramOAuthConfigured()) {
+  const metaCfg = getMetaAppConfig();
+  const hasUnifiedIg = Boolean(metaCfg?.igConfigId);
+  const hasLegacyIg = isInstagramOAuthConfigured();
+
+  if (!hasUnifiedIg && !hasLegacyIg) {
     return NextResponse.redirect(`${origin}/crm/integracoes?ig_oauth=not_configured`);
   }
 
@@ -112,6 +122,23 @@ export async function GET(req: NextRequest) {
       .limit(1)
       .maybeSingle();
     tenantId = tRow?.id ?? null;
+  }
+
+  if (hasUnifiedIg) {
+    const state = signMetaOAuthState({
+      organizationId,
+      tenantId,
+      userId: user.id,
+      app: "instagram_direct",
+      returnTo: "/crm/integracoes",
+    });
+
+    const authUrl = buildMetaAuthUrl(origin, state, "instagram_direct");
+    if (!authUrl) {
+      return NextResponse.redirect(`${origin}/crm/integracoes?ig_oauth=not_configured`);
+    }
+
+    return NextResponse.redirect(authUrl);
   }
 
   const state = signInstagramOAuthState({
