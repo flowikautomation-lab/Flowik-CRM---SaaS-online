@@ -19,7 +19,6 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import {
   Activity,
-  ArrowRight,
   ArrowUpRight,
   BarChart3,
   Check,
@@ -42,7 +41,6 @@ import {
   MousePointerClick,
   PlayCircle,
   Plus,
-  Radio,
   RefreshCw,
   Save,
   Send,
@@ -50,8 +48,6 @@ import {
   Sparkles,
   Target,
   Trash2,
-  TrendingDown,
-  TrendingUp,
   UserCheck,
   X,
 } from 'lucide-react'
@@ -69,6 +65,13 @@ import {
   ToggleSwitch,
   UnderlineTabs,
 } from '@/components/ui/fintech'
+import { MetaAdsReturnModal } from '@/components/offers/MetaAdsReturnModal'
+import { AdEnrichmentDrawer } from '@/components/offers/AdEnrichmentDrawer'
+import {
+  NeuralFunnelCanvas,
+  type NeuralTransitionEvent,
+} from '@/components/offers/NeuralFunnelCanvas'
+import type { MetaAdCatalogItem, ReturnModalState } from '@/components/offers/types'
 
 interface OfferRow {
   id: string
@@ -467,6 +470,7 @@ interface MetaAdsInsightsDTO {
   spendByCampaignId: Record<string, number>
   spendByAdId: Record<string, number>
   clicksByAdId: Record<string, number>
+  catalogAds?: MetaAdCatalogItem[]
 }
 
 function formatMoney(value: number, currency = 'BRL'): string {
@@ -520,6 +524,18 @@ export function OfertasPage() {
   const [metaAds, setMetaAds] = useState<MetaAdsInsightsDTO | null>(null)
   const [loadingMetaAds, setLoadingMetaAds] = useState(false)
   const [switchingAdAccount, setSwitchingAdAccount] = useState(false)
+  const [catalogAds, setCatalogAds] = useState<MetaAdCatalogItem[]>([])
+  const [syncingAds, setSyncingAds] = useState(false)
+  const [returnModalState, setReturnModalState] = useState<ReturnModalState | null>(null)
+  const [selectedCatalogAd, setSelectedCatalogAd] = useState<MetaAdCatalogItem | null>(null)
+  const [selectedAdIdFilter, setSelectedAdIdFilter] = useState<string | null>(null)
+  const [recentEvents, setRecentEvents] = useState<NeuralTransitionEvent[]>([])
+  const [nowMs, setNowMs] = useState<number>(() => Date.now())
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 15_000)
+    return () => window.clearInterval(id)
+  }, [])
 
   const [offerModalOpen, setOfferModalOpen] = useState(false)
   const [editingOffer, setEditingOffer] = useState<OfferRow | null>(null)
@@ -587,7 +603,7 @@ export function OfertasPage() {
           sessionsQuery = sessionsQuery.gte('last_seen_at', sinceIso)
         }
 
-        const [stagesRes, sessionsRes] = await Promise.all([
+        const [stagesRes, sessionsRes, eventsRes] = await Promise.all([
           offersDb()
             .from('offer_stages')
             .select('*')
@@ -595,6 +611,13 @@ export function OfertasPage() {
             .eq('offer_id', offerId)
             .order('ordem', { ascending: true }),
           sessionsQuery,
+          offersDb()
+            .from('offer_events')
+            .select('id, event_name, stage_id, ad_id, created_at, session_id')
+            .eq('tenant_id', tenantId)
+            .eq('offer_id', offerId)
+            .order('created_at', { ascending: false })
+            .limit(12),
         ])
 
         if (stagesRes.error) throw stagesRes.error
@@ -617,6 +640,9 @@ export function OfertasPage() {
           )
         }
         setSessions((sessionsRes.data || []) as OfferSessionRow[])
+        if (!eventsRes.error) {
+          setRecentEvents((eventsRes.data || []) as NeuralTransitionEvent[])
+        }
       } catch (err) {
         if (!silent) {
           toast.error(err instanceof Error ? err.message : 'Erro ao carregar dados do funil.')
@@ -644,12 +670,80 @@ export function OfertasPage() {
       if (!res.ok) return
       const data = (await res.json()) as MetaAdsInsightsDTO
       setMetaAds(data)
+      if (Array.isArray(data.catalogAds)) {
+        setCatalogAds(data.catalogAds)
+      }
     } catch {
       // Non-blocking insights load
     } finally {
       setLoadingMetaAds(false)
     }
   }, [currentTenant?.organization_id, period])
+
+  const handleSyncMetaAds = useCallback(
+    async (opts?: { fromReturnModal?: boolean }) => {
+      if (!currentTenant?.organization_id) return
+      setSyncingAds(true)
+      if (opts?.fromReturnModal) {
+        setReturnModalState((prev) =>
+          prev ? { ...prev, syncState: 'syncing', syncError: undefined } : prev
+        )
+      }
+      try {
+        const res = await fetch('/api/integrations/meta-ads/sync', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-organization-id': currentTenant.organization_id,
+          },
+          body: JSON.stringify({ period }),
+        })
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean
+          error?: string
+          syncedCount?: number
+          activeCount?: number
+          ads?: MetaAdCatalogItem[]
+        }
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || `HTTP ${res.status}`)
+        }
+        if (Array.isArray(data.ads)) {
+          setCatalogAds(data.ads)
+        }
+        await loadMetaAdsInsights()
+        if (opts?.fromReturnModal) {
+          setReturnModalState((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  syncState: 'done',
+                  syncedCount: data.syncedCount ?? 0,
+                  activeCount: data.activeCount ?? 0,
+                }
+              : prev
+          )
+        } else {
+          toast.success(
+            `${data.syncedCount ?? 0} anúncio(s) sincronizado(s) (${data.activeCount ?? 0} ativo(s))!`
+          )
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Erro ao sincronizar anúncios Meta.'
+        if (opts?.fromReturnModal) {
+          setReturnModalState((prev) =>
+            prev ? { ...prev, syncState: 'error', syncError: msg } : prev
+          )
+        } else {
+          toast.error(msg)
+        }
+      } finally {
+        setSyncingAds(false)
+      }
+    },
+    [currentTenant?.organization_id, period, loadMetaAdsInsights]
+  )
 
   useEffect(() => {
     void loadMetaAdsInsights()
@@ -658,30 +752,62 @@ export function OfertasPage() {
   useEffect(() => {
     const state = searchParams.get('meta_ads')
     if (!state) return
+    const accountName = searchParams.get('account') || undefined
     if (state === 'connected') {
-      toast.success('Meta Ads conectado com sucesso! Carregando métricas reais das campanhas.')
+      setReturnModalState({
+        open: true,
+        status: 'success',
+        accountName,
+        syncState: 'syncing',
+      })
       void loadMetaAdsInsights()
-    } else if (state === 'not_configured') {
-      toast.error('App Meta ainda não configurado no servidor (META_APP_ID / META_APP_SECRET).')
-    } else if (state === 'cancelled') {
-      toast.info('Conexão com Meta Ads cancelada.')
-    } else if (state === 'no_ad_accounts') {
-      toast.error('Nenhuma conta de anúncios encontrada no perfil Meta autorizado.')
-    } else if (state === 'forbidden') {
-      toast.error('Somente Owner e Admin podem conectar o Meta Ads.')
-    } else if (state === 'trial_expired') {
-      toast.error('Seu período de teste expirou. Assine um plano para conectar o Meta Ads.')
-    } else if (state === 'invalid_state') {
-      toast.error('Sessão de autorização expirada. Tente novamente.')
+      void handleSyncMetaAds({ fromReturnModal: true })
     } else {
-      toast.error('Não foi possível conectar o Meta Ads.')
+      const errorCopy: Record<string, { title: string; message: string }> = {
+        not_configured: {
+          title: 'App Meta não configurado',
+          message: 'Defina META_APP_ID e META_APP_SECRET nas variáveis do servidor e tente novamente.',
+        },
+        cancelled: {
+          title: 'Conexão cancelada',
+          message: 'Você cancelou a autorização no painel da Meta. Nenhuma alteração foi feita.',
+        },
+        no_ad_accounts: {
+          title: 'Nenhuma conta de anúncios encontrada',
+          message:
+            'O perfil Meta autorizado não possui nenhuma Conta de Anúncios acessível. Verifique suas permissões no Business Manager.',
+        },
+        forbidden: {
+          title: 'Permissão negada',
+          message: 'Somente Owner e Admin podem conectar o Meta Ads neste workspace.',
+        },
+        trial_expired: {
+          title: 'Período de teste expirado',
+          message: 'Assine um plano para conectar o Meta Ads e continuar sincronizando suas campanhas.',
+        },
+        invalid_state: {
+          title: 'Sessão de autorização expirada',
+          message: 'Por segurança, o link expirou após 10 minutos. Clique em tentar novamente.',
+        },
+      }
+      const mapped = errorCopy[state] || {
+        title: 'Falha ao conectar Meta Ads',
+        message: 'Não foi possível concluir a autorização com a Meta. Tente novamente.',
+      }
+      setReturnModalState({
+        open: true,
+        status: 'error',
+        errorTitle: mapped.title,
+        errorMessage: mapped.message,
+      })
     }
     const next = new URLSearchParams(searchParams)
     next.delete('meta_ads')
     next.delete('app')
     next.delete('reason')
+    next.delete('account')
     setSearchParams(next, { replace: true })
-  }, [loadMetaAdsInsights, searchParams, setSearchParams])
+  }, [handleSyncMetaAds, loadMetaAdsInsights, searchParams, setSearchParams])
 
   const startMetaAdsOAuth = () => {
     const params = new URLSearchParams({
@@ -808,12 +934,37 @@ export function OfertasPage() {
         (payload) => {
           scheduleReload()
           const row = payload.new as OfferEventRow | undefined
+          if (row?.id) {
+            setRecentEvents((prev) => [
+              {
+                id: row.id,
+                event_name: row.event_name,
+                stage_id: row.stage_id,
+                ad_id: (payload.new as { ad_id?: string | null })?.ad_id || null,
+                created_at: row.created_at,
+                session_id: row.session_id,
+              },
+              ...prev.filter((e) => e.id !== row.id),
+            ].slice(0, 12))
+          }
           if (row?.session_id && expandedSessionId === row.session_id) {
             setSessionEventsMap((prev) => ({
               ...prev,
               [row.session_id]: [...(prev[row.session_id] || []), row],
             }))
           }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'meta_ads_catalog',
+          filter: `tenant_id=eq.${tenantId}`,
+        },
+        () => {
+          void loadMetaAdsInsights()
         }
       )
       .subscribe((status) => {
@@ -828,7 +979,7 @@ export function OfertasPage() {
       setRealtimeLive(false)
       void supabase.removeChannel(channel)
     }
-  }, [tenantId, selectedOfferId, loadOfferDetails, expandedSessionId])
+  }, [tenantId, selectedOfferId, loadOfferDetails, loadMetaAdsInsights, expandedSessionId])
 
   const metrics = useMemo(() => {
     const ordered = [...stages].sort((a, b) => a.ordem - b.ordem)
@@ -1425,6 +1576,50 @@ window.flowikIdentify({
 
       {offers.length === 0 ? (
         <div className="space-y-5">
+          {catalogAds.length > 0 && (
+            <NeuralFunnelCanvas
+              realtimeLive={realtimeLive}
+              nowMs={nowMs}
+              currency={metaAds?.selectedAccount?.currency}
+              stageMetrics={DEFAULT_STAGES.map((st, idx) => ({
+                stage: {
+                  id: `preview-${idx}`,
+                  nome: st.nome,
+                  cor: st.cor,
+                  icone: st.icone,
+                  event_name: st.event_name,
+                  is_conversao: st.is_conversao,
+                },
+                reachedCount: 0,
+                currentCount: 0,
+                advanceRate: 0,
+                dropoffCount: 0,
+                dropoffRate: 0,
+                overallRate: 0,
+              }))}
+              sessions={[]}
+              catalogAds={catalogAds}
+              recentEvents={[]}
+              iconMap={STAGE_ICON_MAP}
+              selectedStageId={null}
+              selectedAdId={selectedAdIdFilter}
+              onSelectStage={() => undefined}
+              onSelectAd={setSelectedAdIdFilter}
+              onInspectAd={setSelectedCatalogAd}
+              isPreviewOnly
+              onActivatePixelForAd={(ad) => {
+                setEditingOffer(null)
+                setFormNome(ad.campaign_name || ad.ad_name)
+                setFormDescricao(`Anúncio: ${ad.ad_name}`)
+                try {
+                  setFormDominio(ad.destination_url ? new URL(ad.destination_url).hostname : '')
+                } catch {
+                  setFormDominio('')
+                }
+                setOfferModalOpen(true)
+              }}
+            />
+          )}
           <FintechCard padding="p-6 sm:p-8" className="space-y-6">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-6 border-b border-[var(--crm-border)]">
               <div className="space-y-2 max-w-2xl">
@@ -1758,15 +1953,23 @@ window.flowikIdentify({
                             </StatusBadge>
                           )}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <FintechButton
+                            variant="contrast"
+                            size="sm"
+                            loading={syncingAds}
+                            onClick={() => void handleSyncMetaAds()}
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            Sincronizar anúncios
+                          </FintechButton>
                           <FintechButton
                             variant="secondary"
                             size="sm"
                             loading={loadingMetaAds}
                             onClick={() => void loadMetaAdsInsights()}
                           >
-                            <RefreshCw className="w-3.5 h-3.5" />
-                            Sincronizar
+                            Atualizar métricas
                           </FintechButton>
                           <FintechButton variant="ghost" size="sm" onClick={startMetaAdsOAuth}>
                             Reconectar
@@ -1863,137 +2066,36 @@ window.flowikIdentify({
                     </FintechCard>
                   </div>
 
-                  {/* Interactive Funnel Timeline */}
-                  <FintechCard className="space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
-                          Linha do tempo do funil
-                        </h2>
-                        <p className="text-[12px] text-[var(--crm-text-muted)]">
-                          Clique em qualquer etapa para filtrar os leads abaixo.
-                        </p>
-                      </div>
-                      {(stageFilterId || adFilterKey) && (
-                        <FintechButton
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setStageFilterId(null)
-                            setAdFilterKey(null)
-                          }}
-                        >
-                          <X className="w-3.5 h-3.5" />
-                          Limpar filtros
-                        </FintechButton>
-                      )}
-                    </div>
-
-                    {loadingDetails ? (
-                      <SkeletonBlock className="h-44 rounded-xl" />
-                    ) : metrics.stageMetrics.length === 0 ? (
-                      <div className="text-center py-8 text-[13px] text-[var(--crm-text-muted)]">
-                        Nenhuma etapa configurada. Use a aba &quot;Editor de Etapas (No-Code)&quot;.
-                      </div>
-                    ) : (
-                      <div className="flex items-stretch gap-2.5 overflow-x-auto pb-2">
-                        {metrics.stageMetrics.map((item, idx) => {
-                          const Icon = STAGE_ICON_MAP[item.stage.icone] || Eye
-                          const selected = stageFilterId === item.stage.id
-                          const prevReached =
-                            idx > 0 ? metrics.stageMetrics[idx - 1].reachedCount : 0
-                          const hasFlowData = prevReached > 0
-                          return (
-                            <React.Fragment key={item.stage.id}>
-                              {idx > 0 && (
-                                <div className="flex flex-col items-center justify-center shrink-0 min-w-[68px] px-0.5">
-                                  {hasFlowData ? (
-                                    <>
-                                      <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--crm-success-text)] tabular-nums">
-                                        <TrendingUp className="w-3 h-3" />
-                                        {item.advanceRate}%
-                                      </span>
-                                      <ArrowRight className="w-4 h-4 my-1 text-[var(--crm-text-subtle)]" />
-                                      <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[var(--crm-danger-text)] tabular-nums">
-                                        <TrendingDown className="w-3 h-3" />
-                                        -{item.dropoffRate}%
-                                      </span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <ArrowRight className="w-4 h-4 text-[var(--crm-border-strong)]" />
-                                      <span className="mt-1 text-[10px] text-[var(--crm-text-subtle)]">—</span>
-                                    </>
-                                  )}
-                                </div>
-                              )}
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setStageFilterId((prev) =>
-                                    prev === item.stage.id ? null : item.stage.id
-                                  )
-                                }
-                                style={{ borderTopColor: item.stage.cor }}
-                                className={`min-w-[196px] flex-1 text-left rounded-xl border border-t-[3px] p-4 transition-colors cursor-pointer bg-[var(--crm-surface)] ${
-                                  selected
-                                    ? 'border-[var(--crm-accent)] ring-1 ring-[var(--crm-accent)]/30'
-                                    : 'border-[var(--crm-border)] hover:border-[var(--crm-border-strong)]'
-                                }`}
-                              >
-                                <div className="flex items-center justify-between gap-2 mb-2.5">
-                                  <span
-                                    className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
-                                    style={{
-                                      backgroundColor: `${item.stage.cor}1A`,
-                                      color: item.stage.cor,
-                                    }}
-                                  >
-                                    <Icon className="w-3.5 h-3.5" />
-                                  </span>
-                                  {item.stage.is_conversao && (
-                                    <span className="text-[10px] font-semibold uppercase tracking-[0.04em] px-1.5 py-0.5 rounded bg-[var(--crm-success-soft)] text-[var(--crm-success-text)]">
-                                      Meta
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-[13px] font-semibold text-[var(--crm-text)] truncate">
-                                  {item.stage.nome}
-                                </p>
-                                <p className="text-[11px] font-mono text-[var(--crm-text-subtle)] truncate mt-0.5">
-                                  {item.stage.event_name}
-                                </p>
-                                <div className="mt-3 h-1.5 w-full rounded-full bg-[var(--crm-surface-2)] overflow-hidden">
-                                  <div
-                                    className="h-full rounded-full transition-all duration-300"
-                                    style={{
-                                      width: `${Math.min(100, item.overallRate)}%`,
-                                      backgroundColor: item.stage.cor,
-                                    }}
-                                  />
-                                </div>
-                                <div className="mt-2.5 flex items-end justify-between gap-2">
-                                  <div>
-                                    <p className="text-[22px] leading-none font-semibold tabular-nums text-[var(--crm-text)]">
-                                      {item.reachedCount.toLocaleString('pt-BR')}
-                                    </p>
-                                    <p className="mt-1 text-[11px] text-[var(--crm-text-muted)] tabular-nums">
-                                      {item.overallRate}% do total
-                                    </p>
-                                  </div>
-                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] tabular-nums">
-                                    <Radio className="w-3 h-3 text-[var(--crm-text-subtle)]" />
-                                    {item.currentCount}
-                                  </span>
-                                </div>
-                              </button>
-                            </React.Fragment>
-                          )
-                        })}
-                      </div>
-                    )}
-                  </FintechCard>
+                  {/* Interactive Neural Funnel Canvas & Live Presence */}
+                  {loadingDetails ? (
+                    <FintechCard>
+                      <SkeletonBlock className="h-56 rounded-xl" />
+                    </FintechCard>
+                  ) : (
+                    <NeuralFunnelCanvas
+                      realtimeLive={realtimeLive}
+                      nowMs={nowMs}
+                      currency={metaAds?.selectedAccount?.currency}
+                      stageMetrics={metrics.stageMetrics}
+                      sessions={sessions}
+                      catalogAds={catalogAds}
+                      recentEvents={recentEvents}
+                      iconMap={STAGE_ICON_MAP}
+                      selectedStageId={stageFilterId}
+                      selectedAdId={selectedAdIdFilter}
+                      onSelectStage={setStageFilterId}
+                      onSelectAd={(adId) => {
+                        setSelectedAdIdFilter(adId)
+                        if (!adId) {
+                          setAdFilterKey(null)
+                          return
+                        }
+                        const match = metrics.attribution.find((r) => r.ad === adId)
+                        setAdFilterKey(match ? match.key : null)
+                      }}
+                      onInspectAd={setSelectedCatalogAd}
+                    />
+                  )}
 
                   {/* Empty events onboarding guide */}
                   {!loadingDetails && sessions.length === 0 ? (
@@ -2643,6 +2745,35 @@ window.flowikIdentify({
           </div>
         </div>
       )}
+
+      <MetaAdsReturnModal
+        state={returnModalState}
+        onClose={() => setReturnModalState(null)}
+        onRetryConnect={startMetaAdsOAuth}
+        onTriggerSync={() => void handleSyncMetaAds({ fromReturnModal: true })}
+      />
+
+      <AdEnrichmentDrawer
+        ad={selectedCatalogAd}
+        currency={metaAds?.selectedAccount?.currency}
+        funnelStats={(() => {
+          if (!selectedCatalogAd) {
+            return { sessions: 0, liveVisitors: 0, conversions: 0 }
+          }
+          const matching = sessions.filter((s) => s.ad_id === selectedCatalogAd.ad_id)
+          const liveVisitors = matching.filter(
+            (s) => nowMs - new Date(s.last_seen_at).getTime() <= 90_000
+          ).length
+          const conversionIds = new Set(stages.filter((st) => st.is_conversao).map((st) => st.id))
+          const conversions = matching.filter(
+            (s) =>
+              Boolean(s.converted_at) ||
+              (s.reached_stage_ids || []).some((id) => conversionIds.has(id))
+          ).length
+          return { sessions: matching.length, liveVisitors, conversions }
+        })()}
+        onClose={() => setSelectedCatalogAd(null)}
+      />
     </div>
   )
 }

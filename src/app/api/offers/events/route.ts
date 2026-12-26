@@ -217,6 +217,20 @@ export async function POST(request: NextRequest) {
     .eq("visitor_id", data.visitor_id)
     .maybeSingle();
 
+  // Lightweight live-presence heartbeat: refresh last_seen_at without polluting offer_events
+  if (normalizedEvent === "heartbeat" && existingSession) {
+    await supabase
+      .from("offer_sessions")
+      .update({ last_seen_at: nowIso })
+      .eq("id", existingSession.id)
+      .eq("tenant_id", offer.tenant_id);
+
+    return NextResponse.json(
+      { ok: true, session_id: existingSession.id, heartbeat: true },
+      { status: 200, headers: CORS_HEADERS }
+    );
+  }
+
   let sessionId: string;
   let existingAutoOutreachSentAt: string | null = null;
 

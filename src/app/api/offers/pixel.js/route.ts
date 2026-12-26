@@ -142,6 +142,17 @@ export async function GET(request: NextRequest) {
 
   send('page_view');
 
+  var hbTimer=setInterval(function(){
+    if(!document.visibilityState||document.visibilityState==='visible'){
+      send('heartbeat');
+    }
+  },30000);
+  function stopHb(){try{clearInterval(hbTimer);}catch(e){}}
+  try{
+    window.addEventListener('pagehide',stopHb);
+    window.addEventListener('beforeunload',stopHb);
+  }catch(e){}
+
   var lastUrl=window.location.href;
   function onNav(){
     if(window.location.href!==lastUrl){

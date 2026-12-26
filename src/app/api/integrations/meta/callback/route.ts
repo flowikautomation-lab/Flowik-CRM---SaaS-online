@@ -125,7 +125,9 @@ export async function GET(req: NextRequest) {
         );
       }
 
-      return NextResponse.redirect(`${origin}${returnTo}?${paramKey}=connected`);
+      return NextResponse.redirect(
+        `${origin}${returnTo}?${paramKey}=connected&account=${encodeURIComponent(selected.name)}`
+      );
     }
 
     const pages = await fetchMetaPagesAndInstagram(userToken.accessToken).catch(() => []);

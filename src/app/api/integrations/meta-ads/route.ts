@@ -57,6 +57,7 @@ function emptyPayload() {
     spendByCampaignId: {} as Record<string, number>,
     spendByAdId: {} as Record<string, number>,
     clicksByAdId: {} as Record<string, number>,
+    catalogAds: [] as Array<Record<string, unknown>>,
   };
 }
 
@@ -290,6 +291,37 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  const { data: tenantRow } = await admin
+    .from("tenants")
+    .select("id")
+    .eq("organization_id", auth.ctx.organizationId)
+    .order("criado_em", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  let catalogAds: Array<Record<string, unknown>> = [];
+  if (tenantRow?.id) {
+    const { data: catRows } = await admin
+      .from("meta_ads_catalog")
+      .select("*")
+      .eq("tenant_id", tenantRow.id)
+      .order("ad_status", { ascending: true })
+      .order("last_synced_at", { ascending: false })
+      .limit(100);
+    catalogAds = (catRows || []) as Array<Record<string, unknown>>;
+    for (const c of catalogAds) {
+      if (typeof c.campaign_id === "string" && typeof c.campaign_name === "string") {
+        campaignNamesById[c.campaign_id] = c.campaign_name;
+      }
+      if (typeof c.adset_id === "string" && typeof c.adset_name === "string") {
+        adsetNamesById[c.adset_id] = c.adset_name;
+      }
+      if (typeof c.ad_id === "string" && typeof c.ad_name === "string") {
+        adNamesById[c.ad_id] = c.ad_name;
+      }
+    }
+  }
+
   return NextResponse.json({
     connected: true,
     tokenExpired: false,
@@ -304,6 +336,7 @@ export async function GET(req: NextRequest) {
     spendByCampaignId,
     spendByAdId,
     clicksByAdId,
+    catalogAds,
   });
 }
 
