@@ -19,6 +19,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import {
   Activity,
+  ArrowDown,
   ArrowUpRight,
   BarChart3,
   Check,
@@ -74,6 +75,20 @@ import {
   NeuralFunnelCanvas,
   type NeuralTransitionEvent,
 } from '@/components/offers/NeuralFunnelCanvas'
+import {
+  CALM_WORKFLOW_COLORS,
+  TRIGGER_MODE_OPTIONS,
+  WORKFLOW_TEMPLATES,
+  buildDetectedPages,
+  extractPagePath,
+  friendlyPageLabel,
+  humanizeEvent,
+  inferTriggerMode,
+  type DetectedPageStat,
+  type OfferEventDetail,
+  type TriggerMode,
+  type WorkflowTemplatePreset,
+} from '@/components/offers/offerWorkflowUtils'
 import type { MetaAdCatalogItem, ReturnModalState } from '@/components/offers/types'
 
 interface OfferRow {
@@ -154,6 +169,7 @@ interface OfferEventRow {
   stage_id: string | null
   event_name: string
   page_url: string | null
+  properties?: Record<string, unknown> | null
   created_at: string
 }
 
@@ -196,47 +212,47 @@ const STAGE_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>
     {} as Record<string, React.ComponentType<{ className?: string }>>
   )
 
-const COLOR_PRESETS = ['#6366F1', '#3B82F6', '#06B6D4', '#F59E0B', '#EC4899', '#10B981', '#EF4444', '#8B5CF6']
+const COLOR_PRESETS = CALM_WORKFLOW_COLORS.map((c) => c.hex)
 
 const DEFAULT_STAGES: Array<Omit<EditableStage, 'id' | 'isNew' | 'ordem'>> = [
   {
-    nome: 'Viu a VSL',
-    cor: '#6366F1',
-    icone: 'PlayCircle',
-    event_name: 'view_vsl',
-    url_match: '',
-    is_conversao: false,
-  },
-  {
-    nome: 'Viu a Oferta',
-    cor: '#3B82F6',
+    nome: 'Página inicial',
+    cor: '#0F172A',
     icone: 'Eye',
-    event_name: 'view_offer',
-    url_match: '',
+    event_name: 'page_home',
+    url_match: '/',
     is_conversao: false,
   },
   {
-    nome: 'Preencheu o Formulário',
-    cor: '#F59E0B',
-    icone: 'FileText',
-    event_name: 'lead_form',
-    url_match: '',
+    nome: 'Funcionalidades',
+    cor: '#2563EB',
+    icone: 'Activity',
+    event_name: 'view_features',
+    url_match: '/features, /funcionalidades, /ai',
+    is_conversao: false,
+  },
+  {
+    nome: 'Planos e oferta',
+    cor: '#D97706',
+    icone: 'Target',
+    event_name: 'view_offer',
+    url_match: '/pricing, /planos, /oferta',
     is_conversao: false,
   },
   {
     nome: 'Checkout',
-    cor: '#EC4899',
+    cor: '#2563EB',
     icone: 'ShoppingCart',
     event_name: 'initiate_checkout',
-    url_match: '',
+    url_match: '/checkout',
     is_conversao: false,
   },
   {
-    nome: 'Comprou',
-    cor: '#10B981',
+    nome: 'Conversão',
+    cor: '#0D9488',
     icone: 'CheckCircle2',
     event_name: 'purchase',
-    url_match: '',
+    url_match: '/assinatura-ativa, /obrigado',
     is_conversao: true,
   },
 ]
@@ -287,12 +303,16 @@ function offersDb() {
 function SortableStageEditorCard({
   stage,
   index,
+  total,
+  detectedPaths,
   onChange,
   onRemove,
   canRemove,
 }: {
   stage: EditableStage
   index: number
+  total: number
+  detectedPaths: string[]
   onChange: (id: string, patch: Partial<EditableStage>) => void
   onRemove: (id: string) => void
   canRemove: boolean
@@ -304,146 +324,207 @@ function SortableStageEditorCard({
     transform: CSS.Transform.toString(transform),
     transition,
     zIndex: isDragging ? 30 : 'auto',
-    opacity: isDragging ? 0.92 : 1,
+    opacity: isDragging ? 0.94 : 1,
   }
   const Icon = STAGE_ICON_MAP[stage.icone] || Eye
+  const mode: TriggerMode = inferTriggerMode(stage)
+
+  const handleModeChange = (nextMode: TriggerMode) => {
+    if (nextMode === 'url') {
+      onChange(stage.id, {
+        event_name: stage.event_name.startsWith('visit_') || stage.event_name === 'page_home'
+          ? stage.event_name
+          : `visit_${normalizeEventName(stage.nome) || index + 1}`,
+        url_match: stage.url_match || '/',
+      })
+    } else if (nextMode === 'form') {
+      onChange(stage.id, { event_name: 'lead_form', icone: 'FileText' })
+    } else if (nextMode === 'click') {
+      onChange(stage.id, { event_name: 'cta_click', icone: 'MousePointerClick' })
+    } else if (nextMode === 'checkout') {
+      onChange(stage.id, {
+        event_name: 'initiate_checkout',
+        url_match: stage.url_match || '/checkout',
+        icone: 'ShoppingCart',
+      })
+    } else if (nextMode === 'purchase') {
+      onChange(stage.id, {
+        event_name: 'purchase',
+        url_match: stage.url_match || '/obrigado',
+        icone: 'CheckCircle2',
+        is_conversao: true,
+      })
+    }
+  }
 
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={`rounded-2xl border bg-[var(--crm-surface)] p-4 transition-colors ${
-        isDragging
-          ? 'border-[var(--crm-accent)] shadow-lg'
-          : 'border-[var(--crm-border)] hover:border-[var(--crm-border-strong)]'
-      }`}
-    >
-      <div className="flex flex-col lg:flex-row lg:items-start gap-4">
-        <div className="flex items-center gap-2 shrink-0 pt-1">
-          <button
-            type="button"
-            {...attributes}
-            {...listeners}
-            aria-label="Reordenar etapa"
-            className="p-1.5 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-grab active:cursor-grabbing"
-          >
-            <GripVertical className="w-4 h-4" />
-          </button>
-          <span
-            className="w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0"
-            style={{ backgroundColor: stage.cor }}
-          >
-            <Icon className="w-4 h-4" />
-          </span>
-          <span className="text-[12px] font-semibold tabular-nums text-[var(--crm-text-subtle)] w-5">
-            {index + 1}
-          </span>
-        </div>
-
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-          <div>
-            <label className="block text-[11px] font-medium text-[var(--crm-text-subtle)] mb-1">
-              Nome da etapa
-            </label>
-            <input
-              type="text"
-              value={stage.nome}
-              onChange={(e) => onChange(stage.id, { nome: e.target.value })}
-              placeholder="Ex.: Viu a VSL"
-              className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-medium text-[var(--crm-text-subtle)] mb-1">
-              Evento gatilho (event_name)
-            </label>
-            <input
-              type="text"
-              value={stage.event_name}
-              onChange={(e) =>
-                onChange(stage.id, { event_name: e.target.value.toLowerCase().replace(/\s+/g, '_') })
-              }
-              onBlur={(e) =>
-                onChange(stage.id, {
-                  event_name: normalizeEventName(e.target.value) || `etapa_${index + 1}`,
-                })
-              }
-              placeholder="Ex.: view_vsl"
-              className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] font-mono text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-medium text-[var(--crm-text-subtle)] mb-1">
-              Match por URL (opcional)
-            </label>
-            <input
-              type="text"
-              value={stage.url_match}
-              onChange={(e) => onChange(stage.id, { url_match: e.target.value })}
-              placeholder="Ex.: /checkout"
-              className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] font-mono text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-medium text-[var(--crm-text-subtle)] mb-1">
-              Ícone
-            </label>
-            <select
-              value={stage.icone}
-              onChange={(e) => onChange(stage.id, { icone: e.target.value })}
-              className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+    <div ref={setNodeRef} style={style} className="relative">
+      <div
+        className={`rounded-xl border bg-[var(--crm-surface)] p-4 transition-colors ${
+          isDragging
+            ? 'border-[var(--crm-text)] shadow-lg'
+            : 'border-[var(--crm-border)] hover:border-[var(--crm-border-strong)]'
+        }`}
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center gap-3.5">
+          {/* Drag + Step Index */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              {...attributes}
+              {...listeners}
+              aria-label="Reordenar etapa"
+              className="p-1.5 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-grab active:cursor-grabbing"
             >
-              {STAGE_ICON_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              <GripVertical className="w-4 h-4" />
+            </button>
+            <span className="w-7 h-7 rounded-lg border border-[var(--crm-border-strong)] bg-[var(--crm-surface-2)] flex items-center justify-center text-[12px] font-semibold tabular-nums text-[var(--crm-text)] shrink-0">
+              {index + 1}
+            </span>
+            <Icon className="w-4 h-4 text-[var(--crm-text-muted)] shrink-0" />
           </div>
-        </div>
 
-        <div className="flex flex-wrap lg:flex-col items-center lg:items-end justify-between gap-2 shrink-0 pt-1">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {COLOR_PRESETS.map((hex) => (
-              <button
-                key={hex}
-                type="button"
-                aria-label={`Cor ${hex}`}
-                onClick={() => onChange(stage.id, { cor: hex })}
-                className={`w-5 h-5 rounded-full cursor-pointer transition-transform ${
-                  stage.cor === hex
-                    ? 'scale-110 ring-2 ring-offset-2 ring-[var(--crm-text)] ring-offset-[var(--crm-surface)]'
-                    : 'hover:scale-110'
-                }`}
-                style={{ backgroundColor: hex }}
+          {/* Core Human-Friendly Workflow Fields */}
+          <div className="flex-1 grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div className="md:col-span-4">
+              <label className="block text-[11px] font-medium text-[var(--crm-text-subtle)] mb-1">
+                Nome desta etapa
+              </label>
+              <input
+                type="text"
+                value={stage.nome}
+                onChange={(e) => onChange(stage.id, { nome: e.target.value })}
+                placeholder="Ex.: Planos e preços"
+                className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-text)]"
               />
-            ))}
+            </div>
+
+            <div className="md:col-span-4">
+              <label className="block text-[11px] font-medium text-[var(--crm-text-subtle)] mb-1">
+                O que ativa esta etapa?
+              </label>
+              <select
+                value={mode}
+                onChange={(e) => handleModeChange(e.target.value as TriggerMode)}
+                className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-text)]"
+              >
+                {TRIGGER_MODE_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-4">
+              {mode === 'custom' ? (
+                <>
+                  <label className="block text-[11px] font-medium text-[var(--crm-text-subtle)] mb-1">
+                    Código do evento
+                  </label>
+                  <input
+                    type="text"
+                    value={stage.event_name}
+                    onChange={(e) =>
+                      onChange(stage.id, { event_name: e.target.value.toLowerCase().replace(/\s+/g, '_') })
+                    }
+                    onBlur={(e) =>
+                      onChange(stage.id, {
+                        event_name: normalizeEventName(e.target.value) || `etapa_${index + 1}`,
+                      })
+                    }
+                    placeholder="Ex.: view_vsl"
+                    className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] font-mono text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-text)]"
+                  />
+                </>
+              ) : (
+                <>
+                  <label className="block text-[11px] font-medium text-[var(--crm-text-subtle)] mb-1">
+                    {mode === 'url' ? 'Endereço da página (ex.: /pricing)' : 'Página opcional (ex.: /contato)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={stage.url_match}
+                    onChange={(e) => onChange(stage.id, { url_match: e.target.value })}
+                    placeholder={mode === 'url' ? 'Ex.: /pricing, /planos' : 'Qualquer página'}
+                    className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-text)]"
+                  />
+                </>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <label className="inline-flex items-center gap-2 text-[12px] text-[var(--crm-text-muted)] cursor-pointer select-none">
+          {/* Minimal Actions */}
+          <div className="flex items-center justify-between lg:justify-end gap-3 shrink-0 pt-1 lg:pt-4">
+            <div className="hidden sm:flex items-center gap-1" title="Tom discreto da etapa">
+              {CALM_WORKFLOW_COLORS.map((c) => (
+                <button
+                  key={c.hex}
+                  type="button"
+                  aria-label={`Cor ${c.label}`}
+                  onClick={() => onChange(stage.id, { cor: c.hex })}
+                  className={`w-3.5 h-3.5 rounded-full cursor-pointer transition-transform ${
+                    stage.cor === c.hex
+                      ? 'ring-2 ring-offset-2 ring-[var(--crm-text)] ring-offset-[var(--crm-surface)] scale-110'
+                      : 'opacity-45 hover:opacity-100'
+                  }`}
+                  style={{ backgroundColor: c.hex }}
+                />
+              ))}
+            </div>
+
+            <label className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--crm-text-muted)] cursor-pointer select-none">
               <ToggleSwitch
                 checked={stage.is_conversao}
                 onChange={(val) => onChange(stage.id, { is_conversao: val })}
                 label="Marcar como conversão final"
               />
-              <span>Conversão</span>
+              <span>Meta final</span>
             </label>
+
             <button
               type="button"
               disabled={!canRemove}
               onClick={() => onRemove(stage.id)}
               title={canRemove ? 'Remover etapa' : 'Mantenha ao menos 1 etapa'}
-              className="p-1.5 rounded-lg text-[var(--crm-danger-text)] hover:bg-[var(--crm-danger-soft)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              className="p-1.5 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-danger-text)] hover:bg-[var(--crm-danger-soft)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
             >
               <Trash2 className="w-4 h-4" />
             </button>
           </div>
         </div>
+
+        {/* One-click detected path chips (helps non-technical users pick real URLs) */}
+        {mode !== 'custom' && detectedPaths.length > 0 && (
+          <div className="mt-3 pt-2.5 border-t border-[var(--crm-border)]/70 flex flex-wrap items-center gap-1.5">
+            <span className="text-[10.5px] text-[var(--crm-text-subtle)] mr-1">
+              Páginas do seu site:
+            </span>
+            {detectedPaths.slice(0, 6).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => onChange(stage.id, { url_match: p })}
+                className={`rounded-md border px-2 py-0.5 text-[10.5px] transition-colors cursor-pointer ${
+                  stage.url_match.trim() === p
+                    ? 'border-[var(--crm-text)] bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] font-medium'
+                    : 'border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)]'
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
+
+      {/* Vertical Workflow Connector Arrow */}
+      {index < total - 1 && (
+        <div className="flex flex-col items-center py-1 select-none" aria-hidden="true">
+          <div className="w-[1.5px] h-3.5 bg-[var(--crm-border-strong)]" />
+          <ArrowDown className="w-3.5 h-3.5 -mt-1 text-[var(--crm-text-subtle)]" />
+        </div>
+      )}
     </div>
   )
 }
@@ -543,6 +624,7 @@ export function OfertasPage() {
   const [selectedCatalogAd, setSelectedCatalogAd] = useState<MetaAdCatalogItem | null>(null)
   const [selectedAdIdFilter, setSelectedAdIdFilter] = useState<string | null>(null)
   const [recentEvents, setRecentEvents] = useState<NeuralTransitionEvent[]>([])
+  const [allOfferEvents, setAllOfferEvents] = useState<OfferEventDetail[]>([])
   const [nowMs, setNowMs] = useState<number>(() => Date.now())
   const [walkthroughOpen, setWalkthroughOpen] = useState(false)
 
@@ -650,11 +732,11 @@ export function OfertasPage() {
           sessionsQuery,
           offersDb()
             .from('offer_events')
-            .select('id, event_name, stage_id, ad_id, created_at, session_id')
+            .select('id, event_name, stage_id, ad_id, page_url, properties, created_at, session_id')
             .eq('tenant_id', tenantId)
             .eq('offer_id', offerId)
             .order('created_at', { ascending: false })
-            .limit(12),
+            .limit(250),
         ])
 
         if (stagesRes.error) throw stagesRes.error
@@ -678,7 +760,9 @@ export function OfertasPage() {
         }
         setSessions((sessionsRes.data || []) as OfferSessionRow[])
         if (!eventsRes.error) {
-          setRecentEvents((eventsRes.data || []) as NeuralTransitionEvent[])
+          const evRows = (eventsRes.data || []) as OfferEventDetail[]
+          setAllOfferEvents(evRows)
+          setRecentEvents(evRows.slice(0, 12) as NeuralTransitionEvent[])
         }
       } catch (err) {
         if (!silent) {
@@ -972,17 +1056,18 @@ export function OfertasPage() {
           scheduleReload()
           const row = payload.new as OfferEventRow | undefined
           if (row?.id) {
-            setRecentEvents((prev) => [
-              {
-                id: row.id,
-                event_name: row.event_name,
-                stage_id: row.stage_id,
-                ad_id: (payload.new as { ad_id?: string | null })?.ad_id || null,
-                created_at: row.created_at,
-                session_id: row.session_id,
-              },
-              ...prev.filter((e) => e.id !== row.id),
-            ].slice(0, 12))
+            const detail: OfferEventDetail = {
+              id: row.id,
+              event_name: row.event_name,
+              stage_id: row.stage_id,
+              ad_id: (payload.new as { ad_id?: string | null })?.ad_id || null,
+              page_url: row.page_url || null,
+              properties: row.properties || null,
+              created_at: row.created_at,
+              session_id: row.session_id,
+            }
+            setAllOfferEvents((prev) => [detail, ...prev.filter((e) => e.id !== row.id)].slice(0, 250))
+            setRecentEvents((prev) => [detail as NeuralTransitionEvent, ...prev.filter((e) => e.id !== row.id)].slice(0, 12))
           }
           if (row?.session_id && expandedSessionId === row.session_id) {
             setSessionEventsMap((prev) => ({
@@ -1154,6 +1239,83 @@ export function OfertasPage() {
     for (const s of stages) map.set(s.id, s)
     return map
   }, [stages])
+
+  const detectedPages = useMemo(
+    () => buildDetectedPages(allOfferEvents, nowMs),
+    [allOfferEvents, nowMs]
+  )
+
+  const detectedPaths = useMemo(
+    () => detectedPages.map((p) => p.path),
+    [detectedPages]
+  )
+
+  const sessionJourneyById = useMemo(() => {
+    const map = new Map<
+      string,
+      { currentPath: string; currentLabel: string; visitedPaths: string[]; lastEventLabel: string }
+    >()
+    // allOfferEvents is sorted newest-first
+    for (const ev of allOfferEvents) {
+      const props = ev.properties || {}
+      const rawPath =
+        typeof props.page_path === 'string' && props.page_path.trim()
+          ? props.page_path.trim()
+          : extractPagePath(ev.page_url)
+      const cleanPath = rawPath.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/'
+      const title = typeof props.page_title === 'string' ? props.page_title : null
+      const existing = map.get(ev.session_id)
+      if (!existing) {
+        map.set(ev.session_id, {
+          currentPath: cleanPath,
+          currentLabel: friendlyPageLabel(cleanPath, title),
+          visitedPaths: [cleanPath],
+          lastEventLabel: humanizeEvent(ev.event_name, ev.page_url, props),
+        })
+      } else if (!existing.visitedPaths.includes(cleanPath)) {
+        existing.visitedPaths.push(cleanPath)
+      }
+    }
+    return map
+  }, [allOfferEvents])
+
+  const handleApplyWorkflowTemplate = (tpl: WorkflowTemplatePreset) => {
+    setEditableStages(
+      tpl.stages.map((st, idx) => ({
+        id: `new-${crypto.randomUUID()}`,
+        isNew: true,
+        nome: st.nome,
+        cor: st.cor,
+        icone: st.icone,
+        event_name: st.event_name,
+        url_match: st.url_match,
+        ordem: idx,
+        is_conversao: st.is_conversao,
+      }))
+    )
+    toast.success(`Modelo "${tpl.name}" aplicado. Clique em Salvar fluxo para ativar.`)
+  }
+
+  const handleAddPageAsStage = (pg: DetectedPageStat) => {
+    const idx = editableStages.length
+    const cleanSlug = normalizeEventName(pg.path === '/' ? 'page_home' : `visit_${pg.path}`) || `pagina_${idx + 1}`
+    setEditableStages((prev) => [
+      ...prev,
+      {
+        id: `new-${crypto.randomUUID()}`,
+        isNew: true,
+        nome: pg.label,
+        cor: CALM_WORKFLOW_COLORS[idx % CALM_WORKFLOW_COLORS.length].hex,
+        icone: 'Eye',
+        event_name: cleanSlug,
+        url_match: pg.path,
+        ordem: idx,
+        is_conversao: false,
+      },
+    ])
+    setActiveTab('editor')
+    toast.success(`Página "${pg.label}" (${pg.path}) adicionada ao fluxo. Clique em Salvar fluxo!`)
+  }
 
   const handleCopy = async (id: string, text: string) => {
     try {
@@ -1438,7 +1600,7 @@ export function OfertasPage() {
     try {
       const { data, error } = await offersDb()
         .from('offer_events')
-        .select('id, tenant_id, offer_id, session_id, stage_id, event_name, page_url, created_at')
+        .select('id, tenant_id, offer_id, session_id, stage_id, event_name, page_url, properties, created_at')
         .eq('tenant_id', tenantId)
         .eq('session_id', sessionId)
         .order('created_at', { ascending: true })
@@ -1645,6 +1807,7 @@ window.flowikIdentify({
               sessions={[]}
               catalogAds={catalogAds}
               recentEvents={[]}
+              detectedPages={[]}
               iconMap={STAGE_ICON_MAP}
               selectedStageId={null}
               selectedAdId={selectedAdIdFilter}
@@ -1718,7 +1881,7 @@ window.flowikIdentify({
                   </div>
                   <div className="space-y-2 pt-1">
                     <Link
-                      to="/conexoes"
+                      to="/integracoes?open=whatsapp"
                       className="flex items-center justify-between gap-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] px-3 py-2 text-[12px] hover:border-[var(--crm-border-strong)] transition-colors"
                     >
                       <span className="inline-flex items-center gap-2 font-medium text-[var(--crm-text)]">
@@ -1922,7 +2085,7 @@ window.flowikIdentify({
                 onChange={(id) => setActiveTab(id as TabId)}
                 tabs={[
                   { id: 'funil', label: 'Funil em Tempo Real', count: metrics.totalSessions },
-                  { id: 'editor', label: 'Editor de Etapas (No-Code)', count: editableStages.length },
+                  { id: 'editor', label: 'Editor de Fluxo', count: editableStages.length },
                   { id: 'instalacao', label: 'Instalação (Pixel & Webhook)' },
                 ]}
               />
@@ -2125,6 +2288,7 @@ window.flowikIdentify({
                       sessions={sessions}
                       catalogAds={catalogAds}
                       recentEvents={recentEvents}
+                      detectedPages={detectedPages}
                       iconMap={STAGE_ICON_MAP}
                       selectedStageId={stageFilterId}
                       selectedAdId={selectedAdIdFilter}
@@ -2139,6 +2303,8 @@ window.flowikIdentify({
                         setAdFilterKey(match ? match.key : null)
                       }}
                       onInspectAd={setSelectedCatalogAd}
+                      onAddPageAsStage={handleAddPageAsStage}
+                      onOpenWorkflowEditor={() => setActiveTab('editor')}
                     />
                   )}
 
@@ -2339,16 +2505,30 @@ window.flowikIdentify({
                                         </p>
                                       </td>
                                       <td className="py-3 px-3">
-                                        {stage ? (
-                                          <span
-                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-medium text-white"
-                                            style={{ backgroundColor: stage.cor }}
-                                          >
-                                            {stage.nome}
-                                          </span>
-                                        ) : (
-                                          <StatusBadge tone="neutral">Sem etapa</StatusBadge>
-                                        )}
+                                        {(() => {
+                                          const journey = sessionJourneyById.get(session.id)
+                                          const fallbackPath = extractPagePath(session.landing_url)
+                                          const fallbackLabel = friendlyPageLabel(fallbackPath)
+                                          return (
+                                            <div className="space-y-0.5">
+                                              {stage ? (
+                                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium border border-[var(--crm-border-strong)] bg-[var(--crm-surface-2)] text-[var(--crm-text)]">
+                                                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: stage.cor }} />
+                                                  {stage.nome}
+                                                </span>
+                                              ) : (
+                                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text)]">
+                                                  {journey?.currentLabel || fallbackLabel}
+                                                </span>
+                                              )}
+                                              <p className="text-[10.5px] text-[var(--crm-text-subtle)] truncate max-w-[210px]">
+                                                {journey && journey.visitedPaths.length > 1
+                                                  ? [...journey.visitedPaths].reverse().slice(-3).join(' → ')
+                                                  : journey?.currentPath || fallbackPath}
+                                              </p>
+                                            </div>
+                                          )
+                                        })()}
                                       </td>
                                       <td className="py-3 px-3 text-[12px] text-[var(--crm-text-muted)]">
                                         <p className="font-medium text-[var(--crm-text)]">
@@ -2400,14 +2580,11 @@ window.flowikIdentify({
                                                           }}
                                                         />
                                                         <span className="font-semibold text-[var(--crm-text)]">
-                                                          {evStage?.nome || ev.event_name}
-                                                        </span>
-                                                        <span className="font-mono text-[11px] text-[var(--crm-text-subtle)]">
-                                                          ({ev.event_name})
+                                                          {evStage?.nome || humanizeEvent(ev.event_name, ev.page_url, ev.properties)}
                                                         </span>
                                                         {ev.page_url && (
                                                           <span className="text-[11px] text-[var(--crm-text-muted)] truncate max-w-[300px]">
-                                                            {ev.page_url}
+                                                            {extractPagePath(ev.page_url)}
                                                           </span>
                                                         )}
                                                       </div>
@@ -2436,56 +2613,98 @@ window.flowikIdentify({
               )}
 
               {activeTab === 'editor' && (
-                <div className="space-y-4">
+                <div className="space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
-                        Construtor de Etapas (Drag-and-Drop)
+                        Editor de Fluxo
                       </h2>
                       <p className="text-[12px] text-[var(--crm-text-muted)]">
-                        Arraste para reordenar, personalize cor, ícone, gatilho (event_name) ou match por URL.
+                        Defina a ordem das páginas ou ações que seu visitante percorre. Arraste para reordenar ou use um modelo pronto abaixo.
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       <FintechButton variant="secondary" size="sm" onClick={handleAddStage}>
                         <Plus className="w-4 h-4" />
                         Adicionar etapa
                       </FintechButton>
                       <FintechButton
-                        variant="primary"
+                        variant="contrast"
                         size="sm"
                         loading={savingStages}
                         onClick={() => void handleSaveStages()}
                       >
                         <Save className="w-4 h-4" />
-                        Salvar etapas
+                        Salvar fluxo
                       </FintechButton>
                     </div>
                   </div>
 
-                  <DndContext
-                    sensors={sensors}
-                    collisionDetection={closestCenter}
-                    onDragEnd={handleStageDragEnd}
+                  {/* Quick Templates for Any Website Type */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {WORKFLOW_TEMPLATES.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => handleApplyWorkflowTemplate(tpl)}
+                        className="text-left rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] hover:border-[var(--crm-border-strong)] hover:bg-[var(--crm-surface-2)]/60 p-3 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[12.5px] font-semibold text-[var(--crm-text)]">
+                            {tpl.name}
+                          </span>
+                          <span className="text-[10.5px] text-[var(--crm-text-subtle)] tabular-nums">
+                            {tpl.stages.length} etapas
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[var(--crm-text-muted)]">
+                          {tpl.description}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div
+                    className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/35 p-4 sm:p-5"
+                    style={{
+                      backgroundImage:
+                        'radial-gradient(var(--crm-border-strong) 0.7px, transparent 0.7px)',
+                      backgroundSize: '18px 18px',
+                    }}
                   >
-                    <SortableContext
-                      items={editableStages.map((s) => s.id)}
-                      strategy={verticalListSortingStrategy}
+                    <DndContext
+                      sensors={sensors}
+                      collisionDetection={closestCenter}
+                      onDragEnd={handleStageDragEnd}
                     >
-                      <div className="space-y-3">
-                        {editableStages.map((stage, idx) => (
-                          <SortableStageEditorCard
-                            key={stage.id}
-                            stage={stage}
-                            index={idx}
-                            onChange={handleUpdateEditableStage}
-                            onRemove={handleRemoveEditableStage}
-                            canRemove={editableStages.length > 1}
-                          />
-                        ))}
-                      </div>
-                    </SortableContext>
-                  </DndContext>
+                      <SortableContext
+                        items={editableStages.map((s) => s.id)}
+                        strategy={verticalListSortingStrategy}
+                      >
+                        <div>
+                          {editableStages.map((stage, idx) => (
+                            <SortableStageEditorCard
+                              key={stage.id}
+                              stage={stage}
+                              index={idx}
+                              total={editableStages.length}
+                              detectedPaths={detectedPaths}
+                              onChange={handleUpdateEditableStage}
+                              onRemove={handleRemoveEditableStage}
+                              canRemove={editableStages.length > 1}
+                            />
+                          ))}
+                        </div>
+                      </SortableContext>
+                    </DndContext>
+
+                    <div className="flex justify-center pt-3">
+                      <FintechButton variant="secondary" size="sm" onClick={handleAddStage}>
+                        <Plus className="w-3.5 h-3.5" />
+                        Adicionar nova etapa ao fluxo
+                      </FintechButton>
+                    </div>
+                  </div>
 
                   <FintechCard className="space-y-4 mt-6">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

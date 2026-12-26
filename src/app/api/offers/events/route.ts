@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimit, buildRateLimitResponse } from "@/lib/security/rate-limit";
 import { normalizeEventName } from "@/lib/offers/funnel-metrics";
+import { matchOfferStage } from "@/lib/offers/stage-matcher";
 import { triggerOfferAiOutreach } from "@/lib/offers/auto-outreach";
 import { triggerWelcomeEmailForLead } from "@/lib/email/ai-email-agent";
 import { decryptChannelSecrets } from "@/lib/integrations/channels";
@@ -164,19 +165,7 @@ export async function POST(request: NextRequest) {
     .order("ordem", { ascending: true });
 
   const stageList = stages || [];
-  let matchedStage =
-    stageList.find((s) => normalizeEventName(s.event_name) === normalizedEvent) || null;
-
-  if (!matchedStage && pageUrl) {
-    const lowerUrl = pageUrl.toLowerCase();
-    matchedStage =
-      stageList.find(
-        (s) =>
-          typeof s.url_match === "string" &&
-          s.url_match.trim().length > 0 &&
-          lowerUrl.includes(s.url_match.trim().toLowerCase())
-      ) || null;
-  }
+  const matchedStage = matchOfferStage(stageList, normalizedEvent, pageUrl);
 
   // Auto-link to existing contact strictly inside the same tenant
   let matchedContactId: string | null = null;

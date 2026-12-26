@@ -2,16 +2,22 @@ import React, { useMemo } from 'react'
 import { motion } from 'framer-motion'
 import {
   Activity,
-  BarChart3,
+  ArrowRight,
+  CheckCircle2,
+  ChevronRight,
+  Compass,
   Eye,
-  Info,
-  Radio,
-  TrendingDown,
-  TrendingUp,
+  Plus,
   X,
 } from 'lucide-react'
 import { FintechButton, FintechCard, StatusBadge } from '@/components/ui/fintech'
 import { formatAdMoney, type MetaAdCatalogItem } from './types'
+import {
+  describeStageTrigger,
+  humanizeEvent,
+  type DetectedPageStat,
+  type OfferEventDetail,
+} from './offerWorkflowUtils'
 
 export interface NeuralStageInput {
   stage: {
@@ -20,6 +26,7 @@ export interface NeuralStageInput {
     cor: string
     icone: string
     event_name: string
+    url_match?: string | null
     is_conversao: boolean
   }
   reachedCount: number
@@ -39,7 +46,7 @@ export interface NeuralSessionInput {
   visitor_id: string
 }
 
-export interface NeuralTransitionEvent {
+export interface NeuralTransitionEvent extends OfferEventDetail {
   id: string
   event_name: string
   stage_id: string | null
@@ -56,12 +63,15 @@ interface NeuralFunnelCanvasProps {
   sessions: NeuralSessionInput[]
   catalogAds: MetaAdCatalogItem[]
   recentEvents: NeuralTransitionEvent[]
+  detectedPages: DetectedPageStat[]
   iconMap: Record<string, React.ComponentType<{ className?: string }>>
   selectedStageId: string | null
   selectedAdId: string | null
   onSelectStage: (stageId: string | null) => void
   onSelectAd: (adId: string | null) => void
   onInspectAd: (ad: MetaAdCatalogItem) => void
+  onAddPageAsStage?: (page: DetectedPageStat) => void
+  onOpenWorkflowEditor?: () => void
   onActivatePixelForAd?: (ad: MetaAdCatalogItem) => void
   isPreviewOnly?: boolean
 }
@@ -78,79 +88,6 @@ function formatRelativeTime(iso: string, nowMs: number): string {
   return `há ${hrs}h`
 }
 
-function NeuralConnector({
-  active,
-  advanceRate,
-  dropoffRate,
-  hasData,
-  color,
-}: {
-  active: boolean
-  advanceRate?: number
-  dropoffRate?: number
-  hasData?: boolean
-  color: string
-}) {
-  return (
-    <div className="flex flex-col items-center justify-center shrink-0 w-[68px] sm:w-[78px] select-none">
-      {hasData && advanceRate !== undefined && dropoffRate !== undefined && (
-        <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[var(--crm-success-text)] tabular-nums mb-1">
-          <TrendingUp className="w-2.5 h-2.5" />
-          {advanceRate}%
-        </span>
-      )}
-      <div className="relative w-full h-7 flex items-center">
-        <svg viewBox="0 0 76 28" className="w-full h-7 overflow-visible" aria-hidden="true">
-          <path
-            d="M 2 14 C 24 14, 52 14, 74 14"
-            fill="none"
-            stroke="var(--crm-border-strong)"
-            strokeWidth={active ? 2 : 1.5}
-            strokeDasharray={active ? undefined : '4 4'}
-            strokeOpacity={active ? 0.55 : 0.45}
-          />
-          {active && (
-            <>
-              <motion.path
-                d="M 2 14 C 24 14, 52 14, 74 14"
-                fill="none"
-                stroke={color}
-                strokeWidth={2}
-                strokeOpacity={0.65}
-                strokeDasharray="10 22"
-                initial={{ strokeDashoffset: 32 }}
-                animate={{ strokeDashoffset: 0 }}
-                transition={{ duration: 1.4, repeat: Infinity, ease: 'linear' }}
-              />
-              <motion.circle
-                cy={14}
-                r={3.2}
-                fill={color}
-                initial={{ cx: 4, opacity: 0.2 }}
-                animate={{ cx: 72, opacity: [0.3, 1, 0.3] }}
-                transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
-              />
-            </>
-          )}
-          <circle cx={2} cy={14} r={2.5} fill={active ? color : 'var(--crm-border-strong)'} />
-          <polygon
-            points="70,10 76,14 70,18"
-            fill={active ? color : 'var(--crm-border-strong)'}
-          />
-        </svg>
-      </div>
-      {hasData && dropoffRate !== undefined ? (
-        <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[var(--crm-danger-text)] tabular-nums mt-1">
-          <TrendingDown className="w-2.5 h-2.5" />
-          -{dropoffRate}%
-        </span>
-      ) : (
-        <span className="text-[10px] text-[var(--crm-text-subtle)] mt-1">—</span>
-      )}
-    </div>
-  )
-}
-
 export function NeuralFunnelCanvas({
   realtimeLive,
   nowMs,
@@ -159,18 +96,20 @@ export function NeuralFunnelCanvas({
   sessions,
   catalogAds,
   recentEvents,
+  detectedPages,
   iconMap,
   selectedStageId,
   selectedAdId,
   onSelectStage,
   onSelectAd,
   onInspectAd,
+  onAddPageAsStage,
+  onOpenWorkflowEditor,
   onActivatePixelForAd,
   isPreviewOnly = false,
 }: NeuralFunnelCanvasProps) {
-  const { liveByStage, liveByAd, totalLiveVisitors, stageNameById, adNameById } = useMemo(() => {
+  const { liveByStage, totalLiveVisitors, mappedPaths, stageNameById } = useMemo(() => {
     const stageCounts = new Map<string, number>()
-    const adCounts = new Map<string, number>()
     let total = 0
 
     for (const s of sessions) {
@@ -180,305 +119,358 @@ export function NeuralFunnelCanvas({
       if (s.current_stage_id) {
         stageCounts.set(s.current_stage_id, (stageCounts.get(s.current_stage_id) || 0) + 1)
       }
-      if (s.ad_id) {
-        adCounts.set(s.ad_id, (adCounts.get(s.ad_id) || 0) + 1)
-      }
     }
 
-    const sNames = new Map<string, string>()
-    for (const m of stageMetrics) sNames.set(m.stage.id, m.stage.nome)
-    const aNames = new Map<string, string>()
-    for (const a of catalogAds) aNames.set(a.ad_id, a.ad_name)
+    const mapped = new Set<string>()
+    const names = new Map<string, string>()
+    for (const m of stageMetrics) {
+      names.set(m.stage.id, m.stage.nome)
+      const rules = String(m.stage.url_match || '')
+        .split(',')
+        .map((r) => r.trim().toLowerCase().replace(/\/+$/, '') || '')
+        .filter(Boolean)
+      for (const r of rules) mapped.add(r)
+    }
 
     return {
       liveByStage: stageCounts,
-      liveByAd: adCounts,
       totalLiveVisitors: total,
-      stageNameById: sNames,
-      adNameById: aNames,
+      mappedPaths: mapped,
+      stageNameById: names,
     }
-  }, [sessions, nowMs, stageMetrics, catalogAds])
+  }, [sessions, nowMs, stageMetrics])
 
   const displayedAds = useMemo(() => {
     const active = catalogAds.filter((a) => a.ad_status === 'ACTIVE')
-    return (active.length > 0 ? active : catalogAds).slice(0, 6)
+    return (active.length > 0 ? active : catalogAds).slice(0, 4)
   }, [catalogAds])
 
   const hasFilters = Boolean(selectedStageId || selectedAdId)
 
   return (
-    <div data-tour-focus="ofertas-neural">
-      <FintechCard className="space-y-5 overflow-hidden">
-      {/* Header with Live Presence Indicator */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
-              Linha do Tempo Neural ao Vivo
-            </h2>
-            <StatusBadge tone={totalLiveVisitors > 0 ? 'success' : realtimeLive ? 'info' : 'neutral'} dot>
-              {totalLiveVisitors > 0
-                ? `${totalLiveVisitors} visitante(s) ao vivo agora`
-                : realtimeLive
-                  ? 'Monitorando em tempo real'
-                  : 'Conectando WebSocket'}
-            </StatusBadge>
+    <div data-tour-focus="ofertas-neural" className="space-y-4">
+      <FintechCard padding="p-5" className="space-y-4">
+        {/* Clean Minimalist Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                Fluxo de conversão em tempo real
+              </h2>
+              <StatusBadge
+                tone={totalLiveVisitors > 0 ? 'success' : realtimeLive ? 'info' : 'neutral'}
+                dot
+              >
+                {totalLiveVisitors > 0
+                  ? `${totalLiveVisitors} ao vivo agora`
+                  : realtimeLive
+                    ? 'Tempo real conectado'
+                    : 'Reconectando'}
+              </StatusBadge>
+            </div>
+            <p className="text-[12px] text-[var(--crm-text-muted)] mt-0.5">
+              Acompanhe onde cada visitante entra, avança ou para. Clique em uma etapa para filtrar a lista abaixo.
+            </p>
           </div>
-          <p className="text-[12px] text-[var(--crm-text-muted)]">
-            Clique em um anúncio para ver o público e otimizar ou clique em uma etapa para filtrar os leads abaixo.
-          </p>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {hasFilters && (
+              <FintechButton
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  onSelectStage(null)
+                  onSelectAd(null)
+                }}
+              >
+                <X className="w-3.5 h-3.5" />
+                Limpar filtro
+              </FintechButton>
+            )}
+            {onOpenWorkflowEditor && !isPreviewOnly && (
+              <FintechButton variant="secondary" size="sm" onClick={onOpenWorkflowEditor}>
+                Configurar fluxo
+                <ChevronRight className="w-3.5 h-3.5" />
+              </FintechButton>
+            )}
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {hasFilters && (
-            <FintechButton
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                onSelectStage(null)
-                onSelectAd(null)
-              }}
-            >
-              <X className="w-3.5 h-3.5" />
-              Limpar filtros
-            </FintechButton>
-          )}
-        </div>
-      </div>
-
-      {/* Neural Node Graph (Horizontal Scroll on Smaller Screens) */}
-      <div className="relative rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/40 p-4 sm:p-5 overflow-x-auto">
-        <div className="flex items-center min-w-max">
-          {/* Origin Column: Synced Active Meta Ads */}
-          {displayedAds.length > 0 && (
-            <>
-              <div className="flex flex-col gap-2.5 w-[236px] shrink-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--crm-text-subtle)] px-1 flex items-center gap-1.5">
-                  <BarChart3 className="w-3 h-3 text-[#1877F2]" />
-                  Anúncios ativos ({displayedAds.length})
-                </p>
-                {displayedAds.map((ad) => {
-                  const liveCount = liveByAd.get(ad.ad_id) || 0
-                  const isSelected = selectedAdId === ad.ad_id
-                  const isActive = ad.ad_status === 'ACTIVE'
-                  return (
-                    <div
-                      key={ad.ad_id}
-                      onClick={() => onSelectAd(isSelected ? null : ad.ad_id)}
-                      className={`group rounded-xl border p-3 bg-[var(--crm-surface)] transition-all cursor-pointer ${
-                        isSelected
-                          ? 'border-[var(--crm-accent)] ring-1 ring-[var(--crm-accent)]/35'
-                          : liveCount > 0
-                            ? 'border-[var(--crm-success)]/60'
-                            : 'border-[var(--crm-border)] hover:border-[var(--crm-border-strong)]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${
-                              isActive ? 'bg-[var(--crm-success)]' : 'bg-[var(--crm-text-subtle)]'
-                            } ${liveCount > 0 ? 'animate-pulse' : ''}`}
-                          />
-                          <p className="text-[12px] font-semibold text-[var(--crm-text)] truncate">
-                            {ad.ad_name}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          title="Ver público, copy e otimização"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            onInspectAd(ad)
-                          }}
-                          className="p-1 rounded-md text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-pointer shrink-0"
-                        >
-                          <Info className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      <p className="text-[11px] text-[var(--crm-text-muted)] truncate mt-0.5">
-                        {ad.campaign_name}
-                      </p>
-                      <div className="mt-2 flex items-center justify-between gap-2 text-[10px]">
-                        <span className="tabular-nums text-[var(--crm-text-subtle)]">
-                          {formatAdMoney(ad.insights?.spend || 0, currency)} ·{' '}
-                          {ad.insights?.clicks || 0} cliques
-                        </span>
-                        {liveCount > 0 && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--crm-success-soft)] text-[var(--crm-success-text)] font-semibold tabular-nums">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--crm-success)] animate-ping" />
-                            {liveCount}
-                          </span>
-                        )}
-                      </div>
-                      {isPreviewOnly && onActivatePixelForAd && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            onActivatePixelForAd(ad)
-                          }}
-                          className="mt-2 w-full h-7 rounded-lg bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] text-[11px] font-semibold cursor-pointer hover:opacity-90 transition-opacity"
-                        >
-                          Ativar Pixel nesta oferta
-                        </button>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-
-              <NeuralConnector
-                active={totalLiveVisitors > 0 || sessions.length > 0}
-                color="#1877F2"
-              />
-            </>
-          )}
-
-          {/* Funnel Stage Nodes */}
-          {stageMetrics.map((item, idx) => {
-            const Icon = iconMap[item.stage.icone] || Eye
-            const selected = selectedStageId === item.stage.id
-            const liveCount = liveByStage.get(item.stage.id) || 0
-            const prevReached = idx > 0 ? stageMetrics[idx - 1].reachedCount : 0
-            const flowActive = item.reachedCount > 0 || liveCount > 0
-
-            return (
-              <React.Fragment key={item.stage.id}>
-                {idx > 0 && (
-                  <NeuralConnector
-                    active={flowActive}
-                    hasData={prevReached > 0}
-                    advanceRate={item.advanceRate}
-                    dropoffRate={item.dropoffRate}
-                    color={item.stage.cor}
-                  />
-                )}
-
-                <motion.button
-                  type="button"
-                  whileHover={{ y: -2 }}
-                  transition={{ duration: 0.16 }}
-                  onClick={() => onSelectStage(selected ? null : item.stage.id)}
-                  style={{ borderTopColor: item.stage.cor }}
-                  className={`relative w-[192px] shrink-0 text-left rounded-xl border border-t-[3px] p-4 transition-all cursor-pointer bg-[var(--crm-surface)] ${
-                    selected
-                      ? 'border-[var(--crm-accent)] ring-1 ring-[var(--crm-accent)]/35'
-                      : liveCount > 0
-                        ? 'border-[var(--crm-success)]/60 shadow-sm'
-                        : 'border-[var(--crm-border)] hover:border-[var(--crm-border-strong)]'
+        {/* Active Meta Ads Strip (compact chips instead of tall extra column) */}
+        {displayedAds.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pb-1">
+            <span className="text-[11px] font-medium text-[var(--crm-text-subtle)] mr-1">
+              Origem Meta Ads:
+            </span>
+            {displayedAds.map((ad) => {
+              const isSelected = selectedAdId === ad.ad_id
+              return (
+                <div
+                  key={ad.ad_id}
+                  onClick={() => onSelectAd(isSelected ? null : ad.ad_id)}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] cursor-pointer transition-colors ${
+                    isSelected
+                      ? 'border-[var(--crm-text)] bg-[var(--crm-surface-2)] text-[var(--crm-text)]'
+                      : 'border-[var(--crm-border)] bg-[var(--crm-surface)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)]'
                   }`}
                 >
-                  {liveCount > 0 && (
-                    <motion.span
-                      animate={{ opacity: [0.65, 1, 0.65] }}
-                      transition={{ duration: 1.8, repeat: Infinity }}
-                      className="absolute -top-2.5 right-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--crm-success)] text-white text-[10px] font-semibold tabular-nums shadow-sm"
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      ad.ad_status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-zinc-400'
+                    }`}
+                  />
+                  <span className="font-medium max-w-[160px] truncate">{ad.ad_name}</span>
+                  <span className="tabular-nums opacity-70">
+                    {formatAdMoney(ad.insights?.spend || 0, currency)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onInspectAd(ad)
+                    }}
+                    className="underline opacity-75 hover:opacity-100 cursor-pointer"
+                  >
+                    detalhes
+                  </button>
+                  {isPreviewOnly && onActivatePixelForAd && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onActivatePixelForAd(ad)
+                      }}
+                      className="font-semibold text-[var(--crm-accent)] cursor-pointer"
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                      {liveCount} ao vivo
-                    </motion.span>
+                      ativar
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        {/* Compact Connected Workflow Grid — ZERO horizontal scrollbar on desktop */}
+        <div
+          className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/35 p-4"
+          style={{
+            backgroundImage:
+              'radial-gradient(var(--crm-border-strong) 0.7px, transparent 0.7px)',
+            backgroundSize: '18px 18px',
+          }}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-row lg:items-stretch gap-3 lg:gap-1.5">
+            {stageMetrics.map((item, idx) => {
+              const Icon = iconMap[item.stage.icone] || Eye
+              const selected = selectedStageId === item.stage.id
+              const liveCount = liveByStage.get(item.stage.id) || 0
+              const prevReached = idx > 0 ? stageMetrics[idx - 1].reachedCount : 0
+              const flowActive = item.reachedCount > 0 || liveCount > 0
+              const triggerHint = describeStageTrigger(item.stage)
+
+              return (
+                <React.Fragment key={item.stage.id}>
+                  {idx > 0 && (
+                    <div className="hidden lg:flex flex-col items-center justify-center shrink-0 w-9 select-none">
+                      {prevReached > 0 ? (
+                        <span className="text-[10px] font-semibold tabular-nums text-[var(--crm-success-text)] mb-1">
+                          {item.advanceRate}%
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-transparent mb-1">0%</span>
+                      )}
+                      <div className="w-full flex items-center">
+                        <div
+                          className={`h-[1.5px] flex-1 ${
+                            flowActive ? 'bg-emerald-500/70' : 'bg-[var(--crm-border-strong)]'
+                          }`}
+                        />
+                        <ArrowRight
+                          className={`w-3.5 h-3.5 -ml-1.5 shrink-0 ${
+                            flowActive ? 'text-emerald-500' : 'text-[var(--crm-text-subtle)]'
+                          }`}
+                        />
+                      </div>
+                      {prevReached > 0 ? (
+                        <span className="text-[9.5px] tabular-nums text-[var(--crm-text-subtle)] mt-1">
+                          -{item.dropoffRate}%
+                        </span>
+                      ) : (
+                        <span className="text-[9.5px] text-transparent mt-1">-</span>
+                      )}
+                    </div>
                   )}
 
-                  <div className="flex items-center justify-between gap-2 mb-2.5">
-                    <span
-                      className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                      style={{
-                        backgroundColor: `${item.stage.cor}1F`,
-                        color: item.stage.cor,
-                      }}
-                    >
-                      <Icon className="w-4 h-4" />
-                    </span>
-                    {item.stage.is_conversao && (
-                      <span className="text-[10px] font-semibold uppercase tracking-[0.04em] px-1.5 py-0.5 rounded bg-[var(--crm-success-soft)] text-[var(--crm-success-text)]">
-                        Meta
+                  <motion.button
+                    type="button"
+                    whileHover={{ y: -1 }}
+                    transition={{ duration: 0.14 }}
+                    onClick={() => onSelectStage(selected ? null : item.stage.id)}
+                    className={`relative flex-1 min-w-0 text-left rounded-xl border p-3.5 transition-all cursor-pointer bg-[var(--crm-surface)] ${
+                      selected
+                        ? 'border-[var(--crm-text)] ring-1 ring-[var(--crm-text)]/20 shadow-sm'
+                        : liveCount > 0
+                          ? 'border-emerald-500/60 shadow-sm'
+                          : 'border-[var(--crm-border)] hover:border-[var(--crm-border-strong)]'
+                    }`}
+                  >
+                    {/* Node Header */}
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--crm-text-subtle)]">
+                        <span className="w-5 h-5 rounded-md border border-[var(--crm-border)] bg-[var(--crm-surface-2)] flex items-center justify-center text-[10px] font-semibold tabular-nums text-[var(--crm-text)]">
+                          {idx + 1}
+                        </span>
+                        <Icon className="w-3.5 h-3.5" />
                       </span>
-                    )}
-                  </div>
 
-                  <p className="text-[13px] font-semibold text-[var(--crm-text)] truncate">
-                    {item.stage.nome}
-                  </p>
-                  <p className="text-[11px] font-mono text-[var(--crm-text-subtle)] truncate mt-0.5">
-                    {item.stage.event_name}
-                  </p>
-
-                  <div className="mt-3 h-1.5 w-full rounded-full bg-[var(--crm-surface-2)] overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: `${Math.min(100, item.overallRate)}%`,
-                        backgroundColor: item.stage.cor,
-                      }}
-                    />
-                  </div>
-
-                  <div className="mt-2.5 flex items-end justify-between gap-2">
-                    <div>
-                      <p className="text-[22px] leading-none font-semibold tabular-nums text-[var(--crm-text)]">
-                        {item.reachedCount.toLocaleString('pt-BR')}
-                      </p>
-                      <p className="mt-1 text-[11px] text-[var(--crm-text-muted)] tabular-nums">
-                        {item.overallRate}% do funil
-                      </p>
+                      {liveCount > 0 ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 text-[10px] font-semibold tabular-nums">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          {liveCount} aqui
+                        </span>
+                      ) : item.stage.is_conversao ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[var(--crm-success-text)]">
+                          <CheckCircle2 className="w-3 h-3" />
+                          Meta
+                        </span>
+                      ) : null}
                     </div>
-                    <span
-                      title="Visitantes estacionados nesta etapa"
-                      className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] tabular-nums"
-                    >
-                      <Radio className="w-3 h-3 text-[var(--crm-text-subtle)]" />
-                      {item.currentCount}
-                    </span>
-                  </div>
-                </motion.button>
-              </React.Fragment>
-            )
-          })}
-        </div>
-      </div>
 
-      {/* Live Transitions Ticker */}
-      {!isPreviewOnly && (
-        <div className="space-y-2">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--crm-text-subtle)] inline-flex items-center gap-1.5">
-            <Activity className="w-3.5 h-3.5" />
-            Últimas transições em tempo real
-          </p>
-          {recentEvents.length === 0 ? (
-            <p className="text-[12px] text-[var(--crm-text-muted)]">
-              Aguardando transições ao vivo do Pixel da oferta.
-            </p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {recentEvents.slice(0, 8).map((ev) => {
-                const stName = ev.stage_id ? stageNameById.get(ev.stage_id) : null
-                const adName = ev.ad_id ? adNameById.get(ev.ad_id) : null
+                    {/* Title + Plain-Language Trigger */}
+                    <p className="text-[13px] font-semibold text-[var(--crm-text)] leading-snug truncate">
+                      {item.stage.nome}
+                    </p>
+                    <p
+                      title={triggerHint}
+                      className="text-[10.5px] text-[var(--crm-text-subtle)] truncate mt-0.5"
+                    >
+                      {triggerHint}
+                    </p>
+
+                    {/* Count + Progress */}
+                    <div className="mt-3 flex items-baseline justify-between gap-2">
+                      <span className="text-[22px] font-semibold leading-none tabular-nums text-[var(--crm-text)]">
+                        {item.reachedCount.toLocaleString('pt-BR')}
+                      </span>
+                      <span className="text-[10.5px] text-[var(--crm-text-muted)] tabular-nums">
+                        {item.overallRate}% do total
+                      </span>
+                    </div>
+
+                    <div className="mt-2 h-1 w-full rounded-full bg-[var(--crm-surface-2)] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          item.stage.is_conversao ? 'bg-emerald-500' : 'bg-[var(--crm-text)]'
+                        }`}
+                        style={{ width: `${Math.min(100, item.overallRate)}%` }}
+                      />
+                    </div>
+
+                    <p className="mt-2 text-[10.5px] text-[var(--crm-text-subtle)] tabular-nums">
+                      {item.currentCount === 1
+                        ? '1 pessoa parou aqui'
+                        : `${item.currentCount} pessoas pararam aqui`}
+                    </p>
+                  </motion.button>
+                </React.Fragment>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Auto-Detected Real Pages Panel — works on ANY website even with zero setup */}
+        {!isPreviewOnly && detectedPages.length > 0 && (
+          <div className="pt-2 border-t border-[var(--crm-border)] space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5">
+                <Compass className="w-3.5 h-3.5 text-[var(--crm-text-muted)]" />
+                <p className="text-[12px] font-semibold text-[var(--crm-text)]">
+                  Páginas detectadas automaticamente no seu site
+                </p>
+              </div>
+              <span className="text-[11px] text-[var(--crm-text-subtle)]">
+                Funciona mesmo em sites institucionais sem eventos customizados
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {detectedPages.slice(0, 6).map((pg) => {
+                const isAlreadyMapped =
+                  mappedPaths.has(pg.path.toLowerCase().replace(/\/+$/, '') || '/') ||
+                  Array.from(mappedPaths).some((r) => r !== '/' && pg.path.toLowerCase().includes(r))
                 return (
                   <div
-                    key={ev.id}
-                    className="inline-flex items-center gap-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 px-2.5 py-1.5 text-[11px]"
+                    key={pg.path}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/40 px-3 py-2 text-[12px]"
                   >
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--crm-success)] shrink-0" />
-                    <span className="font-semibold text-[var(--crm-text)]">
-                      {stName || ev.event_name}
-                    </span>
-                    {adName && (
-                      <span className="text-[var(--crm-text-muted)] truncate max-w-[140px]">
-                        via {adName}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        {pg.liveVisitors > 0 && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                        )}
+                        <p className="font-medium text-[var(--crm-text)] truncate">{pg.label}</p>
+                      </div>
+                      <p className="text-[10.5px] text-[var(--crm-text-subtle)] truncate tabular-nums">
+                        {pg.path} · {pg.uniqueVisitors} {pg.uniqueVisitors === 1 ? 'visitante' : 'visitantes'}
+                        {pg.maxScrollAvg > 0 ? ` · ${pg.maxScrollAvg}% rolagem` : ''}
+                      </p>
+                    </div>
+                    {isAlreadyMapped ? (
+                      <span className="text-[10px] font-medium text-[var(--crm-success-text)] shrink-0">
+                        No fluxo
                       </span>
-                    )}
-                    <span className="text-[var(--crm-text-subtle)] tabular-nums">
-                      {formatRelativeTime(ev.created_at, nowMs)}
-                    </span>
+                    ) : onAddPageAsStage ? (
+                      <button
+                        type="button"
+                        onClick={() => onAddPageAsStage(pg)}
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] px-2 py-1 text-[10.5px] font-medium text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-pointer shrink-0"
+                      >
+                        <Plus className="w-3 h-3" />
+                        Adicionar
+                      </button>
+                    ) : null}
                   </div>
                 )
               })}
             </div>
-          )}
-        </div>
-      )}
-    </FintechCard>
+          </div>
+        )}
+
+        {/* Human-Readable Live Feed */}
+        {!isPreviewOnly && (
+          <div className="pt-2 border-t border-[var(--crm-border)] space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--crm-text-subtle)] inline-flex items-center gap-1.5">
+              <Activity className="w-3.5 h-3.5" />
+              Atividade recente
+            </p>
+            {recentEvents.length === 0 ? (
+              <p className="text-[12px] text-[var(--crm-text-muted)]">
+                Aguardando a primeira visita com o script instalado no seu site.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {recentEvents.slice(0, 8).map((ev) => {
+                  const stName = ev.stage_id ? stageNameById.get(ev.stage_id) : null
+                  const label = stName || humanizeEvent(ev.event_name, ev.page_url, ev.properties)
+                  return (
+                    <div
+                      key={ev.id}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[var(--crm-border)] bg-[var(--crm-surface)] px-2.5 py-1 text-[11px]"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                      <span className="font-medium text-[var(--crm-text)]">{label}</span>
+                      <span className="text-[var(--crm-text-subtle)] tabular-nums">
+                        {formatRelativeTime(ev.created_at, nowMs)}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </FintechCard>
     </div>
   )
 }
