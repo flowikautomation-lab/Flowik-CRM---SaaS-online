@@ -61,10 +61,10 @@ export function Navbar() {
   ];
 
   return (
-    <header className="fixed top-0 inset-x-0 z-50 px-3 sm:px-6 pt-3.5 sm:pt-4 pointer-events-none">
-      <div className="mx-auto max-w-6xl pointer-events-auto">
+    <header className="fixed top-0 inset-x-0 z-50 px-3 sm:px-5 pt-3.5 sm:pt-4 pointer-events-none">
+      <div className="mx-auto max-w-6xl xl:max-w-[1320px] pointer-events-auto">
         <div
-          className={`flex items-center justify-between gap-3 sm:gap-5 h-14 px-4 sm:px-6 rounded-full border backdrop-blur-xl backdrop-saturate-150 transition-all duration-300 ${
+          className={`flex items-center justify-between gap-2 xl:gap-3 h-14 px-3.5 xl:px-5 rounded-full border backdrop-blur-xl backdrop-saturate-150 transition-all duration-300 ${
             scrolled
               ? "bg-[#09090F]/65 border-white/[0.16] shadow-[0_12px_40px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.12)]"
               : "bg-[#0B0B12]/45 border-white/[0.12] shadow-[0_8px_32px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.09)]"
@@ -73,7 +73,7 @@ export function Navbar() {
           <div className="shrink-0 flex items-center whitespace-nowrap">
             <FlowikLogo href="/" size="sm" />
             <span
-              className="hidden sm:block h-5 w-px bg-white/[0.15] mx-2.5 lg:mx-3"
+              className="hidden sm:block h-5 w-px bg-white/[0.15] mx-2 xl:mx-2.5"
               aria-hidden="true"
             />
             <span
@@ -118,7 +118,7 @@ export function Navbar() {
           </div>
 
           <nav
-            className="hidden lg:flex items-center justify-center gap-1 shrink-0"
+            className="hidden xl:flex items-center justify-center gap-0.5 2xl:gap-1 min-w-0"
             aria-label="Main navigation"
           >
             {navLinks.map((item) => {
@@ -127,7 +127,7 @@ export function Navbar() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`whitespace-nowrap px-3 py-1.5 rounded-full text-[13px] font-medium transition-colors ${
+                  className={`whitespace-nowrap px-2.5 2xl:px-3 py-1.5 rounded-full text-[12.5px] 2xl:text-[13px] font-medium transition-colors ${
                     active
                       ? "bg-white/[0.09] text-white"
                       : "text-zinc-300/85 hover:text-white hover:bg-white/[0.05]"
@@ -139,32 +139,39 @@ export function Navbar() {
             })}
           </nav>
 
-          <div className="hidden lg:flex items-center gap-2 shrink-0 whitespace-nowrap">
+          <div className="hidden xl:flex items-center gap-1.5 2xl:gap-2 shrink-0 whitespace-nowrap">
             <LanguageSelector compact />
             <button
               type="button"
               onClick={openDemoModal}
-              className="px-3 py-1.5 rounded-full border border-[#8B5CF6]/40 bg-[#8B5CF6]/15 hover:bg-[#8B5CF6]/25 text-[12px] font-medium text-[#E9D5FF] whitespace-nowrap transition-colors"
+              className="px-2.5 2xl:px-3 py-1.5 rounded-full border border-[#8B5CF6]/40 bg-[#8B5CF6]/15 hover:bg-[#8B5CF6]/25 text-[12px] font-medium text-[#E9D5FF] whitespace-nowrap transition-colors"
             >
               {demoLabel}
             </button>
             <Link
               href="/login"
-              className="px-2.5 py-1.5 text-[13px] font-medium text-zinc-300 hover:text-white whitespace-nowrap transition-colors"
+              className="px-2 py-1.5 text-[12.5px] 2xl:text-[13px] font-medium text-zinc-300 hover:text-white whitespace-nowrap transition-colors"
             >
               {dict.nav.login}
             </Link>
             <Link
               href="/login?trial=1"
-              className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-zinc-200 px-4 py-1.5 text-xs font-semibold text-[#09090B] whitespace-nowrap shrink-0 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-zinc-200 px-3.5 py-1.5 text-xs font-semibold text-[#09090B] whitespace-nowrap shrink-0 transition-colors"
             >
               <span>{dict.nav.getStarted}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
-          <div className="flex lg:hidden items-center gap-2 shrink-0">
+          <div className="flex xl:hidden items-center gap-2 shrink-0">
             <LanguageSelector compact />
+            <button
+              type="button"
+              onClick={openDemoModal}
+              className="hidden md:inline-flex items-center rounded-full border border-[#8B5CF6]/40 bg-[#8B5CF6]/15 hover:bg-[#8B5CF6]/25 px-3 py-1.5 text-xs font-medium text-[#E9D5FF] whitespace-nowrap transition-colors"
+            >
+              {demoLabel}
+            </button>
             <Link
               href="/login?trial=1"
               className="hidden sm:inline-flex items-center gap-1 rounded-full bg-white hover:bg-zinc-200 px-3.5 py-1.5 text-xs font-semibold text-[#09090B] whitespace-nowrap transition-colors"
@@ -190,7 +197,7 @@ export function Navbar() {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className="mt-2 lg:hidden overflow-hidden rounded-2xl border border-white/[0.14] bg-[#0B0B12]/75 backdrop-blur-2xl shadow-[0_16px_48px_rgba(0,0,0,0.65)]"
+              className="mt-2 xl:hidden overflow-hidden rounded-2xl border border-white/[0.14] bg-[#0B0B12]/75 backdrop-blur-2xl shadow-[0_16px_48px_rgba(0,0,0,0.65)]"
             >
               <div className="px-4 py-4 space-y-2">
                 {navLinks.map((item) => {
