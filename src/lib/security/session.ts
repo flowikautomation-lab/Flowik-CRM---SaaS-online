@@ -103,8 +103,15 @@ export function verifyCsrfOrigin(req: NextRequest): boolean {
 
   try {
     const originHost = new URL(origin).host.toLowerCase();
-    const requestHost = (req.headers.get("x-forwarded-host") || req.headers.get("host") || "").toLowerCase();
+    const requestHost = (
+      req.nextUrl.host ||
+      req.headers.get("host") ||
+      ""
+    ).toLowerCase();
     if (requestHost && originHost === requestHost) {
+      return true;
+    }
+    if (originHost === "flowik.online") {
       return true;
     }
 

@@ -144,6 +144,7 @@ export async function POST(request: NextRequest) {
       .from("email_verification_codes")
       .update({ attempts: nextAttempts })
       .eq("id", row.id)
+      .eq("attempts", row.attempts)
       .is("consumed_at", null);
 
     return NextResponse.json(

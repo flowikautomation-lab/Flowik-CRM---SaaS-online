@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { renderEmailVariables, sendTenantEmail } from "@/lib/email/provider";
+import { verifyCsrfOrigin } from "@/lib/security/session";
 
 async function authenticateTenant(tenantId: string) {
   const supabase = await createSupabaseServerClient();
@@ -18,14 +19,15 @@ async function authenticateTenant(tenantId: string) {
   const [{ data: member }, { data: profile }] = await Promise.all([
     admin
       .from("tenant_members")
-      .select("user_id")
+      .select("user_id, ativo")
       .eq("tenant_id", tenantId)
       .eq("user_id", user.id)
       .maybeSingle(),
     admin.from("profiles").select("is_super_admin").eq("id", user.id).maybeSingle(),
   ]);
 
-  if (!member && !profile?.is_super_admin) {
+  const activeMember = Boolean(member && member.ativo !== false);
+  if (!activeMember && !profile?.is_super_admin) {
     return { error: "Forbidden", status: 403 as const };
   }
   return { admin, user };
@@ -100,6 +102,9 @@ const createCampaignSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json({ error: "CSRF validation failed." }, { status: 403 });
+  }
   let raw: unknown;
   try {
     raw = await req.json();

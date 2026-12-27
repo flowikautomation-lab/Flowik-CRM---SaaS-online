@@ -4,6 +4,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { sendTenantEmail } from "@/lib/email/provider";
 import { generateEmailAiReply } from "@/lib/email/ai-email-agent";
+import { escapeEmailHtml } from "@/lib/email/light-template";
+import { verifyCsrfOrigin } from "@/lib/security/session";
 
 async function authenticateTenant(tenantId: string) {
   const supabase = await createSupabaseServerClient();
@@ -19,14 +21,15 @@ async function authenticateTenant(tenantId: string) {
   const [{ data: member }, { data: profile }] = await Promise.all([
     admin
       .from("tenant_members")
-      .select("user_id")
+      .select("user_id, ativo")
       .eq("tenant_id", tenantId)
       .eq("user_id", user.id)
       .maybeSingle(),
     admin.from("profiles").select("is_super_admin").eq("id", user.id).maybeSingle(),
   ]);
 
-  if (!member && !profile?.is_super_admin) {
+  const activeMember = Boolean(member && member.ativo !== false);
+  if (!activeMember && !profile?.is_super_admin) {
     return { error: "Forbidden", status: 403 as const };
   }
 
@@ -83,6 +86,9 @@ const postActionSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json({ error: "CSRF validation failed." }, { status: 403 });
+  }
   let raw: unknown;
   try {
     raw = await req.json();
@@ -157,7 +163,7 @@ export async function POST(req: NextRequest) {
     action === "forward" ? `Fwd: ${thread.subject}` : thread.subject.startsWith("Re:") ? thread.subject : `Re: ${thread.subject}`;
   const bodyHtml = textContent
     .split(/\n{2,}/)
-    .map((p) => `<p>${p.replace(/\n/g, "<br/>")}</p>`)
+    .map((p) => `<p>${escapeEmailHtml(p).replace(/\n/g, "<br/>")}</p>`)
     .join("");
 
   const sendResult = await sendTenantEmail({
@@ -226,6 +232,9 @@ const patchThreadSchema = z.object({
 });
 
 export async function PATCH(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json({ error: "CSRF validation failed." }, { status: 403 });
+  }
   let raw: unknown;
   try {
     raw = await req.json();

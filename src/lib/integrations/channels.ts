@@ -728,9 +728,20 @@ export async function testChannelConnectionLive(
       method,
       headers,
       body,
+      redirect: "manual",
       cache: "no-store",
       signal: AbortSignal.timeout(10000),
     });
+
+    if (res.status >= 300 && res.status < 400) {
+      return {
+        ok: false,
+        status: "error",
+        httpStatus: res.status,
+        error: "Redirecionamento HTTP bloqueado por segurança durante o teste de conexão.",
+        testedAt,
+      };
+    }
 
     const data = await safeReadJson(res);
     if (!res.ok) {

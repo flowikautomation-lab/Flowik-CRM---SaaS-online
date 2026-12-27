@@ -1,6 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readServerEnv } from "@/lib/env";
-import { buildCfAccessHeaders, getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
+import {
+  assertPinnedWahaUrl,
+  buildCfAccessHeaders,
+  getWahaRuntimeConfig,
+} from "@/lib/whatsapp/waha-config";
 import { extractWahaInboundMessage } from "@/lib/whatsapp/inbound-ingest";
 import { resolveWahaOutboundChatId } from "@/lib/whatsapp/types";
 import {
@@ -148,12 +152,18 @@ async function fetchAudioAsInlineData(
 ): Promise<{ mimeType: string; data: string } | null> {
   try {
     const config = getWahaRuntimeConfig();
+    const pinnedUrl = assertPinnedWahaUrl(mediaUrl, config.baseUrl);
     const headers: Record<string, string> = { ...buildCfAccessHeaders(config) };
     if (config.apiKey) headers["X-Api-Key"] = config.apiKey;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8_000);
     try {
-      const res = await fetch(mediaUrl, { headers, signal: controller.signal });
+      const res = await fetch(pinnedUrl.toString(), {
+        headers,
+        redirect: "manual",
+        signal: controller.signal,
+      });
+      if (res.status >= 300 && res.status < 400) return null;
       if (!res.ok) return null;
       const rawMime = (res.headers.get("content-type") || "audio/ogg").split(";")[0].trim();
       const buf = Buffer.from(await res.arrayBuffer());

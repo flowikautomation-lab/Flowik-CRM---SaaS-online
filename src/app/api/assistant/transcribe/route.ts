@@ -3,6 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { readServerEnv } from "@/lib/env";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
+import { verifyCsrfOrigin } from "@/lib/security/session";
 
 const MAX_AUDIO_BYTES = 12 * 1024 * 1024;
 
@@ -89,6 +90,9 @@ async function transcribeWithGemini(
  * Never persists raw audio — only logs metadata in public.assistant_audio_logs.
  */
 export async function POST(req: NextRequest) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json({ error: "CSRF validation failed" }, { status: 403 });
+  }
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json({ error: "Auth unavailable" }, { status: 503 });
@@ -136,14 +140,14 @@ export async function POST(req: NextRequest) {
   const [{ data: member }, { data: profile }] = await Promise.all([
     admin
       .from("tenant_members")
-      .select("user_id")
+      .select("user_id, ativo")
       .eq("tenant_id", tenantId)
       .eq("user_id", user.id)
       .maybeSingle(),
     admin.from("profiles").select("is_super_admin").eq("id", user.id).maybeSingle(),
   ]);
 
-  if (!member && !profile?.is_super_admin) {
+  if (!(member && member.ativo !== false) && !profile?.is_super_admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

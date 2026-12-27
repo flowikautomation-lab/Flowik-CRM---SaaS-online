@@ -29,16 +29,22 @@ function getAllowedOrigins(request: NextRequest): string[] {
     .map((s) => s.trim())
     .filter(Boolean);
   const origins = new Set<string>([request.nextUrl.origin, ...configured]);
-  const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "").split(",")[0].trim();
+  if (process.env.NODE_ENV === "production") {
+    origins.add("https://flowik.online");
+  }
+  const host = (request.headers.get("host") || "").split(",")[0].trim();
   if (host) {
-    const proto = (
-      request.headers.get("x-forwarded-proto") ||
-      request.nextUrl.protocol.replace(/:$/, "") ||
-      "https"
-    )
-      .split(",")[0]
-      .trim();
-    origins.add(`${proto}://${host}`);
+    const proto =
+      process.env.NODE_ENV === "production"
+        ? "https"
+        : (request.nextUrl.protocol.replace(/:$/, "") || "http").trim();
+    if (
+      process.env.NODE_ENV !== "production" ||
+      host.toLowerCase() === "flowik.online" ||
+      host.toLowerCase() === "www.flowik.online"
+    ) {
+      origins.add(`${proto}://${host}`);
+    }
   }
   return Array.from(origins);
 }
@@ -151,7 +157,6 @@ function applySecurityHeaders(
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const hostHeader = (
-    request.headers.get("x-forwarded-host") ||
     request.headers.get("host") ||
     request.nextUrl.host ||
     ""

@@ -29,13 +29,20 @@ export function renderEmailVariables(
 }
 
 function getUnsubscribeSecret(): string {
-  return (
+  const configured =
+    readServerEnv("UNSUBSCRIBE_HMAC_SECRET") ||
     readServerEnv("AUTOMATION_SECRETS_MASTER_KEY") ||
-    readServerEnv("FLOWIK_ENCRYPTION_MASTER_KEY") ||
-    readServerEnv("RESEND_API_KEY") ||
-    readServerEnv("SUPABASE_SERVICE_ROLE_KEY") ||
-    "flowik-unsubscribe-dev-key"
-  );
+    readServerEnv("FLOWIK_ENCRYPTION_MASTER_KEY");
+  if (configured && configured.trim().length >= 16) {
+    return crypto
+      .createHmac("sha256", configured.trim())
+      .update("flowik:email-unsubscribe:v1", "utf8")
+      .digest("hex");
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("UNSUBSCRIBE_HMAC_SECRET_NOT_CONFIGURED");
+  }
+  return "flowik-unsubscribe-dev-key";
 }
 
 export function signUnsubscribeToken(tenantId: string, email: string): string {

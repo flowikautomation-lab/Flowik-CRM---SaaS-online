@@ -104,41 +104,67 @@ export function sanitizeHtmlServer(input: string): string {
     .replace(/(href|src|action)\s*=\s*(['"])\s*(javascript:|data:text\/html|vbscript:)[^'"]*\2/gi, '$1="#"');
 }
 
+function isPrivateIpv4Octets(a: number, b: number, c: number): boolean {
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true; // Cloud metadata / link-local 169.254.0.0/16
+  if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
+  if (a === 192 && b === 168) return true; // RFC1918
+  if (a === 192 && b === 0 && c === 0) return true; // IETF Protocol Assignments
+  if (a === 198 && (b === 18 || b === 19)) return true; // Benchmarking 198.18.0.0/15
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+  return false;
+}
+
 function isPrivateOrMetadataIp(hostname: string): boolean {
-  const clean = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  const clean = hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
 
   if (
     clean === "localhost" ||
+    clean.endsWith(".localhost") ||
     clean === "metadata.google.internal" ||
     clean === "metadata" ||
     clean.endsWith(".local") ||
-    clean.endsWith(".internal")
+    clean.endsWith(".internal") ||
+    clean.endsWith(".home.arpa")
   ) {
     return true;
   }
 
-  // IPv6 loopback / unique local / link-local
+  // IPv6 loopback / unspecified / unique-local (fc00::/7) / link-local (fe80::/10)
   if (
     clean === "::1" ||
     clean === "::" ||
-    clean.startsWith("fe80:") ||
+    /^fe[89ab][0-9a-f]:/.test(clean) ||
     clean.startsWith("fc") ||
     clean.startsWith("fd")
   ) {
     return true;
   }
 
+  // IPv4-mapped IPv6 in dotted form (::ffff:127.0.0.1) or hex form (::ffff:7f00:1)
+  const mappedDotted = clean.match(/^::ffff:(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (mappedDotted) {
+    return isPrivateIpv4Octets(
+      Number(mappedDotted[1]),
+      Number(mappedDotted[2]),
+      Number(mappedDotted[3])
+    );
+  }
+  const mappedHex = clean.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (mappedHex) {
+    const hi = parseInt(mappedHex[1], 16);
+    const lo = parseInt(mappedHex[2], 16);
+    return isPrivateIpv4Octets((hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff);
+  }
+
   // IPv4 literals & dotted-quad checks
   const ipv4Match = clean.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4Match) {
-    const [, aStr, bStr] = ipv4Match;
-    const a = Number(aStr);
-    const b = Number(bStr);
-    if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true; // Cloud metadata 169.254.169.254
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+    return isPrivateIpv4Octets(
+      Number(ipv4Match[1]),
+      Number(ipv4Match[2]),
+      Number(ipv4Match[3])
+    );
   }
 
   return false;

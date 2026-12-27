@@ -5,6 +5,7 @@ import { readServerEnv } from "@/lib/env";
 import { timingSafeEqualHex } from "@/lib/security/crypto";
 import { buildCfAccessHeaders, getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
 import { resolveWahaOutboundChatId } from "@/lib/whatsapp/types";
+import { verifyCsrfOrigin } from "@/lib/security/session";
 
 function safeSecretEqual(a: string, b: string): boolean {
   if (!a || !b) return false;
@@ -58,6 +59,9 @@ export async function POST(req: NextRequest) {
 
   let scopedTenantId: string | null = null;
   if (!isCron) {
+    if (!verifyCsrfOrigin(req)) {
+      return NextResponse.json({ error: "CSRF validation failed" }, { status: 403 });
+    }
     const supabase = await createSupabaseServerClient();
     if (!supabase) {
       return NextResponse.json({ error: "Auth unavailable" }, { status: 503 });
@@ -75,14 +79,14 @@ export async function POST(req: NextRequest) {
     const [{ data: member }, { data: profile }] = await Promise.all([
       admin
         .from("tenant_members")
-        .select("user_id")
+        .select("user_id, ativo")
         .eq("tenant_id", body.tenant_id)
         .eq("user_id", user.id)
         .maybeSingle(),
       admin.from("profiles").select("is_super_admin").eq("id", user.id).maybeSingle(),
     ]);
 
-    if (!member && !profile?.is_super_admin) {
+    if (!(member && member.ativo !== false) && !profile?.is_super_admin) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     scopedTenantId = body.tenant_id;

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { sendTenantEmail } from "@/lib/email/provider";
 import { generateEmailAiReply } from "@/lib/email/ai-email-agent";
+import { escapeEmailHtml } from "@/lib/email/light-template";
 
 function parseSenderEmail(raw: string): { email: string; name: string | null } {
   const m = raw.match(/^(.*?)<([^>]+)>$/);
@@ -248,7 +249,7 @@ export async function POST(req: NextRequest) {
     } else if (domain.ai_mode === "autopilot") {
       const replyHtml = aiReply
         .split(/\n{2,}/)
-        .map((p) => `<p>${p.replace(/\n/g, "<br/>")}</p>`)
+        .map((p) => `<p>${escapeEmailHtml(p).replace(/\n/g, "<br/>")}</p>`)
         .join("");
       const sent = await sendTenantEmail({
         admin,
