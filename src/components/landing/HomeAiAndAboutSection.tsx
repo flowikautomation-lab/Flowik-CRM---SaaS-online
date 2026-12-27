@@ -64,9 +64,9 @@ export function HomeAiAndAboutSection() {
           aboutDesc:
             "Criado pela Flowik.com.br, especialista em automação de processos com IA, desenvolvimento de sites com IA integrada e consultoria de implementação para empresas.",
           aboutCta: "Conhecer a Flowik",
-          affTitle: "Programa de Associados (20%)",
+          affTitle: "Programa de Associados (20% + 5% em árvore)",
           affDesc:
-            "Clientes pagantes liberam um link exclusivo no CRM e recebem 20% de comissão por cada venda confirmada via Stripe, com acompanhamento em tempo real e saque via PIX.",
+            "Clientes pagantes liberam um link exclusivo no CRM, ganham 20% por venda direta + 5% sobre vendas de associados indicados, medalhas (Bronze a Diamante) e placas oficiais Flowik.",
           affCta: "Ver Programa de Associados",
           trialCta: "Começar com 3 dias grátis",
         };
@@ -97,8 +97,8 @@ export function HomeAiAndAboutSection() {
             className="rounded-3xl border border-white/[0.09] bg-gradient-to-br from-[#0F0F19] to-[#0A0A10] p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center gap-6"
           >
             <img
-              src="/images/flowy/flowy-ai-glasses.png"
-              alt="Flowy AI"
+              src="/images/flowy/flowy-tour.png"
+              alt="Flowy AI apresentando IA no CRM"
               className="w-28 h-28 sm:w-32 sm:h-32 object-contain shrink-0 drop-shadow-[0_12px_28px_rgba(139,92,246,0.3)]"
             />
             <div className="space-y-3">

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import {
@@ -877,6 +878,37 @@ export function PricingSection({
                   <span className="leading-snug">{item}</span>
                 </div>
               ))}
+            </div>
+            <div className="mt-6 pt-5 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/20 px-4 py-3.5">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-emerald-300">
+                  {locale === "en"
+                    ? "Included in all paid plans · Flowik Associate Program"
+                    : locale === "es"
+                    ? "Incluido en todos los planes pagos · Programa de Asociados"
+                    : "Incluído em todos os planos pagos · Programa de Associados Flowik"}
+                </p>
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  {locale === "en"
+                    ? "Unlock your exclusive referral link inside the CRM and earn 20% on direct sales + 5% on 2nd-tier partner sales, plus Bronze-to-Diamond medals and official Flowik plaques."
+                    : locale === "es"
+                    ? "Activa tu enlace exclusivo en el CRM y gana 20% por venta directa + 5% en tu red de asociados, además de medallas y placas oficiales."
+                    : "Ative seu link exclusivo dentro do CRM, ganhe 20% por venda direta + 5% na rede de associados (árvore de 2 níveis), conquiste medalhas e placas oficiais da Flowik CRM."}
+                </p>
+              </div>
+              <Link
+                href="/associados"
+                className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg bg-white hover:bg-zinc-200 px-3.5 py-2 text-xs font-semibold text-[#09090B] transition-colors"
+              >
+                <span>
+                  {locale === "en"
+                    ? "Learn about Associates"
+                    : locale === "es"
+                    ? "Ver Asociados"
+                    : "Conhecer Associados"}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
           </div>
         )}

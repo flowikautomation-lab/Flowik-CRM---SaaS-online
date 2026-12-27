@@ -2,7 +2,14 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import { canonicalizeEmail, hashTrialKey, isLoopbackOrUnknownIp } from "@/lib/security/trial-guard";
-import { calculateCommissionCents, normalizeReferralCode } from "@/lib/affiliates/commission";
+import {
+  AFFILIATE_MEDALS,
+  AFFILIATE_PLAQUES,
+  calculateCommissionCents,
+  computeAffiliateMedal,
+  normalizeReferralCode,
+} from "@/lib/affiliates/commission";
+import { normalizeWhatsAppChatId } from "@/lib/alerts/notify-owner";
 
 const root = process.cwd();
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), "utf8");
@@ -94,5 +101,53 @@ describe("Request 80 integration assertions", () => {
     const crmApp = read("CRM - FLOWIK Automation/frontend/src/App.tsx");
     expect(crmApp).toContain('path="/associados"');
     expect(crmApp).toContain("AssociadosPage");
+  });
+
+  it("supports 2-tier affiliate gamification (medals & plaques), LGPD terms, left-side Flowy AI chat, and lead WhatsApp welcome", () => {
+    expect(AFFILIATE_MEDALS.map((m) => m.slug)).toEqual(["bronze", "silver", "gold", "diamond"]);
+    expect(AFFILIATE_PLAQUES.map((p) => p.requiredSales)).toEqual([25, 50, 100]);
+    expect(computeAffiliateMedal(0).current).toBeNull();
+    expect(computeAffiliateMedal(1).current?.slug).toBe("bronze");
+    expect(computeAffiliateMedal(5).current?.slug).toBe("silver");
+    expect(computeAffiliateMedal(15).current?.slug).toBe("gold");
+    expect(computeAffiliateMedal(50).current?.slug).toBe("diamond");
+    expect(normalizeWhatsAppChatId("(41) 98785-0821")).toBe("5541987850821@c.us");
+
+    const flowy = read("src/components/landing/FlowyLandingAssistant.tsx");
+    expect(flowy).toContain("Dúvidas ou Agendar");
+    expect(flowy).not.toContain("Dúvidas ou Demo");
+    expect(flowy).toContain("/api/public/flowy-chat");
+    expect(flowy).toContain("fixed left-3 sm:left-5");
+    expect(flowy).toContain("Maximize2");
+
+    const homeAi = read("src/components/landing/HomeAiAndAboutSection.tsx");
+    expect(homeAi).toContain("/images/flowy/flowy-tour.png");
+
+    const assocPublic = read("src/components/landing/AssociatesPageView.tsx");
+    expect(assocPublic).toContain("chemicly-spotlight");
+    expect(assocPublic).toContain("chemicly-starfield");
+    expect(assocPublic).toContain("chemicly-dot-halo");
+    expect(assocPublic).toContain("+5%");
+    expect(assocPublic).toContain("Placa Silver Flowik CRM");
+    expect(assocPublic).toContain("Placa Black Diamond Flowik CRM");
+
+    const pricing = read("src/components/landing/PricingSection.tsx");
+    expect(pricing).toContain("Programa de Associados Flowik");
+
+    const crmAssoc = read("CRM - FLOWIK Automation/frontend/src/pages/AssociadosPage.tsx");
+    expect(crmAssoc).toContain("LGPD");
+    expect(crmAssoc).toContain("termsAccepted");
+    expect(crmAssoc).toContain("Nível 2");
+    expect(crmAssoc).toContain("Placas Físicas Flowik CRM");
+
+    const adminPage = read("CRM - FLOWIK Automation/frontend/src/pages/AdminPage.tsx");
+    expect(adminPage).toContain("/api/admin/demo-bookings");
+    expect(adminPage).toContain("Demonstrações");
+
+    const tour = read("CRM - FLOWIK Automation/frontend/src/components/onboarding/CrmGuidedTour.tsx");
+    expect(tour).toContain("id: 'associados'");
+
+    const onboardingStep = read("src/components/onboarding/steps/StepLaunchStages.tsx");
+    expect(onboardingStep).toContain("Programa de Associados Flowik CRM");
   });
 });

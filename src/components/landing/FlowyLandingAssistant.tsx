@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -10,7 +10,10 @@ import {
   CheckCircle2,
   Clock,
   Loader2,
+  Maximize2,
   MessageCircle,
+  Minimize2,
+  Send,
   Sparkles,
   X,
 } from "lucide-react";
@@ -33,6 +36,17 @@ interface FreeSlot {
   fullLabel: string;
 }
 
+interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  suggestedAction?: {
+    type: "navigate" | "open_demo";
+    label: string;
+    href?: string;
+  } | null;
+}
+
 const ROLE_OPTIONS = ["Dono / CEO", "Diretor Comercial", "Gerente", "Marketing", "Outro"];
 const NICHE_OPTIONS = [
   "Clínica / Saúde",
@@ -49,47 +63,10 @@ const PAIN_OPTIONS = [
   "Quero rastrear anúncios Meta Ads em tempo real",
 ];
 
-const QUICK_QA = [
-  {
-    id: "ia-whatsapp",
-    label: "Como funciona a IA no WhatsApp?",
-    answer:
-      "O Agente de IA do Flowik CRM responde leads em segundos 24h por dia no WhatsApp, Instagram e Facebook, entende áudios e imagens, qualifica o interesse e agenda reuniões automaticamente no Google Calendar.",
-    href: "/ai",
-    cta: "Ver IA no CRM",
-  },
-  {
-    id: "precos-trial",
-    label: "Preços e 3 dias grátis",
-    answer:
-      "Você pode testar o Flowik CRM por 3 dias grátis criando sua conta agora. Depois, escolha entre Start, Professional, Business ou um plano sob medida para sua operação.",
-    href: "/pricing",
-    cta: "Ver todos os planos",
-  },
-  {
-    id: "ofertas-meta",
-    label: "Rastreio de anúncios Meta Ads",
-    answer:
-      "Na página Ofertas você conecta o Meta Ads com 1 clique e acompanha em tempo real em qual etapa do funil cada visitante está, com taxa de conversão e abandono por anúncio.",
-    href: "/features",
-    cta: "Explorar funcionalidades",
-  },
-  {
-    id: "associados",
-    label: "Programa de Associados (20%)",
-    answer:
-      "Clientes ativos podem ativar seu link exclusivo de Associado dentro do CRM e ganhar 20% de comissão por cada venda fechada via Stripe, com saque via PIX direto no painel.",
-    href: "/associados",
-    cta: "Conhecer programa de Associados",
-  },
-  {
-    id: "sobre-flowik",
-    label: "Sobre a Flowik.com.br",
-    answer:
-      "Além do Flowik CRM, a Flowik.com.br entrega automação de processos com IA, desenvolvimento de sites com IA integrada e consultoria de implementação de IA para empresas.",
-    href: "/about",
-    cta: "Conhecer a Flowik",
-  },
+const STARTER_PROMPTS = [
+  "Como o Agente de IA atende no WhatsApp e Instagram?",
+  "Quais planos existem e como funcionam os 3 dias grátis?",
+  "Como funciona o Programa de Associados 20% + 5%?",
 ];
 
 export function FlowyLandingAssistant() {
@@ -98,8 +75,14 @@ export function FlowyLandingAssistant() {
   const visible = isPublicMarketingPath(pathname);
 
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [tab, setTab] = useState<"chat" | "demo">("chat");
-  const [selectedQaId, setSelectedQaId] = useState<string>("ia-whatsapp");
+
+  // Live AI chat state
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [chatLoading, setChatLoading] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   // Booking state
   const [slotsLoading, setSlotsLoading] = useState(false);
@@ -155,6 +138,10 @@ export function FlowyLandingAssistant() {
     return () => window.removeEventListener("flowik:open-demo-modal", onOpenDemo);
   }, [visible]);
 
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, chatLoading]);
+
   // Load real Google Calendar free slots whenever demo tab opens
   useEffect(() => {
     if (!open || tab !== "demo" || bookedInfo) return;
@@ -204,9 +191,63 @@ export function FlowyLandingAssistant() {
     return groupedDates.find((g) => g.dateKey === selectedDateKey)?.slots ?? [];
   }, [groupedDates, selectedDateKey]);
 
-  const selectedQa = QUICK_QA.find((q) => q.id === selectedQaId) || QUICK_QA[0];
-
   if (!visible) return null;
+
+  const sendChatMessage = async (textToSend: string) => {
+    const clean = textToSend.trim();
+    if (!clean || chatLoading) return;
+
+    const userMsg: ChatMessage = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      content: clean,
+    };
+    const nextHistory = [...messages, userMsg];
+    setMessages(nextHistory);
+    setDraft("");
+    setChatLoading(true);
+
+    try {
+      const res = await fetch("/api/public/flowy-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: clean,
+          history: messages.slice(-8).map((m) => ({ role: m.role, content: m.content })),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        reply?: string;
+        error?: string;
+        suggestedAction?: ChatMessage["suggestedAction"];
+      };
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          content:
+            data.reply ||
+            data.error ||
+            "Posso tirar dúvidas sobre o Flowik CRM ou agendar sua demonstração gratuita.",
+          suggestedAction: data.suggestedAction ?? null,
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          content:
+            "Tive uma oscilação momentânea. Você pode tentar novamente ou clicar em Agendar demonstração.",
+          suggestedAction: { type: "open_demo", label: "Agendar demonstração" },
+        },
+      ]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
 
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -246,7 +287,7 @@ export function FlowyLandingAssistant() {
         scheduledLabel: data.scheduledLabel || "",
         message:
           data.message ||
-          "Um dos nossos assessores de atendimento entrará em contato pelo WhatsApp em até 12h.",
+          "Agendamento confirmado! Enviamos uma mensagem no seu WhatsApp e um dos nossos assessores entrará em contato em até 12h.",
       });
     } catch {
       setSubmitError("Erro de conexão ao agendar. Tente novamente.");
@@ -280,66 +321,80 @@ export function FlowyLandingAssistant() {
             Flowy AI
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
           </span>
-          <span className="text-[10px] text-zinc-400">Dúvidas ou Demo</span>
+          <span className="text-[10px] text-zinc-400">Dúvidas ou Agendar</span>
         </span>
       </motion.button>
 
-      {/* Medium Modal */}
+      {/* Left-Side Chat Drawer (default) with Expand-to-Fullscreen toggle */}
       <AnimatePresence>
         {open && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
-            onClick={() => setOpen(false)}
-          >
-            <motion.div
-              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+          <>
+            {expanded && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setExpanded(false)}
+                className="fixed inset-0 z-[68] bg-black/60 backdrop-blur-sm"
+              />
+            )}
+            <motion.aside
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: -24, y: 12 }}
+              animate={{ opacity: 1, x: 0, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: -20, y: 10 }}
               transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-xl max-h-[90vh] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#0B0B12] text-white shadow-[0_28px_80px_rgba(0,0,0,0.85)] flex flex-col"
+              className={
+                expanded
+                  ? "fixed inset-3 sm:inset-6 z-[70] rounded-3xl border border-white/[0.14] bg-[#0B0B12] text-white shadow-[0_32px_100px_rgba(0,0,0,0.9)] flex flex-col overflow-hidden"
+                  : "fixed left-3 sm:left-5 bottom-4 z-[70] w-[calc(100vw-1.5rem)] sm:w-[400px] h-[min(580px,82vh)] rounded-2xl border border-white/[0.14] bg-[#0B0B12]/95 backdrop-blur-2xl text-white shadow-[0_24px_70px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden"
+              }
             >
-              {/* Header */}
-              <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/[0.08] bg-gradient-to-r from-[#8B5CF6]/15 via-transparent to-[#22D3EE]/10">
-                <div className="flex items-center gap-3 min-w-0">
-                  <img
-                    src={bookedInfo ? "/images/flowy/flowy-success.png" : "/images/flowy/flowy-assistant.png"}
-                    alt="Flowy AI"
-                    className="w-11 h-11 object-contain shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <h2 className="text-sm sm:text-base font-semibold text-white truncate">
-                      Flowy AI
-                    </h2>
-                    <p className="text-xs text-zinc-400 truncate">
-                      {tab === "chat"
-                        ? "Tire dúvidas rápidas e navegue pelo Flowik CRM"
-                        : "Agende uma demonstração com agenda real"}
-                    </p>
-                  </div>
+              {/* Clean Top Bar (no mascot boxed inside) */}
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/[0.08]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                  <h2 className="text-sm font-semibold text-white truncate">Flowy AI</h2>
+                  <span className="text-[10px] font-medium text-zinc-400 hidden sm:inline">
+                    Assistente Flowik
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  aria-label="Fechar modal"
-                  className="p-2 rounded-full border border-white/[0.1] bg-white/[0.04] hover:bg-white/[0.1] text-zinc-300 transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setExpanded((v) => !v)}
+                    aria-label={expanded ? "Reduzir chat" : "Expandir para tela cheia"}
+                    title={expanded ? "Voltar ao modo lateral" : "Expandir para tela cheia"}
+                    className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-white transition-colors"
+                  >
+                    {expanded ? (
+                      <Minimize2 className="w-4 h-4" />
+                    ) : (
+                      <Maximize2 className="w-4 h-4" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      setExpanded(false);
+                    }}
+                    aria-label="Fechar assistente"
+                    className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-white transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
-              {/* Tabs */}
-              <div className="flex items-center gap-2 px-5 pt-3.5 pb-2">
+              {/* Minimal Mode Switcher */}
+              <div className="flex items-center gap-1.5 px-4 py-2.5 border-b border-white/[0.06]">
                 <button
                   type="button"
                   onClick={() => setTab("chat")}
-                  className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
                     tab === "chat"
                       ? "bg-white text-[#09090B]"
-                      : "bg-white/[0.05] text-zinc-300 hover:bg-white/[0.09]"
+                      : "bg-white/[0.04] text-zinc-300 hover:bg-white/[0.08]"
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
@@ -348,10 +403,10 @@ export function FlowyLandingAssistant() {
                 <button
                   type="button"
                   onClick={() => setTab("demo")}
-                  className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
                     tab === "demo"
                       ? "bg-[#8B5CF6] text-white"
-                      : "bg-white/[0.05] text-zinc-300 hover:bg-white/[0.09]"
+                      : "bg-white/[0.04] text-zinc-300 hover:bg-white/[0.08]"
                   }`}
                 >
                   <Calendar className="w-3.5 h-3.5" />
@@ -360,117 +415,183 @@ export function FlowyLandingAssistant() {
               </div>
 
               {/* Body */}
-              <div className="flex-1 overflow-y-auto px-5 pb-5 pt-2">
-                {tab === "chat" ? (
-                  <div className="space-y-4">
-                    <div className="rounded-2xl border border-white/[0.09] bg-white/[0.03] p-4">
-                      <p className="text-xs text-zinc-300 leading-relaxed">
-                        Olá! Eu sou o <strong className="text-white">Flowy AI</strong>. Escolha um
-                        tópico abaixo para saber como o Flowik CRM pode escalar seu atendimento ou
-                        agende uma demonstração gratuita com nossa equipe.
-                      </p>
-                    </div>
+              {tab === "chat" ? (
+                <div className="flex-1 min-h-0 flex flex-col">
+                  <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+                    {messages.length === 0 ? (
+                      <div className={`mx-auto ${expanded ? "max-w-2xl py-8" : "py-2"} space-y-5`}>
+                        {/* Mascot FREE outside any box, just like CRM Assistant */}
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="space-y-1.5">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#C4B5FD]">
+                              Powered by Flowy AI
+                            </span>
+                            <h3 className="text-lg font-semibold text-white leading-snug">
+                              Como posso te ajudar hoje?
+                            </h3>
+                            <p className="text-xs text-zinc-400 leading-relaxed">
+                              Pergunte sobre o Agente de IA, planos, Meta Ads ou Programa de
+                              Associados.
+                            </p>
+                          </div>
+                          <img
+                            src="/images/flowy/flowy-assistant.png"
+                            alt="Flowy AI"
+                            className={`${
+                              expanded ? "w-32 h-32" : "w-24 h-24"
+                            } object-contain shrink-0 drop-shadow-[0_12px_28px_rgba(139,92,246,0.35)]`}
+                          />
+                        </div>
 
-                    <div className="flex flex-wrap gap-2">
-                      {QUICK_QA.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => setSelectedQaId(item.id)}
-                          className={`rounded-full px-3 py-1.5 text-xs font-medium border transition-colors ${
-                            selectedQaId === item.id
-                              ? "border-[#8B5CF6]/60 bg-[#8B5CF6]/20 text-white"
-                              : "border-white/[0.1] bg-white/[0.04] text-zinc-300 hover:text-white hover:bg-white/[0.08]"
-                          }`}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <motion.div
-                      key={selectedQa.id}
-                      initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="rounded-2xl border border-[#8B5CF6]/30 bg-[#8B5CF6]/[0.07] p-4 space-y-3"
-                    >
-                      <p className="text-xs sm:text-sm text-zinc-100 leading-relaxed">
-                        {selectedQa.answer}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <Link
-                          href={selectedQa.href}
-                          onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-white text-[#09090B] hover:bg-zinc-200 px-3.5 py-2 text-xs font-semibold transition-colors"
-                        >
-                          <span>{selectedQa.cta}</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </Link>
-                        <Link
-                          href="/login?trial=1"
-                          onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.14] bg-white/[0.05] hover:bg-white/[0.1] px-3.5 py-2 text-xs font-medium text-white transition-colors"
-                        >
-                          Começar com 3 dias grátis
-                        </Link>
+                        <div className="space-y-2">
+                          {STARTER_PROMPTS.map((prompt) => (
+                            <button
+                              key={prompt}
+                              type="button"
+                              onClick={() => void sendChatMessage(prompt)}
+                              className="w-full text-left rounded-xl border border-white/[0.09] bg-white/[0.03] hover:bg-white/[0.07] hover:border-white/[0.18] px-3.5 py-2.5 text-xs text-zinc-200 transition-colors flex items-center justify-between gap-2"
+                            >
+                              <span>{prompt}</span>
+                              <ArrowRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    </motion.div>
+                    ) : (
+                      <div className={`space-y-3 ${expanded ? "mx-auto max-w-2xl" : ""}`}>
+                        {messages.map((msg) => (
+                          <div
+                            key={msg.id}
+                            className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                          >
+                            <div
+                              className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed space-y-2 ${
+                                msg.role === "user"
+                                  ? "bg-[#7C3AED] text-white"
+                                  : "bg-white/[0.05] border border-white/[0.09] text-zinc-100"
+                              }`}
+                            >
+                              <p className="whitespace-pre-wrap">{msg.content}</p>
+                              {msg.suggestedAction && (
+                                <div className="pt-1">
+                                  {msg.suggestedAction.type === "open_demo" ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setTab("demo")}
+                                      className="inline-flex items-center gap-1.5 rounded-lg bg-white text-[#09090B] hover:bg-zinc-200 px-3 py-1.5 text-[11px] font-semibold transition-colors"
+                                    >
+                                      <Calendar className="w-3 h-3" />
+                                      {msg.suggestedAction.label}
+                                    </button>
+                                  ) : msg.suggestedAction.href ? (
+                                    <Link
+                                      href={msg.suggestedAction.href}
+                                      onClick={() => {
+                                        setOpen(false);
+                                        setExpanded(false);
+                                      }}
+                                      className="inline-flex items-center gap-1.5 rounded-lg bg-white text-[#09090B] hover:bg-zinc-200 px-3 py-1.5 text-[11px] font-semibold transition-colors"
+                                    >
+                                      <span>{msg.suggestedAction.label}</span>
+                                      <ArrowRight className="w-3 h-3" />
+                                    </Link>
+                                  ) : null}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                        {chatLoading && (
+                          <div className="flex justify-start">
+                            <div className="inline-flex items-center gap-2 rounded-2xl bg-white/[0.05] border border-white/[0.09] px-3.5 py-2.5 text-xs text-zinc-400">
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#A78BFA]" />
+                              Flowy está respondendo...
+                            </div>
+                          </div>
+                        )}
+                        <div ref={chatEndRef} />
+                      </div>
+                    )}
+                  </div>
 
+                  {/* Clean Chat Input */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void sendChatMessage(draft);
+                    }}
+                    className="p-3 border-t border-white/[0.08]"
+                  >
+                    <div
+                      className={`flex items-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3 py-2 focus-within:border-[#8B5CF6] ${
+                        expanded ? "mx-auto max-w-2xl" : ""
+                      }`}
+                    >
+                      <input
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        placeholder="Pergunte qualquer coisa ao Flowy AI..."
+                        className="flex-1 bg-transparent text-xs text-white placeholder:text-zinc-500 focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={chatLoading || !draft.trim()}
+                        aria-label="Enviar mensagem"
+                        className="p-1.5 rounded-lg bg-white text-[#09090B] hover:bg-zinc-200 disabled:opacity-40 transition-colors"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              ) : bookedInfo ? (
+                <div className="flex-1 overflow-y-auto px-5 py-8 text-center space-y-4">
+                  <img
+                    src="/images/flowy/flowy-success.png"
+                    alt="Agendamento confirmado"
+                    className="w-28 h-28 object-contain mx-auto"
+                  />
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-xs font-medium text-emerald-300">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Reunião confirmada
+                  </div>
+                  <h3 className="text-lg font-semibold text-white">Tudo certo! Nos vemos em breve</h3>
+                  {bookedInfo.scheduledLabel && (
+                    <p className="text-xs font-medium text-[#C4B5FD]">{bookedInfo.scheduledLabel}</p>
+                  )}
+                  <p className="text-xs text-zinc-300 max-w-sm mx-auto leading-relaxed">
+                    {bookedInfo.message}
+                  </p>
+                  <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setTab("demo")}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#6366F1] hover:opacity-95 px-4 py-3 text-xs sm:text-sm font-semibold text-white transition-opacity"
+                      onClick={() => {
+                        setOpen(false);
+                        setExpanded(false);
+                      }}
+                      className="rounded-xl bg-white text-[#09090B] hover:bg-zinc-200 px-5 py-2 text-xs font-semibold transition-colors"
                     >
-                      <Calendar className="w-4 h-4" />
-                      Agendar demonstração gratuita no Google Agenda
+                      Fechar
                     </button>
+                    <Link
+                      href="/login?trial=1"
+                      onClick={() => {
+                        setOpen(false);
+                        setExpanded(false);
+                      }}
+                      className="rounded-xl border border-white/[0.14] bg-white/[0.05] hover:bg-white/[0.1] px-4 py-2 text-xs font-medium text-white transition-colors"
+                    >
+                      Criar conta grátis
+                    </Link>
                   </div>
-                ) : bookedInfo ? (
-                  <motion.div
-                    initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className="py-6 text-center space-y-4"
-                  >
-                    <img
-                      src="/images/flowy/flowy-success.png"
-                      alt="Agendamento confirmado"
-                      className="w-28 h-28 object-contain mx-auto"
-                    />
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-xs font-medium text-emerald-300">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Reunião confirmada
-                    </div>
-                    <h3 className="text-lg font-semibold text-white">
-                      Tudo certo! Nos vemos em breve
-                    </h3>
-                    {bookedInfo.scheduledLabel && (
-                      <p className="text-xs font-medium text-[#C4B5FD]">
-                        {bookedInfo.scheduledLabel}
-                      </p>
-                    )}
-                    <p className="text-xs sm:text-sm text-zinc-300 max-w-md mx-auto leading-relaxed">
-                      {bookedInfo.message}
-                    </p>
-                    <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setOpen(false)}
-                        className="rounded-xl bg-white text-[#09090B] hover:bg-zinc-200 px-5 py-2.5 text-xs font-semibold transition-colors"
-                      >
-                        Fechar
-                      </button>
-                      <Link
-                        href="/login?trial=1"
-                        onClick={() => setOpen(false)}
-                        className="rounded-xl border border-white/[0.14] bg-white/[0.05] hover:bg-white/[0.1] px-4 py-2.5 text-xs font-medium text-white transition-colors"
-                      >
-                        Criar conta grátis agora
-                      </Link>
-                    </div>
-                  </motion.div>
-                ) : (
-                  <form onSubmit={handleBook} className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleBook}
+                  className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5"
+                >
+                  <div className={`space-y-3.5 ${expanded ? "mx-auto max-w-xl" : ""}`}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <label className="block space-y-1">
                         <span className="text-[11px] font-medium text-zinc-300">Seu nome *</span>
                         <input
@@ -502,7 +623,7 @@ export function FlowyLandingAssistant() {
                         />
                       </label>
                       <label className="block space-y-1">
-                        <span className="text-[11px] font-medium text-zinc-300">E-mail (opcional)</span>
+                        <span className="text-[11px] font-medium text-zinc-300">E-mail</span>
                         <input
                           type="email"
                           value={email}
@@ -513,8 +634,7 @@ export function FlowyLandingAssistant() {
                       </label>
                     </div>
 
-                    {/* Role chips */}
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       <span className="text-[11px] font-medium text-zinc-300">Sua função *</span>
                       <div className="flex flex-wrap gap-1.5">
                         {ROLE_OPTIONS.map((opt) => (
@@ -534,9 +654,8 @@ export function FlowyLandingAssistant() {
                       </div>
                     </div>
 
-                    {/* Niche chips */}
-                    <div className="space-y-1.5">
-                      <span className="text-[11px] font-medium text-zinc-300">Nicho da empresa *</span>
+                    <div className="space-y-1">
+                      <span className="text-[11px] font-medium text-zinc-300">Nicho *</span>
                       <div className="flex flex-wrap gap-1.5">
                         {NICHE_OPTIONS.map((opt) => (
                           <button
@@ -555,8 +674,7 @@ export function FlowyLandingAssistant() {
                       </div>
                     </div>
 
-                    {/* Pain point */}
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       <span className="text-[11px] font-medium text-zinc-300">
                         Principal dor que quer resolver *
                       </span>
@@ -581,30 +699,20 @@ export function FlowyLandingAssistant() {
                         rows={2}
                         value={painPoint}
                         onChange={(e) => setPainPoint(e.target.value)}
-                        placeholder="Descreva rapidamente o que quer automatizar..."
                         className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#8B5CF6]"
                       />
                     </div>
 
-                    {/* Google Calendar live slots */}
                     <div className="space-y-2 rounded-xl border border-white/[0.09] bg-white/[0.02] p-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-semibold text-white flex items-center gap-1.5">
                           <Clock className="w-3.5 h-3.5 text-[#A78BFA]" />
-                          Escolha data e horário disponíveis (BRT)
+                          Data e horário disponíveis (BRT)
                         </span>
                         {slotsLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-400" />}
                       </div>
 
-                      {slotsError && (
-                        <p className="text-[11px] text-rose-300">{slotsError}</p>
-                      )}
-
-                      {!slotsLoading && groupedDates.length === 0 && !slotsError && (
-                        <p className="text-[11px] text-zinc-400">
-                          Sem horários livres nos próximos dias. Fale conosco pelo WhatsApp.
-                        </p>
-                      )}
+                      {slotsError && <p className="text-[11px] text-rose-300">{slotsError}</p>}
 
                       {groupedDates.length > 0 && (
                         <>
@@ -627,7 +735,7 @@ export function FlowyLandingAssistant() {
                               </button>
                             ))}
                           </div>
-                          <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5">
+                          <div className="grid grid-cols-4 gap-1.5">
                             {activeDaySlots.map((slot) => (
                               <button
                                 key={slot.startIso}
@@ -656,20 +764,20 @@ export function FlowyLandingAssistant() {
                     <button
                       type="submit"
                       disabled={submitting || !selectedSlotIso}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-white hover:bg-zinc-200 disabled:opacity-50 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#09090B] transition-colors"
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-white hover:bg-zinc-200 disabled:opacity-50 px-4 py-2.5 text-xs font-semibold text-[#09090B] transition-colors"
                     >
                       {submitting ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
                         <MessageCircle className="w-4 h-4" />
                       )}
-                      {submitting ? "Confirmando agendamento..." : "Confirmar demonstração gratuita"}
+                      {submitting ? "Confirmando..." : "Confirmar demonstração gratuita"}
                     </button>
-                  </form>
-                )}
-              </div>
-            </motion.div>
-          </motion.div>
+                  </div>
+                </form>
+              )}
+            </motion.aside>
+          </>
         )}
       </AnimatePresence>
     </>

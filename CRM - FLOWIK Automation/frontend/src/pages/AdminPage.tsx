@@ -23,6 +23,8 @@ import {
   CheckCircle2,
   Loader2,
   ClipboardList,
+  Calendar,
+  ExternalLink,
   ChevronDown,
   ChevronUp,
   Search,
@@ -72,7 +74,31 @@ export function AdminPage() {
   const { switchTenant, refreshTenants } = useTenant()
   const navigate = useNavigate()
 
-  const [tab, setTab] = useState<'overview' | 'tenants' | 'users' | 'ai' | 'onboarding'>('overview')
+  const [tab, setTab] = useState<'overview' | 'tenants' | 'users' | 'ai' | 'onboarding' | 'demos'>('overview')
+  const [demoBookings, setDemoBookings] = useState<
+    Array<{
+      id: string
+      name: string
+      phone: string
+      email: string | null
+      company_name: string
+      role: string
+      niche: string
+      pain_point: string
+      scheduled_start: string
+      source: string
+      status: 'scheduled' | 'completed' | 'cancelled' | 'no_show'
+      google_event_link: string | null
+      whatsapp_notified_at: string | null
+      metadata?: {
+        lead_whatsapp_sent?: boolean
+        support_email_sent?: boolean
+      } | null
+      created_at: string
+    }>
+  >([])
+  const [loadingDemos, setLoadingDemos] = useState(false)
+  const [demosError, setDemosError] = useState<string | null>(null)
   const [onboardingItems, setOnboardingItems] = useState<
     Array<{
       id: string
@@ -260,6 +286,23 @@ export function AdminPage() {
           setOnboardingError(err instanceof Error ? err.message : 'Erro ao carregar respostas.')
         })
         .finally(() => setLoadingOnboarding(false))
+    }
+    if (profile?.is_super_admin && tab === 'demos') {
+      setLoadingDemos(true)
+      setDemosError(null)
+      fetch('/api/admin/demo-bookings', { credentials: 'include', cache: 'no-store' })
+        .then(async (res) => {
+          const json = (await res.json().catch(() => ({}))) as {
+            items?: typeof demoBookings
+            error?: string
+          }
+          if (!res.ok) throw new Error(json.error || 'Erro ao carregar demonstrações.')
+          setDemoBookings(Array.isArray(json.items) ? json.items : [])
+        })
+        .catch((err) => {
+          setDemosError(err instanceof Error ? err.message : 'Erro ao carregar demonstrações.')
+        })
+        .finally(() => setLoadingDemos(false))
     }
   }, [profile?.is_super_admin, tab])
 
@@ -532,6 +575,7 @@ export function AdminPage() {
               { id: 'tenants', label: 'Workspaces', icon: Building2 },
               { id: 'users', label: 'Usuários', icon: Users },
               { id: 'onboarding', label: 'Respostas Onboarding', icon: ClipboardList },
+              { id: 'demos', label: 'Demonstrações', icon: Calendar },
               { id: 'ai', label: 'Assistente (LLM)', icon: Bot },
             ] as const
           ).map((item) => {
@@ -1430,6 +1474,144 @@ export function AdminPage() {
           </div>
         )
       })()}
+
+      {/* Aba: Demonstrações Agendadas (exclusivo Super Admin) */}
+      {tab === 'demos' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold text-[var(--crm-text)]">
+                Demonstrações & Assessorias Agendadas
+              </h2>
+              <p className="text-xs text-[var(--crm-text-muted)]">
+                Leads capturados pelo Flowy AI (Landing Page e Assessoria Gratuita no CRM) com envio
+                automático de confirmação por WhatsApp e e-mail para support@flowik.online.
+              </p>
+            </div>
+            <span className="rounded-full border border-[var(--crm-border)] bg-[var(--crm-surface)] px-3 py-1 text-xs font-semibold text-[var(--crm-text)]">
+              {demoBookings.length} agendamento(s)
+            </span>
+          </div>
+
+          {loadingDemos ? (
+            <div className="py-12 flex items-center justify-center">
+              <Loader2 className="w-6 h-6 animate-spin text-[#2563EB]" />
+            </div>
+          ) : demosError ? (
+            <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-600 dark:text-rose-200">
+              {demosError}
+            </div>
+          ) : demoBookings.length === 0 ? (
+            <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-10 text-center text-xs text-[var(--crm-text-muted)]">
+              Nenhuma demonstração agendada ainda.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {demoBookings.map((b) => {
+                const digits = (b.phone || '').replace(/\D/g, '')
+                const waNumber = digits.length <= 11 ? `55${digits}` : digits
+                return (
+                  <div
+                    key={b.id}
+                    className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-4 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-bold text-[var(--crm-text)]">
+                            {b.name}
+                          </span>
+                          <span className="text-xs font-medium text-[var(--crm-text-muted)]">
+                            · {b.company_name} ({b.role})
+                          </span>
+                          <span className="rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300 px-2 py-0.5 text-[10.5px] font-semibold">
+                            {b.source === 'crm_advisory_promo' ? 'Assessoria CRM' : 'Landing Page'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--crm-text-muted)]">
+                          <strong>Horário:</strong>{' '}
+                          {new Date(b.scheduled_start).toLocaleString('pt-BR')} ·{' '}
+                          <strong>Nicho:</strong> {b.niche} · <strong>WhatsApp:</strong> {b.phone}
+                          {b.email ? ` · ${b.email}` : ''}
+                        </p>
+                        <p className="text-xs text-[var(--crm-text)]">
+                          <strong>Dor:</strong> {b.pain_point}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={b.status}
+                          onChange={async (e) => {
+                            const nextStatus = e.target.value as typeof b.status
+                            const res = await fetch('/api/admin/demo-bookings', {
+                              method: 'PATCH',
+                              credentials: 'include',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ id: b.id, status: nextStatus }),
+                            })
+                            if (res.ok) {
+                              setDemoBookings((prev) =>
+                                prev.map((row) =>
+                                  row.id === b.id ? { ...row, status: nextStatus } : row
+                                )
+                              )
+                              toast.success('Status atualizado!')
+                            } else {
+                              toast.error('Erro ao atualizar status.')
+                            }
+                          }}
+                          className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--crm-text)]"
+                        >
+                          <option value="scheduled">Agendada</option>
+                          <option value="completed">Concluída</option>
+                          <option value="cancelled">Cancelada</option>
+                          <option value="no_show">Não compareceu</option>
+                        </select>
+                        <a
+                          href={`https://wa.me/${waNumber}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-semibold"
+                        >
+                          WhatsApp
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                        {b.google_event_link && (
+                          <a
+                            href={b.google_event_link}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--crm-border)] px-3 py-1.5 text-xs font-semibold text-[var(--crm-text)]"
+                          >
+                            Agenda
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-[var(--crm-text-muted)]">
+                      <span>
+                        Alerta dono WA: {b.whatsapp_notified_at ? 'Enviado' : 'Pendente'}
+                      </span>
+                      <span>·</span>
+                      <span>
+                        Boas-vindas lead WA: {b.metadata?.lead_whatsapp_sent ? 'Enviado' : 'Pendente'}
+                      </span>
+                      <span>·</span>
+                      <span>
+                        E-mail support@flowik.online:{' '}
+                        {b.metadata?.support_email_sent ? 'Enviado' : 'Pendente'}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {editingLimitsTenant && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">

@@ -2,10 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeWorkspaceRequest } from "@/lib/security/authorize";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { verifyCsrfOrigin } from "@/lib/security/session";
+import { extractClientIp, verifyCsrfOrigin } from "@/lib/security/session";
 import { resolvePublicAppOrigin } from "@/lib/env";
 import {
+  AFFILIATE_MEDALS,
+  AFFILIATE_PLAQUES,
+  AFFILIATE_TERMS_TEXT,
+  AFFILIATE_TERMS_VERSION,
+  computeAffiliateMedal,
   DEFAULT_COMMISSION_RATE_BPS,
+  DEFAULT_TIER2_COMMISSION_RATE_BPS,
   generateReferralCode,
   normalizeReferralCode,
 } from "@/lib/affiliates/commission";
@@ -14,9 +20,20 @@ const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 const enrollSchema = z.object({
   action: z.literal("enroll"),
-  customCode: z.string().trim().max(24).optional(),
-  pixKey: z.string().trim().max(140).optional(),
+  fullName: z.string().trim().min(3, "Informe seu nome completo.").max(140),
+  documentNumber: z
+    .string()
+    .trim()
+    .min(11, "Informe um CPF ou CNPJ válido para conformidade fiscal.")
+    .max(24),
+  whatsapp: z.string().trim().min(10, "Informe seu WhatsApp com DDD.").max(30),
+  instagramOrChannel: z.string().trim().max(160).optional().or(z.literal("")),
+  customCode: z.string().trim().max(24).optional().or(z.literal("")),
+  pixKey: z.string().trim().max(140).optional().or(z.literal("")),
   pixKeyType: z.enum(["cpf", "cnpj", "email", "phone", "random"]).optional(),
+  termsAccepted: z.literal(true, {
+    message: "Você precisa ler e aceitar os Termos do Programa de Associados e a LGPD.",
+  }),
 });
 
 const updatePixSchema = z.object({
@@ -30,10 +47,18 @@ const payoutSchema = z.object({
   amountCents: z.number().int().min(5000, "Saque mínimo de R$ 50,00."),
 });
 
+const claimRewardSchema = z.object({
+  action: z.literal("claim_reward"),
+  milestoneSlug: z.enum(["plaque_25", "plaque_50", "plaque_100"]),
+  recipientName: z.string().trim().min(3, "Informe o nome do destinatário.").max(140),
+  shippingAddress: z.string().trim().min(10, "Informe o endereço completo com CEP.").max(400),
+});
+
 const bodySchema = z.discriminatedUnion("action", [
   enrollSchema,
   updatePixSchema,
   payoutSchema,
+  claimRewardSchema,
 ]);
 
 async function checkPaidAccess(
@@ -84,47 +109,78 @@ export async function GET(request: NextRequest) {
         eligible: access.allowed,
         isSuperAdmin: access.isSuperAdmin,
         defaultCommissionRateBps: DEFAULT_COMMISSION_RATE_BPS,
+        defaultTier2CommissionRateBps: DEFAULT_TIER2_COMMISSION_RATE_BPS,
+        termsVersion: AFFILIATE_TERMS_VERSION,
+        termsText: AFFILIATE_TERMS_TEXT,
+        medals: AFFILIATE_MEDALS,
+        plaques: AFFILIATE_PLAQUES,
         appOrigin,
       },
       { headers: NO_STORE_HEADERS }
     );
   }
 
-  const [referralsRes, commissionsRes, payoutsRes] = await Promise.all([
+  const [referralsRes, commissionsRes, payoutsRes, childrenRes, claimsRes] = await Promise.all([
     admin
       .from("affiliate_referrals")
       .select("id, status, created_at")
       .eq("affiliate_id", profile.id)
       .order("created_at", { ascending: false })
-      .limit(100),
+      .limit(200),
     admin
       .from("affiliate_commissions")
       .select(
-        "id, plan_slug, currency, sale_amount_cents, commission_rate_bps, commission_amount_cents, status, available_at, paid_at, created_at"
+        "id, plan_slug, currency, sale_amount_cents, commission_rate_bps, commission_amount_cents, tier, status, available_at, paid_at, created_at"
       )
       .eq("affiliate_id", profile.id)
       .order("created_at", { ascending: false })
-      .limit(100),
+      .limit(200),
     admin
       .from("affiliate_payouts")
       .select("id, amount_cents, currency, pix_key, pix_key_type, status, requested_at, paid_at, notes")
       .eq("affiliate_id", profile.id)
       .order("requested_at", { ascending: false })
       .limit(50),
+    admin
+      .from("affiliate_profiles")
+      .select("id, referral_code, status, created_at")
+      .eq("parent_affiliate_id", profile.id)
+      .order("created_at", { ascending: false })
+      .limit(100),
+    admin
+      .from("affiliate_reward_claims")
+      .select("id, milestone_slug, recipient_name, status, tracking_code, created_at")
+      .eq("affiliate_id", profile.id)
+      .order("created_at", { ascending: false }),
   ]);
 
   const referrals = referralsRes.data || [];
   const commissions = commissionsRes.data || [];
   const payouts = payoutsRes.data || [];
+  const subAffiliates = childrenRes.data || [];
+  const rewardClaims = claimsRes.data || [];
 
   const nowMs = Date.now();
   let pendingCents = 0;
   let availableCents = 0;
   let paidOutCents = 0;
+  let tier1Sales = 0;
+  let tier2Sales = 0;
+  let tier1EarningsCents = 0;
+  let tier2EarningsCents = 0;
 
   for (const c of commissions) {
     if (c.status === "cancelled") continue;
     const amt = Number(c.commission_amount_cents || 0);
+    const tier = Number(c.tier ?? 1);
+    if (tier === 2) {
+      tier2Sales += 1;
+      tier2EarningsCents += amt;
+    } else {
+      tier1Sales += 1;
+      tier1EarningsCents += amt;
+    }
+
     if (c.status === "paid") {
       paidOutCents += amt;
     } else if (c.status === "approved" || Date.parse(String(c.available_at)) <= nowMs) {
@@ -142,6 +198,12 @@ export async function GET(request: NextRequest) {
     .reduce((sum, p) => sum + Number(p.amount_cents || 0), 0);
 
   const withdrawableCents = Math.max(0, availableCents - reservedPayouts - completedPayouts);
+  const directConversions = Math.max(
+    tier1Sales,
+    referrals.filter((r) => r.status === "converted").length
+  );
+  const totalSalesForRewards = directConversions + tier2Sales;
+  const medalProgress = computeAffiliateMedal(totalSalesForRewards);
 
   return NextResponse.json(
     {
@@ -149,13 +211,25 @@ export async function GET(request: NextRequest) {
       eligible: access.allowed,
       isSuperAdmin: access.isSuperAdmin,
       appOrigin,
+      termsVersion: AFFILIATE_TERMS_VERSION,
+      termsText: AFFILIATE_TERMS_TEXT,
+      medals: AFFILIATE_MEDALS,
+      plaques: AFFILIATE_PLAQUES,
       profile: {
         id: profile.id,
         referralCode: profile.referral_code,
         referralLink: `${appOrigin}/?ref=${encodeURIComponent(profile.referral_code)}`,
         commissionRateBps: Number(profile.commission_rate_bps ?? DEFAULT_COMMISSION_RATE_BPS),
+        tier2CommissionRateBps: Number(
+          profile.tier2_commission_rate_bps ?? DEFAULT_TIER2_COMMISSION_RATE_BPS
+        ),
+        fullName: profile.full_name ?? "",
+        whatsapp: profile.whatsapp ?? "",
+        instagramOrChannel: profile.instagram_or_channel ?? "",
         pixKey: profile.pix_key ?? "",
         pixKeyType: profile.pix_key_type ?? null,
+        termsAcceptedAt: profile.terms_accepted_at ?? null,
+        termsVersionAccepted: profile.terms_version ?? null,
         status: profile.status,
         totalClicks: Number(profile.total_clicks ?? 0),
         createdAt: profile.created_at,
@@ -163,10 +237,31 @@ export async function GET(request: NextRequest) {
       metrics: {
         totalClicks: Number(profile.total_clicks ?? 0),
         totalSignups: referrals.length,
-        totalConversions: referrals.filter((r) => r.status === "converted").length,
+        totalConversions: directConversions,
+        totalSalesForRewards,
         pendingCents,
         availableCents: withdrawableCents,
         paidOutCents: paidOutCents + completedPayouts,
+      },
+      tree: {
+        subAffiliatesCount: subAffiliates.length,
+        subAffiliates: subAffiliates.map((s) => ({
+          id: s.id,
+          referralCode: s.referral_code,
+          status: s.status,
+          createdAt: s.created_at,
+        })),
+        tier1Sales,
+        tier2Sales,
+        tier1EarningsCents,
+        tier2EarningsCents,
+      },
+      gamification: {
+        totalSales: totalSalesForRewards,
+        currentMedal: medalProgress.current,
+        nextMedal: medalProgress.next,
+        progressPercent: medalProgress.progressPercent,
+        rewardClaims,
       },
       referrals: referrals.map((r) => ({
         id: r.id,
@@ -252,17 +347,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: userProfile } = await admin
-      .from("profiles")
-      .select("full_name, nome")
-      .eq("id", userId)
+    // Automatically link 2-tier tree parent if this user originally signed up via another affiliate's link
+    const { data: referralRow } = await admin
+      .from("affiliate_referrals")
+      .select("affiliate_id")
+      .eq("referred_user_id", userId)
       .maybeSingle();
-    const seed =
-      userProfile?.full_name ||
-      userProfile?.nome ||
-      userEmail?.split("@")[0] ||
-      "FLW";
+
+    let parentAffiliateId: string | null = null;
+    if (referralRow?.affiliate_id) {
+      const { data: parentCheck } = await admin
+        .from("affiliate_profiles")
+        .select("id, user_id")
+        .eq("id", referralRow.affiliate_id)
+        .eq("status", "active")
+        .maybeSingle();
+      if (parentCheck && parentCheck.user_id !== userId) {
+        parentAffiliateId = parentCheck.id;
+      }
+    }
+
+    const seed = parsed.data.fullName || userEmail?.split("@")[0] || "FLW";
     const referralCode = requestedCode || generateReferralCode(seed);
+    const nowIso = new Date().toISOString();
+    const clientIp = extractClientIp(request);
+    const userAgent = (request.headers.get("user-agent") || "").slice(0, 300);
 
     const { data: created, error } = await admin
       .from("affiliate_profiles")
@@ -270,9 +379,19 @@ export async function POST(request: NextRequest) {
         user_id: userId,
         organization_id: organizationId,
         referral_code: referralCode,
+        parent_affiliate_id: parentAffiliateId,
         commission_rate_bps: DEFAULT_COMMISSION_RATE_BPS,
+        tier2_commission_rate_bps: DEFAULT_TIER2_COMMISSION_RATE_BPS,
+        full_name: parsed.data.fullName,
+        document_number: parsed.data.documentNumber.replace(/\D/g, ""),
+        whatsapp: parsed.data.whatsapp.replace(/\D/g, ""),
+        instagram_or_channel: parsed.data.instagramOrChannel || null,
         pix_key: parsed.data.pixKey || null,
-        pix_key_type: parsed.data.pixKeyType || null,
+        pix_key_type: parsed.data.pixKey ? parsed.data.pixKeyType || "email" : null,
+        terms_version: AFFILIATE_TERMS_VERSION,
+        terms_accepted_at: nowIso,
+        terms_accepted_ip: clientIp,
+        terms_accepted_user_agent: userAgent,
         status: "active",
       })
       .select("*")
@@ -289,7 +408,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ ok: true, profile: created }, { status: 201, headers: NO_STORE_HEADERS });
+    return NextResponse.json(
+      { ok: true, profile: created },
+      { status: 201, headers: NO_STORE_HEADERS }
+    );
   }
 
   const { data: profile } = await admin
@@ -321,6 +443,53 @@ export async function POST(request: NextRequest) {
       );
     }
     return NextResponse.json({ ok: true }, { headers: NO_STORE_HEADERS });
+  }
+
+  if (parsed.data.action === "claim_reward") {
+    const { milestoneSlug, recipientName, shippingAddress } = parsed.data;
+    const milestone = AFFILIATE_PLAQUES.find((p) => p.slug === milestoneSlug);
+    if (!milestone) {
+      return NextResponse.json({ error: "Placa inválida." }, { status: 400, headers: NO_STORE_HEADERS });
+    }
+
+    const { count: validSalesCount } = await admin
+      .from("affiliate_commissions")
+      .select("id", { count: "exact", head: true })
+      .eq("affiliate_id", profile.id)
+      .neq("status", "cancelled");
+
+    if ((validSalesCount ?? 0) < milestone.requiredSales) {
+      return NextResponse.json(
+        {
+          error: `Você precisa de pelo menos ${milestone.requiredSales} vendas confirmadas para resgatar a ${milestone.title}.`,
+        },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const { data: claim, error: claimErr } = await admin
+      .from("affiliate_reward_claims")
+      .insert({
+        affiliate_id: profile.id,
+        milestone_slug: milestone.slug,
+        recipient_name: recipientName,
+        shipping_address: shippingAddress,
+        status: "requested",
+      })
+      .select("*")
+      .single();
+
+    if (claimErr) {
+      const msg =
+        claimErr.code === "23505"
+          ? "Você já solicitou o envio desta placa."
+          : "Não foi possível registrar a solicitação da placa.";
+      return NextResponse.json(
+        { error: msg },
+        { status: claimErr.code === "23505" ? 409 : 500, headers: NO_STORE_HEADERS }
+      );
+    }
+    return NextResponse.json({ ok: true, claim }, { status: 201, headers: NO_STORE_HEADERS });
   }
 
   // request_payout

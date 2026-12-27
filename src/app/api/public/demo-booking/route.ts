@@ -6,7 +6,11 @@ import {
   createGoogleCalendarEventForOrg,
   listGoogleCalendarBusySlotsForOrg,
 } from "@/lib/integrations/google-oauth";
-import { notifyOwnerViaN8nOrWaha } from "@/lib/alerts/notify-owner";
+import {
+  notifyOwnerViaN8nOrWaha,
+  sendDemoBookingEmailToSupport,
+  sendLeadWhatsAppWelcomeViaN8nOrWaha,
+} from "@/lib/alerts/notify-owner";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import { extractClientIp } from "@/lib/auth/email-otp";
 
@@ -386,28 +390,56 @@ export async function POST(request: NextRequest) {
       .eq("id", userId);
   }
 
-  // Notify owner via n8n workflow (with direct WAHA fallback)
-  const notifyRes = await notifyOwnerViaN8nOrWaha({
-    event: "demo_booking",
-    data: {
-      booking_id: inserted?.id ?? null,
+  // Notify owner (WhatsApp + Email support@flowik.online) AND welcome/confirm lead on WhatsApp
+  const [ownerWaRes, leadWaRes, emailRes] = await Promise.all([
+    notifyOwnerViaN8nOrWaha({
+      event: "demo_booking",
+      data: {
+        booking_id: inserted?.id ?? null,
+        source: parsed.data.source,
+        name: parsed.data.name,
+        phone: parsed.data.phone,
+        company_name: parsed.data.companyName,
+        role: parsed.data.role,
+        niche: parsed.data.niche,
+        pain_point: parsed.data.painPoint,
+        scheduled_start: startIso,
+        scheduled_label: label.fullLabel,
+        google_event_link: calEvent?.htmlLink ?? null,
+      },
+    }).catch(() => ({ delivered: false, channel: "none" as const })),
+    sendLeadWhatsAppWelcomeViaN8nOrWaha({
+      leadPhone: parsed.data.phone,
+      name: parsed.data.name,
+      companyName: parsed.data.companyName,
+      scheduledLabel: label.fullLabel,
+    }).catch(() => ({ delivered: false, channel: "none" as const })),
+    sendDemoBookingEmailToSupport({
       source: parsed.data.source,
       name: parsed.data.name,
       phone: parsed.data.phone,
-      company_name: parsed.data.companyName,
+      email: parsed.data.email || null,
+      companyName: parsed.data.companyName,
       role: parsed.data.role,
       niche: parsed.data.niche,
-      pain_point: parsed.data.painPoint,
-      scheduled_start: startIso,
-      scheduled_label: label.fullLabel,
-      google_event_link: calEvent?.htmlLink ?? null,
-    },
-  }).catch(() => ({ delivered: false, channel: "none" as const }));
+      painPoint: parsed.data.painPoint,
+      scheduledLabel: label.fullLabel,
+      googleEventLink: calEvent?.htmlLink ?? null,
+    }).catch(() => false),
+  ]);
 
-  if (notifyRes.delivered && inserted?.id) {
+  if (inserted?.id) {
     await admin
       .from("demo_bookings")
-      .update({ whatsapp_notified_at: new Date().toISOString() })
+      .update({
+        ...(ownerWaRes.delivered ? { whatsapp_notified_at: new Date().toISOString() } : {}),
+        metadata: {
+          owner_whatsapp_channel: ownerWaRes.channel,
+          lead_whatsapp_sent: leadWaRes.delivered,
+          lead_whatsapp_channel: leadWaRes.channel,
+          support_email_sent: Boolean(emailRes),
+        },
+      })
       .eq("id", inserted.id);
   }
 

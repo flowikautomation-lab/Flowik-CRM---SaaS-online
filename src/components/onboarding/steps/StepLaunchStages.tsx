@@ -435,6 +435,22 @@ export function StepLaunch({
           <span>{copy.gamification.founderGoal}</span>
         </div>
       </StepBlockItem>
+
+      <StepBlockItem index={3}>
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.08] p-4 flex items-start gap-3 text-xs">
+          <Award className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="font-semibold text-emerald-700 dark:text-emerald-300">
+              Bônus liberado para assinantes: Programa de Associados Flowik CRM
+            </p>
+            <p className="text-zinc-600 dark:text-[#A4ABB8] leading-relaxed">
+              Depois de ativar seu plano, acesse a aba <strong>Associados</strong> no CRM para gerar
+              seu link exclusivo e ganhar <strong>20% por venda direta + 5% na rede</strong>,
+              medalhas (Bronze a Diamante) e placas oficiais Flowik.
+            </p>
+          </div>
+        </div>
+      </StepBlockItem>
     </StepBlockStagger>
   );
 }

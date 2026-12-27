@@ -122,6 +122,13 @@ export async function ensureUserWorkspaceAndTrial(params: {
 
   // 5) Ensure new workspace starts with a 3-day free trial (never overwrite existing subscription)
   if (organizationId) {
+    // Link any pending affiliate referral recorded at email-OTP signup to this organization
+    await admin
+      .from("affiliate_referrals")
+      .update({ referred_organization_id: organizationId })
+      .eq("referred_user_id", user.id)
+      .is("referred_organization_id", null);
+
     const { data: existingSub } = await admin
       .from("subscriptions")
       .select("id, status")
