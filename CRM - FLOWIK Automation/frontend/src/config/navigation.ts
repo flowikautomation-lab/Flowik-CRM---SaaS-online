@@ -20,6 +20,7 @@ export type NavigationIconName =
   | 'Radio'
   | 'Plug'
   | 'Package'
+  | 'Handshake'
   | 'UserCheck'
   | 'BarChart3'
   | 'Gauge'
@@ -188,6 +189,14 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     crmPath: '/equipe',
     nextPath: '/crm/equipe',
     icon: 'UserCheck',
+    group: 'OUTROS',
+  },
+  {
+    slug: 'associados',
+    label: 'Associados',
+    crmPath: '/associados',
+    nextPath: '/crm/associados',
+    icon: 'Handshake',
     group: 'OUTROS',
   },
   {

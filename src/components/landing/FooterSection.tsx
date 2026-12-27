@@ -167,6 +167,9 @@ export function FooterSection({ showCta = true }: { showCta?: boolean }) {
             <Link href="/ai" className="hover:text-white transition-colors">
               {labels.aiCrm}
             </Link>
+            <Link href="/associados" className="hover:text-white transition-colors">
+              {locale === "pt-BR" ? "Associados" : locale === "es" ? "Asociados" : "Associates"}
+            </Link>
           </nav>
 
           {/* Row 3: Brand + Language Selector */}

@@ -227,6 +227,29 @@ export async function proxy(request: NextRequest) {
     request: { headers: requestHeaders },
   });
 
+  // Capture affiliate referral cookie (?ref=CODE) on landing pages
+  const refParam = request.nextUrl.searchParams.get("ref");
+  if (refParam && /^[a-zA-Z0-9_-]{4,24}$/.test(refParam.trim())) {
+    response.cookies.set("flowik_ref", refParam.trim().toUpperCase(), {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      secure: request.nextUrl.protocol === "https:",
+      maxAge: 60 * 60 * 24 * 60,
+    });
+  }
+
+  // Ensure stable first-party device cookie for anti-abuse trial guard
+  if (!request.cookies.get("flowik_device_id")?.value && !pathname.startsWith("/api/")) {
+    response.cookies.set("flowik_device_id", crypto.randomUUID().replace(/-/g, ""), {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      secure: request.nextUrl.protocol === "https:",
+      maxAge: 60 * 60 * 24 * 365,
+    });
+  }
+
   const isProtected = PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 
   // Strictly isolated local Playwright E2E bypass (never active in production or Vercel)

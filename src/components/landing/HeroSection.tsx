@@ -28,7 +28,6 @@ export function HeroSection() {
             "Um CRM automatizado com Agente de IA integrado que atende, qualifica leads em segundos, fecha vendas e acompanha o pós-atendimento 24h no WhatsApp, Instagram e Facebook, tudo em um único painel.",
           primaryCta: "Começar com 3 dias grátis",
           secondaryCta: "Explorar funcionalidades",
-          trustNote: "Sem código · Conexão via QR Code e Meta OAuth · Ambiente isolado multi-tenant",
         }
       : locale === "es"
       ? {
@@ -40,7 +39,6 @@ export function HeroSection() {
             "Un CRM automatizado con Agente de IA integrado que atiende, califica leads en segundos, impulsa tus ventas y gestiona la postventa 24/7 en WhatsApp, Instagram y Facebook en un solo panel.",
           primaryCta: "Empezar con 3 días gratis",
           secondaryCta: "Explorar funcionalidades",
-          trustNote: "Sin código · Conexión por QR y Meta OAuth · Aislamiento multi-tenant",
         }
       : {
           pill: "Introducing AI Model Support",
@@ -51,7 +49,6 @@ export function HeroSection() {
             "An automated CRM with an integrated AI Agent that replies, qualifies leads in seconds, closes deals, and automates post-sale follow-up 24/7 across WhatsApp, Instagram, and Facebook in one workspace.",
           primaryCta: "Start with 3 days free",
           secondaryCta: "Explore features",
-          trustNote: "No code · Connect via QR Code & Meta OAuth · Multi-tenant RLS isolation",
         };
 
   const ease = [0.22, 1, 0.36, 1] as const;
@@ -148,7 +145,7 @@ export function HeroSection() {
             className="mt-8 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3"
           >
             <Link
-              href="/pricing"
+              href="/login?trial=1"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-white hover:bg-zinc-200 px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#09090B] transition-colors"
             >
               <span>{copy.primaryCta}</span>
@@ -161,8 +158,6 @@ export function HeroSection() {
               {copy.secondaryCta}
             </Link>
           </motion.div>
-
-          <p className="mt-4 text-[11px] text-zinc-500">{copy.trustNote}</p>
         </div>
 
         {/* Violet Radiant Orb + Real Flowik CRM Animated Product Showcase (Silent Video) */}

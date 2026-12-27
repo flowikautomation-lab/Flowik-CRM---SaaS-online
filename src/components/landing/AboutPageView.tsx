@@ -303,6 +303,60 @@ export function AboutPageView() {
         </div>
       </section>
 
+      {/* Flowik.com.br Services Section */}
+      <section className="py-20 border-t border-white/[0.06]">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-10">
+          <div className="max-w-2xl space-y-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#8B5CF6]/30 bg-[#8B5CF6]/10 px-3 py-1 text-[11px] font-medium text-[#E9D5FF]">
+              <span>Flowik.com.br</span>
+            </div>
+            <h2 className="text-2xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">
+              Soluções sob medida além do CRM
+            </h2>
+            <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">
+              Também operamos o site <strong className="text-white">Flowik.com.br</strong>, onde
+              oferecemos serviços especializados de automação de processos com IA, desenvolvimento
+              de sites com IA integrada e consultoria de implementação de IA para empresas.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {[
+              {
+                title: "Automação de Processos com IA",
+                desc: "Eliminamos tarefas manuais em vendas, atendimento, financeiro e operações com fluxos inteligentes integrados às ferramentas da sua empresa.",
+              },
+              {
+                title: "Desenvolvimento de Sites com IA Integrada",
+                desc: "Sites rápidos, orientados à conversão e conectados desde o primeiro dia a assistentes de IA, qualificação automática e rastreamento de funil.",
+              },
+              {
+                title: "Consultoria de Implementação de IA para Empresas",
+                desc: "Diagnóstico completo, arquitetura segura e acompanhamento técnico para implementar inteligência artificial no dia a dia da sua equipe.",
+              },
+            ].map((service) => (
+              <div
+                key={service.title}
+                className="rounded-2xl border border-white/[0.10] bg-[#0B0B0F] p-6 flex flex-col justify-between gap-6"
+              >
+                <div className="space-y-2.5">
+                  <h3 className="text-lg font-semibold text-white leading-snug">
+                    {service.title}
+                  </h3>
+                  <p className="text-sm text-zinc-400 leading-relaxed">{service.desc}</p>
+                </div>
+                <button
+                  type="button"
+                  className="w-full inline-flex items-center justify-center rounded-xl border border-white/[0.14] bg-white/[0.06] hover:bg-white/[0.12] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors"
+                >
+                  Tenho interesse
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* Backed by */}
       <section className="py-16 border-t border-white/[0.06]">
         <div className="mx-auto max-w-4xl px-4 sm:px-6 text-center">

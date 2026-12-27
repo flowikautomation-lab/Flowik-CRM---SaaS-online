@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase'
 import { BrandLogo } from '@/components/BrandLogo'
 import { TrialBanner } from '@/components/access/TrialBanner'
 import { CrmGuidedTour } from '@/components/onboarding/CrmGuidedTour'
+import { FreeAdvisoryPromoModal } from '@/components/onboarding/FreeAdvisoryPromoModal'
 import {
   getRouteSlug,
   getRouteTitle,
@@ -38,6 +39,7 @@ import {
   FileSearch,
   Gauge,
   GitMerge,
+  Handshake,
   Headphones,
   Kanban,
   LayoutDashboard,
@@ -89,6 +91,7 @@ const ICON_MAP: Record<NavigationIconName, React.ComponentType<{ className?: str
   Radio,
   Plug,
   Package,
+  Handshake,
   Target,
   UserCheck,
   BarChart3,
@@ -129,6 +132,7 @@ export function AppLayout() {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [supportModalOpen, setSupportModalOpen] = useState(false)
   const [tourOpen, setTourOpen] = useState(false)
+  const [advisoryPromoOpen, setAdvisoryPromoOpen] = useState(false)
   const [hasSocialChannelConnected, setHasSocialChannelConnected] = useState(false)
   const sidebarOrderStorageKey = `flowik:sidebar-order:${user?.id || 'anonymous'}`
   const collapsedGroupsStorageKey = `flowik:sidebar-collapsed-groups:${user?.id || 'anonymous'}`
@@ -278,6 +282,20 @@ export function AppLayout() {
       .update({ crm_tour_completed_at: nowIso })
       .eq('id', user.id)
       .then(() => undefined, () => undefined)
+
+    // Show the one-time Free Advisory promo modal right after completing the guided tour
+    fetch('/api/onboarding/advisory-promo', { credentials: 'include', cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data: { shouldShow?: boolean }) => {
+        if (data?.shouldShow) {
+          setAdvisoryPromoOpen(true)
+          void fetch('/api/onboarding/advisory-promo', {
+            method: 'POST',
+            credentials: 'include',
+          }).catch(() => undefined)
+        }
+      })
+      .catch(() => undefined)
   }, [user?.id, tourStorageKey, markTourCompletedLocal])
 
   useEffect(() => {
@@ -1470,6 +1488,10 @@ export function AppLayout() {
         open={tourOpen}
         onClose={handleCompleteTour}
         onEnsureSidebarExpanded={handleEnsureSidebarExpanded}
+      />
+      <FreeAdvisoryPromoModal
+        open={advisoryPromoOpen}
+        onClose={() => setAdvisoryPromoOpen(false)}
       />
     </ShellHeaderContext.Provider>
   )

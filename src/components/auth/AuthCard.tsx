@@ -38,10 +38,14 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   session_expired: "Sua sessão expirou. Faça login novamente.",
 };
 
-export function AuthCard({ mode }: { mode: "login" | "register" }) {
+export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) {
   const { locale, dict } = useI18n();
   const prefersReducedMotion = useReducedMotion();
   const searchParams = useSearchParams();
+  const wantsTrialSignup =
+    searchParams.get("trial") === "1" || searchParams.get("mode") === "signup";
+  const mode: "login" | "register" =
+    initialMode === "register" || wantsTrialSignup ? "register" : "login";
   const [selectedPlan, setSelectedPlan] = useState<PlanSlug | null>(null);
   const [selectedBilling, setSelectedBilling] = useState<BillingInterval>("annual");
   const [checkoutMode, setCheckoutMode] = useState<"trial" | "direct">("trial");
@@ -246,9 +250,12 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
       provider: "google",
       options: {
         redirectTo: callbackUrl.toString(),
+        scopes:
+          "openid email profile https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly",
         queryParams: {
           access_type: "offline",
-          prompt: "select_account",
+          include_granted_scopes: "true",
+          prompt: "select_account consent",
         },
       },
     });
@@ -433,6 +440,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
             password,
             selectedPlan: selectedPlan ?? undefined,
             billingInterval: selectedBilling,
+            checkoutMode,
           }),
         });
         const data = (await res.json().catch(() => ({}))) as {

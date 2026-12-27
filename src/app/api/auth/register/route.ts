@@ -11,6 +11,16 @@ import {
   normalizeEmail,
   OTP_RESEND_COOLDOWN_SECONDS,
 } from "@/lib/auth/email-otp";
+import {
+  checkTrialEligibility,
+  DEVICE_COOKIE_NAME,
+  extractOrGenerateDeviceId,
+  recordTrialFingerprint,
+} from "@/lib/security/trial-guard";
+import {
+  attributeReferralOnSignup,
+  REFERRAL_COOKIE_NAME,
+} from "@/lib/affiliates/commission";
 
 const registerSchema = z.object({
   fullName: z.string().trim().min(2, "Informe seu nome completo.").max(100),
@@ -21,6 +31,7 @@ const registerSchema = z.object({
     .max(128, "A senha é muito longa."),
   selectedPlan: z.string().trim().optional(),
   billingInterval: z.enum(["monthly", "annual", "biennial"]).optional(),
+  checkoutMode: z.enum(["trial", "direct"]).optional(),
 });
 
 interface LookupUserRow {
@@ -111,6 +122,12 @@ export async function POST(request: NextRequest) {
     | LookupUserRow
     | undefined;
 
+  const { deviceId, isNew: isNewDevice } = extractOrGenerateDeviceId(
+    request.cookies.get(DEVICE_COOKIE_NAME)?.value
+  );
+  const refCode = request.cookies.get(REFERRAL_COOKIE_NAME)?.value ?? null;
+  const isDirectCheckout = parsed.data.checkoutMode === "direct";
+
   let userId: string;
 
   if (existing?.user_id) {
@@ -137,6 +154,25 @@ export async function POST(request: NextRequest) {
     }
     userId = existing.user_id;
   } else {
+    if (!isDirectCheckout) {
+      const eligibility = await checkTrialEligibility({
+        admin,
+        ip: clientIp,
+        deviceId,
+        email: normalizedEmail,
+      });
+      if (!eligibility.allowed) {
+        return NextResponse.json(
+          {
+            error:
+              "Já identificamos um teste grátis utilizado nesta rede, dispositivo ou e-mail. Escolha um plano para continuar.",
+            code: "trial_already_used",
+          },
+          { status: 403, headers: NO_STORE_HEADERS }
+        );
+      }
+    }
+
     const { data: created, error: createError } = await admin.auth.admin.createUser({
       email: normalizedEmail,
       password: parsed.data.password,
@@ -151,6 +187,28 @@ export async function POST(request: NextRequest) {
       );
     }
     userId = created.user.id;
+
+    if (!isDirectCheckout) {
+      await recordTrialFingerprint({
+        admin,
+        ip: clientIp,
+        deviceId,
+        email: normalizedEmail,
+        userId,
+        organizationId: null,
+        source: "email_signup",
+      }).catch(() => undefined);
+    }
+
+    if (refCode) {
+      await attributeReferralOnSignup({
+        admin,
+        referralCode: refCode,
+        referredUserId: userId,
+        referredOrganizationId: null,
+        sourceUrl: request.nextUrl.origin,
+      }).catch(() => undefined);
+    }
   }
 
   try {
@@ -162,7 +220,7 @@ export async function POST(request: NextRequest) {
       clientIp,
     });
 
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         ok: true,
         requiresVerification: true,
@@ -171,6 +229,16 @@ export async function POST(request: NextRequest) {
       },
       { status: 201, headers: NO_STORE_HEADERS }
     );
+    if (isNewDevice) {
+      response.cookies.set(DEVICE_COOKIE_NAME, deviceId, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: request.nextUrl.protocol === "https:",
+        maxAge: 60 * 60 * 24 * 365,
+      });
+    }
+    return response;
   } catch (err) {
     const rawReason = err instanceof Error ? err.message : "unknown_error";
     const safeReason =

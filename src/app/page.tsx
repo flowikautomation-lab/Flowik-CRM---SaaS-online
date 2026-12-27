@@ -1,4 +1,4 @@
-import React, { Suspense } from "react";
+import React from "react";
 import dynamic from "next/dynamic";
 import { headers } from "next/headers";
 import { Navbar } from "@/components/landing/Navbar";
@@ -12,8 +12,8 @@ const ChemiclyBentoSection = dynamic(() =>
 const MetricsSection = dynamic(() =>
   import("@/components/landing/MetricsSection").then((m) => m.MetricsSection)
 );
-const PricingSection = dynamic(() =>
-  import("@/components/landing/PricingSection").then((m) => m.PricingSection)
+const HomeAiAndAboutSection = dynamic(() =>
+  import("@/components/landing/HomeAiAndAboutSection").then((m) => m.HomeAiAndAboutSection)
 );
 const TestimonialsSection = dynamic(() =>
   import("@/components/landing/TestimonialsSection").then((m) => m.TestimonialsSection)
@@ -61,9 +61,7 @@ export default async function HomePage() {
         <IntegrationsStrip />
         <ChemiclyBentoSection />
         <MetricsSection />
-        <Suspense fallback={<div className="py-24 bg-[#060609]" />}>
-          <PricingSection />
-        </Suspense>
+        <HomeAiAndAboutSection />
         <TestimonialsSection />
         <FAQSection />
       </main>

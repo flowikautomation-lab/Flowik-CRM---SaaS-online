@@ -70,6 +70,9 @@ const ActivitiesPage = lazy(() =>
 const EquipePage = lazy(() =>
   import('@/pages/EquipePage').then((m) => ({ default: m.EquipePage }))
 )
+const AssociadosPage = lazy(() =>
+  import('@/pages/AssociadosPage').then((m) => ({ default: m.AssociadosPage }))
+)
 const AssinaturaAtivaPage = lazy(() =>
   import('@/pages/AssinaturaAtivaPage').then((m) => ({ default: m.AssinaturaAtivaPage }))
 )
@@ -302,6 +305,7 @@ export function App() {
                     <Route path="/produtos" element={<Navigate to="/roteadores?tab=produtos" replace />} />
                     <Route path="/roteadores" element={<RequirePage slug="agentes"><RoteadoresPage /></RequirePage>} />
                     <Route path="/equipe" element={<RequirePage slug="equipe"><EquipePage /></RequirePage>} />
+                    <Route path="/associados" element={<RequirePage slug="associados"><AssociadosPage /></RequirePage>} />
                     <Route path="/relatorios" element={<RequirePage slug="relatorios"><RelatoriosPage /></RequirePage>} />
                     <Route path="/auditoria" element={<Navigate to="/configuracoes?tab=auditoria" replace />} />
                     <Route path="/billing" element={<Navigate to="/configuracoes?tab=billing" replace />} />

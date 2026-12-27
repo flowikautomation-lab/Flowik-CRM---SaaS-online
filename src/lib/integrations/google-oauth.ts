@@ -378,7 +378,7 @@ export async function createGoogleCalendarEventDetailed(
     return {
       ok: false,
       notConnected: true,
-      error: "Google Calendar não está conectado ou o token expirou.",
+      error: "Google Calendar nÃ£o estÃ¡ conectado ou o token expirou.",
     };
   }
 
@@ -416,9 +416,9 @@ export async function createGoogleCalendarEventDetailed(
     const apiMsg = await readGoogleApiErrorMessage(res);
     const baseMsg =
       res.status === 401
-        ? "Autorização do Google Calendar expirou. Reconecte em Integrações."
+        ? "AutorizaÃ§Ã£o do Google Calendar expirou. Reconecte em IntegraÃ§Ãµes."
         : res.status === 403
-        ? "Sem permissão para criar eventos no Google Calendar."
+        ? "Sem permissÃ£o para criar eventos no Google Calendar."
         : `Google Calendar retornou erro HTTP ${res.status}.`;
     const msg = apiMsg ? `${baseMsg} (${apiMsg})` : baseMsg;
     await recordCalendarSyncStatus(admin, organizationId, msg);
@@ -427,7 +427,7 @@ export async function createGoogleCalendarEventDetailed(
 
   const data = (await res.json()) as { id?: string; htmlLink?: string };
   if (!data.id) {
-    const msg = "Google Calendar não retornou o ID do evento criado.";
+    const msg = "Google Calendar nÃ£o retornou o ID do evento criado.";
     await recordCalendarSyncStatus(admin, organizationId, msg);
     return { ok: false, error: msg };
   }
@@ -469,7 +469,7 @@ export async function updateGoogleCalendarEventForOrg(
     return {
       ok: false,
       notConnected: true,
-      error: "Google Calendar não está conectado ou o token expirou.",
+      error: "Google Calendar nÃ£o estÃ¡ conectado ou o token expirou.",
     };
   }
 
@@ -523,7 +523,7 @@ export async function deleteGoogleCalendarEventForOrg(
 ): Promise<{ ok: boolean; error?: string; notConnected?: boolean }> {
   const auth = await getValidGoogleTokenForOrg(admin, organizationId, "google_calendar");
   if (!auth) {
-    return { ok: false, notConnected: true, error: "Google Calendar não está conectado." };
+    return { ok: false, notConnected: true, error: "Google Calendar nÃ£o estÃ¡ conectado." };
   }
 
   const calendarId = String(auth.publicConfig.calendarId || "primary").trim() || "primary";
@@ -568,7 +568,7 @@ export const DEFAULT_GOOGLE_SHEET_AI_CONFIG: GoogleSheetAiConfig = {
   salesSheetName: "Vendas",
   productColumn: "Produto",
   stockColumn: "Estoque",
-  columnsHint: "Produto | Preço | Estoque | Descrição",
+  columnsHint: "Produto | PreÃ§o | Estoque | DescriÃ§Ã£o",
   writeColumns: ["data", "cliente", "telefone", "produto", "quantidade", "valor", "status"],
 };
 
@@ -630,7 +630,7 @@ export async function getGoogleSheetDetailsForOrg(
       headers: [],
       rows: [],
       aiConfig: DEFAULT_GOOGLE_SHEET_AI_CONFIG,
-      error: "Google Sheets não está conectado neste workspace.",
+      error: "Google Sheets nÃ£o estÃ¡ conectado neste workspace.",
     };
   }
 
@@ -649,7 +649,7 @@ export async function getGoogleSheetDetailsForOrg(
       headers: [],
       rows: [],
       aiConfig,
-      error: "Informe o ID da planilha Google Sheets para pré-visualizar.",
+      error: "Informe o ID da planilha Google Sheets para prÃ©-visualizar.",
     };
   }
 
@@ -671,7 +671,7 @@ export async function getGoogleSheetDetailsForOrg(
       headers: [],
       rows: [],
       aiConfig,
-      error: msg || `Não foi possível acessar a planilha (HTTP ${metaRes.status}).`,
+      error: msg || `NÃ£o foi possÃ­vel acessar a planilha (HTTP ${metaRes.status}).`,
     };
   }
 
@@ -903,7 +903,7 @@ export async function sendGmailOAuthEmailForOrg(
   if (!auth) {
     return {
       ok: false,
-      error: "Gmail não está conectado ou o token expirou. Reconecte com Google.",
+      error: "Gmail nÃ£o estÃ¡ conectado ou o token expirou. Reconecte com Google.",
     };
   }
 
@@ -1041,7 +1041,7 @@ export async function appendNotionLeadForOrg(
               {
                 type: "text",
                 text: {
-                  content: `Telefone: ${opts.phone || "—"} | Temperatura: ${opts.temperature || "morno"}\n${opts.summary || ""}`.slice(0, 1800),
+                  content: `Telefone: ${opts.phone || "â€”"} | Temperatura: ${opts.temperature || "morno"}\n${opts.summary || ""}`.slice(0, 1800),
                 },
               },
             ],
@@ -1051,4 +1051,211 @@ export async function appendNotionLeadForOrg(
     }),
   });
   return res.ok;
+}
+
+export interface CalendarBusySlot {
+  start: string;
+  end: string;
+}
+
+export async function listGoogleCalendarBusySlotsForOrg(
+  admin: SupabaseClient,
+  organizationId: string,
+  opts: { timeMinIso: string; timeMaxIso: string }
+): Promise<{ connected: boolean; busy: CalendarBusySlot[]; error?: string }> {
+  const auth = await getValidGoogleTokenForOrg(admin, organizationId, "google_calendar");
+  if (!auth) {
+    return { connected: false, busy: [] };
+  }
+
+  const calendarId = String(auth.publicConfig.calendarId || "primary").trim() || "primary";
+
+  // 1) Try FreeBusy endpoint first
+  try {
+    const fbRes = await safeFetch("https://www.googleapis.com/calendar/v3/freeBusy", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        timeMin: opts.timeMinIso,
+        timeMax: opts.timeMaxIso,
+        timeZone: "America/Sao_Paulo",
+        items: [{ id: calendarId }],
+      }),
+    });
+
+    if (fbRes.ok) {
+      const fbData = (await fbRes.json().catch(() => ({}))) as {
+        calendars?: Record<string, { busy?: Array<{ start?: string; end?: string }> }>;
+      };
+      const busyList = fbData.calendars?.[calendarId]?.busy || [];
+      return {
+        connected: true,
+        busy: busyList
+          .filter((b): b is { start: string; end: string } => Boolean(b.start && b.end))
+          .map((b) => ({ start: b.start, end: b.end })),
+      };
+    }
+    // If 403 / insufficient scope (calendar.events), fall through to events list below
+  } catch {
+    // Fall through to events list below
+  }
+
+  // 2) Fallback: list calendar events with calendar.events scope
+  try {
+    const params = new URLSearchParams({
+      timeMin: opts.timeMinIso,
+      timeMax: opts.timeMaxIso,
+      singleEvents: "true",
+      orderBy: "startTime",
+      maxResults: "100",
+    });
+    const evRes = await safeFetch(
+      `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${params.toString()}`,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${auth.accessToken}` },
+      }
+    );
+    if (!evRes.ok) {
+      return {
+        connected: true,
+        busy: [],
+        error: `Google Calendar events HTTP ${evRes.status}`,
+      };
+    }
+    const evData = (await evRes.json().catch(() => ({}))) as {
+      items?: Array<{
+        status?: string;
+        transparency?: string;
+        start?: { dateTime?: string; date?: string };
+        end?: { dateTime?: string; date?: string };
+      }>;
+    };
+    const busy: CalendarBusySlot[] = [];
+    for (const item of evData.items || []) {
+      if (item.status === "cancelled" || item.transparency === "transparent") continue;
+      const start = item.start?.dateTime || (item.start?.date ? `${item.start.date}T00:00:00-03:00` : null);
+      const end = item.end?.dateTime || (item.end?.date ? `${item.end.date}T23:59:59-03:00` : null);
+      if (start && end) {
+        busy.push({ start, end });
+      }
+    }
+    return { connected: true, busy };
+  } catch {
+    return { connected: true, busy: [], error: "Google Calendar fetch error" };
+  }
+}
+
+export async function saveGmailOAuthFromSupabaseLogin(
+  admin: SupabaseClient,
+  params: {
+    organizationId: string;
+    tenantId: string | null;
+    userId: string;
+    email: string;
+    fullName?: string | null;
+    providerToken: string;
+    providerRefreshToken?: string | null;
+  }
+): Promise<boolean> {
+  if (!params.organizationId || !params.email || !params.providerToken) return false;
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const domainPart = normalizedEmail.split("@")[1] || "gmail.com";
+  const fromName = (params.fullName || normalizedEmail.split("@")[0] || "Flowik CRM").trim();
+  const nowIso = new Date().toISOString();
+
+  const { data: existing } = await admin
+    .from("channel_integrations")
+    .select("id, public_config, secrets_encrypted, webhook_token")
+    .eq("organization_id", params.organizationId)
+    .eq("channel", "custom_email")
+    .maybeSingle();
+
+  let preservedRefresh: string | null = null;
+  if (!params.providerRefreshToken && existing?.secrets_encrypted) {
+    try {
+      const prev = decryptChannelSecrets(
+        params.organizationId,
+        "custom_email" as never,
+        existing.secrets_encrypted
+      );
+      if (prev.refreshToken) preservedRefresh = prev.refreshToken;
+    } catch {
+      preservedRefresh = null;
+    }
+  }
+
+  const effectiveRefresh = params.providerRefreshToken || preservedRefresh;
+  const secretMap: Record<string, string> = {
+    accessToken: params.providerToken,
+    expiresAt: String(Date.now() + 55 * 60 * 1000),
+    ...(effectiveRefresh ? { refreshToken: effectiveRefresh } : {}),
+  };
+
+  const encrypted = encryptChannelSecrets(
+    params.organizationId,
+    "custom_email" as never,
+    secretMap
+  );
+  const masked = buildMaskedSecrets(secretMap);
+  const existingPublic =
+    (existing?.public_config as Record<string, unknown> | undefined) || {};
+  const webhookToken =
+    existing?.webhook_token || crypto.randomBytes(24).toString("base64url");
+
+  const { error: chErr } = await admin.from("channel_integrations").upsert(
+    {
+      organization_id: params.organizationId,
+      tenant_id: params.tenantId,
+      channel: "custom_email",
+      display_name: "E-mail (Gmail)",
+      status: "connected",
+      public_config: {
+        ...existingPublic,
+        authMethod: "oauth",
+        provider: "gmail_oauth",
+        connectedEmail: normalizedEmail,
+        fromEmail: normalizedEmail,
+        verified: true,
+      },
+      secrets_encrypted: encrypted,
+      secrets_masked: masked,
+      webhook_token: webhookToken,
+      sync_enabled: true,
+      last_tested_at: nowIso,
+      last_error: null,
+      updated_by: params.userId,
+      updated_at: nowIso,
+      ...(existing ? {} : { created_by: params.userId }),
+    },
+    { onConflict: "organization_id,channel" }
+  );
+
+  if (chErr) return false;
+
+  if (params.tenantId) {
+    await admin.from("email_domains").upsert(
+      {
+        tenant_id: params.tenantId,
+        organization_id: params.organizationId,
+        provider: "gmail_oauth",
+        domain_name: domainPart,
+        from_email: normalizedEmail,
+        from_name: fromName,
+        reply_to_email: normalizedEmail,
+        spf_status: "verified",
+        dkim_status: "verified",
+        dmarc_status: "verified",
+        verified: true,
+        dns_records: [],
+        updated_at: nowIso,
+      },
+      { onConflict: "tenant_id" }
+    );
+  }
+
+  return true;
 }

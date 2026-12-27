@@ -9,6 +9,7 @@ import { matchPlanByStripePriceId } from "@/lib/billing/resolve-stripe-price";
 import { emitSecurityEvent } from "@/lib/security/audit";
 import { invalidateEntitlementsCache } from "@/lib/security/authorize";
 import { extractClientIp } from "@/lib/security/session";
+import { recordAffiliateCommissionForPayment } from "@/lib/affiliates/commission";
 
 const MAX_REPLAY_AGE_SECONDS = 300;
 
@@ -226,6 +227,18 @@ export async function POST(req: NextRequest) {
             },
             { onConflict: "organization_id" }
           );
+
+          if (typeof session.amount_total === "number" && session.amount_total > 0) {
+            await recordAffiliateCommissionForPayment({
+              admin,
+              stripeEventId: event.id,
+              stripeObjectId: session.id,
+              organizationId: orgId,
+              planSlug: resolvedPlan?.slug ?? session.metadata?.plan_slug ?? null,
+              currency: session.currency ?? "brl",
+              saleAmountCents: session.amount_total,
+            }).catch(() => undefined);
+          }
         }
         break;
       }
@@ -448,6 +461,19 @@ export async function POST(req: NextRequest) {
           }
 
           // Reset AI credit counters on successful renewal invoice
+          if (event.type === "invoice.paid" && affectedOrgId) {
+            if (typeof invoice.amount_paid === "number" && invoice.amount_paid > 0) {
+              await recordAffiliateCommissionForPayment({
+                admin,
+                stripeEventId: event.id,
+                stripeObjectId: invoice.id,
+                organizationId: affectedOrgId,
+                planSlug: resolvedPlan?.slug ?? sub.metadata?.plan_slug ?? null,
+                currency: invoice.currency ?? "brl",
+                saleAmountCents: invoice.amount_paid,
+              }).catch(() => undefined);
+            }
+          }
           if (event.type === "invoice.paid" && affectedOrgId && period.start && period.end) {
             try {
               await admin.from("usage_counters").upsert(

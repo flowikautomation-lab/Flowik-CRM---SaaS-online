@@ -37,6 +37,19 @@ export function Navbar() {
   const homeLabel = locale === "pt-BR" ? "Início" : locale === "es" ? "Inicio" : "Home";
   const aboutLabel = locale === "pt-BR" ? "Sobre" : locale === "es" ? "Nosotros" : "About";
   const aiLabel = locale === "pt-BR" ? "IA no CRM" : locale === "es" ? "IA en CRM" : "AI CRM";
+  const associatesLabel =
+    locale === "pt-BR" ? "Associados" : locale === "es" ? "Asociados" : "Associates";
+  const demoLabel =
+    locale === "pt-BR"
+      ? "Agendar demonstração"
+      : locale === "es"
+      ? "Agendar demo"
+      : "Book a demo";
+
+  const openDemoModal = () => {
+    setMobileOpen(false);
+    window.dispatchEvent(new CustomEvent("flowik:open-demo-modal"));
+  };
 
   const navLinks = [
     { href: "/", label: homeLabel },
@@ -44,6 +57,7 @@ export function Navbar() {
     { href: "/pricing", label: dict.nav.pricing },
     { href: "/about", label: aboutLabel },
     { href: "/ai", label: aiLabel },
+    { href: "/associados", label: associatesLabel },
   ];
 
   return (
@@ -125,8 +139,15 @@ export function Navbar() {
             })}
           </nav>
 
-          <div className="hidden lg:flex items-center gap-2.5 shrink-0 whitespace-nowrap">
+          <div className="hidden lg:flex items-center gap-2 shrink-0 whitespace-nowrap">
             <LanguageSelector compact />
+            <button
+              type="button"
+              onClick={openDemoModal}
+              className="px-3 py-1.5 rounded-full border border-[#8B5CF6]/40 bg-[#8B5CF6]/15 hover:bg-[#8B5CF6]/25 text-[12px] font-medium text-[#E9D5FF] whitespace-nowrap transition-colors"
+            >
+              {demoLabel}
+            </button>
             <Link
               href="/login"
               className="px-2.5 py-1.5 text-[13px] font-medium text-zinc-300 hover:text-white whitespace-nowrap transition-colors"
@@ -134,7 +155,7 @@ export function Navbar() {
               {dict.nav.login}
             </Link>
             <Link
-              href="/pricing"
+              href="/login?trial=1"
               className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-zinc-200 px-4 py-1.5 text-xs font-semibold text-[#09090B] whitespace-nowrap shrink-0 transition-colors"
             >
               <span>{dict.nav.getStarted}</span>
@@ -145,7 +166,7 @@ export function Navbar() {
           <div className="flex lg:hidden items-center gap-2 shrink-0">
             <LanguageSelector compact />
             <Link
-              href="/pricing"
+              href="/login?trial=1"
               className="hidden sm:inline-flex items-center gap-1 rounded-full bg-white hover:bg-zinc-200 px-3.5 py-1.5 text-xs font-semibold text-[#09090B] whitespace-nowrap transition-colors"
             >
               <span>{dict.nav.getStarted}</span>
@@ -190,6 +211,13 @@ export function Navbar() {
                   );
                 })}
                 <div className="pt-3 border-t border-white/[0.08] flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={openDemoModal}
+                    className="w-full text-center py-2.5 rounded-full border border-[#8B5CF6]/45 bg-[#8B5CF6]/15 text-sm font-medium text-[#E9D5FF] hover:bg-[#8B5CF6]/25 transition-colors"
+                  >
+                    {demoLabel}
+                  </button>
                   <Link
                     href="/login"
                     onClick={() => setMobileOpen(false)}
@@ -198,7 +226,7 @@ export function Navbar() {
                     {dict.nav.login}
                   </Link>
                   <Link
-                    href="/pricing"
+                    href="/login?trial=1"
                     onClick={() => setMobileOpen(false)}
                     className="w-full text-center py-2.5 rounded-full bg-white text-sm font-semibold text-[#09090B] hover:bg-zinc-200 transition-colors"
                   >
