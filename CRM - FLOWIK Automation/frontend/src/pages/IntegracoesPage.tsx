@@ -9,6 +9,7 @@ import { WhatsAppConnectionsModal } from '@/components/integrations/WhatsAppConn
 import { ExtensionsSection } from '@/components/integrations/ExtensionsSection'
 import { GoogleBusinessPanel } from '@/components/integrations/GoogleBusinessPanel'
 import { CustomEmailPanel } from '@/components/integrations/CustomEmailPanel'
+import { IntegrationBrandLogo } from '@/components/integrations/IntegrationBrandLogo'
 import {
   FintechButton,
   FintechCard,
@@ -1308,11 +1309,11 @@ export function IntegracoesPage() {
           <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="flex items-center -space-x-2 shrink-0">
-                <div className="w-9 h-9 rounded-lg bg-[#0084FF] text-white flex items-center justify-center ring-2 ring-[var(--crm-surface)]">
-                  <MessagesSquare className="w-4 h-4" />
+                <div className="ring-2 ring-[var(--crm-surface)] rounded-lg">
+                  <IntegrationBrandLogo id="facebook_messenger" size="sm" />
                 </div>
-                <div className="w-9 h-9 rounded-lg bg-[#E1306C] text-white flex items-center justify-center ring-2 ring-[var(--crm-surface)]">
-                  <Camera className="w-4 h-4" />
+                <div className="ring-2 ring-[var(--crm-surface)] rounded-lg">
+                  <IntegrationBrandLogo id="instagram_direct" size="sm" />
                 </div>
               </div>
               <div className="min-w-0">
@@ -1377,7 +1378,6 @@ export function IntegracoesPage() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
           {visibleApps.map((app) => {
-            const Icon = app.icon
             const state = getAppState(app)
             const isWaitlisted = waitlist.includes(app.id)
 
@@ -1393,12 +1393,7 @@ export function IntegracoesPage() {
               >
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-2">
-                    <div
-                      className="w-11 h-11 rounded-xl border border-[var(--crm-border)] flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: app.tileBg, color: app.tileFg }}
-                    >
-                      <Icon className="w-5 h-5 stroke-[2]" />
-                    </div>
+                    <IntegrationBrandLogo id={app.id} size="md" />
                       <a
                       href={app.docsUrl}
                       target="_blank"
@@ -1573,12 +1568,7 @@ export function IntegracoesPage() {
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: activeApp.tileBg, color: activeApp.tileFg }}
-                >
-                  <activeApp.icon className="w-5 h-5" />
-                </div>
+                <IntegrationBrandLogo id={activeApp.id} size="md" />
                 <div className="min-w-0">
                   <h3 className="text-[18px] font-semibold text-[var(--crm-text)] truncate">
                     {activeApp.name}
