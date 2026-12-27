@@ -1478,21 +1478,26 @@ export function OfertasPage() {
       ordem: idx,
     }))
 
-    const seenEvents = new Set<string>()
-    for (const s of normalized) {
-      if (seenEvents.has(s.event_name)) {
-        toast.error(`Evento duplicado: "${s.event_name}". Cada etapa precisa de um event_name único.`)
-        return
+    // Guarantee unique event_name inside the same offer (prevents 409 UNIQUE violation)
+    const usedEvents = new Set<string>()
+    for (let i = 0; i < normalized.length; i++) {
+      let candidate = normalized[i].event_name
+      let suffix = 2
+      while (usedEvents.has(candidate)) {
+        candidate = `${normalized[i].event_name.slice(0, 56)}_${suffix}`
+        suffix += 1
       }
-      seenEvents.add(s.event_name)
+      normalized[i].event_name = candidate
+      usedEvents.add(candidate)
     }
 
     setSavingStages(true)
     try {
-      const existingIds = new Set(stages.map((s) => s.id))
+      const existingById = new Map(stages.map((s) => [s.id, s]))
       const keepIds = new Set(normalized.filter((s) => !s.isNew).map((s) => s.id))
-      const toDelete = Array.from(existingIds).filter((id) => !keepIds.has(id))
+      const toDelete = Array.from(existingById.keys()).filter((id) => !keepIds.has(id))
 
+      // Step 1: Delete removed stages first so their event_name slugs are freed
       if (toDelete.length > 0) {
         const { error: delErr } = await offersDb()
           .from('offer_stages')
@@ -1502,11 +1507,26 @@ export function OfertasPage() {
         if (delErr) throw delErr
       }
 
-      for (const s of normalized) {
-        if (s.isNew) {
-          const { error: insErr } = await offersDb().from('offer_stages').insert({
-            tenant_id: tenantId,
-            offer_id: selectedOfferId,
+      // Step 2: Free any event_name on kept rows that collides with another row's target slug
+      const tmpStamp = Date.now().toString(36)
+      const keptRows = normalized.filter((s) => !s.isNew)
+      for (const s of keptRows) {
+        const prev = existingById.get(s.id)
+        if (prev && prev.event_name !== s.event_name) {
+          const { error: tmpErr } = await offersDb()
+            .from('offer_stages')
+            .update({ event_name: `__tmp_${s.id.slice(0, 8)}_${tmpStamp}_${s.ordem}` })
+            .eq('id', s.id)
+            .eq('tenant_id', tenantId)
+          if (tmpErr) throw tmpErr
+        }
+      }
+
+      // Step 3: Persist final values for kept rows
+      for (const s of keptRows) {
+        const { error: updErr } = await offersDb()
+          .from('offer_stages')
+          .update({
             nome: s.nome,
             cor: s.cor,
             icone: s.icone,
@@ -1515,29 +1535,35 @@ export function OfertasPage() {
             ordem: s.ordem,
             is_conversao: s.is_conversao,
           })
-          if (insErr) throw insErr
-        } else {
-          const { error: updErr } = await offersDb()
-            .from('offer_stages')
-            .update({
-              nome: s.nome,
-              cor: s.cor,
-              icone: s.icone,
-              event_name: s.event_name,
-              url_match: s.url_match.trim() || null,
-              ordem: s.ordem,
-              is_conversao: s.is_conversao,
-            })
-            .eq('id', s.id)
-            .eq('tenant_id', tenantId)
-          if (updErr) throw updErr
-        }
+          .eq('id', s.id)
+          .eq('tenant_id', tenantId)
+        if (updErr) throw updErr
       }
 
-      toast.success('Etapas do funil salvas com sucesso!')
+      // Step 4: Insert newly added stages in a clean batch
+      const newRows = normalized
+        .filter((s) => s.isNew)
+        .map((s) => ({
+          tenant_id: tenantId,
+          offer_id: selectedOfferId,
+          nome: s.nome,
+          cor: s.cor,
+          icone: s.icone,
+          event_name: s.event_name,
+          url_match: s.url_match.trim() || null,
+          ordem: s.ordem,
+          is_conversao: s.is_conversao,
+        }))
+      if (newRows.length > 0) {
+        const { error: insErr } = await offersDb().from('offer_stages').insert(newRows)
+        if (insErr) throw insErr
+      }
+
+      toast.success('Fluxo salvo com sucesso!')
       await loadOfferDetails(selectedOfferId)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Erro ao salvar etapas.')
+      const e = err as { message?: string; details?: string }
+      toast.error(e?.details || e?.message || 'Erro ao salvar etapas.')
     } finally {
       setSavingStages(false)
     }
@@ -2235,41 +2261,65 @@ window.flowikIdentify({
                     </FintechCard>
                   )}
 
-                  {/* KPI Summary */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <FintechCard>
-                      <p className="text-[12px] font-medium text-[var(--crm-text-subtle)]">
-                        Sessões / Visitantes únicos
+                  {/* KPI Summary (inclui Impressões/Visualizações e Cliques reais do Pixel) */}
+                  <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+                    <FintechCard padding="p-4">
+                      <p className="text-[11.5px] font-medium text-[var(--crm-text-subtle)]">
+                        Visitantes únicos
                       </p>
-                      <p className="mt-2 text-[28px] font-semibold tracking-tight tabular-nums text-[var(--crm-text)]">
+                      <p className="mt-1.5 text-[24px] font-semibold tracking-tight tabular-nums text-[var(--crm-text)]">
                         {metrics.totalSessions.toLocaleString('pt-BR')}
                       </p>
-                      <p className="mt-1 text-[12px] text-[var(--crm-text-muted)]">
-                        Atribuídas a esta oferta no período selecionado
+                      <p className="mt-0.5 text-[11px] text-[var(--crm-text-muted)]">
+                        Sessões com consentimento
                       </p>
                     </FintechCard>
 
-                    <FintechCard>
-                      <p className="text-[12px] font-medium text-[var(--crm-text-subtle)]">
+                    <FintechCard padding="p-4">
+                      <p className="text-[11.5px] font-medium text-[var(--crm-text-subtle)]">
+                        Impressões (Páginas)
+                      </p>
+                      <p className="mt-1.5 text-[24px] font-semibold tracking-tight tabular-nums text-[var(--crm-text)]">
+                        {allOfferEvents.filter((e) => e.event_name === 'page_view').length.toLocaleString('pt-BR')}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[var(--crm-text-muted)]">
+                        Visualizações totais
+                      </p>
+                    </FintechCard>
+
+                    <FintechCard padding="p-4">
+                      <p className="text-[11.5px] font-medium text-[var(--crm-text-subtle)]">
+                        Cliques em botões
+                      </p>
+                      <p className="mt-1.5 text-[24px] font-semibold tracking-tight tabular-nums text-[var(--crm-text)]">
+                        {allOfferEvents.filter((e) => e.event_name === 'cta_click').length.toLocaleString('pt-BR')}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[var(--crm-text-muted)]">
+                        CTAs e links no site
+                      </p>
+                    </FintechCard>
+
+                    <FintechCard padding="p-4">
+                      <p className="text-[11.5px] font-medium text-[var(--crm-text-subtle)]">
                         Conversões finais
                       </p>
-                      <p className="mt-2 text-[28px] font-semibold tracking-tight tabular-nums text-[var(--crm-success-text)]">
+                      <p className="mt-1.5 text-[24px] font-semibold tracking-tight tabular-nums text-[var(--crm-success-text)]">
                         {metrics.totalConversions.toLocaleString('pt-BR')}
                       </p>
-                      <p className="mt-1 text-[12px] text-[var(--crm-text-muted)]">
-                        Leads que atingiram etapa marcada como conversão
+                      <p className="mt-0.5 text-[11px] text-[var(--crm-text-muted)]">
+                        Chegaram à meta final
                       </p>
                     </FintechCard>
 
-                    <FintechCard>
-                      <p className="text-[12px] font-medium text-[var(--crm-text-subtle)]">
-                        Taxa de conversão global
+                    <FintechCard padding="p-4">
+                      <p className="text-[11.5px] font-medium text-[var(--crm-text-subtle)]">
+                        Taxa de conversão
                       </p>
-                      <p className="mt-2 text-[28px] font-semibold tracking-tight tabular-nums text-[var(--crm-text)]">
+                      <p className="mt-1.5 text-[24px] font-semibold tracking-tight tabular-nums text-[var(--crm-text)]">
                         {metrics.overallConversionRate.toFixed(1)}%
                       </p>
-                      <p className="mt-1 text-[12px] text-[var(--crm-text-muted)]">
-                        De todos os visitantes únicos rastreados
+                      <p className="mt-0.5 text-[11px] text-[var(--crm-text-muted)]">
+                        Visitantes que converteram
                       </p>
                     </FintechCard>
                   </div>
@@ -2755,9 +2805,35 @@ window.flowikIdentify({
                       </div>
                     </div>
 
+                    <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/50 p-4 space-y-2.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[12.5px] font-semibold text-[var(--crm-text)]">
+                            Não tem balão de WhatsApp no site? Use este formulário pronto
+                          </p>
+                          <p className="text-[11.5px] text-[var(--crm-text-muted)]">
+                            Cole no seu site para o visitante preencher Nome, WhatsApp e E-mail e a IA entrar em contato automaticamente.
+                          </p>
+                        </div>
+                        <FintechButton
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            void handleCopy(
+                              'embed-form',
+                              `<form id="flowik-lead-form" style="max-width:380px;display:grid;gap:10px;font-family:system-ui,sans-serif">\n  <input name="nome" placeholder="Seu nome" required style="padding:10px 12px;border:1px solid #d4d4d8;border-radius:8px" />\n  <input name="telefone" type="tel" placeholder="Seu WhatsApp com DDD" required style="padding:10px 12px;border:1px solid #d4d4d8;border-radius:8px" />\n  <input name="email" type="email" placeholder="Seu e-mail (opcional)" style="padding:10px 12px;border:1px solid #d4d4d8;border-radius:8px" />\n  <button type="submit" style="padding:11px 16px;border:0;border-radius:8px;background:#111827;color:#fff;font-weight:600;cursor:pointer">Quero atendimento no WhatsApp</button>\n</form>\n<script>\ndocument.getElementById('flowik-lead-form').addEventListener('submit',function(e){\n  e.preventDefault();\n  var f=e.target;\n  fetch('${baseOrigin}/api/offers/events',{\n    method:'POST',\n    headers:{'Content-Type':'application/json','x-offer-key':'${selectedOffer.tracking_key}'},\n    body:JSON.stringify({\n      visitor_id:'form_'+Date.now().toString(36),\n      event_name:'lead_form',\n      page_url:window.location.href,\n      lead_nome:f.nome.value,\n      lead_telefone:f.telefone.value,\n      lead_email:f.email.value\n    })\n  }).then(function(){f.innerHTML='<p style="font-weight:600;color:#059669">Recebemos seus dados! Nossa equipe vai chamar você no WhatsApp.</p>';});\n});\n</script>`
+                            )
+                          }
+                        >
+                          {copiedId === 'embed-form' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          Copiar formulário
+                        </FintechButton>
+                      </div>
+                    </div>
+
                     <div className="flex justify-end">
                       <FintechButton
-                        variant="primary"
+                        variant="contrast"
                         size="sm"
                         loading={savingOutreach}
                         onClick={() => void handleSaveOutreachSettings()}

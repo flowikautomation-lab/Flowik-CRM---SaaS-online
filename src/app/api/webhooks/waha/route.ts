@@ -319,6 +319,84 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Persist WhatsApp read/delivery acknowledgements (✓ sent, ✓✓ delivered, ✓✓ blue read)
+  if (parsed.data.event === "message.ack") {
+    const supaAdmin = createSupabaseAdminClient();
+    if (supaAdmin && waSession.tenant_id) {
+      try {
+        const ackPayload = (parsed.data.payload || {}) as Record<string, unknown>;
+        const rawAck = Number(ackPayload.ack);
+        const ackName = String(ackPayload.ackName || "").toUpperCase();
+        let nextAck: "pending" | "sent" | "delivered" | "read" | "failed" | null = null;
+        if (ackName === "READ" || ackName === "PLAYED" || rawAck >= 3) nextAck = "read";
+        else if (ackName === "DEVICE" || rawAck === 2) nextAck = "delivered";
+        else if (ackName === "SERVER" || rawAck === 1) nextAck = "sent";
+        else if (ackName === "ERROR" || rawAck < 0) nextAck = "failed";
+        else if (ackName === "PENDING" || rawAck === 0) nextAck = "pending";
+
+        if (nextAck) {
+          const msgIdRaw = ackPayload.id;
+          const externalId =
+            typeof msgIdRaw === "string"
+              ? msgIdRaw
+              : msgIdRaw && typeof msgIdRaw === "object"
+                ? String((msgIdRaw as Record<string, unknown>)._serialized || (msgIdRaw as Record<string, unknown>).id || "")
+                : "";
+
+          let updatedCount = 0;
+          if (externalId) {
+            const { data: updatedRows } = await supaAdmin
+              .from("messages")
+              .update({ ack_status: nextAck })
+              .eq("tenant_id", waSession.tenant_id)
+              .eq("external_id", externalId)
+              .eq("direcao", "out")
+              .select("id");
+            updatedCount = updatedRows?.length || 0;
+          }
+
+          if (updatedCount === 0 && (nextAck === "delivered" || nextAck === "read")) {
+            const targetJid = String(ackPayload.to || ackPayload.chatId || ackPayload.from || "");
+            const digits = targetJid.split("@")[0].split(":")[0].replace(/\D/g, "");
+            if (digits.length >= 8) {
+              const suffix = digits.slice(-8);
+              const { data: contacts } = await supaAdmin
+                .from("contacts")
+                .select("id, telefone, chat_id")
+                .eq("tenant_id", waSession.tenant_id)
+                .or(`telefone.ilike.%${suffix}%,chat_id.ilike.%${suffix}%`)
+                .limit(3);
+              const matched = contacts?.[0];
+              if (matched?.id) {
+                const { data: lastOut } = await supaAdmin
+                  .from("messages")
+                  .select("id, ack_status")
+                  .eq("tenant_id", waSession.tenant_id)
+                  .eq("contact_id", matched.id)
+                  .eq("direcao", "out")
+                  .order("enviada_em", { ascending: false })
+                  .limit(5);
+                const toUpdate = (lastOut || [])
+                  .filter((m) => m.ack_status !== "read")
+                  .map((m) => m.id);
+                if (toUpdate.length > 0) {
+                  await supaAdmin
+                    .from("messages")
+                    .update({ ack_status: nextAck })
+                    .eq("tenant_id", waSession.tenant_id)
+                    .in("id", toUpdate);
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Non-blocking ACK sync
+      }
+    }
+    return jsonNoStore({ accepted: true, event: "message.ack", requestId }, { status: 202 });
+  }
+
   // Schedule direct DB ingestion + async forwarding & onboarding milestone without blocking < 1s ack
   if (parsed.data.event === "message" || parsed.data.event === "message.any") {
     const forwardMeta = {

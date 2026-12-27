@@ -241,14 +241,21 @@ export async function triggerOfferAiOutreach(
   // Find active WhatsApp session for this tenant
   const { data: waSession } = await admin
     .from("whatsapp_sessions")
-    .select("session_name, status")
+    .select("session_name, waha_session_name, status")
     .eq("tenant_id", tenantId)
     .in("status", ["WORKING", "connected", "ONLINE"])
     .order("atualizado_em", { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  if (!waSession?.session_name) {
+  const resolvedSessionName = String(
+    (waSession as { waha_session_name?: string | null; session_name?: string | null } | null)
+      ?.waha_session_name ||
+      waSession?.session_name ||
+      ""
+  ).trim();
+
+  if (!resolvedSessionName) {
     await admin
       .from("offer_sessions")
       .update({ auto_outreach_status: "no_whatsapp_session" })
@@ -289,6 +296,7 @@ export async function triggerOfferAiOutreach(
   }
 
   let sent = false;
+  let sentExternalId: string | null = null;
   try {
     const config = getWahaRuntimeConfig();
     const headers: Record<string, string> = {
@@ -305,13 +313,20 @@ export async function triggerOfferAiOutreach(
       method: "POST",
       headers,
       body: JSON.stringify({
-        session: waSession.session_name,
+        session: resolvedSessionName,
         chatId,
         text: replyText,
       }),
       signal: AbortSignal.timeout(10000),
     });
     sent = res.ok;
+    if (res.ok) {
+      const json = (await res.json().catch(() => null)) as { id?: string | { _serialized?: string } } | null;
+      if (typeof json?.id === "string") sentExternalId = json.id;
+      else if (json?.id && typeof json.id === "object" && typeof json.id._serialized === "string") {
+        sentExternalId = json.id._serialized;
+      }
+    }
   } catch {
     sent = false;
   }
@@ -326,6 +341,8 @@ export async function triggerOfferAiOutreach(
       remetente: "ia",
       tipo: "texto",
       conteudo: replyText,
+      external_id: sentExternalId,
+      ack_status: sent ? "sent" : "failed",
     });
     await admin
       .from("contacts")

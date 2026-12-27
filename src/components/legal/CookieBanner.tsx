@@ -1,18 +1,31 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 
 const COOKIE_CONSENT_NAME = "flowik_cookie_consent";
+
+declare global {
+  interface Window {
+    flowikSetConsent?: (accepted: boolean) => void;
+  }
+}
 
 export function CookieBanner() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    const hasConsent = document.cookie
+    const hasCookie = document.cookie
       .split(";")
       .some((c) => c.trim().startsWith(`${COOKIE_CONSENT_NAME}=`));
-    if (!hasConsent) {
+    let hasStorage = false;
+    try {
+      hasStorage = Boolean(window.localStorage.getItem(COOKIE_CONSENT_NAME));
+    } catch {
+      // ignore
+    }
+    if (!hasCookie && !hasStorage) {
       setVisible(true);
     }
   }, []);
@@ -21,6 +34,17 @@ export function CookieBanner() {
     const maxAge = 60 * 60 * 24 * 180;
     const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
     document.cookie = `${COOKIE_CONSENT_NAME}=${level}; Path=/; Max-Age=${maxAge}; SameSite=Lax${secureFlag}`;
+    try {
+      window.localStorage.setItem(COOKIE_CONSENT_NAME, level);
+    } catch {
+      // ignore
+    }
+    if (typeof window.flowikSetConsent === "function") {
+      window.flowikSetConsent(level === "all");
+    }
+    window.dispatchEvent(
+      new CustomEvent("flowik:cookie-consent", { detail: { level, accepted: level === "all" } })
+    );
     setVisible(false);
   };
 
@@ -36,7 +60,15 @@ export function CookieBanner() {
         <ShieldCheck className="w-5 h-5 text-violet-400 shrink-0 mt-0.5" />
         <div className="space-y-2.5">
           <p className="text-xs leading-relaxed text-white/80">
-            Usamos cookies estritamente necessários em httpOnly para proteger sua sessão e, opcionalmente, métricas de desempenho (LGPD / RGPD). Seus dados de leads nunca treinam modelos públicos.
+            Usamos cookies estritamente necessários em httpOnly para proteger sua sessão e, somente se você aceitar, métricas de navegação conforme nossos{" "}
+            <Link href="/terms" className="underline text-white hover:text-violet-300">
+              Termos
+            </Link>{" "}
+            e{" "}
+            <Link href="/privacy" className="underline text-white hover:text-violet-300">
+              Política de Privacidade
+            </Link>{" "}
+            (LGPD / RGPD).
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -44,7 +76,7 @@ export function CookieBanner() {
               onClick={() => acceptConsent("all")}
               className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-black hover:bg-white/90 transition-colors cursor-pointer"
             >
-              Aceitar todos
+              Aceitar cookies e termos
             </button>
             <button
               type="button"

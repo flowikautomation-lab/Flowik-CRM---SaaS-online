@@ -702,7 +702,11 @@ export function PricingSection({
           <div className="space-y-3 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2.5">
               <h3 className="text-lg sm:text-xl font-semibold text-white tracking-tight">
-                Customized pricing
+                {locale === "pt-BR"
+                  ? "Customizado para sua empresa"
+                  : locale === "es"
+                  ? "Personalizado para tu empresa"
+                  : "Custom for your company"}
               </h3>
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-mono text-emerald-300">
                 <Sparkles className="w-2.5 h-2.5" />
@@ -752,12 +756,12 @@ export function PricingSection({
 
           <div className="shrink-0 flex flex-col items-stretch sm:items-end gap-2">
             <a
-              href={`https://wa.me/554198850821?text=${encodeURIComponent(
+              href={`https://wa.me/5541987850821?text=${encodeURIComponent(
                 locale === "pt-BR"
-                  ? "Olá! Tenho interesse no plano Customized pricing (100% personalizado) do Flowik CRM. Gostaria de conversar sobre as necessidades da minha empresa."
+                  ? "Olá! Tenho interesse no plano Customizado para sua empresa (100% personalizado) do Flowik CRM. Gostaria de conversar sobre as necessidades da minha empresa."
                   : locale === "es"
-                  ? "¡Hola! Me interesa el plan Customized pricing (100% personalizado) de Flowik CRM. Quisiera conversar sobre las necesidades de mi empresa."
-                  : "Hi! I'm interested in Flowik CRM's Customized pricing plan. I'd like to discuss a tailored setup for my company."
+                  ? "¡Hola! Me interesa el plan Personalizado para tu empresa (100% personalizado) de Flowik CRM. Quisiera conversar sobre las necesidades de mi empresa."
+                  : "Hi! I'm interested in Flowik CRM's Custom for your company plan (100% tailored). I'd like to discuss the needs of my business."
               )}`}
               target="_blank"
               rel="noopener noreferrer"

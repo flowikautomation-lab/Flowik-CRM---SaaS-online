@@ -18,6 +18,9 @@ import {
 import {
   Bot,
   Calendar,
+  Check,
+  CheckCheck,
+  Clock,
   FileText,
   Image as ImageIcon,
   MessageSquare,
@@ -35,9 +38,46 @@ import {
 } from 'lucide-react'
 
 type Contact = Tables<'contacts'>
-type Message = Tables<'messages'>
+type Message = Tables<'messages'> & { ack_status?: string | null }
 type Stage = Tables<'pipeline_stages'>
 type Appointment = Tables<'appointments'>
+
+function renderMessageAck(ackStatus?: string | null) {
+  const status = String(ackStatus || 'sent').toLowerCase()
+  if (status === 'read') {
+    return (
+      <span title="Visualizada" className="inline-flex items-center shrink-0">
+        <CheckCheck className="w-3.5 h-3.5 text-[#53BDEB]" aria-label="Visualizada" />
+      </span>
+    )
+  }
+  if (status === 'delivered') {
+    return (
+      <span title="Entregue" className="inline-flex items-center shrink-0">
+        <CheckCheck className="w-3.5 h-3.5 opacity-70" aria-label="Entregue" />
+      </span>
+    )
+  }
+  if (status === 'pending') {
+    return (
+      <span title="Enviando" className="inline-flex items-center shrink-0">
+        <Clock className="w-3 h-3 opacity-60" aria-label="Enviando" />
+      </span>
+    )
+  }
+  if (status === 'failed') {
+    return (
+      <span title="Falha no envio" className="inline-flex items-center shrink-0">
+        <X className="w-3 h-3 text-red-400" aria-label="Falha no envio" />
+      </span>
+    )
+  }
+  return (
+    <span title="Enviada" className="inline-flex items-center shrink-0">
+      <Check className="w-3.5 h-3.5 opacity-70" aria-label="Enviada" />
+    </span>
+  )
+}
 
 type FilterMode = 'todas' | 'nao_lidas' | 'ia_pausada'
 type ChannelFilter = 'all' | 'whatsapp' | 'instagram' | 'facebook'
@@ -1035,8 +1075,9 @@ export function InboxPage() {
                                     {chunk}
                                   </p>
                                   {idx === aiBubbles.length - 1 && (
-                                    <div className="text-right text-[11px] opacity-65 tabular-nums">
-                                      {msg.enviada_em ? format(new Date(msg.enviada_em), 'HH:mm') : ''}
+                                    <div className="flex items-center justify-end gap-1 text-[11px] opacity-75 tabular-nums">
+                                      <span>{msg.enviada_em ? format(new Date(msg.enviada_em), 'HH:mm') : ''}</span>
+                                      {renderMessageAck(msg.ack_status)}
                                     </div>
                                   )}
                                 </div>
@@ -1144,8 +1185,9 @@ export function InboxPage() {
                               </p>
                             )}
 
-                            <div className="text-right text-[11px] opacity-65 tabular-nums">
-                              {msg.enviada_em ? format(new Date(msg.enviada_em), 'HH:mm') : ''}
+                            <div className="flex items-center justify-end gap-1 text-[11px] opacity-75 tabular-nums">
+                              <span>{msg.enviada_em ? format(new Date(msg.enviada_em), 'HH:mm') : ''}</span>
+                              {!isLead && renderMessageAck(msg.ack_status)}
                             </div>
                           </div>
                         </div>

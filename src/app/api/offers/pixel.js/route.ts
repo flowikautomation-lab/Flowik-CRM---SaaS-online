@@ -94,6 +94,31 @@ export async function GET(request: NextRequest) {
   var pageStartMs=Date.now();
   var maxScroll=0;
   var sentScroll={};
+  var started=false;
+  var CONSENT_KEY='flowik_cookie_consent';
+
+  function hasCookieConsent(){
+    try{
+      if(localStorage.getItem(CONSENT_KEY)==='all')return true;
+    }catch(e){}
+    try{
+      var m=document.cookie.match(/(?:^|; )flowik_cookie_consent=([^;]*)/);
+      if(m&&decodeURIComponent(m[1])==='all')return true;
+    }catch(e){}
+    return false;
+  }
+
+  function needsExplicitConsent(){
+    try{
+      var h=(window.location.hostname||'').toLowerCase();
+      if(h==='flowik.online'||h==='www.flowik.online'||h==='localhost'||h==='127.0.0.1')return true;
+      var s=document.currentScript;
+      if(s&&s.getAttribute&&s.getAttribute('data-require-consent')==='true')return true;
+    }catch(e){}
+    return false;
+  }
+
+  var consentGranted=!needsExplicitConsent()||hasCookieConsent();
 
   function currentPageMeta(){
     var path='/';
@@ -109,7 +134,7 @@ export async function GET(request: NextRequest) {
   }
 
   function send(eventName,extra){
-    if(!eventName)return;
+    if(!eventName||!consentGranted)return;
     extra=extra||{};
     var curAttr=captureAttribution();
     var meta=currentPageMeta();
@@ -171,6 +196,18 @@ export async function GET(request: NextRequest) {
     if(info.telefone||info.phone)leadData.telefone=String(info.telefone||info.phone);
     send('identify',info);
   };
+  window.flowikSetConsent=function(accepted){
+    consentGranted=Boolean(accepted);
+    if(consentGranted&&!started){
+      startTracking();
+    }else if(!consentGranted){
+      try{clearInterval(hbTimer);}catch(e){}
+    }
+  };
+  window.addEventListener('flowik:cookie-consent',function(ev){
+    var ok=Boolean(ev&&ev.detail&&ev.detail.accepted);
+    window.flowikSetConsent(ok);
+  });
 
   function calcScroll(){
     try{
@@ -255,14 +292,22 @@ export async function GET(request: NextRequest) {
   }
   try{document.addEventListener('submit',onSubmit,true);}catch(e){}
 
-  // Initial page_view
-  send('page_view');
-
-  var hbTimer=setInterval(function(){
-    if(!document.visibilityState||document.visibilityState==='visible'){
-      send('heartbeat');
-    }
-  },30000);
+  // Initial page_view (only starts once cookies & terms consent is granted when required)
+  var hbTimer=null;
+  function startTracking(){
+    if(started||!consentGranted)return;
+    started=true;
+    pageStartMs=Date.now();
+    send('page_view');
+    hbTimer=setInterval(function(){
+      if(consentGranted&&(!document.visibilityState||document.visibilityState==='visible')){
+        send('heartbeat');
+      }
+    },30000);
+  }
+  if(consentGranted){
+    startTracking();
+  }
   function onLeave(){
     try{clearInterval(hbTimer);}catch(e){}
     var secs=Math.max(0,Math.round((Date.now()-pageStartMs)/1000));

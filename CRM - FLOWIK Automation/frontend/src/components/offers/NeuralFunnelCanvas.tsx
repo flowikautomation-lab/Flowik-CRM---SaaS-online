@@ -2,11 +2,15 @@ import React, { useMemo } from 'react'
 import { motion } from 'framer-motion'
 import {
   Activity,
+  ArrowDown,
   ArrowRight,
   CheckCircle2,
   ChevronRight,
+  Clock,
   Compass,
   Eye,
+  FileText,
+  MousePointerClick,
   Plus,
   X,
 } from 'lucide-react'
@@ -437,30 +441,86 @@ export function NeuralFunnelCanvas({
           </div>
         )}
 
-        {/* Human-Readable Live Feed */}
+        {/* Human-Readable Structured Activity Cards */}
         {!isPreviewOnly && (
-          <div className="pt-2 border-t border-[var(--crm-border)] space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--crm-text-subtle)] inline-flex items-center gap-1.5">
-              <Activity className="w-3.5 h-3.5" />
-              Atividade recente
-            </p>
-            {recentEvents.length === 0 ? (
-              <p className="text-[12px] text-[var(--crm-text-muted)]">
-                Aguardando a primeira visita com o script instalado no seu site.
+          <div className="pt-3 border-t border-[var(--crm-border)] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[12px] font-semibold text-[var(--crm-text)] inline-flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-[var(--crm-text-muted)]" />
+                Atividade recente
               </p>
+              <span className="text-[10.5px] text-[var(--crm-text-subtle)]">
+                Coletada somente após aceite de cookies e termos
+              </span>
+            </div>
+            {recentEvents.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[var(--crm-border)] bg-[var(--crm-surface-2)]/30 px-4 py-5 text-center text-[12px] text-[var(--crm-text-muted)]">
+                Aguardando a primeira visita com consentimento de cookies e termos aceito no site.
+              </div>
             ) : (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {recentEvents.slice(0, 8).map((ev) => {
                   const stName = ev.stage_id ? stageNameById.get(ev.stage_id) : null
-                  const label = stName || humanizeEvent(ev.event_name, ev.page_url, ev.properties)
+                  const title = stName || humanizeEvent(ev.event_name, ev.page_url, ev.properties)
+                  const rawPath =
+                    typeof ev.properties?.page_path === 'string' && ev.properties.page_path.trim()
+                      ? ev.properties.page_path.trim()
+                      : ev.page_url
+                        ? (() => {
+                            try {
+                              return new URL(ev.page_url).pathname || '/'
+                            } catch {
+                              return ev.page_url
+                            }
+                          })()
+                        : '/'
+
+                  const evKey = String(ev.event_name || '').toLowerCase()
+                  const EvIcon =
+                    evKey === 'cta_click'
+                      ? MousePointerClick
+                      : evKey === 'scroll_depth'
+                        ? ArrowDown
+                        : evKey === 'page_exit'
+                          ? Clock
+                          : evKey === 'lead_form' || evKey === 'form_submit'
+                            ? FileText
+                            : evKey === 'purchase'
+                              ? CheckCircle2
+                              : Eye
+
+                  const subtitle =
+                    evKey === 'cta_click'
+                      ? `Clique registrado em ${rawPath}`
+                      : evKey === 'scroll_depth'
+                        ? `Engajamento de leitura em ${rawPath}`
+                        : evKey === 'page_exit'
+                          ? `Tempo de permanência em ${rawPath}`
+                          : evKey === 'lead_form' || evKey === 'form_submit'
+                            ? `Formulário enviado em ${rawPath}`
+                            : evKey === 'purchase'
+                              ? `Conversão concluída em ${rawPath}`
+                              : `Visualização de página (${rawPath})`
+
                   return (
                     <div
                       key={ev.id}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[var(--crm-border)] bg-[var(--crm-surface)] px-2.5 py-1 text-[11px]"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] hover:border-[var(--crm-border-strong)] px-3.5 py-2.5 transition-colors"
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                      <span className="font-medium text-[var(--crm-text)]">{label}</span>
-                      <span className="text-[var(--crm-text-subtle)] tabular-nums">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-8 h-8 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] flex items-center justify-center text-[var(--crm-text-muted)] shrink-0">
+                          <EvIcon className="w-3.5 h-3.5" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[12.5px] font-medium text-[var(--crm-text)] truncate">
+                            {title}
+                          </p>
+                          <p className="text-[11px] text-[var(--crm-text-subtle)] truncate">
+                            {subtitle}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-[10.5px] font-medium text-[var(--crm-text-subtle)] tabular-nums shrink-0">
                         {formatRelativeTime(ev.created_at, nowMs)}
                       </span>
                     </div>

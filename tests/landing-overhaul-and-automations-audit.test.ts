@@ -64,7 +64,7 @@ describe("Landing, Pricing, AI CRM & Features Overhaul", () => {
     expect(demo).toContain("Volume de mensagens");
     expect(demo).toContain("Distribuição do funil");
     expect(demo).toContain("QualificationGauge");
-    expect(demo).not.toContain("Conexões");
+    expect(demo).toContain("Contatos");
     expect(demo).not.toContain("msgChannel");
   });
 
@@ -136,8 +136,8 @@ describe("Landing, Pricing, AI CRM & Features Overhaul", () => {
     expect(channels).not.toContain("—");
 
     const pricing = read("src/components/landing/PricingSection.tsx");
-    expect(pricing).toContain("Customized pricing");
-    expect(pricing).toContain("https://wa.me/554198850821?text=");
+    expect(pricing).toContain("Customizado para sua empresa");
+    expect(pricing).toContain("https://wa.me/5541987850821?text=");
 
     const ai = read("src/components/landing/AiCrmPageView.tsx");
     expect(ai).not.toContain("Veja a qualificação de leads funcionando na prática");
