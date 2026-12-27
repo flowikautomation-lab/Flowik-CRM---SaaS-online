@@ -18,7 +18,8 @@ export async function GET(req: NextRequest) {
   if (
     appParam !== "google_calendar" &&
     appParam !== "google_sheets" &&
-    appParam !== "google_business"
+    appParam !== "google_business" &&
+    appParam !== "google_mail"
   ) {
     return NextResponse.json({ error: "Aplicativo Google inválido." }, { status: 400 });
   }

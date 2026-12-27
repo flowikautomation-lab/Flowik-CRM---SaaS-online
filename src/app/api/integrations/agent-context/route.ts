@@ -5,6 +5,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { readServerEnv } from "@/lib/env";
 import {
   appendGoogleSheetRowForOrg,
+  appendGoogleSheetSaleRowForOrg,
   appendNotionLeadForOrg,
   createGoogleCalendarEventForOrg,
   readGoogleSheetPreviewForOrg,
@@ -48,6 +49,15 @@ const RequestSchema = z.discriminatedUnion("action", [
     intentSummary: z.string().optional(),
     timeZone: z.string().optional(),
     enabledChannels: z.array(z.string()).default([]),
+    sale: z
+      .object({
+        product: z.string().optional(),
+        quantity: z.number().optional(),
+        amount: z.union([z.number(), z.string()]).optional(),
+        status: z.string().optional(),
+        summary: z.string().optional(),
+      })
+      .optional(),
     appointment: z
       .object({
         shouldBook: z.boolean().optional(),
@@ -264,12 +274,21 @@ export async function POST(req: NextRequest) {
     intentSummary,
     timeZone,
     enabledChannels,
+    sale,
     appointment,
   } = parsed.data;
 
-  const result: { googleEventId: string | null; sheetsSynced: boolean; notionSynced: boolean } = {
+  const result: {
+    googleEventId: string | null;
+    sheetsSynced: boolean;
+    sheetsSaleSynced: boolean;
+    sheetsStockUpdated: boolean;
+    notionSynced: boolean;
+  } = {
     googleEventId: null,
     sheetsSynced: false,
+    sheetsSaleSynced: false,
+    sheetsStockUpdated: false,
     notionSynced: false,
   };
 
@@ -320,6 +339,20 @@ export async function POST(req: NextRequest) {
       temperature || "morno",
       intentSummary || "",
     ]).catch(() => false);
+
+    if (sale && (sale.product || sale.amount != null)) {
+      const saleRes = await appendGoogleSheetSaleRowForOrg(admin, organizationId, {
+        cliente: leadName || "Cliente",
+        telefone: phone || "",
+        produto: sale.product,
+        quantidade: sale.quantity,
+        valor: sale.amount,
+        status: sale.status || "Venda confirmada",
+        resumo: sale.summary || intentSummary || "",
+      }).catch(() => ({ ok: false, stockUpdated: false }));
+      result.sheetsSaleSynced = saleRes.ok;
+      result.sheetsStockUpdated = saleRes.stockUpdated;
+    }
   }
 
   if (enabledChannels.includes("notion")) {

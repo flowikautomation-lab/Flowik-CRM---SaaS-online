@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { readServerEnv, resolvePublicAppOrigin } from "@/lib/env";
 import { decryptField } from "@/lib/security/crypto";
 import { buildWhiteEmailHtml } from "@/lib/email/light-template";
+import { sendGmailOAuthEmailForOrg } from "@/lib/integrations/google-oauth";
 
 const EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,24}/;
 
@@ -342,6 +343,21 @@ export async function sendTenantEmail(params: {
 
   if (process.env.NODE_ENV === "test") {
     return { ok: true, externalMessageId: `test_email_${Date.now()}`, status: "sent" };
+  }
+
+  if (domainRow?.provider === "gmail_oauth" && domainRow.organization_id) {
+    const gmailRes = await sendGmailOAuthEmailForOrg(params.admin, domainRow.organization_id, {
+      fromName,
+      fromEmail,
+      to: recipient,
+      replyTo: domainRow.reply_to_email || fromEmail,
+      subject: params.subject,
+      html,
+      unsubscribeUrl,
+    });
+    return gmailRes.ok
+      ? { ok: true, externalMessageId: gmailRes.externalMessageId, status: "sent" }
+      : { ok: false, status: "failed", error: gmailRes.error };
   }
 
   if (!apiKey) {

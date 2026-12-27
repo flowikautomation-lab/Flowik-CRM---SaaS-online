@@ -51,11 +51,12 @@ export async function GET(req: NextRequest) {
     const connectedEmail = await fetchGoogleUserEmail(tokens.accessToken);
     const nowIso = new Date().toISOString();
 
+    const dbChannel = state.app === "google_mail" ? "custom_email" : state.app;
     const { data: existing } = await admin
       .from("channel_integrations")
       .select("id, public_config, secrets_encrypted, webhook_token")
       .eq("organization_id", state.organizationId)
-      .eq("channel", state.app)
+      .eq("channel", dbChannel)
       .maybeSingle();
 
     const existingPublic =
@@ -67,6 +68,13 @@ export async function GET(req: NextRequest) {
       ...(state.app === "google_calendar"
         ? { calendarId: String(existingPublic.calendarId || "primary") }
         : {}),
+      ...(state.app === "google_mail"
+        ? {
+            provider: "gmail_oauth",
+            fromEmail: connectedEmail || existingPublic.fromEmail || null,
+            verified: true,
+          }
+        : {}),
     };
 
     let preservedRefreshToken: string | null = null;
@@ -74,7 +82,7 @@ export async function GET(req: NextRequest) {
       try {
         const prevSecrets = decryptChannelSecrets(
           state.organizationId,
-          state.app,
+          dbChannel as never,
           existing.secrets_encrypted
         );
         if (prevSecrets.refreshToken) {
@@ -92,7 +100,7 @@ export async function GET(req: NextRequest) {
       ...(effectiveRefreshToken ? { refreshToken: effectiveRefreshToken } : {}),
     };
 
-    const encrypted = encryptChannelSecrets(state.organizationId, state.app, secretMap);
+    const encrypted = encryptChannelSecrets(state.organizationId, dbChannel as never, secretMap);
     const masked = buildMaskedSecrets(secretMap);
     const webhookToken =
       existing?.webhook_token || crypto.randomBytes(24).toString("base64url");
@@ -101,8 +109,8 @@ export async function GET(req: NextRequest) {
       {
         organization_id: state.organizationId,
         tenant_id: state.tenantId,
-        channel: state.app,
-        display_name: CHANNEL_CATALOG[state.app].label,
+        channel: dbChannel,
+        display_name: CHANNEL_CATALOG[dbChannel].label,
         status: "connected",
         public_config: nextPublicConfig,
         secrets_encrypted: encrypted,
@@ -122,6 +130,29 @@ export async function GET(req: NextRequest) {
       console.error("Failed to save Google OAuth integration:", upsertError.code, upsertError.message);
       return NextResponse.redirect(
         `${origin}${returnTo}?google_oauth=error&app=${encodeURIComponent(state.app)}&reason=db_save_failed`
+      );
+    }
+
+    if (state.app === "google_mail" && state.tenantId && connectedEmail) {
+      const domainPart = connectedEmail.split("@")[1] || "gmail.com";
+      const fromName = connectedEmail.split("@")[0] || "Flowik CRM";
+      await admin.from("email_domains").upsert(
+        {
+          tenant_id: state.tenantId,
+          organization_id: state.organizationId,
+          provider: "gmail_oauth",
+          domain_name: domainPart.toLowerCase(),
+          from_email: connectedEmail.toLowerCase(),
+          from_name: fromName,
+          reply_to_email: connectedEmail.toLowerCase(),
+          spf_status: "verified",
+          dkim_status: "verified",
+          dmarc_status: "verified",
+          verified: true,
+          dns_records: [],
+          updated_at: nowIso,
+        },
+        { onConflict: "tenant_id" }
       );
     }
 

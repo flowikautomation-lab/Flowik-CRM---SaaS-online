@@ -9,6 +9,7 @@ import { WhatsAppConnectionsModal } from '@/components/integrations/WhatsAppConn
 import { ExtensionsSection } from '@/components/integrations/ExtensionsSection'
 import { GoogleBusinessPanel } from '@/components/integrations/GoogleBusinessPanel'
 import { CustomEmailPanel } from '@/components/integrations/CustomEmailPanel'
+import { GoogleSheetsPreviewModal } from '@/components/integrations/GoogleSheetsPreviewModal'
 import { IntegrationBrandLogo } from '@/components/integrations/IntegrationBrandLogo'
 import {
   FintechButton,
@@ -590,6 +591,7 @@ export function IntegracoesPage() {
   const [disconnecting, setDisconnecting] = useState(false)
   const [gbpPanelOpen, setGbpPanelOpen] = useState(false)
   const [emailPanelOpen, setEmailPanelOpen] = useState(false)
+  const [sheetsPreviewOpen, setSheetsPreviewOpen] = useState(false)
 
   // Auto-open WhatsApp Connections modal when redirected from legacy /conexoes or deep link
   useEffect(() => {
@@ -703,7 +705,12 @@ export function IntegracoesPage() {
     const oauthReason = searchParams.get('reason')
     if (!oauthState) return
     if (oauthState === 'connected') {
-      toast.success('Conta Google conectada com sucesso!')
+      const appParam = searchParams.get('app')
+      if (appParam === 'google_mail') {
+        toast.success('Gmail conectado com sucesso! Envios do CRM agora usam sua conta Google.')
+      } else {
+        toast.success('Conta Google conectada com sucesso!')
+      }
       void loadIntegrations({ silent: true })
     } else if (oauthState === 'not_configured') {
       toast.error(
@@ -1638,6 +1645,20 @@ export function IntegracoesPage() {
                       : 'Continuar com Google'}
                   </span>
                 </FintechButton>
+                {selectedChannel === 'google_sheets' && activeChannelDto?.status === 'connected' && (
+                  <FintechButton
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setActiveApp(null)
+                      setSheetsPreviewOpen(true)
+                    }}
+                    className="w-full"
+                  >
+                    <Table2 className="w-4 h-4" />
+                    <span>Pré-visualizar planilha e configurar IA</span>
+                  </FintechButton>
+                )}
               </div>
             )}
 
@@ -1948,6 +1969,11 @@ export function IntegracoesPage() {
       {/* Custom Email Domain Panel */}
       {emailPanelOpen && (
         <CustomEmailPanel onClose={() => setEmailPanelOpen(false)} />
+      )}
+
+      {/* Google Sheets Preview & AI Read/Write Modal */}
+      {sheetsPreviewOpen && (
+        <GoogleSheetsPreviewModal onClose={() => setSheetsPreviewOpen(false)} />
       )}
 
       {/* Disconnect Confirmation Modal */}

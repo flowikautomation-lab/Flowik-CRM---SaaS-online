@@ -7,7 +7,11 @@ import {
 } from "@/lib/integrations/channels";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type GoogleOAuthApp = "google_calendar" | "google_sheets" | "google_business";
+export type GoogleOAuthApp =
+  | "google_calendar"
+  | "google_sheets"
+  | "google_business"
+  | "google_mail";
 export type GoogleOAuthReturnTo = "/crm/integracoes" | "/onboarding";
 
 export interface GoogleOAuthState {
@@ -26,6 +30,8 @@ const GOOGLE_SCOPES: Record<GoogleOAuthApp, string> = {
   google_calendar: "openid email https://www.googleapis.com/auth/calendar.events",
   google_sheets: "openid email https://www.googleapis.com/auth/spreadsheets",
   google_business: "openid email https://www.googleapis.com/auth/business.manage",
+  google_mail:
+    "openid email https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly",
 };
 
 function getGoogleClientConfig(): { clientId: string; clientSecret: string } | null {
@@ -110,7 +116,8 @@ export function verifyGoogleOAuthState(rawState: string): GoogleOAuthState | nul
       typeof parsed.userId !== "string" ||
       (parsed.app !== "google_calendar" &&
         parsed.app !== "google_sheets" &&
-        parsed.app !== "google_business") ||
+        parsed.app !== "google_business" &&
+        parsed.app !== "google_mail") ||
       typeof parsed.ts !== "number"
     ) {
       return null;
@@ -259,13 +266,15 @@ export async function fetchGoogleUserEmail(accessToken: string): Promise<string 
 export async function getValidGoogleTokenForOrg(
   admin: SupabaseClient,
   organizationId: string,
-  channel: GoogleOAuthApp
+  channel: GoogleOAuthApp,
+  dbChannelOverride?: string
 ): Promise<{ accessToken: string; publicConfig: Record<string, unknown> } | null> {
+  const dbChannel = dbChannelOverride || channel;
   const { data: row } = await admin
     .from("channel_integrations")
     .select("id, status, sync_enabled, public_config, secrets_encrypted")
     .eq("organization_id", organizationId)
-    .eq("channel", channel)
+    .eq("channel", dbChannel)
     .maybeSingle();
 
   if (!row || row.status !== "connected" || !row.secrets_encrypted) {
@@ -274,7 +283,7 @@ export async function getValidGoogleTokenForOrg(
 
   let secrets: Record<string, string>;
   try {
-    secrets = decryptChannelSecrets(organizationId, channel, row.secrets_encrypted);
+    secrets = decryptChannelSecrets(organizationId, dbChannel as never, row.secrets_encrypted);
   } catch {
     return null;
   }
@@ -295,7 +304,7 @@ export async function getValidGoogleTokenForOrg(
       await admin
         .from("channel_integrations")
         .update({
-          secrets_encrypted: encryptChannelSecrets(organizationId, channel, mergedSecrets),
+          secrets_encrypted: encryptChannelSecrets(organizationId, dbChannel as never, mergedSecrets),
           secrets_masked: buildMaskedSecrets(mergedSecrets),
           updated_at: new Date().toISOString(),
         })
@@ -539,46 +548,218 @@ export async function deleteGoogleCalendarEventForOrg(
   }
 }
 
+export interface GoogleSheetAiConfig {
+  readEnabled: boolean;
+  writeLeadsEnabled: boolean;
+  writeSalesEnabled: boolean;
+  updateStockEnabled: boolean;
+  salesSheetName: string;
+  productColumn: string;
+  stockColumn: string;
+  columnsHint: string;
+  writeColumns: string[];
+}
+
+export const DEFAULT_GOOGLE_SHEET_AI_CONFIG: GoogleSheetAiConfig = {
+  readEnabled: true,
+  writeLeadsEnabled: true,
+  writeSalesEnabled: false,
+  updateStockEnabled: false,
+  salesSheetName: "Vendas",
+  productColumn: "Produto",
+  stockColumn: "Estoque",
+  columnsHint: "Produto | Preço | Estoque | Descrição",
+  writeColumns: ["data", "cliente", "telefone", "produto", "quantidade", "valor", "status"],
+};
+
+export function normalizeGoogleSheetAiConfig(raw: unknown): GoogleSheetAiConfig {
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const cols = Array.isArray(obj.writeColumns)
+    ? obj.writeColumns.map((c) => String(c).trim()).filter(Boolean)
+    : DEFAULT_GOOGLE_SHEET_AI_CONFIG.writeColumns;
+  return {
+    readEnabled: obj.readEnabled !== false,
+    writeLeadsEnabled: obj.writeLeadsEnabled !== false,
+    writeSalesEnabled: Boolean(obj.writeSalesEnabled),
+    updateStockEnabled: Boolean(obj.updateStockEnabled),
+    salesSheetName:
+      typeof obj.salesSheetName === "string" && obj.salesSheetName.trim()
+        ? obj.salesSheetName.trim().slice(0, 80)
+        : "Vendas",
+    productColumn:
+      typeof obj.productColumn === "string" && obj.productColumn.trim()
+        ? obj.productColumn.trim().slice(0, 60)
+        : "Produto",
+    stockColumn:
+      typeof obj.stockColumn === "string" && obj.stockColumn.trim()
+        ? obj.stockColumn.trim().slice(0, 60)
+        : "Estoque",
+    columnsHint:
+      typeof obj.columnsHint === "string" ? obj.columnsHint.trim().slice(0, 240) : "",
+    writeColumns: cols.length > 0 ? cols : DEFAULT_GOOGLE_SHEET_AI_CONFIG.writeColumns,
+  };
+}
+
+export interface GoogleSheetDetails {
+  connected: boolean;
+  spreadsheetId: string;
+  spreadsheetTitle: string;
+  spreadsheetUrl: string | null;
+  activeTab: string;
+  availableTabs: string[];
+  headers: string[];
+  rows: string[][];
+  aiConfig: GoogleSheetAiConfig;
+  error?: string;
+}
+
+export async function getGoogleSheetDetailsForOrg(
+  admin: SupabaseClient,
+  organizationId: string,
+  opts?: { spreadsheetId?: string; sheetName?: string; maxRows?: number }
+): Promise<GoogleSheetDetails> {
+  const auth = await getValidGoogleTokenForOrg(admin, organizationId, "google_sheets");
+  if (!auth) {
+    return {
+      connected: false,
+      spreadsheetId: "",
+      spreadsheetTitle: "",
+      spreadsheetUrl: null,
+      activeTab: "",
+      availableTabs: [],
+      headers: [],
+      rows: [],
+      aiConfig: DEFAULT_GOOGLE_SHEET_AI_CONFIG,
+      error: "Google Sheets não está conectado neste workspace.",
+    };
+  }
+
+  const aiConfig = normalizeGoogleSheetAiConfig(auth.publicConfig.aiConfig);
+  const spreadsheetId = String(
+    opts?.spreadsheetId?.trim() || auth.publicConfig.spreadsheetId || ""
+  ).trim();
+  if (!spreadsheetId) {
+    return {
+      connected: true,
+      spreadsheetId: "",
+      spreadsheetTitle: "",
+      spreadsheetUrl: null,
+      activeTab: "",
+      availableTabs: [],
+      headers: [],
+      rows: [],
+      aiConfig,
+      error: "Informe o ID da planilha Google Sheets para pré-visualizar.",
+    };
+  }
+
+  const metaEndpoint = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=properties.title,sheets.properties(title,sheetId)`;
+  const metaRes = await safeFetch(metaEndpoint, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${auth.accessToken}` },
+  });
+
+  if (!metaRes.ok) {
+    const msg = await readGoogleApiErrorMessage(metaRes);
+    return {
+      connected: true,
+      spreadsheetId,
+      spreadsheetTitle: "",
+      spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}`,
+      activeTab: "",
+      availableTabs: [],
+      headers: [],
+      rows: [],
+      aiConfig,
+      error: msg || `Não foi possível acessar a planilha (HTTP ${metaRes.status}).`,
+    };
+  }
+
+  const metaJson = (await metaRes.json().catch(() => ({}))) as {
+    properties?: { title?: string };
+    sheets?: Array<{ properties?: { title?: string } }>;
+  };
+
+  const spreadsheetTitle = String(metaJson.properties?.title || "Planilha Google Sheets");
+  const availableTabs = (metaJson.sheets || [])
+    .map((s) => String(s.properties?.title || "").trim())
+    .filter(Boolean);
+
+  const requestedTab = String(opts?.sheetName?.trim() || auth.publicConfig.sheetName || "").trim();
+  const activeTab =
+    requestedTab && availableTabs.includes(requestedTab)
+      ? requestedTab
+      : availableTabs[0] || requestedTab || "Sheet1";
+
+  const maxRows = Math.max(5, Math.min(100, opts?.maxRows ?? 50));
+  const range = `${activeTab}!A1:P${maxRows}`;
+  const valEndpoint = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}`;
+  const valRes = await safeFetch(valEndpoint, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${auth.accessToken}` },
+  });
+
+  let headers: string[] = [];
+  let rows: string[][] = [];
+  if (valRes.ok) {
+    const valJson = (await valRes.json().catch(() => ({}))) as { values?: string[][] };
+    const all = Array.isArray(valJson.values) ? valJson.values : [];
+    if (all.length > 0) {
+      headers = (all[0] || []).map((c) => String(c ?? ""));
+      rows = all.slice(1).map((r) => (r || []).map((c) => String(c ?? "")));
+    }
+  }
+
+  return {
+    connected: true,
+    spreadsheetId,
+    spreadsheetTitle,
+    spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}`,
+    activeTab,
+    availableTabs,
+    headers,
+    rows,
+    aiConfig,
+  };
+}
+
 export async function readGoogleSheetPreviewForOrg(
   admin: SupabaseClient,
   organizationId: string
 ): Promise<string | null> {
-  const auth = await getValidGoogleTokenForOrg(admin, organizationId, "google_sheets");
-  if (!auth) return null;
+  const details = await getGoogleSheetDetailsForOrg(admin, organizationId, { maxRows: 45 });
+  if (!details.connected || !details.aiConfig.readEnabled) return null;
+  if (details.headers.length === 0 && details.rows.length === 0) return null;
 
-  const spreadsheetId = String(auth.publicConfig.spreadsheetId || "").trim();
-  if (!spreadsheetId) return null;
-  const sheetName = String(auth.publicConfig.sheetName || "Sheet1").trim() || "Sheet1";
-  const range = `${sheetName}!A1:H40`;
-
-  const endpoint = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}`;
-  const res = await safeFetch(endpoint, {
-    method: "GET",
-    headers: { Authorization: `Bearer ${auth.accessToken}` },
-  });
-  if (!res.ok) return null;
-
-  const data = (await res.json()) as { values?: string[][] };
-  const rows = data.values || [];
-  if (rows.length === 0) return null;
-  return rows
-    .slice(0, 30)
-    .map((r) => r.join(" | "))
-    .join("\n")
-    .slice(0, 2500);
+  const lines: string[] = [];
+  lines.push(`Planilha: ${details.spreadsheetTitle} (Aba: ${details.activeTab})`);
+  if (details.aiConfig.columnsHint) {
+    lines.push(`Colunas esperadas: ${details.aiConfig.columnsHint}`);
+  }
+  lines.push(details.headers.join(" | "));
+  for (const r of details.rows.slice(0, 40)) {
+    lines.push(r.join(" | "));
+  }
+  return lines.join("\n").slice(0, 4000);
 }
 
 export async function appendGoogleSheetRowForOrg(
   admin: SupabaseClient,
   organizationId: string,
-  values: string[]
+  values: string[],
+  overrideSheetName?: string
 ): Promise<boolean> {
   const auth = await getValidGoogleTokenForOrg(admin, organizationId, "google_sheets");
   if (!auth) return false;
 
+  const aiConfig = normalizeGoogleSheetAiConfig(auth.publicConfig.aiConfig);
+  if (!overrideSheetName && !aiConfig.writeLeadsEnabled) return false;
+
   const spreadsheetId = String(auth.publicConfig.spreadsheetId || "").trim();
   if (!spreadsheetId) return false;
-  const sheetName = String(auth.publicConfig.sheetName || "Leads").trim() || "Leads";
+  const sheetName = String(
+    overrideSheetName || auth.publicConfig.sheetName || "Leads"
+  ).trim() || "Leads";
   const range = `${sheetName}!A:Z`;
 
   const endpoint = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED`;
@@ -591,6 +772,172 @@ export async function appendGoogleSheetRowForOrg(
     body: JSON.stringify({ values: [values] }),
   });
   return res.ok;
+}
+
+export async function appendGoogleSheetSaleRowForOrg(
+  admin: SupabaseClient,
+  organizationId: string,
+  sale: {
+    cliente?: string;
+    telefone?: string;
+    produto?: string;
+    quantidade?: number;
+    valor?: number | string;
+    status?: string;
+    resumo?: string;
+  }
+): Promise<{ ok: boolean; stockUpdated: boolean }> {
+  const auth = await getValidGoogleTokenForOrg(admin, organizationId, "google_sheets");
+  if (!auth) return { ok: false, stockUpdated: false };
+
+  const aiConfig = normalizeGoogleSheetAiConfig(auth.publicConfig.aiConfig);
+  if (!aiConfig.writeSalesEnabled) return { ok: false, stockUpdated: false };
+
+  const spreadsheetId = String(auth.publicConfig.spreadsheetId || "").trim();
+  if (!spreadsheetId) return { ok: false, stockUpdated: false };
+
+  const fieldValues: Record<string, string> = {
+    data: new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }),
+    cliente: sale.cliente || "Cliente",
+    telefone: sale.telefone || "",
+    produto: sale.produto || "",
+    quantidade: String(sale.quantidade ?? 1),
+    valor: sale.valor != null ? String(sale.valor) : "",
+    status: sale.status || "Venda confirmada",
+    resumo: sale.resumo || "",
+  };
+  const row = aiConfig.writeColumns.map((col) => fieldValues[col] ?? "");
+  const wrote = await appendGoogleSheetRowForOrg(
+    admin,
+    organizationId,
+    row,
+    aiConfig.salesSheetName || "Vendas"
+  );
+
+  let stockUpdated = false;
+  if (aiConfig.updateStockEnabled && sale.produto) {
+    stockUpdated = await decrementGoogleSheetStockForOrg(
+      admin,
+      organizationId,
+      sale.produto,
+      Math.max(1, Number(sale.quantidade || 1))
+    ).catch(() => false);
+  }
+
+  return { ok: wrote, stockUpdated };
+}
+
+function columnIndexToLetter(idx: number): string {
+  let n = idx;
+  let result = "";
+  while (n >= 0) {
+    result = String.fromCharCode((n % 26) + 65) + result;
+    n = Math.floor(n / 26) - 1;
+  }
+  return result;
+}
+
+export async function decrementGoogleSheetStockForOrg(
+  admin: SupabaseClient,
+  organizationId: string,
+  productName: string,
+  quantity: number
+): Promise<boolean> {
+  const details = await getGoogleSheetDetailsForOrg(admin, organizationId, { maxRows: 100 });
+  if (!details.connected || !details.spreadsheetId || details.headers.length === 0) return false;
+  if (!details.aiConfig.updateStockEnabled) return false;
+
+  const prodColName = details.aiConfig.productColumn.toLowerCase();
+  const stockColName = details.aiConfig.stockColumn.toLowerCase();
+  const prodIdx = details.headers.findIndex((h) => h.toLowerCase().includes(prodColName));
+  const stockIdx = details.headers.findIndex((h) => h.toLowerCase().includes(stockColName));
+  if (prodIdx < 0 || stockIdx < 0) return false;
+
+  const target = productName.trim().toLowerCase();
+  const rowIdx = details.rows.findIndex((r) =>
+    String(r[prodIdx] || "").trim().toLowerCase().includes(target)
+  );
+  if (rowIdx < 0) return false;
+
+  const rawQty = String(details.rows[rowIdx][stockIdx] || "").replace(/[^\d.-]/g, "");
+  const currentStock = Number(rawQty);
+  if (!Number.isFinite(currentStock)) return false;
+
+  const nextStock = Math.max(0, currentStock - Math.max(1, Math.floor(quantity)));
+  const cellA1 = `${details.activeTab}!${columnIndexToLetter(stockIdx)}${rowIdx + 2}`;
+
+  const auth = await getValidGoogleTokenForOrg(admin, organizationId, "google_sheets");
+  if (!auth) return false;
+
+  const endpoint = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(details.spreadsheetId)}/values/${encodeURIComponent(cellA1)}?valueInputOption=USER_ENTERED`;
+  const res = await safeFetch(endpoint, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ values: [[nextStock]] }),
+  });
+  return res.ok;
+}
+
+export async function sendGmailOAuthEmailForOrg(
+  admin: SupabaseClient,
+  organizationId: string,
+  params: {
+    fromName: string;
+    fromEmail: string;
+    to: string;
+    replyTo?: string | null;
+    subject: string;
+    html: string;
+    unsubscribeUrl?: string;
+  }
+): Promise<{ ok: boolean; externalMessageId?: string | null; error?: string }> {
+  const auth = await getValidGoogleTokenForOrg(
+    admin,
+    organizationId,
+    "google_mail",
+    "custom_email"
+  );
+  if (!auth) {
+    return {
+      ok: false,
+      error: "Gmail não está conectado ou o token expirou. Reconecte com Google.",
+    };
+  }
+
+  const encodedSubject = `=?UTF-8?B?${Buffer.from(params.subject, "utf8").toString("base64")}?=`;
+  const safeFromName = params.fromName.replace(/[\r\n"<>]/g, " ").trim();
+  const safeTo = params.to.replace(/[\r\n]/g, "").trim();
+  const headers = [
+    `From: "${safeFromName}" <${params.fromEmail}>`,
+    `To: ${safeTo}`,
+    ...(params.replyTo ? [`Reply-To: ${params.replyTo.replace(/[\r\n]/g, "").trim()}`] : []),
+    `Subject: ${encodedSubject}`,
+    "MIME-Version: 1.0",
+    "Content-Type: text/html; charset=UTF-8",
+    ...(params.unsubscribeUrl ? [`List-Unsubscribe: <${params.unsubscribeUrl}>`] : []),
+  ];
+  const rawMessage = `${headers.join("\r\n")}\r\n\r\n${params.html}`;
+  const rawEncoded = base64UrlEncode(Buffer.from(rawMessage, "utf8"));
+
+  const res = await safeFetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ raw: rawEncoded }),
+  });
+
+  if (!res.ok) {
+    const msg = await readGoogleApiErrorMessage(res);
+    return { ok: false, error: msg || `Gmail API HTTP ${res.status}` };
+  }
+
+  const data = (await res.json().catch(() => ({}))) as { id?: string };
+  return { ok: true, externalMessageId: data.id || null };
 }
 
 export async function readNotionSummaryForOrg(

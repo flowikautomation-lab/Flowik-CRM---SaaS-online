@@ -10,7 +10,7 @@ import {
 } from "@/lib/email/provider";
 
 const saveDomainSchema = z.object({
-  provider: z.enum(["resend", "smtp", "custom_http"]).default("resend"),
+  provider: z.enum(["resend", "smtp", "custom_http", "gmail_oauth"]).default("resend"),
   domain_name: z.string().trim().min(3).max(255),
   from_email: z.string().trim().email(),
   from_name: z.string().trim().min(1).max(160),
@@ -110,6 +110,23 @@ export async function POST(req: NextRequest) {
   }
 
   const input = parsed.data;
+  if (input.provider === "smtp") {
+    const trimmedUser = (input.smtp_user || "").trim();
+    if (
+      trimmedUser &&
+      !trimmedUser.includes("@") &&
+      (trimmedUser.toLowerCase().startsWith("smtp.") ||
+        trimmedUser.toLowerCase().startsWith("imap.") ||
+        trimmedUser.toLowerCase().startsWith("mail."))
+    ) {
+      return NextResponse.json(
+        {
+          error: `No campo "Usuário SMTP", informe seu endereço de e-mail completo (ex.: ${input.from_email}) em vez do servidor (${trimmedUser}).`,
+        },
+        { status: 400 }
+      );
+    }
+  }
   const { data: existing } = await admin
     .from("email_domains")
     .select("*")

@@ -59,13 +59,33 @@ describe("Landing, Pricing, AI CRM & Features Overhaul", () => {
     expect(hero).not.toContain("Atendimento 24/7");
     expect(hero).toContain("Começar com 3 dias grátis");
     const demo = read("src/components/landing/FlowikCrmDemoReel.tsx");
-    expect(demo).toContain("Pipeline estimado");
-    expect(demo).toContain("Qualificação de leads");
-    expect(demo).toContain("Volume de mensagens");
-    expect(demo).toContain("Distribuição do funil");
-    expect(demo).toContain("QualificationGauge");
-    expect(demo).toContain("Contatos");
+    expect(demo).toContain("pointer-events-none");
+    expect(demo).toContain("/images/demo-avatars/lead-1.jpg");
+    expect(demo).toContain("/images/demo-avatars/lead-6.jpg");
+    expect(demo).toContain("w-[54px]");
+    expect(demo).toContain("Mariana Costa");
+    expect(demo).toContain("/flowik-mark.svg");
     expect(demo).not.toContain("msgChannel");
+
+    const oauth = read("src/lib/integrations/google-oauth.ts");
+    expect(oauth).toContain("google_mail");
+    expect(oauth).toContain("sendGmailOAuthEmailForOrg");
+    expect(oauth).toContain("appendGoogleSheetSaleRowForOrg");
+    expect(oauth).toContain("decrementGoogleSheetStockForOrg");
+
+    const sheetsModal = read(
+      "CRM - FLOWIK Automation/frontend/src/components/integrations/GoogleSheetsPreviewModal.tsx"
+    );
+    expect(sheetsModal).toContain("Pré-visualização");
+    expect(sheetsModal).toContain("writeSalesEnabled");
+    expect(sheetsModal).toContain("updateStockEnabled");
+
+    const emailPanel = read(
+      "CRM - FLOWIK Automation/frontend/src/components/integrations/CustomEmailPanel.tsx"
+    );
+    expect(emailPanel).toContain("Conectar com Google");
+    expect(emailPanel).toContain("smtp.hostinger.com");
+    expect(emailPanel).toContain("google_mail");
   });
 
   it("removes legacy English mock data (Elena Vance, Northstar Logistics, AI Voice) from marketing views and dicts", () => {
