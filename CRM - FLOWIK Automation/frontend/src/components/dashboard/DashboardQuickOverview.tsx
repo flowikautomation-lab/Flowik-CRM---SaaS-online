@@ -54,13 +54,12 @@ export function DashboardQuickOverview({
           from: (t: string) => {
             select: (cols: string, opts?: Record<string, unknown>) => {
               eq: (c: string, v: unknown) => {
-                eq?: (c2: string, v2: unknown) => Promise<{ count?: number | null; data?: unknown[] | null }>
-                gte?: (c2: string, v2: unknown) => {
+                eq: (c2: string, v2: unknown) => Promise<{ count?: number | null; data?: unknown[] | null }>
+                gte: (c2: string, v2: unknown) => {
                   order: (col: string, opts: { ascending: boolean }) => {
                     limit: (n: number) => Promise<{ count?: number | null; data?: Array<Record<string, unknown>> | null }>
                   }
                 }
-                in?: (c2: string, v2: unknown[]) => Promise<{ count?: number | null }>
               }
             }
           }
@@ -71,20 +70,26 @@ export function DashboardQuickOverview({
             .from('activities')
             .select('id', { count: 'exact', head: true })
             .eq('tenant_id', tenantId)
-            .in?.('status', ['pendente', 'aberto', 'open']) ?? Promise.resolve({ count: 0 }),
+            .eq('completed', false),
           sb
-            .from('agendamentos')
-            .select('id, titulo, inicio_em', { count: 'exact' })
+            .from('appointments')
+            .select('id, titulo, inicio', { count: 'exact' })
             .eq('tenant_id', tenantId)
-            .gte?.('inicio_em', nowIso)
-            ?.order('inicio_em', { ascending: true })
-            ?.limit(1) ?? Promise.resolve({ count: 0, data: [] }),
+            .gte('inicio', nowIso)
+            .order('inicio', { ascending: true })
+            .limit(1),
           sb
             .from('offers')
             .select('id', { count: 'exact', head: true })
             .eq('tenant_id', tenantId)
-            .eq?.('status', 'active') ?? Promise.resolve({ count: 0 }),
-          sb
+            .eq('ativo', true),
+          (supabase as unknown as {
+            from: (t: string) => {
+              select: (cols: string, opts?: Record<string, unknown>) => {
+                eq: (c: string, v: unknown) => Promise<{ count?: number | null }>
+              }
+            }
+          })
             .from('offer_sessions')
             .select('id', { count: 'exact', head: true })
             .eq('tenant_id', tenantId),
@@ -111,8 +116,8 @@ export function DashboardQuickOverview({
           upcomingEvents: Number(agRes?.count ?? 0),
           nextEventTitle: typeof nextEv?.titulo === 'string' ? nextEv.titulo : null,
           nextEventDate:
-            typeof nextEv?.inicio_em === 'string'
-              ? new Date(nextEv.inicio_em).toLocaleDateString('pt-BR', {
+            typeof nextEv?.inicio === 'string'
+              ? new Date(nextEv.inicio).toLocaleDateString('pt-BR', {
                   day: '2-digit',
                   month: 'short',
                   hour: '2-digit',
@@ -120,7 +125,7 @@ export function DashboardQuickOverview({
                 })
               : null,
           activeOffers: Number(offersRes?.count ?? 0),
-          offerSessions: Number((sessionsRes as { count?: number | null })?.count ?? 0),
+          offerSessions: Number(sessionsRes?.count ?? 0),
           affiliateEnrolled: Boolean(affData?.enrolled),
           affiliateClicks: Number(affData?.metrics?.totalClicks ?? 0),
           affiliateAvailableCents: Number(affData?.metrics?.availableCents ?? 0),
@@ -139,7 +144,7 @@ export function DashboardQuickOverview({
   const cards = [
     {
       to: '/activities',
-      title: 'Activities (Transbordo)',
+      title: 'Activities',
       icon: Activity,
       value:
         summary.pendingActivities > 0
@@ -148,8 +153,11 @@ export function DashboardQuickOverview({
       subtitle:
         summary.pendingActivities > 0
           ? 'A IA solicitou apoio humano em atendimentos.'
-          : 'Nenhuma solicitação de transbordo aberta.',
-      accent: summary.pendingActivities > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400',
+          : 'Nenhuma solicitação de apoio aberta.',
+      accent:
+        summary.pendingActivities > 0
+          ? 'text-amber-600 dark:text-amber-400'
+          : 'text-emerald-600 dark:text-emerald-400',
     },
     {
       to: '/agenda',
@@ -163,7 +171,7 @@ export function DashboardQuickOverview({
     },
     {
       to: '/ofertas',
-      title: 'Ofertas',
+      title: 'Tráfego & Funil',
       icon: Target,
       value: `${summary.activeOffers} ativa${summary.activeOffers === 1 ? '' : 's'}`,
       subtitle: `${summary.offerSessions} visita${summary.offerSessions === 1 ? '' : 's'} rastreada${summary.offerSessions === 1 ? '' : 's'} no funil.`,

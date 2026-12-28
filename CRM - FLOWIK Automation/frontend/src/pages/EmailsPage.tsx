@@ -29,11 +29,12 @@ import {
   UnderlineTabs,
 } from '@/components/ui/fintech'
 
-type TabId = 'inbox' | 'campanhas' | 'agente' | 'resumo'
+type TabId = 'inbox' | 'enviados' | 'campanhas' | 'agente' | 'resumo'
 type InboxFilter = 'all' | 'unread' | 'ai_replied' | 'pending'
 
 interface EmailDomain {
   id: string
+  provider?: string
   domain_name: string
   from_email: string
   from_name: string
@@ -139,9 +140,12 @@ export function EmailsPage() {
   const [loading, setLoading] = useState(true)
   const [domain, setDomain] = useState<EmailDomain | null>(null)
 
-  // Inbox state
+  // Inbox & Sent state
   const [inboxFilter, setInboxFilter] = useState<InboxFilter>('all')
   const [threads, setThreads] = useState<EmailThread[]>([])
+  const [sentMessages, setSentMessages] = useState<EmailMessage[]>([])
+  const [selectedSentId, setSelectedSentId] = useState<string | null>(null)
+  const [syncingGmail, setSyncingGmail] = useState(false)
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null)
   const [messages, setMessages] = useState<EmailMessage[]>([])
   const [replyText, setReplyText] = useState('')
@@ -213,17 +217,45 @@ export function EmailsPage() {
     }
   }, [orgId, orgHeaders])
 
-  const loadThreads = useCallback(async () => {
-    if (!tenantId) return
-    const res = await fetch(
-      `/api/email/inbox?tenant_id=${encodeURIComponent(tenantId)}&filter=${encodeURIComponent(inboxFilter)}`,
-      { credentials: 'same-origin' }
-    )
-    if (res.ok) {
-      const json = (await res.json()) as { threads: EmailThread[] }
-      setThreads(json.threads || [])
+  const loadThreads = useCallback(
+    async (forceSync = false) => {
+      if (!tenantId) return
+      const res = await fetch(
+        `/api/email/inbox?tenant_id=${encodeURIComponent(tenantId)}&filter=${encodeURIComponent(inboxFilter)}${forceSync ? '&sync=1' : ''}`,
+        { credentials: 'same-origin' }
+      )
+      if (res.ok) {
+        const json = (await res.json()) as {
+          threads?: EmailThread[]
+          sentMessages?: EmailMessage[]
+          synced?: { importedReceived: number; importedSent: number }
+        }
+        setThreads(json.threads || [])
+        if (Array.isArray(json.sentMessages)) {
+          setSentMessages(json.sentMessages)
+        }
+        if (forceSync) {
+          const total =
+            (json.synced?.importedReceived || 0) + (json.synced?.importedSent || 0)
+          toast.success(
+            total > 0
+              ? `Sincronizado! ${json.synced?.importedReceived || 0} recebido(s) e ${json.synced?.importedSent || 0} enviado(s).`
+              : 'Caixa de entrada e enviados já estão atualizados.'
+          )
+        }
+      }
+    },
+    [tenantId, inboxFilter]
+  )
+
+  const handleSyncGmailNow = async () => {
+    setSyncingGmail(true)
+    try {
+      await loadThreads(true)
+    } finally {
+      setSyncingGmail(false)
     }
-  }, [tenantId, inboxFilter])
+  }
 
   const loadMessages = useCallback(
     async (threadId: string) => {
@@ -539,9 +571,21 @@ export function EmailsPage() {
         actions={
           <div data-tour-focus="emails-hub" className="flex flex-wrap items-center gap-2">
             {domain ? (
-              <StatusBadge tone={domain.verified ? 'success' : 'warning'} dot>
-                {domain.from_email}
-              </StatusBadge>
+              <>
+                <StatusBadge tone={domain.verified ? 'success' : 'warning'} dot>
+                  {domain.from_email}
+                </StatusBadge>
+                {domain.provider === 'gmail_oauth' && (
+                  <FintechButton
+                    variant="secondary"
+                    size="sm"
+                    loading={syncingGmail}
+                    onClick={() => void handleSyncGmailNow()}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Sincronizar Gmail
+                  </FintechButton>
+                )}
+              </>
             ) : (
               <Link to="/integracoes">
                 <FintechButton variant="secondary" size="sm">
@@ -574,11 +618,109 @@ export function EmailsPage() {
         onChange={(id) => setActiveTab(id as TabId)}
         tabs={[
           { id: 'inbox', label: 'Caixa de Entrada', count: threads.length },
+          { id: 'enviados', label: 'Enviados', count: sentMessages.length },
           { id: 'campanhas', label: 'Campanhas', count: campaigns.length },
           { id: 'agente', label: 'Agente de IA & Automações' },
           { id: 'resumo', label: 'Resumo Diário (IA)', count: digests.length },
         ]}
       />
+
+      {/* TAB 1.5: ENVIADOS */}
+      {activeTab === 'enviados' && (() => {
+        const selectedSent = sentMessages.find((m) => m.id === selectedSentId) || sentMessages[0] || null
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[460px]">
+            <FintechCard className="lg:col-span-5 flex flex-col gap-3" padding="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-semibold text-[var(--crm-text)] flex items-center gap-1.5">
+                  <Send className="w-3.5 h-3.5 text-[var(--crm-accent)]" />
+                  E-mails enviados ({sentMessages.length})
+                </span>
+                {domain?.provider === 'gmail_oauth' && (
+                  <button
+                    type="button"
+                    disabled={syncingGmail}
+                    onClick={() => void handleSyncGmailNow()}
+                    className="text-[11px] font-medium text-[var(--crm-accent)] hover:underline cursor-pointer disabled:opacity-50"
+                  >
+                    {syncingGmail ? 'Sincronizando...' : 'Atualizar do Gmail'}
+                  </button>
+                )}
+              </div>
+
+              {sentMessages.length === 0 ? (
+                <div className="py-12 text-center text-[13px] text-[var(--crm-text-muted)] space-y-2">
+                  <Send className="w-8 h-8 mx-auto opacity-45" />
+                  <p>Nenhum e-mail enviado encontrado ainda.</p>
+                </div>
+              ) : (
+                <div className="space-y-2 overflow-y-auto max-h-[540px]">
+                  {sentMessages.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setSelectedSentId(m.id)}
+                      className={`w-full text-left rounded-xl border p-3 transition-colors cursor-pointer ${
+                        selectedSent?.id === m.id
+                          ? 'border-[var(--crm-accent)] bg-[var(--crm-surface-2)]'
+                          : 'border-[var(--crm-border)] hover:border-[var(--crm-border-strong)]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-[13px] font-semibold text-[var(--crm-text)] truncate">
+                          Para: {m.to_email}
+                        </p>
+                        <span className="text-[11px] tabular-nums text-[var(--crm-text-subtle)] shrink-0">
+                          {formatDateTime(m.created_at)}
+                        </span>
+                      </div>
+                      <p className="text-[12px] font-medium text-[var(--crm-text)] truncate mt-0.5">
+                        {m.subject || '(Sem assunto)'}
+                      </p>
+                      <p className="text-[11px] text-[var(--crm-text-muted)] truncate mt-0.5">
+                        {(m.body_text || m.body_html?.replace(/<[^>]+>/g, ' ') || '').slice(0, 120)}
+                      </p>
+                      <div className="flex items-center gap-1.5 mt-2">
+                        <StatusBadge tone="success">{m.delivery_status || 'enviado'}</StatusBadge>
+                        {m.sender_type === 'ai' && <StatusBadge tone="info">IA</StatusBadge>}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </FintechCard>
+
+            <FintechCard className="lg:col-span-7 flex flex-col gap-4">
+              {!selectedSent ? (
+                <div className="flex-1 flex flex-col items-center justify-center py-16 text-[var(--crm-text-muted)] gap-2">
+                  <Send className="w-9 h-9 opacity-40" />
+                  <p className="text-[13px]">Selecione um e-mail enviado ao lado para visualizar.</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="pb-3 border-b border-[var(--crm-border)] space-y-1">
+                    <h3 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                      {selectedSent.subject || '(Sem assunto)'}
+                    </h3>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--crm-text-muted)]">
+                      <span>
+                        <strong>De:</strong> {selectedSent.from_email} · <strong>Para:</strong>{' '}
+                        {selectedSent.to_email}
+                      </span>
+                      <span className="tabular-nums">{formatDateTime(selectedSent.created_at)}</span>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/50 p-4 text-[13px] text-[var(--crm-text)] whitespace-pre-wrap leading-relaxed max-h-[420px] overflow-y-auto">
+                    {selectedSent.body_text ||
+                      selectedSent.body_html?.replace(/<[^>]+>/g, ' ') ||
+                      '(Sem conteúdo textual)'}
+                  </div>
+                </div>
+              )}
+            </FintechCard>
+          </div>
+        )
+      })()}
 
       {/* TAB 1: INBOX */}
       {activeTab === 'inbox' && (

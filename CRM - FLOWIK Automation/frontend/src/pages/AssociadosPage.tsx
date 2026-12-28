@@ -1,5 +1,19 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import {
   Award,
   BadgeDollarSign,
@@ -8,6 +22,7 @@ import {
   Copy,
   ExternalLink,
   FileCheck2,
+  Flame,
   GitBranch,
   Handshake,
   Link2,
@@ -16,6 +31,7 @@ import {
   Medal,
   MousePointerClick,
   Package,
+  Sparkles,
   TrendingUp,
   Trophy,
   UserPlus,
@@ -23,6 +39,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { useTenant } from '@/contexts/TenantContext'
+import { PageSkeleton, UnderlineTabs } from '@/components/ui/fintech'
 
 interface MedalTier {
   slug: string
@@ -139,6 +156,8 @@ interface AffiliateData {
   }>
 }
 
+type AssociateTab = 'conquistas' | 'financeiro'
+
 const PLAQUE_STATUS_LABELS: Record<string, string> = {
   requested: 'Solicitada',
   in_production: 'Em produção',
@@ -151,6 +170,29 @@ const PAYOUT_STATUS_LABELS: Record<string, string> = {
   processing: 'Em análise',
   paid: 'Pago',
   rejected: 'Recusado',
+}
+
+const MEDAL_VISUALS: Record<string, { borderBottom: string; badgeBg: string; emojiLabel: string }> = {
+  bronze: {
+    borderBottom: 'border-b-amber-600',
+    badgeBg: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+    emojiLabel: 'Liga Bronze',
+  },
+  silver: {
+    borderBottom: 'border-b-slate-400',
+    badgeBg: 'bg-slate-400/15 text-slate-700 dark:text-slate-200',
+    emojiLabel: 'Liga Prata',
+  },
+  gold: {
+    borderBottom: 'border-b-yellow-500',
+    badgeBg: 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-300',
+    emojiLabel: 'Liga Ouro',
+  },
+  diamond: {
+    borderBottom: 'border-b-sky-500',
+    badgeBg: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
+    emojiLabel: 'Liga Diamante',
+  },
 }
 
 function formatMoney(cents: number, currency = 'brl'): string {
@@ -166,6 +208,7 @@ export function AssociadosPage() {
   const { currentTenant } = useTenant()
   const orgId = currentTenant?.organization_id || ''
 
+  const [activeTab, setActiveTab] = useState<AssociateTab>('conquistas')
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<AffiliateData | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -387,12 +430,67 @@ export function AssociadosPage() {
     }
   }
 
+  // Real chart datasets computed from Supabase data
+  const funnelChartData = useMemo(() => {
+    const m = data?.metrics
+    return [
+      { etapa: 'Cliques', total: m?.totalClicks ?? 0, fill: '#2563EB' },
+      { etapa: 'Cadastros', total: m?.totalSignups ?? 0, fill: '#7C3AED' },
+      { etapa: 'Vendas', total: m?.totalSalesForRewards ?? 0, fill: '#10B981' },
+    ]
+  }, [data?.metrics])
+
+  const tierDonutData = useMemo(() => {
+    const t1 = (data?.tree?.tier1EarningsCents ?? 0) / 100
+    const t2 = (data?.tree?.tier2EarningsCents ?? 0) / 100
+    if (t1 === 0 && t2 === 0) {
+      return [
+        { name: 'Nível 1 (20%)', value: 80, color: '#10B981', empty: true },
+        { name: 'Nível 2 (+5%)', value: 20, color: '#7C3AED', empty: true },
+      ]
+    }
+    return [
+      { name: 'Nível 1 (20%)', value: t1, color: '#10B981', empty: false },
+      { name: 'Nível 2 (+5%)', value: t2, color: '#7C3AED', empty: false },
+    ]
+  }, [data?.tree])
+
+  const commissionsSeries = useMemo(() => {
+    const list = data?.commissions || []
+    const byDay = new Map<string, number>()
+    for (const c of [...list].reverse()) {
+      const label = new Date(c.created_at).toLocaleDateString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+      })
+      byDay.set(label, (byDay.get(label) || 0) + Number(c.commission_amount_cents || 0) / 100)
+    }
+    if (byDay.size === 0) {
+      return [
+        { dia: 'Sem 1', valor: 0 },
+        { dia: 'Sem 2', valor: 0 },
+        { dia: 'Sem 3', valor: 0 },
+        { dia: 'Hoje', valor: 0 },
+      ]
+    }
+    return Array.from(byDay.entries()).map(([dia, valor]) => ({
+      dia,
+      valor: Number(valor.toFixed(2)),
+    }))
+  }, [data?.commissions])
+
+  const payoutMixData = useMemo(() => {
+    const m = data?.metrics
+    return [
+      { label: 'Disponível', valor: Number(((m?.availableCents ?? 0) / 100).toFixed(2)), fill: '#10B981' },
+      { label: 'Pendente 14d', valor: Number(((m?.pendingCents ?? 0) / 100).toFixed(2)), fill: '#F59E0B' },
+      { label: 'Total Pago', valor: Number(((m?.paidOutCents ?? 0) / 100).toFixed(2)), fill: '#2563EB' },
+    ]
+  }, [data?.metrics])
+
+  // CRM Skeleton loading instead of spinner
   if (loading) {
-    return (
-      <div className="p-6 sm:p-8 flex items-center justify-center min-h-[50vh]">
-        <Loader2 className="w-6 h-6 animate-spin text-[var(--crm-accent)]" />
-      </div>
-    )
+    return <PageSkeleton />
   }
 
   if (error) {
@@ -409,36 +507,34 @@ export function AssociadosPage() {
   const plaques = data?.plaques || []
   const hasPrefilledWa = Boolean(data?.prefill?.whatsapp && !editingPrefilledWa)
 
-  // --- CLEAN ENROLLMENT VIEW ---
+  // --- ENROLLMENT VIEW ---
   if (!data?.enrolled) {
     const rate1 = ((data?.defaultCommissionRateBps ?? 2000) / 100).toFixed(0)
     const rate2 = ((data?.defaultTier2CommissionRateBps ?? 500) / 100).toFixed(0)
     return (
       <div data-tour="associados-hub" className="p-5 sm:p-8 max-w-5xl mx-auto space-y-6">
-        {/* Clean Header */}
-        <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2563EB]">
-              <Handshake className="w-4 h-4" />
-              Programa de Associados Flowik CRM
+        <div className="rounded-2xl border-2 border-[var(--crm-border)] border-b-4 border-b-[#58CC02] bg-[var(--crm-surface)] p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-2.5 max-w-2xl">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#58CC02]/15 text-[#46A302] dark:text-[#7CE02B] px-3 py-1 text-xs font-bold">
+              <Flame className="w-3.5 h-3.5" />
+              Jornada de Associados Flowik CRM
             </span>
-            <h1 className="text-2xl font-semibold tracking-tight text-[var(--crm-text)]">
-              Indique empresas e receba {rate1}% direto + {rate2}% na sua rede
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--crm-text)]">
+              Indique empresas, suba de liga e ganhe {rate1}% + {rate2}%
             </h1>
             <p className="text-sm text-[var(--crm-text-muted)] leading-relaxed">
-              Seu link exclusivo é criado automaticamente com o nome da sua conta. Acompanhe
-              ganhos em tempo real, saque via PIX e conquiste as placas oficiais ao bater 25, 50 e
-              100 vendas.
+              Seu link exclusivo é criado automaticamente com o nome da sua conta. Complete metas,
+              desbloqueie medalhas de Bronze a Diamante e conquiste placas físicas oficiais.
             </p>
-            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-[var(--crm-text-muted)]">
-              <span className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-1.5 font-medium text-[var(--crm-text)]">
-                Nível 1: {rate1}% venda direta
+            <div className="flex flex-wrap items-center gap-2.5 pt-1 text-xs">
+              <span className="rounded-xl border border-[var(--crm-border)] border-b-2 bg-[var(--crm-surface-2)] px-3 py-1.5 font-bold text-emerald-600 dark:text-emerald-400">
+                Nível 1: {rate1}% direto
               </span>
-              <span className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-1.5 font-medium text-[var(--crm-text)]">
-                Nível 2: +{rate2}% rede indicada
+              <span className="rounded-xl border border-[var(--crm-border)] border-b-2 bg-[var(--crm-surface-2)] px-3 py-1.5 font-bold text-violet-600 dark:text-violet-400">
+                Nível 2: +{rate2}% rede
               </span>
-              <span className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-1.5 font-medium text-[var(--crm-text)]">
-                Placas: 25, 50 e 100 vendas
+              <span className="rounded-xl border border-[var(--crm-border)] border-b-2 bg-[var(--crm-surface-2)] px-3 py-1.5 font-bold text-amber-600 dark:text-amber-400">
+                Placas: 25 · 50 · 100 vendas
               </span>
             </div>
           </div>
@@ -450,7 +546,6 @@ export function AssociadosPage() {
           />
         </div>
 
-        {/* Registration Form — clean, zero LGPD headers outside the Terms box */}
         <form
           onSubmit={handleEnroll}
           className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-5"
@@ -558,7 +653,6 @@ export function AssociadosPage() {
             </label>
           </div>
 
-          {/* Terms Box */}
           <div className="space-y-3 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] p-4">
             <div className="flex items-center gap-2 text-xs font-semibold text-[var(--crm-text)]">
               <FileCheck2 className="w-4 h-4 text-[#2563EB]" />
@@ -572,7 +666,7 @@ export function AssociadosPage() {
                 type="checkbox"
                 checked={termsAccepted}
                 onChange={(e) => setTermsAccepted(e.target.checked)}
-                className="mt-0.5 rounded accent-[#2563EB] w-4 h-4 cursor-pointer"
+                className="mt-0.5 rounded accent-[#58CC02] w-4 h-4 cursor-pointer"
               />
               <span>
                 Li e aceito integralmente o <strong>Termo de Adesão</strong> do Programa de
@@ -585,14 +679,14 @@ export function AssociadosPage() {
             <button
               type="submit"
               disabled={submitting || !data?.eligible || !termsAccepted}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-45 text-white text-sm font-semibold px-5 py-2.5 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#58CC02] hover:bg-[#46A302] border-b-4 border-[#3E8E02] active:translate-y-0.5 disabled:opacity-45 text-white text-sm font-bold px-6 py-2.5 transition-all cursor-pointer"
             >
               {submitting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <Handshake className="w-4 h-4" />
               )}
-              Ativar conta de Associado
+              Ativar minha conta de Associado
             </button>
             {!data?.eligible && (
               <p className="text-xs text-amber-600 dark:text-amber-400">
@@ -605,7 +699,7 @@ export function AssociadosPage() {
     )
   }
 
-  // --- CLEAN ACTIVE ASSOCIATE DASHBOARD ---
+  // --- ACTIVE GAMIFIED ASSOCIATE DASHBOARD (Duolingo-inspired + Dedicated Financial Subpage) ---
   const profile = data.profile!
   const metrics = data.metrics!
   const tree = data.tree!
@@ -614,55 +708,68 @@ export function AssociadosPage() {
   const payouts = data.payouts || []
   const rate1Pct = (profile.commissionRateBps / 100).toFixed(0)
   const rate2Pct = (profile.tier2CommissionRateBps / 100).toFixed(0)
+  const xpPoints = gamification.totalSales * 100 + metrics.totalSignups * 20 + metrics.totalClicks * 2
+  const convRate =
+    metrics.totalClicks > 0
+      ? Math.round((metrics.totalSalesForRewards / metrics.totalClicks) * 100)
+      : 0
 
   return (
-    <div data-tour="associados-hub" className="p-5 sm:p-8 max-w-6xl mx-auto space-y-5">
-      {/* Clean Top Bar */}
-      <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold text-[var(--crm-text)]">Programa de Associados</h1>
-            <span className="rounded-full bg-[var(--crm-surface-2)] border border-[var(--crm-border)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--crm-text)]">
-              {rate1Pct}% Direto · +{rate2Pct}% Rede
-            </span>
-            {gamification.currentMedal && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border"
-                style={{
-                  color: gamification.currentMedal.accent,
-                  borderColor: `${gamification.currentMedal.accent}55`,
-                }}
-              >
-                <Award className="w-3.5 h-3.5" />
-                {gamification.currentMedal.label}
+    <div data-tour="associados-hub" className="p-5 sm:p-8 max-w-6xl mx-auto space-y-6">
+      {/* Gamified Header Banner (Duolingo-inspired tactile XP bar & Flowy) */}
+      <div className="rounded-3xl border-2 border-[var(--crm-border)] border-b-4 border-b-[#58CC02] bg-[var(--crm-surface)] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="flex items-center gap-4">
+          <img
+            src="/images/flowy/flowy-success.png"
+            alt="Flowy AI"
+            className="w-16 h-16 sm:w-20 sm:h-20 object-contain shrink-0"
+          />
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-bold text-[var(--crm-text)]">
+                Programa de Associados
+              </h1>
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#58CC02]/15 text-[#46A302] dark:text-[#7CE02B] px-2.5 py-0.5 text-[11px] font-bold">
+                <Flame className="w-3.5 h-3.5" />
+                {xpPoints} XP
               </span>
-            )}
-          </div>
-          <p className="text-xs text-[var(--crm-text-muted)]">
-            {gamification.nextMedal
-              ? `${gamification.totalSales} venda(s) confirmada(s) · faltam ${Math.max(
-                  0,
-                  gamification.nextMedal.minSales - gamification.totalSales
-                )} para ${gamification.nextMedal.label}`
-              : `Nível máximo atingido (${gamification.totalSales} vendas)`}
-          </p>
-          <div className="max-w-sm pt-1">
-            <div className="h-1.5 rounded-full bg-[var(--crm-surface-2)] overflow-hidden">
-              <div
-                className="h-full rounded-full bg-[#2563EB] transition-all duration-500"
-                style={{ width: `${gamification.progressPercent}%` }}
-              />
+              <span className="rounded-full bg-[var(--crm-surface-2)] border border-[var(--crm-border)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--crm-text)]">
+                {rate1Pct}% Direto · +{rate2Pct}% Rede
+              </span>
+            </div>
+
+            <p className="text-xs font-medium text-[var(--crm-text-muted)]">
+              {gamification.nextMedal
+                ? `${gamification.totalSales} venda(s) · faltam ${Math.max(
+                    0,
+                    gamification.nextMedal.minSales - gamification.totalSales
+                  )} para desbloquear ${gamification.nextMedal.label}!`
+                : `Liga máxima alcançada (${gamification.totalSales} vendas)!`}
+            </p>
+
+            {/* Chunky Duolingo-style XP bar */}
+            <div className="max-w-md flex items-center gap-2.5">
+              <div className="flex-1 h-3.5 rounded-full bg-[var(--crm-surface-2)] border border-[var(--crm-border)] overflow-hidden p-0.5">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#58CC02] via-[#2563EB] to-[#8B5CF6] transition-all duration-500"
+                  style={{ width: `${Math.max(6, gamification.progressPercent)}%` }}
+                />
+              </div>
+              <span className="text-xs font-bold text-[var(--crm-text)] tabular-nums">
+                {gamification.progressPercent}%
+              </span>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-col gap-1.5 min-w-[290px]">
+        {/* Shareable Link Box */}
+        <div className="rounded-2xl border-2 border-[var(--crm-border)] bg-[var(--crm-bg)] p-3.5 flex flex-col gap-2 min-w-[290px]">
           <div className="flex items-center justify-between text-[11px] text-[var(--crm-text-muted)]">
-            <span className="flex items-center gap-1 font-medium">
+            <span className="flex items-center gap-1 font-semibold">
               <Link2 className="w-3.5 h-3.5 text-[#2563EB]" />
               Seu link exclusivo
             </span>
-            <span className="font-mono font-semibold text-[var(--crm-text)]">
+            <span className="font-mono font-bold text-[var(--crm-text)]">
               {profile.referralCode}
             </span>
           </div>
@@ -670,350 +777,598 @@ export function AssociadosPage() {
             <input
               readOnly
               value={profile.referralLink}
-              className="flex-1 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-bg)] px-2.5 py-1.5 text-xs font-mono text-[var(--crm-text)]"
+              className="flex-1 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-2.5 py-1.5 text-xs font-mono text-[var(--crm-text)]"
             />
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-3 py-1.5 text-xs font-semibold shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] border-b-2 border-[#1E40AF] active:translate-y-0.5 text-white px-3.5 py-1.5 text-xs font-bold shrink-0 cursor-pointer"
             >
               {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {copied ? 'Copiado' : 'Copiar'}
+              {copied ? 'Copiado!' : 'Copiar'}
             </button>
           </div>
         </div>
       </div>
 
-      {/* KPI Row */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        {[
-          { label: 'Cliques', value: String(metrics.totalClicks), icon: MousePointerClick },
-          { label: 'Cadastros', value: String(metrics.totalSignups), icon: UserPlus },
-          { label: 'Vendas (N1 + N2)', value: String(metrics.totalSalesForRewards), icon: TrendingUp },
-          { label: 'Disponível', value: formatMoney(metrics.availableCents), icon: Wallet },
-          { label: 'Pendente (14d)', value: formatMoney(metrics.pendingCents), icon: BadgeDollarSign },
-          { label: 'Total Pago', value: formatMoney(metrics.paidOutCents), icon: Check },
-        ].map((card) => {
-          const Icon = card.icon
-          return (
-            <div
-              key={card.label}
-              className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-4 space-y-1.5"
-            >
-              <div className="flex items-center justify-between text-[var(--crm-text-muted)]">
-                <span className="text-[11px] font-medium">{card.label}</span>
-                <Icon className="w-3.5 h-3.5" />
-              </div>
-              <p className="text-lg font-semibold text-[var(--crm-text)] tabular-nums">
-                {card.value}
-              </p>
-            </div>
-          )
-        })}
-      </div>
+      {/* Subpages Tabs: Visão Geral & Conquistas | Financeiro & Saques */}
+      <UnderlineTabs
+        activeId={activeTab}
+        onChange={(id) => setActiveTab(id as AssociateTab)}
+        tabs={[
+          { id: 'conquistas', label: 'Visão Geral & Conquistas', count: gamification.totalSales },
+          {
+            id: 'financeiro',
+            label: 'Financeiro & Saques',
+            count: commissions.length + payouts.length,
+          },
+        ]}
+      />
 
-      {/* 2-Level Affiliate Tree */}
-      <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-[var(--crm-text)] flex items-center gap-2">
-            <GitBranch className="w-4 h-4 text-[#2563EB]" />
-            Rede de Associados (2 Níveis)
-          </h2>
-          <span className="inline-flex items-center gap-1.5 text-xs text-[var(--crm-text-muted)]">
-            <Users className="w-3.5 h-3.5" />
-            {tree.subAffiliatesCount} associado(s) indicado(s)
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-[var(--crm-text)]">
-                Nível 1 · Indicações Diretas ({rate1Pct}%)
-              </p>
-              <p className="text-xs text-[var(--crm-text-muted)] mt-0.5">
-                {tree.tier1Sales} venda(s) confirmada(s)
-              </p>
-            </div>
-            <p className="text-base font-semibold text-[var(--crm-text)] tabular-nums">
-              {formatMoney(tree.tier1EarningsCents)}
-            </p>
-          </div>
-          <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-[var(--crm-text)]">
-                Nível 2 · Rede Indicada (+{rate2Pct}%)
-              </p>
-              <p className="text-xs text-[var(--crm-text-muted)] mt-0.5">
-                {tree.tier2Sales} venda(s) da sua rede
-              </p>
-            </div>
-            <p className="text-base font-semibold text-[var(--crm-text)] tabular-nums">
-              {formatMoney(tree.tier2EarningsCents)}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Medals & Plaques */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3">
-          <h2 className="text-sm font-semibold text-[var(--crm-text)] flex items-center gap-2">
-            <Medal className="w-4 h-4 text-amber-500" />
-            Medalhas
-          </h2>
-          <div className="grid grid-cols-2 gap-2.5">
-            {medals.map((m) => {
-              const unlocked = gamification.totalSales >= m.minSales
+      {activeTab === 'conquistas' ? (
+        <div className="space-y-5">
+          {/* Tactile KPI Cards */}
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+            {[
+              { label: 'Cliques', value: String(metrics.totalClicks), icon: MousePointerClick, ring: 'border-b-blue-500' },
+              { label: 'Cadastros', value: String(metrics.totalSignups), icon: UserPlus, ring: 'border-b-violet-500' },
+              { label: 'Vendas (N1+N2)', value: String(metrics.totalSalesForRewards), icon: TrendingUp, ring: 'border-b-[#58CC02]' },
+              { label: 'Taxa conv.', value: `${convRate}%`, icon: Sparkles, ring: 'border-b-cyan-500' },
+              { label: 'Disponível', value: formatMoney(metrics.availableCents), icon: Wallet, ring: 'border-b-emerald-500' },
+              { label: 'Total Pago', value: formatMoney(metrics.paidOutCents), icon: Check, ring: 'border-b-amber-500' },
+            ].map((card) => {
+              const Icon = card.icon
               return (
                 <div
-                  key={m.slug}
-                  className={`rounded-xl border p-3 space-y-1 ${
-                    unlocked
-                      ? 'border-emerald-500/35 bg-emerald-500/[0.04]'
-                      : 'border-[var(--crm-border)] bg-[var(--crm-bg)]'
-                  }`}
+                  key={card.label}
+                  className={`rounded-2xl border border-[var(--crm-border)] border-b-4 ${card.ring} bg-[var(--crm-surface)] p-4 space-y-1.5`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[var(--crm-text)]">{m.label}</span>
-                    {unlocked ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                    ) : (
-                      <Award className="w-4 h-4" style={{ color: m.accent }} />
-                    )}
+                  <div className="flex items-center justify-between text-[var(--crm-text-muted)]">
+                    <span className="text-[11px] font-semibold">{card.label}</span>
+                    <Icon className="w-3.5 h-3.5" />
                   </div>
-                  <p className="text-[11px] font-medium text-[var(--crm-text-muted)]">
-                    {m.maxSales ? `${m.minSales} a ${m.maxSales} vendas` : `${m.minSales}+ vendas`}
+                  <p className="text-lg font-bold text-[var(--crm-text)] tabular-nums">
+                    {card.value}
                   </p>
                 </div>
               )
             })}
           </div>
-        </div>
 
-        <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3">
-          <h2 className="text-sm font-semibold text-[var(--crm-text)] flex items-center gap-2">
-            <Trophy className="w-4 h-4 text-[#2563EB]" />
-            Placas Físicas Flowik CRM
-          </h2>
-          <div className="space-y-2.5">
-            {plaques.map((p) => {
-              const unlocked = gamification.totalSales >= p.requiredSales
-              const claim = gamification.rewardClaims.find((c) => c.milestone_slug === p.slug)
-              const pct = Math.min(100, Math.round((gamification.totalSales / p.requiredSales) * 100))
-              return (
-                <div
-                  key={p.slug}
-                  className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] p-3 space-y-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[var(--crm-text)]">{p.title}</p>
-                      {claim?.tracking_code ? (
-                        <p className="text-[11px] text-[#2563EB] font-mono mt-0.5 flex items-center gap-1">
-                          <Package className="w-3 h-3" />
-                          Rastreio: {claim.tracking_code}
-                        </p>
-                      ) : (
-                        <p className="text-[11px] text-[var(--crm-text-muted)] truncate">
-                          {p.description}
-                        </p>
-                      )}
-                    </div>
-                    {claim ? (
-                      <span className="shrink-0 rounded-full bg-[var(--crm-surface-2)] border border-[var(--crm-border)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--crm-text)]">
-                        {PLAQUE_STATUS_LABELS[claim.status] || claim.status}
-                      </span>
-                    ) : unlocked ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setClaimAddress(profile.shippingAddress || '')
-                          setClaimingPlaque(p)
-                        }}
-                        className="shrink-0 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-3 py-1 text-[11px] font-semibold cursor-pointer"
-                      >
-                        Resgatar
-                      </button>
-                    ) : (
-                      <span className="shrink-0 text-[11px] font-medium text-[var(--crm-text-muted)] tabular-nums">
-                        {gamification.totalSales}/{p.requiredSales}
-                      </span>
-                    )}
-                  </div>
-                  <div className="h-1.5 rounded-full bg-[var(--crm-surface-2)] overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#2563EB]"
-                      style={{ width: `${pct}%` }}
+          {/* Analytics Row: Funnel BarChart + 2-Tier Donut Chart */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-7 rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-bold text-[var(--crm-text)]">
+                    Funil das suas indicações
+                  </h2>
+                  <p className="text-xs text-[var(--crm-text-muted)]">
+                    Cliques → Cadastros → Assinaturas confirmadas
+                  </p>
+                </div>
+                <span className="text-xs font-bold text-[#2563EB] tabular-nums">
+                  {convRate}% conversão
+                </span>
+              </div>
+              <div className="h-[200px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={funnelChartData} barSize={36}>
+                    <CartesianGrid vertical={false} stroke="var(--crm-border)" />
+                    <XAxis
+                      dataKey="etapa"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: 'var(--crm-text-muted)', fontSize: 12 }}
                     />
+                    <YAxis
+                      allowDecimals={false}
+                      axisLine={false}
+                      tickLine={false}
+                      width={32}
+                      tick={{ fill: 'var(--crm-text-subtle)', fontSize: 11 }}
+                    />
+                    <Tooltip
+                      cursor={{ fill: 'var(--crm-surface-2)' }}
+                      contentStyle={{
+                        backgroundColor: 'var(--crm-surface)',
+                        border: '1px solid var(--crm-border)',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Bar dataKey="total" radius={[8, 8, 0, 0]}>
+                      {funnelChartData.map((entry, idx) => (
+                        <Cell key={idx} fill={entry.fill} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-bold text-[var(--crm-text)] flex items-center gap-1.5">
+                    <GitBranch className="w-4 h-4 text-violet-500" />
+                    Ganhos Nível 1 vs Nível 2
+                  </h2>
+                  <p className="text-xs text-[var(--crm-text-muted)]">
+                    {tree.subAffiliatesCount} associado(s) na sua árvore
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 items-center gap-3">
+                <div className="h-[160px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={tierDonutData}
+                        dataKey="value"
+                        nameKey="name"
+                        innerRadius={42}
+                        outerRadius={66}
+                        paddingAngle={4}
+                      >
+                        {tierDonutData.map((entry, idx) => (
+                          <Cell
+                            key={idx}
+                            fill={entry.color}
+                            opacity={entry.empty ? 0.35 : 1}
+                          />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        formatter={(val) =>
+                          tierDonutData[0]?.empty ? 'Sem vendas ainda' : `R$ ${Number(val).toFixed(2)}`
+                        }
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="space-y-3 text-xs">
+                  <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] p-2.5">
+                    <p className="font-bold text-emerald-600 dark:text-emerald-400">
+                      Nível 1 · {rate1Pct}%
+                    </p>
+                    <p className="text-sm font-bold text-[var(--crm-text)] tabular-nums mt-0.5">
+                      {formatMoney(tree.tier1EarningsCents)}
+                    </p>
+                    <p className="text-[11px] text-[var(--crm-text-muted)]">
+                      {tree.tier1Sales} venda(s)
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] p-2.5">
+                    <p className="font-bold text-violet-600 dark:text-violet-400">
+                      Nível 2 · +{rate2Pct}%
+                    </p>
+                    <p className="text-sm font-bold text-[var(--crm-text)] tabular-nums mt-0.5">
+                      {formatMoney(tree.tier2EarningsCents)}
+                    </p>
+                    <p className="text-[11px] text-[var(--crm-text-muted)]">
+                      {tree.tier2Sales} venda(s)
+                    </p>
                   </div>
                 </div>
-              )
-            })}
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
 
-      {/* PIX + Address & Payout Request */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <form
-          onSubmit={handleSavePixAndAddress}
-          className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3"
-        >
-          <h2 className="text-sm font-semibold text-[var(--crm-text)]">
-            Dados de recebimento PIX e envio de placas
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <select
-              value={pixKeyType}
-              onChange={(e) =>
-                setPixKeyType(e.target.value as 'cpf' | 'cnpj' | 'email' | 'phone' | 'random')
-              }
-              className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
-            >
-              <option value="email">E-mail</option>
-              <option value="cpf">CPF</option>
-              <option value="cnpj">CNPJ</option>
-              <option value="phone">Telefone</option>
-              <option value="random">Aleatória</option>
-            </select>
-            <input
-              required
-              value={pixKey}
-              onChange={(e) => setPixKey(e.target.value)}
-              placeholder="Sua chave PIX"
-              className="sm:col-span-2 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
-            />
-          </div>
-          <input
-            value={shippingAddress}
-            onChange={(e) => setShippingAddress(e.target.value)}
-            placeholder="Endereço completo para envio das placas"
-            className="w-full rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
-          />
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rounded-xl border border-[var(--crm-border)] hover:bg-[var(--crm-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--crm-text)] cursor-pointer"
-          >
-            Salvar dados
-          </button>
-        </form>
-
-        <form
-          onSubmit={handleRequestPayout}
-          className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3"
-        >
-          <h2 className="text-sm font-semibold text-[var(--crm-text)]">Solicitar saque via PIX</h2>
-          <div className="flex items-center gap-2.5">
-            <input
-              value={payoutAmount}
-              onChange={(e) => setPayoutAmount(e.target.value)}
-              placeholder="50,00"
-              className="flex-1 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
-            />
-            <button
-              type="submit"
-              disabled={submitting || metrics.availableCents < 5000}
-              className="rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-4 py-2 text-xs font-semibold cursor-pointer"
-            >
-              Solicitar saque
-            </button>
-          </div>
-          <p className="text-[11px] text-[var(--crm-text-muted)]">
-            Saque mínimo de R$ 50,00. Saldo liberado: {formatMoney(metrics.availableCents)}.
-          </p>
-        </form>
-      </div>
-
-      {/* Commissions & Payouts Tables */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3">
-          <h2 className="text-sm font-semibold text-[var(--crm-text)]">Comissões</h2>
-          {commissions.length === 0 ? (
-            <p className="text-xs text-[var(--crm-text-muted)] py-6 text-center">
-              Nenhuma comissão registrada ainda.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="text-[var(--crm-text-muted)] border-b border-[var(--crm-border)]">
-                  <tr>
-                    <th className="py-2 pr-3">Nível</th>
-                    <th className="py-2 pr-3">Plano</th>
-                    <th className="py-2 pr-3">Comissão</th>
-                    <th className="py-2">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--crm-border)]">
-                  {commissions.map((c) => (
-                    <tr key={c.id}>
-                      <td className="py-2.5 pr-3">
-                        <span className="rounded-full bg-[var(--crm-surface-2)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--crm-text)]">
-                          {Number(c.tier ?? 1) === 2 ? 'Nível 2 · 5%' : 'Nível 1 · 20%'}
+          {/* Duolingo-style Medals & Trophy Plaques Path */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[var(--crm-text)] flex items-center gap-2">
+                  <Medal className="w-4 h-4 text-amber-500" />
+                  Trilha de Ligas e Medalhas
+                </h2>
+                <span className="text-[11px] font-bold text-[var(--crm-text-muted)]">
+                  {medals.filter((m) => gamification.totalSales >= m.minSales).length}/{medals.length} concluídas
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {medals.map((m) => {
+                  const unlocked = gamification.totalSales >= m.minSales
+                  const vis = MEDAL_VISUALS[m.slug] || MEDAL_VISUALS.bronze
+                  return (
+                    <div
+                      key={m.slug}
+                      className={`rounded-2xl border-2 border-b-4 p-3.5 space-y-1.5 transition-transform hover:-translate-y-0.5 ${
+                        unlocked
+                          ? `border-emerald-500/40 ${vis.borderBottom} bg-emerald-500/[0.05]`
+                          : `border-[var(--crm-border)] ${vis.borderBottom} bg-[var(--crm-bg)]`
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${vis.badgeBg}`}>
+                          {vis.emojiLabel}
                         </span>
-                      </td>
-                      <td className="py-2.5 pr-3 capitalize">{c.plan_slug || '-'}</td>
-                      <td className="py-2.5 pr-3 font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                        {formatMoney(c.commission_amount_cents, c.currency)}
-                      </td>
-                      <td className="py-2.5 capitalize">{c.status}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3">
-          <h2 className="text-sm font-semibold text-[var(--crm-text)]">Saques solicitados</h2>
-          {payouts.length === 0 ? (
-            <p className="text-xs text-[var(--crm-text-muted)] py-6 text-center">
-              Nenhum saque solicitado até o momento.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="text-[var(--crm-text-muted)] border-b border-[var(--crm-border)]">
-                  <tr>
-                    <th className="py-2 pr-3">Valor</th>
-                    <th className="py-2 pr-3">Status</th>
-                    <th className="py-2">Comprovante</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--crm-border)]">
-                  {payouts.map((p) => (
-                    <tr key={p.id}>
-                      <td className="py-2.5 pr-3 font-semibold tabular-nums">
-                        {formatMoney(p.amount_cents, p.currency)}
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        {PAYOUT_STATUS_LABELS[p.status] || p.status}
-                      </td>
-                      <td className="py-2.5">
-                        {p.receipt_signed_url ? (
-                          <a
-                            href={p.receipt_signed_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[#2563EB] hover:underline font-medium"
-                          >
-                            Ver comprovante
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
+                        {unlocked ? (
+                          <CheckCircle2 className="w-4 h-4 text-[#58CC02]" />
                         ) : (
-                          <span className="text-[var(--crm-text-subtle)]">—</span>
+                          <Award className="w-4 h-4" style={{ color: m.accent }} />
                         )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </div>
+                      <p className="text-xs font-bold text-[var(--crm-text)]">{m.label}</p>
+                      <p className="text-[11px] font-semibold text-[var(--crm-text-muted)]">
+                        {m.maxSales ? `${m.minSales} a ${m.maxSales} vendas` : `${m.minSales}+ vendas`}
+                      </p>
+                    </div>
+                  )
+                })}
+              </div>
             </div>
-          )}
+
+            <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[var(--crm-text)] flex items-center gap-2">
+                  <Trophy className="w-4 h-4 text-[#2563EB]" />
+                  Placas Físicas Flowik CRM
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('financeiro')}
+                  className="text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                >
+                  Configurar endereço →
+                </button>
+              </div>
+              <div className="space-y-3">
+                {plaques.map((p) => {
+                  const unlocked = gamification.totalSales >= p.requiredSales
+                  const claim = gamification.rewardClaims.find((c) => c.milestone_slug === p.slug)
+                  const pct = Math.min(100, Math.round((gamification.totalSales / p.requiredSales) * 100))
+                  return (
+                    <div
+                      key={p.slug}
+                      className="rounded-2xl border-2 border-[var(--crm-border)] border-b-4 bg-[var(--crm-bg)] p-3.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[var(--crm-text)]">{p.title}</p>
+                          {claim?.tracking_code ? (
+                            <p className="text-[11px] text-[#2563EB] font-mono mt-0.5 flex items-center gap-1">
+                              <Package className="w-3 h-3" />
+                              Rastreio: {claim.tracking_code}
+                            </p>
+                          ) : (
+                            <p className="text-[11px] text-[var(--crm-text-muted)] truncate">
+                              {p.description}
+                            </p>
+                          )}
+                        </div>
+                        {claim ? (
+                          <span className="shrink-0 rounded-full bg-[#58CC02]/15 text-[#46A302] dark:text-[#7CE02B] px-2.5 py-0.5 text-[11px] font-bold">
+                            {PLAQUE_STATUS_LABELS[claim.status] || claim.status}
+                          </span>
+                        ) : unlocked ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setClaimAddress(profile.shippingAddress || '')
+                              setClaimingPlaque(p)
+                            }}
+                            className="shrink-0 rounded-xl bg-[#58CC02] hover:bg-[#46A302] border-b-2 border-[#3E8E02] text-white px-3 py-1 text-[11px] font-bold cursor-pointer"
+                          >
+                            Resgatar!
+                          </button>
+                        ) : (
+                          <span className="shrink-0 text-xs font-bold text-[var(--crm-text-muted)] tabular-nums">
+                            {gamification.totalSales}/{p.requiredSales}
+                          </span>
+                        )}
+                      </div>
+                      <div className="h-2.5 rounded-full bg-[var(--crm-surface-2)] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#58CC02] to-[#2563EB]"
+                          style={{ width: `${Math.max(4, pct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
+      ) : (
+        /* DEDICATED SUBPAGE: FINANCEIRO & SAQUES (PIX + Withdraw + Commissions + Payouts + Charts) */
+        <div className="space-y-5">
+          {/* Financial KPIs */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-2xl border border-[var(--crm-border)] border-b-4 border-b-emerald-500 bg-[var(--crm-surface)] p-4">
+              <p className="text-xs font-semibold text-[var(--crm-text-muted)] flex items-center gap-1.5">
+                <Wallet className="w-3.5 h-3.5 text-emerald-500" />
+                Saldo disponível para PIX
+              </p>
+              <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-1">
+                {formatMoney(metrics.availableCents)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[var(--crm-border)] border-b-4 border-b-amber-500 bg-[var(--crm-surface)] p-4">
+              <p className="text-xs font-semibold text-[var(--crm-text-muted)] flex items-center gap-1.5">
+                <BadgeDollarSign className="w-3.5 h-3.5 text-amber-500" />
+                Em garantia (14 dias)
+              </p>
+              <p className="text-2xl font-bold text-[var(--crm-text)] tabular-nums mt-1">
+                {formatMoney(metrics.pendingCents)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[var(--crm-border)] border-b-4 border-b-blue-500 bg-[var(--crm-surface)] p-4">
+              <p className="text-xs font-semibold text-[var(--crm-text-muted)] flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-[#2563EB]" />
+                Total já sacado
+              </p>
+              <p className="text-2xl font-bold text-[var(--crm-text)] tabular-nums mt-1">
+                {formatMoney(metrics.paidOutCents)}
+              </p>
+            </div>
+          </div>
+
+          {/* Financial Charts Row: Commissions AreaChart + Payout Breakdown BarChart */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-7 rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3">
+              <div>
+                <h2 className="text-sm font-bold text-[var(--crm-text)]">
+                  Evolução de comissões (R$)
+                </h2>
+                <p className="text-xs text-[var(--crm-text-muted)]">
+                  Histórico acumulado de ganhos confirmados
+                </p>
+              </div>
+              <div className="h-[190px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={commissionsSeries}>
+                    <defs>
+                      <linearGradient id="assocAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid vertical={false} stroke="var(--crm-border)" />
+                    <XAxis
+                      dataKey="dia"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: 'var(--crm-text-muted)', fontSize: 11 }}
+                    />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      width={42}
+                      tick={{ fill: 'var(--crm-text-subtle)', fontSize: 11 }}
+                    />
+                    <Tooltip
+                      formatter={(val) => [`R$ ${Number(val).toFixed(2)}`, 'Comissão']}
+                      contentStyle={{
+                        backgroundColor: 'var(--crm-surface)',
+                        border: '1px solid var(--crm-border)',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="valor"
+                      stroke="#10B981"
+                      strokeWidth={2.5}
+                      fill="url(#assocAreaGrad)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3">
+              <div>
+                <h2 className="text-sm font-bold text-[var(--crm-text)]">
+                  Composição do seu saldo (R$)
+                </h2>
+                <p className="text-xs text-[var(--crm-text-muted)]">
+                  Disponível vs Pendente vs Total Pago
+                </p>
+              </div>
+              <div className="h-[190px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={payoutMixData} layout="vertical" barSize={22}>
+                    <CartesianGrid horizontal={false} stroke="var(--crm-border)" />
+                    <XAxis
+                      type="number"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: 'var(--crm-text-subtle)', fontSize: 11 }}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="label"
+                      width={86}
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: 'var(--crm-text-muted)', fontSize: 11 }}
+                    />
+                    <Tooltip
+                      formatter={(val) => [`R$ ${Number(val).toFixed(2)}`, 'Valor']}
+                      contentStyle={{
+                        backgroundColor: 'var(--crm-surface)',
+                        border: '1px solid var(--crm-border)',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Bar dataKey="valor" radius={[0, 8, 8, 0]}>
+                      {payoutMixData.map((entry, idx) => (
+                        <Cell key={idx} fill={entry.fill} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          {/* PIX + Address & Payout Request */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <form
+              onSubmit={handleSavePixAndAddress}
+              className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3"
+            >
+              <h2 className="text-sm font-bold text-[var(--crm-text)]">
+                Dados de recebimento PIX e envio de placas
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <select
+                  value={pixKeyType}
+                  onChange={(e) =>
+                    setPixKeyType(e.target.value as 'cpf' | 'cnpj' | 'email' | 'phone' | 'random')
+                  }
+                  className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
+                >
+                  <option value="email">E-mail</option>
+                  <option value="cpf">CPF</option>
+                  <option value="cnpj">CNPJ</option>
+                  <option value="phone">Telefone</option>
+                  <option value="random">Aleatória</option>
+                </select>
+                <input
+                  required
+                  value={pixKey}
+                  onChange={(e) => setPixKey(e.target.value)}
+                  placeholder="Sua chave PIX"
+                  className="sm:col-span-2 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
+                />
+              </div>
+              <input
+                value={shippingAddress}
+                onChange={(e) => setShippingAddress(e.target.value)}
+                placeholder="Endereço completo para envio das placas"
+                className="w-full rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
+              />
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl border-2 border-[var(--crm-border)] hover:bg-[var(--crm-surface-2)] px-4 py-2 text-xs font-bold text-[var(--crm-text)] cursor-pointer"
+              >
+                Salvar dados
+              </button>
+            </form>
+
+            <form
+              onSubmit={handleRequestPayout}
+              className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3"
+            >
+              <h2 className="text-sm font-bold text-[var(--crm-text)]">Solicitar saque via PIX</h2>
+              <div className="flex items-center gap-2.5">
+                <input
+                  value={payoutAmount}
+                  onChange={(e) => setPayoutAmount(e.target.value)}
+                  placeholder="50,00"
+                  className="flex-1 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
+                />
+                <button
+                  type="submit"
+                  disabled={submitting || metrics.availableCents < 5000}
+                  className="rounded-xl bg-[#58CC02] hover:bg-[#46A302] border-b-2 border-[#3E8E02] disabled:opacity-45 text-white px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  Solicitar saque
+                </button>
+              </div>
+              <p className="text-[11px] text-[var(--crm-text-muted)]">
+                Saque mínimo de R$ 50,00. Saldo liberado: {formatMoney(metrics.availableCents)}.
+              </p>
+            </form>
+          </div>
+
+          {/* Commissions & Payouts Tables */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3">
+              <h2 className="text-sm font-bold text-[var(--crm-text)]">Comissões</h2>
+              {commissions.length === 0 ? (
+                <p className="text-xs text-[var(--crm-text-muted)] py-6 text-center">
+                  Nenhuma comissão registrada ainda.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="text-[var(--crm-text-muted)] border-b border-[var(--crm-border)]">
+                      <tr>
+                        <th className="py-2 pr-3">Nível</th>
+                        <th className="py-2 pr-3">Plano</th>
+                        <th className="py-2 pr-3">Comissão</th>
+                        <th className="py-2">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--crm-border)]">
+                      {commissions.map((c) => (
+                        <tr key={c.id}>
+                          <td className="py-2.5 pr-3">
+                            <span className="rounded-full bg-[var(--crm-surface-2)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--crm-text)]">
+                              {Number(c.tier ?? 1) === 2 ? 'Nível 2 · 5%' : 'Nível 1 · 20%'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 pr-3 capitalize">{c.plan_slug || '-'}</td>
+                          <td className="py-2.5 pr-3 font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                            {formatMoney(c.commission_amount_cents, c.currency)}
+                          </td>
+                          <td className="py-2.5 capitalize">{c.status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3">
+              <h2 className="text-sm font-bold text-[var(--crm-text)]">Saques solicitados</h2>
+              {payouts.length === 0 ? (
+                <p className="text-xs text-[var(--crm-text-muted)] py-6 text-center">
+                  Nenhum saque solicitado até o momento.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="text-[var(--crm-text-muted)] border-b border-[var(--crm-border)]">
+                      <tr>
+                        <th className="py-2 pr-3">Valor</th>
+                        <th className="py-2 pr-3">Status</th>
+                        <th className="py-2">Comprovante</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--crm-border)]">
+                      {payouts.map((p) => (
+                        <tr key={p.id}>
+                          <td className="py-2.5 pr-3 font-semibold tabular-nums">
+                            {formatMoney(p.amount_cents, p.currency)}
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            {PAYOUT_STATUS_LABELS[p.status] || p.status}
+                          </td>
+                          <td className="py-2.5">
+                            {p.receipt_signed_url ? (
+                              <a
+                                href={p.receipt_signed_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[#2563EB] hover:underline font-medium"
+                              >
+                                Ver comprovante
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            ) : (
+                              <span className="text-[var(--crm-text-subtle)]">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Claim Plaque Modal */}
       {claimingPlaque && (
@@ -1059,7 +1414,7 @@ export function AssociadosPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-4 py-2 text-xs font-semibold cursor-pointer"
+                className="rounded-xl bg-[#58CC02] hover:bg-[#46A302] border-b-2 border-[#3E8E02] text-white px-4 py-2 text-xs font-bold cursor-pointer"
               >
                 Confirmar envio
               </button>

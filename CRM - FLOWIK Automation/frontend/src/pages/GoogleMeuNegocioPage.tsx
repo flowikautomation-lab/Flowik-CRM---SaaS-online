@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import {
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
   Globe,
+  HelpCircle,
   Loader2,
   MapPin,
   MessageSquareText,
@@ -15,8 +18,10 @@ import {
   Star,
   Store,
   TrendingUp,
+  X,
 } from 'lucide-react'
 import { useTenant } from '@/contexts/TenantContext'
+import { PageSkeleton } from '@/components/ui/fintech'
 
 interface BusinessProfile {
   business_title: string | null
@@ -63,7 +68,9 @@ interface BusinessInsights {
 
 export function GoogleMeuNegocioPage() {
   const { currentTenant } = useTenant()
+  const [searchParams, setSearchParams] = useSearchParams()
   const orgId = currentTenant?.organization_id || ''
+  const tenantId = currentTenant?.id || ''
 
   const [loading, setLoading] = useState(true)
   const [connected, setConnected] = useState(false)
@@ -102,6 +109,14 @@ export function GoogleMeuNegocioPage() {
   const [draftEdits, setDraftEdits] = useState<Record<string, string>>({})
   const [busyReviewId, setBusyReviewId] = useState<string | null>(null)
 
+  // Guided setup wizard for companies that do NOT have a Google Business Profile yet
+  const [setupWizardOpen, setSetupWizardOpen] = useState(false)
+  const [wizName, setWizName] = useState('')
+  const [wizCategory, setWizCategory] = useState('')
+  const [wizCity, setWizCity] = useState('')
+  const [wizDiff, setWizDiff] = useState('')
+  const [wizStep, setWizStep] = useState<1 | 2 | 3>(1)
+
   const loadData = useCallback(async () => {
     if (!orgId) return
     setLoading(true)
@@ -137,6 +152,9 @@ export function GoogleMeuNegocioPage() {
           reply_tone: json.profile.reply_tone || 'Cordial, profissional e objetivo',
           reply_instructions: json.profile.reply_instructions || '',
         })
+        if (json.profile.business_title) setWizName((p) => p || json.profile!.business_title!)
+      } else if (currentTenant?.nome) {
+        setWizName((p) => p || currentTenant.nome)
       }
       const list = Array.isArray(json.reviews) ? json.reviews : []
       setReviews(list)
@@ -149,29 +167,47 @@ export function GoogleMeuNegocioPage() {
     } finally {
       setLoading(false)
     }
-  }, [orgId])
+  }, [orgId, currentTenant?.nome])
 
   useEffect(() => {
     void loadData()
   }, [loadData])
 
-  const handleConnectGoogle = async () => {
-    if (!orgId) return
-    setConnecting(true)
-    try {
-      const res = await fetch('/api/integrations/google/start?app=google_business', {
-        credentials: 'include',
-        headers: { 'x-organization-id': orgId },
-      })
-      const json = (await res.json().catch(() => ({}))) as { authUrl?: string; error?: string }
-      if (!res.ok || !json.authUrl) {
-        toast.error(json.error || 'Não foi possível iniciar a conexão com o Google Meu Negócio.')
-        return
-      }
-      window.location.href = json.authUrl
-    } finally {
-      setConnecting(false)
+  // Handle OAuth return feedback cleanly
+  useEffect(() => {
+    const status = searchParams.get('google_oauth')
+    if (!status) return
+    if (status === 'connected') {
+      toast.success('Google Meu Negócio conectado! Sincronizando ficha e avaliações...')
+      void loadData()
+    } else if (status === 'cancelled') {
+      toast.info('Conexão com o Google Meu Negócio cancelada.')
+    } else if (status === 'not_configured') {
+      toast.error('OAuth do Google ainda não configurado nas variáveis do servidor.')
+    } else if (status === 'error' || status === 'invalid_state') {
+      toast.error('Não foi possível concluir a autenticação do Google Meu Negócio. Tente novamente.')
     }
+    const next = new URLSearchParams(searchParams)
+    next.delete('google_oauth')
+    next.delete('app')
+    next.delete('reason')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams, loadData])
+
+  // Direct full-page navigation (avoids CSP connect-src blocking 302 redirect to accounts.google.com)
+  const handleConnectGoogle = () => {
+    if (!orgId) {
+      toast.error('Workspace não identificado.')
+      return
+    }
+    setConnecting(true)
+    const params = new URLSearchParams({
+      app: 'google_business',
+      return_to: '/crm/google-meu-negocio',
+      org_id: orgId,
+    })
+    if (tenantId) params.set('tenant_id', tenantId)
+    window.location.assign(`/api/integrations/google/start?${params.toString()}`)
   }
 
   const handleSync = async () => {
@@ -309,6 +345,34 @@ export function GoogleMeuNegocioPage() {
     }
   }
 
+  const generatedSeoDescription = `${wizName || 'Nossa empresa'} atua em ${wizCity || 'sua região'} especializada em ${wizCategory || 'atendimento de excelência'}. ${
+    wizDiff ? `Nosso diferencial: ${wizDiff}. ` : ''
+  }Atendimento ágil, consultivo e personalizado pelo WhatsApp e Google. Entre em contato ou agende sua visita!`
+
+  const handleSaveWizardDraftToCrm = async () => {
+    if (!orgId) return
+    setSaving(true)
+    try {
+      await fetch('/api/integrations/google-business', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-organization-id': orgId,
+        },
+        body: JSON.stringify({
+          business_title: wizName || profile.business_title,
+          address_text: wizCity || profile.address_text,
+          description: generatedSeoDescription,
+        }),
+      })
+      toast.success('Rascunho da sua ficha salvo no CRM!')
+      await loadData()
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const filteredReviews = reviews.filter((r) => {
     if (reviewFilter === 'pending') return r.reply_status !== 'replied' && !r.reply_text
     if (reviewFilter === 'replied') return r.reply_status === 'replied' || Boolean(r.reply_text)
@@ -317,15 +381,11 @@ export function GoogleMeuNegocioPage() {
   })
 
   if (loading) {
-    return (
-      <div className="p-8 flex items-center justify-center min-h-[50vh]">
-        <Loader2 className="w-6 h-6 animate-spin text-[var(--crm-accent)]" />
-      </div>
-    )
+    return <PageSkeleton />
   }
 
   return (
-    <div className="p-5 sm:p-8 max-w-6xl mx-auto space-y-6">
+    <div data-tour-focus="gmb-hub" className="p-5 sm:p-8 max-w-6xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
@@ -361,6 +421,17 @@ export function GoogleMeuNegocioPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setWizStep(1)
+              setSetupWizardOpen(true)
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] hover:bg-[var(--crm-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--crm-text)] transition-colors cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-emerald-500" />
+            Criar ficha no Google
+          </button>
           <button
             type="button"
             onClick={handleGenerateInsights}
@@ -576,25 +647,40 @@ export function GoogleMeuNegocioPage() {
           </div>
 
           {!connected && reviews.length === 0 ? (
-            <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-10 text-center space-y-3">
-              <Store className="w-9 h-9 text-[#4285F4] mx-auto" />
-              <h2 className="text-base font-semibold text-[var(--crm-text)]">
-                Conecte seu Google Meu Negócio em 1 clique
-              </h2>
-              <p className="text-xs text-[var(--crm-text-muted)] max-w-md mx-auto leading-relaxed">
-                Importe sua ficha comercial e todas as avaliações reais do Google para monitorar
-                sua reputação e responder clientes automaticamente com a inteligência artificial do
-                Flowik CRM.
-              </p>
-              <button
-                type="button"
-                onClick={handleConnectGoogle}
-                disabled={connecting}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-5 py-2.5 text-xs font-semibold cursor-pointer"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Conectar com Google
-              </button>
+            <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-8 sm:p-10 text-center space-y-4">
+              <Store className="w-10 h-10 text-[#4285F4] mx-auto" />
+              <div className="space-y-1.5">
+                <h2 className="text-base font-semibold text-[var(--crm-text)]">
+                  Conecte seu Google Meu Negócio em 1 clique
+                </h2>
+                <p className="text-xs text-[var(--crm-text-muted)] max-w-lg mx-auto leading-relaxed">
+                  Importe sua ficha comercial e avaliações reais do Google para responder clientes
+                  automaticamente com IA. Ainda não tem ficha cadastrada? Nosso assistente guia
+                  você na criação em minutos.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleConnectGoogle}
+                  disabled={connecting}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-5 py-2.5 text-xs font-semibold cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Já tenho ficha — Conectar com Google
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWizStep(1)
+                    setSetupWizardOpen(true)
+                  }}
+                  className="inline-flex items-center gap-2 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] hover:bg-[var(--crm-surface-3)] text-[var(--crm-text)] px-5 py-2.5 text-xs font-semibold cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
+                  Não tenho ainda — Criar e configurar passo a passo
+                </button>
+              </div>
             </div>
           ) : filteredReviews.length === 0 ? (
             <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-8 text-center text-xs text-[var(--crm-text-muted)]">
@@ -822,6 +908,190 @@ export function GoogleMeuNegocioPage() {
             Salvar configurações
           </button>
         </form>
+      )}
+
+      {/* Guided Creation Wizard for companies that don't have Google Business Profile yet */}
+      {setupWizardOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
+          <div className="w-full max-w-xl rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  Assistente de Configuração · Passo {wizStep} de 3
+                </span>
+                <h2 className="text-lg font-semibold text-[var(--crm-text)] mt-0.5">
+                  Criar e configurar seu Google Meu Negócio
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSetupWizardOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {wizStep === 1 && (
+              <div className="space-y-3.5">
+                <p className="text-xs text-[var(--crm-text-muted)] leading-relaxed">
+                  Preencha as informações básicas abaixo para montarmos o texto pronto e otimizado
+                  para busca local do Google antes de criar sua ficha gratuita.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="space-y-1 block">
+                    <span className="text-xs font-medium text-[var(--crm-text)]">Nome da empresa</span>
+                    <input
+                      value={wizName}
+                      onChange={(e) => setWizName(e.target.value)}
+                      placeholder="Ex.: Clínica Sorriso Prime"
+                      className="w-full rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
+                    />
+                  </label>
+                  <label className="space-y-1 block">
+                    <span className="text-xs font-medium text-[var(--crm-text)]">Categoria principal</span>
+                    <input
+                      value={wizCategory}
+                      onChange={(e) => setWizCategory(e.target.value)}
+                      placeholder="Ex.: Clínica odontológica / Imobiliária"
+                      className="w-full rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
+                    />
+                  </label>
+                  <label className="space-y-1 block">
+                    <span className="text-xs font-medium text-[var(--crm-text)]">Cidade / Bairro</span>
+                    <input
+                      value={wizCity}
+                      onChange={(e) => setWizCity(e.target.value)}
+                      placeholder="Ex.: Curitiba - PR"
+                      className="w-full rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
+                    />
+                  </label>
+                  <label className="space-y-1 block">
+                    <span className="text-xs font-medium text-[var(--crm-text)]">Principal diferencial</span>
+                    <input
+                      value={wizDiff}
+                      onChange={(e) => setWizDiff(e.target.value)}
+                      placeholder="Ex.: Atendimento 24h e avaliação gratuita"
+                      className="w-full rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
+                    />
+                  </label>
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleSaveWizardDraftToCrm()
+                      setWizStep(2)
+                    }}
+                    className="rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-4 py-2 text-xs font-semibold cursor-pointer"
+                  >
+                    Gerar descrição e avançar →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {wizStep === 2 && (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--crm-text)]">
+                      Descrição pronta para colar no Google (SEO Local)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(generatedSeoDescription)
+                        toast.success('Descrição copiada!')
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      Copiar
+                    </button>
+                  </div>
+                  <p className="text-xs text-[var(--crm-text-muted)] leading-relaxed">
+                    {generatedSeoDescription}
+                  </p>
+                </div>
+
+                <ol className="space-y-2 text-xs text-[var(--crm-text)] list-decimal list-inside">
+                  <li>
+                    Clique no botão abaixo para abrir o cadastro oficial gratuito do{' '}
+                    <strong>Perfil da Empresa no Google</strong>.
+                  </li>
+                  <li>
+                    Faça login com o mesmo Gmail que você vai conectar ao Flowik CRM.
+                  </li>
+                  <li>
+                    Informe o nome, categoria, endereço/região e cole a descrição otimizada acima.
+                  </li>
+                  <li>Conclua a verificação rápida do Google (SMS, vídeo ou telefone).</li>
+                </ol>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setWizStep(1)}
+                    className="rounded-xl px-3.5 py-2 text-xs text-[var(--crm-text-muted)] cursor-pointer"
+                  >
+                    ← Voltar
+                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href="https://business.google.com/create"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] hover:bg-[var(--crm-surface-3)] px-4 py-2 text-xs font-semibold text-[var(--crm-text)]"
+                    >
+                      Abrir Google Meu Negócio
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setWizStep(3)}
+                      className="rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-4 py-2 text-xs font-semibold cursor-pointer"
+                    >
+                      Já criei minha ficha →
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {wizStep === 3 && (
+              <div className="space-y-4 text-center py-2">
+                <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
+                <div className="space-y-1">
+                  <h3 className="text-base font-semibold text-[var(--crm-text)]">
+                    Agora conecte sua conta Google ao Flowik CRM
+                  </h3>
+                  <p className="text-xs text-[var(--crm-text-muted)] max-w-md mx-auto leading-relaxed">
+                    Ao conectar, o Flowik sincroniza suas avaliações em tempo real e ativa o
+                    piloto automático de respostas com inteligência artificial.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setWizStep(2)}
+                    className="rounded-xl px-4 py-2 text-xs text-[var(--crm-text-muted)] cursor-pointer"
+                  >
+                    ← Voltar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConnectGoogle}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-5 py-2.5 text-xs font-semibold cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Conectar Google Meu Negócio agora
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   )

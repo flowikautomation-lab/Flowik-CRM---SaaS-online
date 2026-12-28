@@ -39,8 +39,14 @@ export async function GET(req: NextRequest) {
   }
 
   const returnToParam = req.nextUrl.searchParams.get("return_to");
-  const returnTo: "/crm/integracoes" | "/onboarding" =
-    returnToParam === "/onboarding" ? "/onboarding" : "/crm/integracoes";
+  const returnTo: "/crm/integracoes" | "/onboarding" | "/crm/google-meu-negocio" | "/crm/emails" =
+    returnToParam === "/onboarding"
+      ? "/onboarding"
+      : returnToParam === "/crm/google-meu-negocio"
+        ? "/crm/google-meu-negocio"
+        : returnToParam === "/crm/emails"
+          ? "/crm/emails"
+          : "/crm/integracoes";
 
   if (!isGoogleOAuthConfigured()) {
     return NextResponse.redirect(

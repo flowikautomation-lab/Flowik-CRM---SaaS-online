@@ -13,6 +13,7 @@ import {
   Lightbulb,
   Link2,
   Mail,
+  MapPin,
   MessageSquare,
   Plug,
   Radio,
@@ -76,10 +77,10 @@ export const CRM_TOUR_STEPS: TourStep[] = [
     target: 'ofertas',
     focusTarget: 'ofertas-actions',
     route: '/ofertas',
-    routeLabel: 'Ofertas',
-    title: 'Configure suas Ofertas e Meta Ads',
+    routeLabel: 'Tráfego & Funil',
+    title: 'Configure Tráfego & Funil (Meta Ads)',
     description:
-      'Sincronize campanhas ativas do Meta Ads com um clique, rastreie de onde vem cada venda ou abandono e crie funis de oferta.',
+      'Sincronize campanhas ativas do Meta Ads com um clique, rastreie de onde vem cada venda ou abandono e crie funis em tempo real.',
     tip: 'O pixel exclusivo do Flowik mapeia públicos e tags automaticamente.',
     mascot: '/images/flowy/flowy-tour.png',
     mascotAlt: 'Flowy AI apontando com ponteiro luminoso',
@@ -222,6 +223,21 @@ export const CRM_TOUR_STEPS: TourStep[] = [
     accent: '#06B6D4',
   },
   {
+    id: 'google-meu-negocio',
+    target: 'google-meu-negocio',
+    focusTarget: 'gmb-hub',
+    route: '/google-meu-negocio',
+    routeLabel: 'Google Meu Negócio',
+    title: 'Gerencie seu Google Meu Negócio com IA',
+    description:
+      'Conecte sua ficha do Google Meu Negócio (ou crie uma do zero com nosso passo a passo), acompanhe sua nota média e deixe a IA responder avaliações.',
+    tip: 'Use o botão Diagnóstico IA para receber recomendações de SEO local baseadas nas suas avaliações reais.',
+    mascot: '/images/flowy/flowy-ai-glasses.png',
+    mascotAlt: 'Flowy AI analisando reputação no Google Meu Negócio',
+    icon: MapPin,
+    accent: '#4285F4',
+  },
+  {
     id: 'integracoes',
     target: 'integracoes',
     focusTarget: 'integracoes-hub',
@@ -281,6 +297,7 @@ interface CrmGuidedTourProps {
   open: boolean
   onClose: () => void
   onEnsureSidebarExpanded?: () => void
+  onRevealSidebarTarget?: (targetSlug: string | null) => void
 }
 
 const SPOTLIGHT_PAD = 8
@@ -315,6 +332,7 @@ export function CrmGuidedTour({
   open,
   onClose,
   onEnsureSidebarExpanded,
+  onRevealSidebarTarget,
 }: CrmGuidedTourProps) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -343,16 +361,20 @@ export function CrmGuidedTour({
     onEnsureSidebarExpanded?.()
   }, [open, onEnsureSidebarExpanded])
 
-  // Auto-navigate to the active step's page so the user learns inside each real screen
+  // Auto-navigate to the active step's page and visually open parent submenu in the sidebar
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      onRevealSidebarTarget?.(null)
+      return
+    }
+    onRevealSidebarTarget?.(step.target)
     if (
       location.pathname !== step.route &&
       !location.pathname.startsWith(`${step.route}/`)
     ) {
       navigate(step.route)
     }
-  }, [open, step.route, location.pathname, navigate])
+  }, [open, step.route, step.target, location.pathname, navigate, onRevealSidebarTarget])
 
   const measureTarget = useCallback(() => {
     if (!open || typeof window === 'undefined') {

@@ -114,12 +114,32 @@ describe("Request 80 integration assertions", () => {
     expect(normalizeWhatsAppChatId("(41) 98785-0821")).toBe("5541987850821@c.us");
 
     const flowy = read("src/components/landing/FlowyLandingAssistant.tsx");
-    expect(flowy).toContain("Dúvidas ou Agendar");
+    expect(flowy).not.toContain("Dúvidas ou Agendar");
     expect(flowy).not.toContain("Dúvidas ou Demo");
     expect(flowy).toContain("/api/public/flowy-chat");
     expect(flowy).toContain("fixed right-3 sm:right-5");
     expect(flowy).toContain("sm:w-[min(680px,52vw)]");
+    expect(flowy).toContain("THINKING_PHASES");
+    expect(flowy).toContain("setFullscreen(true)");
     expect(flowy).toContain("Maximize2");
+
+    const flowyApi = read("src/app/api/public/flowy-chat/route.ts");
+    expect(flowyApi).toContain("platform_ai_settings");
+
+    const featuresShowcase = read("src/components/landing/FlowikIntegrationsShowcase.tsx");
+    expect(featuresShowcase).toContain("/crm/flowik-mark.svg");
+    expect(featuresShowcase).toContain("Meta Facebook");
+    expect(featuresShowcase).toContain("Meta Instagram");
+    expect(featuresShowcase).not.toContain("Telegram Bot");
+
+    const emailsPage = read("CRM - FLOWIK Automation/frontend/src/pages/EmailsPage.tsx");
+    expect(emailsPage).toContain("id: 'enviados'");
+    expect(emailsPage).toContain("Sincronizar Gmail");
+
+    const gmbPage = read("CRM - FLOWIK Automation/frontend/src/pages/GoogleMeuNegocioPage.tsx");
+    expect(gmbPage).toContain("window.location.assign");
+    expect(gmbPage).toContain("https://business.google.com/create");
+    expect(gmbPage).toContain("PageSkeleton");
 
     const homeAi = read("src/components/landing/HomeAiAndAboutSection.tsx");
     expect(homeAi).toContain("/images/flowy/flowy-tour.png");
@@ -140,6 +160,9 @@ describe("Request 80 integration assertions", () => {
     const crmAssoc = read("CRM - FLOWIK Automation/frontend/src/pages/AssociadosPage.tsx");
     expect(crmAssoc).not.toContain("Conformidade LGPD");
     expect(crmAssoc).not.toContain("Código do seu link");
+    expect(crmAssoc).toContain("PageSkeleton");
+    expect(crmAssoc).toContain("Financeiro & Saques");
+    expect(crmAssoc).toContain("AreaChart");
     expect(crmAssoc).toContain("shippingAddress");
     expect(crmAssoc).toContain("termsAccepted");
     expect(crmAssoc).toContain("Nível 2");
@@ -154,6 +177,9 @@ describe("Request 80 integration assertions", () => {
 
     const nav = read("CRM - FLOWIK Automation/frontend/src/config/navigation.ts");
     expect(nav).not.toContain("slug: 'fluxos'");
+    expect(nav).not.toContain("Inbox (Chat)");
+    expect(nav).not.toContain("Activities (Transbordo)");
+    expect(nav).toContain("label: 'Tráfego & Funil'");
     expect(nav).toContain("slug: 'google-meu-negocio'");
     expect(nav).toContain("children: INBOX_SUBITEMS");
 
@@ -170,6 +196,8 @@ describe("Request 80 integration assertions", () => {
 
     const tour = read("CRM - FLOWIK Automation/frontend/src/components/onboarding/CrmGuidedTour.tsx");
     expect(tour).toContain("id: 'associados'");
+    expect(tour).toContain("id: 'google-meu-negocio'");
+    expect(tour).toContain("onRevealSidebarTarget");
 
     const onboardingStep = read("src/components/onboarding/steps/StepLaunchStages.tsx");
     expect(onboardingStep).toContain("Programa de Associados Flowik CRM");

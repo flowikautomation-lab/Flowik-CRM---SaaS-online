@@ -10,6 +10,7 @@ import {
 import {
   exchangeGoogleCodeForTokens,
   fetchGoogleUserEmail,
+  syncRecentGmailMessagesForOrg,
   verifyGoogleOAuthState,
 } from "@/lib/integrations/google-oauth";
 import { syncUnsyncedAppointmentsForTenant } from "@/lib/integrations/calendar-sync";
@@ -37,7 +38,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(`${origin}/crm/integracoes?google_oauth=invalid_state`);
   }
 
-  const returnTo = state.returnTo === "/onboarding" ? "/onboarding" : "/crm/integracoes";
+  const returnTo =
+    state.returnTo === "/onboarding" ||
+    state.returnTo === "/crm/google-meu-negocio" ||
+    state.returnTo === "/crm/emails"
+      ? state.returnTo
+      : "/crm/integracoes";
 
   const admin = createSupabaseAdminClient();
   if (!admin) {
@@ -154,6 +160,14 @@ export async function GET(req: NextRequest) {
         },
         { onConflict: "tenant_id" }
       );
+
+      // Immediately import the latest 5 received + 5 sent emails from Gmail
+      await syncRecentGmailMessagesForOrg(
+        admin,
+        state.organizationId,
+        state.tenantId,
+        5
+      ).catch(() => undefined);
     }
 
     if (state.app === "google_calendar" && state.tenantId) {

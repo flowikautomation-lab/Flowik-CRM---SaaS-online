@@ -522,6 +522,41 @@ export function AppLayout() {
     [profile?.is_super_admin, sidebarOrder, hasSocialChannelConnected, location.pathname]
   )
 
+  const handleRevealSidebarSubmenu = useCallback(
+    (targetSlug: string | null) => {
+      if (!targetSlug) {
+        setHoveredSubmenu(null)
+        return
+      }
+      for (const group of navGroups) {
+        for (const item of group.items) {
+          const children = item.children || []
+          if (children.length > 1 && children.some((c) => c.slug === targetSlug)) {
+            const parentEl = document.querySelector<HTMLElement>(`[data-tour="${item.slug}"]`)
+            if (parentEl) {
+              const rect = parentEl.getBoundingClientRect()
+              const estimatedH = children.length * 40 + 44
+              const top = Math.max(
+                12,
+                Math.min(rect.top - 4, window.innerHeight - estimatedH - 12)
+              )
+              setHoveredSubmenu({
+                slug: item.slug,
+                label: item.label,
+                top,
+                left: rect.right + 10,
+                children,
+              })
+              return
+            }
+          }
+        }
+      }
+      setHoveredSubmenu(null)
+    },
+    [navGroups]
+  )
+
   useEffect(() => {
     const onWindowPointerMove = (e: PointerEvent) => {
       if (draggingItemRef.current) {
@@ -1229,9 +1264,9 @@ export function AppLayout() {
             style={{ top: hoveredSubmenu.top, left: hoveredSubmenu.left }}
             onMouseEnter={cancelHoverClose}
             onMouseLeave={scheduleHoverClose}
-            className="hidden lg:block fixed z-50 w-[224px] rounded-xl border border-[var(--crm-border-strong)] bg-[var(--crm-sidebar)] text-[var(--crm-sidebar-text)] shadow-2xl p-1.5 space-y-0.5"
+            className="hidden lg:block fixed z-[75] w-[224px] rounded-xl border border-white/[0.12] bg-[#0D0D12] text-[var(--crm-sidebar-text)] shadow-[0_18px_48px_rgba(0,0,0,0.52)] ring-1 ring-black/40 p-1.5 space-y-0.5"
           >
-            <div className="px-2.5 py-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--crm-sidebar-text-subtle)] border-b border-[var(--crm-sidebar-border)] mb-1">
+            <div className="px-2.5 py-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400 border-b border-white/[0.08] mb-1">
               {hoveredSubmenu.label}
             </div>
             {hoveredSubmenu.children.map((ch) => {
@@ -1244,6 +1279,7 @@ export function AppLayout() {
                 <NavLink
                   key={ch.path}
                   to={ch.path}
+                  data-tour={ch.slug}
                   onClick={() => setHoveredSubmenu(null)}
                   className={({ isActive }) =>
                     `flex items-center justify-between gap-2 h-9 px-2.5 rounded-lg text-[13px] transition-colors ${
@@ -1681,6 +1717,7 @@ export function AppLayout() {
         open={tourOpen}
         onClose={handleCompleteTour}
         onEnsureSidebarExpanded={handleEnsureSidebarExpanded}
+        onRevealSidebarTarget={handleRevealSidebarSubmenu}
       />
       <FreeAdvisoryPromoModal
         open={advisoryPromoOpen}

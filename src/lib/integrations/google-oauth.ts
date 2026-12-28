@@ -12,7 +12,11 @@ export type GoogleOAuthApp =
   | "google_sheets"
   | "google_business"
   | "google_mail";
-export type GoogleOAuthReturnTo = "/crm/integracoes" | "/onboarding";
+export type GoogleOAuthReturnTo =
+  | "/crm/integracoes"
+  | "/onboarding"
+  | "/crm/google-meu-negocio"
+  | "/crm/emails";
 
 export interface GoogleOAuthState {
   organizationId: string;
@@ -1255,7 +1259,262 @@ export async function saveGmailOAuthFromSupabaseLogin(
       },
       { onConflict: "tenant_id" }
     );
+    await syncRecentGmailMessagesForOrg(
+      admin,
+      params.organizationId,
+      params.tenantId,
+      5
+    ).catch(() => undefined);
   }
 
   return true;
+}
+
+function decodeGmailBase64Url(data: string | undefined): string {
+  if (!data) return "";
+  try {
+    const normalized = data.replace(/-/g, "+").replace(/_/g, "/");
+    const pad = (4 - (normalized.length % 4)) % 4;
+    return Buffer.from(normalized + "=".repeat(pad), "base64").toString("utf8");
+  } catch {
+    return "";
+  }
+}
+
+function parseEmailAddressHeader(raw: string): { name: string | null; email: string } {
+  const trimmed = (raw || "").trim();
+  const angleMatch = trimmed.match(/^(.*?)\s*<([^>]+)>$/);
+  if (angleMatch) {
+    const name = angleMatch[1].replace(/^["']|["']$/g, "").trim() || null;
+    const email = angleMatch[2].trim().toLowerCase();
+    return { name, email };
+  }
+  const plainMatch = trimmed.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,24}/);
+  return {
+    name: null,
+    email: (plainMatch?.[0] || trimmed || "desconhecido@email.com").toLowerCase(),
+  };
+}
+
+interface GmailPayloadPart {
+  mimeType?: string;
+  body?: { data?: string };
+  parts?: GmailPayloadPart[];
+}
+
+function extractGmailBodies(payload: GmailPayloadPart | undefined): {
+  bodyText: string;
+  bodyHtml: string | null;
+} {
+  if (!payload) return { bodyText: "", bodyHtml: null };
+  let text = "";
+  let html: string | null = null;
+
+  const walk = (part: GmailPayloadPart) => {
+    const mime = (part.mimeType || "").toLowerCase();
+    if (mime === "text/plain" && part.body?.data && !text) {
+      text = decodeGmailBase64Url(part.body.data);
+    } else if (mime === "text/html" && part.body?.data && !html) {
+      html = decodeGmailBase64Url(part.body.data);
+    }
+    if (Array.isArray(part.parts)) {
+      for (const child of part.parts) walk(child);
+    }
+  };
+  walk(payload);
+
+  if (!text && html) {
+    text = String(html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  }
+  return {
+    bodyText: text.slice(0, 12000),
+    bodyHtml: html ? String(html).slice(0, 30000) : null,
+  };
+}
+
+export async function syncRecentGmailMessagesForOrg(
+  admin: SupabaseClient,
+  organizationId: string,
+  tenantId: string,
+  maxPerBox = 5
+): Promise<{
+  ok: boolean;
+  importedReceived: number;
+  importedSent: number;
+  error?: string;
+}> {
+  const auth = await getValidGoogleTokenForOrg(
+    admin,
+    organizationId,
+    "google_mail",
+    "custom_email"
+  );
+  if (!auth) {
+    return {
+      ok: false,
+      importedReceived: 0,
+      importedSent: 0,
+      error: "Conta Gmail não conectada ou token expirado.",
+    };
+  }
+
+  const ownerEmail = String(
+    auth.publicConfig.connectedEmail || auth.publicConfig.fromEmail || ""
+  )
+    .trim()
+    .toLowerCase();
+
+  let importedReceived = 0;
+  let importedSent = 0;
+
+  const syncBox = async (query: "in:inbox" | "in:sent", direction: "inbound" | "outbound") => {
+    const listUrl = `https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${encodeURIComponent(query)}&maxResults=${Math.min(10, Math.max(1, maxPerBox))}`;
+    const listRes = await safeFetch(listUrl, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${auth.accessToken}` },
+    });
+    if (!listRes.ok) return 0;
+
+    const listJson = (await listRes.json().catch(() => ({}))) as {
+      messages?: Array<{ id?: string; threadId?: string }>;
+    };
+    const items = listJson.messages || [];
+    let imported = 0;
+
+    for (const item of items) {
+      if (!item.id) continue;
+      const extId = `gmail:${item.id}`;
+      const { data: existingMsg } = await admin
+        .from("email_messages")
+        .select("id")
+        .eq("tenant_id", tenantId)
+        .eq("external_message_id", extId)
+        .maybeSingle();
+      if (existingMsg?.id) continue;
+
+      const msgRes = await safeFetch(
+        `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(item.id)}?format=full`,
+        {
+          method: "GET",
+          headers: { Authorization: `Bearer ${auth.accessToken}` },
+        }
+      ).catch(() => null);
+      if (!msgRes || !msgRes.ok) continue;
+
+      const msgJson = (await msgRes.json().catch(() => ({}))) as {
+        id?: string;
+        snippet?: string;
+        internalDate?: string;
+        labelIds?: string[];
+        payload?: GmailPayloadPart & {
+          headers?: Array<{ name?: string; value?: string }>;
+        };
+      };
+
+      const headers = msgJson.payload?.headers || [];
+      const getHeader = (name: string) =>
+        headers.find((h) => (h.name || "").toLowerCase() === name.toLowerCase())?.value || "";
+
+      const fromParsed = parseEmailAddressHeader(getHeader("From"));
+      const toParsed = parseEmailAddressHeader(getHeader("To"));
+      const rawSubject = getHeader("Subject").trim() || "(Sem assunto)";
+      const cleanSubject = rawSubject.replace(/^(re|fwd|enc):\s*/i, "").trim() || rawSubject;
+      const createdIso = msgJson.internalDate
+        ? new Date(Number(msgJson.internalDate)).toISOString()
+        : new Date().toISOString();
+      const isUnread =
+        direction === "inbound" && Array.isArray(msgJson.labelIds)
+          ? msgJson.labelIds.includes("UNREAD")
+          : false;
+
+      const participant = direction === "inbound" ? fromParsed : toParsed;
+      const snippet = (msgJson.snippet || "").trim().slice(0, 260);
+      const { bodyText, bodyHtml } = extractGmailBodies(msgJson.payload);
+
+      // Find or create thread
+      let threadId: string | null = null;
+      const { data: existingThread } = await admin
+        .from("email_threads")
+        .select("id, message_count")
+        .eq("tenant_id", tenantId)
+        .eq("participant_email", participant.email)
+        .ilike("subject", `%${cleanSubject.slice(0, 60)}%`)
+        .order("last_message_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (existingThread?.id) {
+        threadId = existingThread.id;
+        await admin
+          .from("email_threads")
+          .update({
+            snippet: snippet || bodyText.slice(0, 180),
+            message_count: Number(existingThread.message_count || 0) + 1,
+            last_message_at: createdIso,
+            ...(isUnread ? { is_unread: true } : {}),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", existingThread.id);
+      } else {
+        const { data: contactMatch } = await admin
+          .from("contacts")
+          .select("id")
+          .eq("tenant_id", tenantId)
+          .ilike("email", participant.email)
+          .limit(1)
+          .maybeSingle();
+
+        const { data: createdThread } = await admin
+          .from("email_threads")
+          .insert({
+            tenant_id: tenantId,
+            contact_id: contactMatch?.id || null,
+            subject: rawSubject.slice(0, 200),
+            participant_email: participant.email,
+            participant_name: participant.name,
+            status: direction === "outbound" ? "replied" : "pending",
+            is_unread: isUnread,
+            snippet: snippet || bodyText.slice(0, 180),
+            message_count: 1,
+            last_message_at: createdIso,
+          })
+          .select("id")
+          .single();
+        threadId = createdThread?.id || null;
+      }
+
+      if (!threadId) continue;
+
+      const { error: msgErr } = await admin.from("email_messages").insert({
+        tenant_id: tenantId,
+        thread_id: threadId,
+        direction,
+        sender_type: direction === "inbound" ? "lead" : "human",
+        from_email: fromParsed.email || ownerEmail || "gmail@flowik.online",
+        to_email: toParsed.email || ownerEmail || "gmail@flowik.online",
+        subject: rawSubject.slice(0, 240),
+        body_text: bodyText || snippet,
+        body_html: bodyHtml,
+        external_message_id: extId,
+        delivery_status: "delivered",
+        created_at: createdIso,
+      });
+      if (!msgErr) imported += 1;
+    }
+
+    return imported;
+  };
+
+  try {
+    importedReceived = await syncBox("in:inbox", "inbound");
+    importedSent = await syncBox("in:sent", "outbound");
+    return { ok: true, importedReceived, importedSent };
+  } catch (err) {
+    return {
+      ok: false,
+      importedReceived,
+      importedSent,
+      error: err instanceof Error ? err.message : "Falha ao sincronizar Gmail.",
+    };
+  }
 }

@@ -6,6 +6,7 @@ import { sendTenantEmail } from "@/lib/email/provider";
 import { generateEmailAiReply } from "@/lib/email/ai-email-agent";
 import { escapeEmailHtml } from "@/lib/email/light-template";
 import { verifyCsrfOrigin } from "@/lib/security/session";
+import { syncRecentGmailMessagesForOrg } from "@/lib/integrations/google-oauth";
 
 async function authenticateTenant(tenantId: string) {
   const supabase = await createSupabaseServerClient();
@@ -40,6 +41,8 @@ export async function GET(req: NextRequest) {
   const tenantId = (req.nextUrl.searchParams.get("tenant_id") || "").trim();
   const threadId = (req.nextUrl.searchParams.get("thread_id") || "").trim();
   const filter = (req.nextUrl.searchParams.get("filter") || "all").trim();
+  const box = (req.nextUrl.searchParams.get("box") || "inbox").trim();
+  const forceSync = req.nextUrl.searchParams.get("sync") === "1";
 
   if (!tenantId) {
     return NextResponse.json({ error: "tenant_id é obrigatório." }, { status: 400 });
@@ -60,6 +63,54 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ messages: messages || [] });
   }
 
+  // Auto-sync last 5 received + 5 sent from Gmail if Gmail is connected and requested or empty
+  let syncedResult: { importedReceived: number; importedSent: number } | null = null;
+  const { data: domainRow } = await auth.admin
+    .from("email_domains")
+    .select("organization_id, provider")
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+
+  if (domainRow?.provider === "gmail_oauth" && domainRow.organization_id) {
+    let shouldSync = forceSync;
+    if (!shouldSync) {
+      const { count } = await auth.admin
+        .from("email_messages")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", tenantId);
+      if ((count ?? 0) === 0) shouldSync = true;
+    }
+    if (shouldSync) {
+      const s = await syncRecentGmailMessagesForOrg(
+        auth.admin,
+        domainRow.organization_id,
+        tenantId,
+        5
+      ).catch(() => null);
+      if (s?.ok) {
+        syncedResult = {
+          importedReceived: s.importedReceived,
+          importedSent: s.importedSent,
+        };
+      }
+    }
+  }
+
+  if (box === "sent") {
+    const { data: sentMessages, error } = await auth.admin
+      .from("email_messages")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .eq("direction", "outbound")
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({
+      sentMessages: sentMessages || [],
+      ...(syncedResult ? { synced: syncedResult } : {}),
+    });
+  }
+
   let q = auth.admin
     .from("email_threads")
     .select("*")
@@ -71,10 +122,23 @@ export async function GET(req: NextRequest) {
   if (filter === "ai_replied") q = q.eq("status", "ai_replied");
   if (filter === "pending") q = q.eq("status", "pending");
 
-  const { data: threads, error } = await q;
+  const [{ data: threads, error }, { data: sentMessages }] = await Promise.all([
+    q,
+    auth.admin
+      .from("email_messages")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .eq("direction", "outbound")
+      .order("created_at", { ascending: false })
+      .limit(100),
+  ]);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  return NextResponse.json({ threads: threads || [] });
+  return NextResponse.json({
+    threads: threads || [],
+    sentMessages: sentMessages || [],
+    ...(syncedResult ? { synced: syncedResult } : {}),
+  });
 }
 
 const postActionSchema = z.object({

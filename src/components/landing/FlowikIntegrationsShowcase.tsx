@@ -142,32 +142,49 @@ const CARDS: IntegrationCardPreview[] = [
     ),
   },
   {
-    id: "webhooks",
-    name: "Webhooks & API",
-    desc: "Receba eventos de checkout, formulários e dispare automações externas instantâneas.",
-    connected: false,
+    id: "facebook",
+    name: "Meta Facebook",
+    desc: "Atenda Messenger, responda comentários e conecte campanhas do Meta Ads em 1 clique.",
+    account: "Meta Business Partner",
+    connected: true,
     logo: (
       <svg viewBox="0 0 36 36" className="w-7 h-7" aria-hidden="true">
-        <rect x="4" y="4" width="28" height="28" rx="7" fill="#1E293B" />
-        <circle cx="18" cy="12" r="3.2" stroke="#38BDF8" strokeWidth="2" fill="none" />
-        <circle cx="12" cy="23" r="3.2" stroke="#A78BFA" strokeWidth="2" fill="none" />
-        <circle cx="24" cy="23" r="3.2" stroke="#34D399" strokeWidth="2" fill="none" />
-        <path d="M16.5 14.8 13.5 20.2M19.5 14.8l3 5.4M15.2 23h5.6" stroke="#94A3B8" strokeWidth="1.6" />
+        <rect x="3" y="3" width="30" height="30" rx="8" fill="#1877F2" />
+        <path
+          d="M20.2 28v-8.8h3l.5-3.5h-3.5v-2.2c0-1 .3-1.7 1.8-1.7h1.9V8.7c-.3 0-1.5-.1-2.8-.1-2.8 0-4.7 1.7-4.7 4.8v2.3h-3.1v3.5h3.1V28h3.8Z"
+          fill="#FFFFFF"
+        />
       </svg>
     ),
   },
   {
-    id: "telegram",
-    name: "Telegram Bot",
-    desc: "Receba notificações operacionais e alertas de leads quentes direto no Telegram.",
-    connected: false,
+    id: "instagram",
+    name: "Meta Instagram",
+    desc: "Automatize Direct, comentários em Reels, Lives e boas-vindas a novos seguidores.",
+    account: "@suaempresa",
+    connected: true,
     logo: (
       <svg viewBox="0 0 36 36" className="w-7 h-7" aria-hidden="true">
-        <rect x="3" y="3" width="30" height="30" rx="8" fill="#229ED9" />
-        <path
-          d="M25.6 11.4 9.8 17.5c-1.1.4-1.1 1.1-.2 1.3l4 1.3 9.4-5.9c.4-.3.8-.1.5.2l-7.6 6.9-.3 4.2c.4 0 .6-.2.8-.4l2-2 4.1 3c.8.4 1.3.2 1.5-.7l2.7-12.7c.3-1.1-.4-1.6-1.1-1.3Z"
-          fill="#FFFFFF"
+        <defs>
+          <linearGradient id="igShowcaseGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#FD5949" />
+            <stop offset="50%" stopColor="#D6249F" />
+            <stop offset="100%" stopColor="#285AEB" />
+          </linearGradient>
+        </defs>
+        <rect x="3" y="3" width="30" height="30" rx="8" fill="url(#igShowcaseGrad)" />
+        <rect
+          x="9.5"
+          y="9.5"
+          width="17"
+          height="17"
+          rx="5"
+          stroke="#FFFFFF"
+          strokeWidth="2.2"
+          fill="none"
         />
+        <circle cx="18" cy="18" r="4" stroke="#FFFFFF" strokeWidth="2.2" fill="none" />
+        <circle cx="23.2" cy="12.8" r="1.3" fill="#FFFFFF" />
       </svg>
     ),
   },
@@ -204,8 +221,12 @@ export function FlowikIntegrationsShowcase() {
           {/* Collapsed Icon Sidebar */}
           <aside className="hidden sm:flex w-14 shrink-0 flex-col items-center justify-between py-3.5 border-r border-white/[0.07] bg-[#090A10]">
             <div className="flex flex-col items-center gap-1.5">
-              <div className="w-8 h-8 rounded-lg bg-white/[0.07] border border-white/[0.1] flex items-center justify-center mb-2">
-                <span className="text-xs font-bold text-white">F</span>
+              <div className="w-8 h-8 rounded-lg bg-white/[0.06] border border-white/[0.1] flex items-center justify-center mb-2">
+                <img
+                  src="/crm/flowik-mark.svg"
+                  alt="Flowik"
+                  className="h-4 w-auto object-contain"
+                />
               </div>
               {SIDEBAR_ICONS.map((entry, idx) => {
                 const Icon = entry.icon;

@@ -54,7 +54,7 @@ export interface NavigationGroup {
 const INBOX_SUBITEMS: NavigationItem[] = [
   {
     slug: 'inbox',
-    label: 'Inbox (Chat)',
+    label: 'Inbox',
     crmPath: '/inbox',
     nextPath: '/crm/inbox',
     icon: 'MessageSquare',
@@ -70,7 +70,7 @@ const INBOX_SUBITEMS: NavigationItem[] = [
   },
   {
     slug: 'activities',
-    label: 'Activities (Transbordo)',
+    label: 'Activities',
     crmPath: '/activities',
     nextPath: '/crm/activities',
     icon: 'Activity',
@@ -101,14 +101,6 @@ const LEADS_SUBITEMS: NavigationItem[] = [
     crmPath: '/funil',
     nextPath: '/crm/funil',
     icon: 'SlidersHorizontal',
-    group: 'PRINCIPAL',
-  },
-  {
-    slug: 'ofertas',
-    label: 'Ofertas',
-    crmPath: '/ofertas',
-    nextPath: '/crm/ofertas',
-    icon: 'Target',
     group: 'PRINCIPAL',
   },
 ]
@@ -215,6 +207,14 @@ export const NAVIGATION_TREE: NavigationItem[] = [
     icon: 'Repeat',
     group: 'IA & AUTOMAÇÃO',
     children: AUTOMATION_SUBITEMS,
+  },
+  {
+    slug: 'ofertas',
+    label: 'Tráfego & Funil',
+    crmPath: '/ofertas',
+    nextPath: '/crm/ofertas',
+    icon: 'Target',
+    group: 'IA & AUTOMAÇÃO',
   },
   {
     slug: 'google-meu-negocio',
