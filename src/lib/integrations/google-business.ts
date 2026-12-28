@@ -240,19 +240,38 @@ export async function syncGoogleBusinessProfileAndReviews(params: {
   }
 
   if (!accountsRes.ok) {
+    const errBody = await accountsRes.text().catch(() => "");
+    if (accountsRes.status === 429 || /quota/i.test(errBody)) {
+      return {
+        ok: false,
+        reviewsSynced: 0,
+        autoReplied: 0,
+        error:
+          "Cota da API Business Profile zerada (HTTP 429). É necessário solicitar liberação de acesso da API no formulário oficial do Google Business Profile API Access.",
+      };
+    }
+    if (accountsRes.status === 403) {
+      return {
+        ok: false,
+        reviewsSynced: 0,
+        autoReplied: 0,
+        error:
+          "Acesso negado (HTTP 403). Ative 'My Business Account Management API', 'My Business Business Information API' e 'Google My Business API' no Google Cloud Console.",
+      };
+    }
     return {
       ok: false,
       reviewsSynced: 0,
       autoReplied: 0,
-      error: `Google Business Account API HTTP ${accountsRes.status}. Verifique se a API Business Profile está habilitada no Google Cloud.`,
+      error: `Google Business Account API HTTP ${accountsRes.status}. Verifique as APIs e a aprovação do projeto no Google Cloud.`,
     };
   }
 
   const accountsData = (await accountsRes.json()) as {
     accounts?: Array<{ name?: string; accountName?: string }>;
   };
-  const firstAccount = accountsData.accounts?.[0];
-  if (!firstAccount?.name) {
+  const allAccounts = (accountsData.accounts || []).filter((a) => Boolean(a?.name));
+  if (allAccounts.length === 0) {
     return {
       ok: false,
       reviewsSynced: 0,
@@ -261,11 +280,34 @@ export async function syncGoogleBusinessProfileAndReviews(params: {
     };
   }
 
-  const accountName = firstAccount.name;
-  const locationsRes = await fetch(
-    `https://mybusinessbusinessinformation.googleapis.com/v1/${accountName}/locations?readMask=name,title,phoneNumbers,websiteUri,storefrontAddress,profile,categories,regularHours,metadata,serviceItems`,
-    { headers, signal: AbortSignal.timeout(12000) }
-  );
+  // Search all returned accounts (personal + organization groups) to find the first with a location
+  let firstAccount = allAccounts[0];
+  let accountName = firstAccount.name!;
+  let locationsRes: Response | null = null;
+  let pickedLocData: { locations?: Array<Record<string, unknown>> } | null = null;
+
+  for (const acc of allAccounts.slice(0, 6)) {
+    const res = await fetch(
+      `https://mybusinessbusinessinformation.googleapis.com/v1/${acc.name}/locations?readMask=name,title,phoneNumbers,websiteUri,storefrontAddress,profile,categories,regularHours,metadata,serviceItems`,
+      { headers, signal: AbortSignal.timeout(12000) }
+    );
+    if (res.ok) {
+      const data = (await res.json()) as { locations?: Array<Record<string, unknown>> };
+      if (Array.isArray(data.locations) && data.locations.length > 0) {
+        firstAccount = acc;
+        accountName = acc.name!;
+        locationsRes = res;
+        pickedLocData = data;
+        break;
+      }
+      if (!locationsRes) {
+        locationsRes = res;
+        pickedLocData = data;
+      }
+    } else if (!locationsRes) {
+      locationsRes = res;
+    }
+  }
 
   let locationName: string | null = null;
   let businessTitle: string | null = firstAccount.accountName || null;
@@ -297,8 +339,8 @@ export async function syncGoogleBusinessProfileAndReviews(params: {
     SUNDAY: "Domingo",
   };
 
-  if (locationsRes.ok) {
-    const locData = (await locationsRes.json()) as {
+  if (locationsRes && locationsRes.ok) {
+    const locData = (pickedLocData || (await locationsRes.json())) as {
       locations?: Array<{
         name?: string;
         title?: string;

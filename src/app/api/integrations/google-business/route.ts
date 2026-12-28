@@ -484,8 +484,19 @@ Retorne APENAS JSON válido (sem travessões):
   });
 
   if (!result.ok) {
+    await admin
+      .from("channel_integrations")
+      .update({ last_error: result.error || "Falha ao sincronizar Google Meu Negócio." })
+      .eq("organization_id", auth.ctx.organizationId)
+      .eq("channel", "google_business");
     return NextResponse.json({ ok: false, error: result.error }, { status: 400 });
   }
+
+  await admin
+    .from("channel_integrations")
+    .update({ last_error: null, last_synced_at: new Date().toISOString() })
+    .eq("organization_id", auth.ctx.organizationId)
+    .eq("channel", "google_business");
 
   return NextResponse.json(result);
 }

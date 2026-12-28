@@ -96,7 +96,7 @@ export function AdminAffiliatesPanel() {
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<AdminAffiliatesResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [subTab, setSubTab] = useState<'payouts' | 'plaques'>('payouts')
+  const [subTab, setSubTab] = useState<'payouts' | 'plaques' | 'affiliates'>('payouts')
   const [savingId, setSavingId] = useState<string | null>(null)
 
   // Per-payout draft state
@@ -377,6 +377,17 @@ export function AdminAffiliatesPanel() {
             }`}
           >
             Rastreio de Placas ({plaques.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('affiliates')}
+            className={`rounded-xl px-4 py-2 text-xs font-semibold cursor-pointer border transition-colors ${
+              subTab === 'affiliates'
+                ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                : 'bg-[var(--crm-surface)] text-[var(--crm-text-muted)] border-[var(--crm-border)]'
+            }`}
+          >
+            Associados & Endereços ({affiliates.length})
           </button>
         </div>
         <button
@@ -687,6 +698,67 @@ export function AdminAffiliatesPanel() {
                   </div>
                 )
               })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {subTab === 'affiliates' && (
+        <div className="space-y-3">
+          {affiliates.length === 0 ? (
+            <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-10 text-center text-xs text-[var(--crm-text-muted)]">
+              Nenhum associado cadastrado ainda.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {affiliates.map((a) => (
+                <div
+                  key={a.id}
+                  className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-4 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[var(--crm-text)] truncate">
+                        {a.full_name || a.referral_code}
+                      </p>
+                      <p className="text-[11px] font-mono text-[var(--crm-text-muted)]">
+                        Código: {a.referral_code} · WhatsApp: {a.whatsapp || 'Não informado'}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300 tabular-nums">
+                      {a.total_sales} vendas
+                    </span>
+                  </div>
+
+                  <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-3 text-xs space-y-1">
+                    <p className="font-semibold text-[var(--crm-text)]">
+                      Endereço para envio da placa:
+                    </p>
+                    <p className="text-[var(--crm-text-muted)] break-words">
+                      {a.shipping_address || 'Ainda não preenchido pelo associado.'}
+                    </p>
+                    {a.shipping_address && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(a.shipping_address || '')
+                          toast.success('Endereço copiado!')
+                        }}
+                        className="text-[11px] font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                      >
+                        Copiar endereço
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="text-[11.5px] text-[var(--crm-text-muted)] tabular-nums">
+                    Comissão total gerada:{' '}
+                    <strong className="text-[var(--crm-text)]">
+                      {formatMoney(a.total_commission_cents)}
+                    </strong>
+                  </p>
+                </div>
+              ))}
             </div>
           )}
         </div>

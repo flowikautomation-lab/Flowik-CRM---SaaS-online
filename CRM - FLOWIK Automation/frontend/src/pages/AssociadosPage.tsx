@@ -220,6 +220,25 @@ export function AssociadosPage() {
   const [whatsapp, setWhatsapp] = useState('')
   const [editingPrefilledWa, setEditingPrefilledWa] = useState(false)
   const [shippingAddress, setShippingAddress] = useState('')
+  const [addrCep, setAddrCep] = useState('')
+  const [addrStreet, setAddrStreet] = useState('')
+  const [addrNumber, setAddrNumber] = useState('')
+  const [addrComplement, setAddrComplement] = useState('')
+  const [addrDistrict, setAddrDistrict] = useState('')
+  const [addrCity, setAddrCity] = useState('')
+  const [addrState, setAddrState] = useState('')
+
+  const composeAddress = () => {
+    const line1 = [addrStreet.trim(), addrNumber.trim()].filter(Boolean).join(', ')
+    const parts = [
+      line1,
+      addrComplement.trim(),
+      addrDistrict.trim(),
+      [addrCity.trim(), addrState.trim().toUpperCase()].filter(Boolean).join(' - '),
+      addrCep.trim() ? `CEP ${addrCep.trim()}` : '',
+    ].filter(Boolean)
+    return parts.length > 0 ? parts.join(' | ') : shippingAddress.trim()
+  }
   const [pixKey, setPixKey] = useState('')
   const [pixKeyType, setPixKeyType] = useState<'cpf' | 'cnpj' | 'email' | 'phone' | 'random'>(
     'email'
@@ -337,6 +356,7 @@ export function AssociadosPage() {
     if (!orgId) return
     setSubmitting(true)
     try {
+      const composedAddress = composeAddress()
       const res = await fetch('/api/affiliates', {
         method: 'POST',
         credentials: 'include',
@@ -348,7 +368,7 @@ export function AssociadosPage() {
           action: 'update_pix',
           pixKey: pixKey.trim(),
           pixKeyType,
-          shippingAddress: shippingAddress.trim(),
+          shippingAddress: composedAddress,
         }),
       })
       const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
@@ -356,7 +376,8 @@ export function AssociadosPage() {
         toast.error(json.error || 'Erro ao salvar dados.')
         return
       }
-      toast.success('Dados de recebimento e envio salvos!')
+      if (composedAddress) setShippingAddress(composedAddress)
+      toast.success('Dados de recebimento PIX e endereço da placa salvos!')
       await loadData()
     } finally {
       setSubmitting(false)
@@ -1238,12 +1259,66 @@ export function AssociadosPage() {
                   className="sm:col-span-2 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
                 />
               </div>
-              <input
-                value={shippingAddress}
-                onChange={(e) => setShippingAddress(e.target.value)}
-                placeholder="Endereço completo para envio das placas"
-                className="w-full rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
-              />
+              <div className="pt-2 border-t border-[var(--crm-border)] space-y-2.5">
+                <p className="text-[11.5px] font-semibold text-[var(--crm-text)]">
+                  Endereço completo para envio da placa física
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    value={addrCep}
+                    onChange={(e) => setAddrCep(e.target.value)}
+                    placeholder="CEP (ex.: 80000-000)"
+                    className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
+                  />
+                  <input
+                    value={addrStreet}
+                    onChange={(e) => setAddrStreet(e.target.value)}
+                    placeholder="Rua / Avenida"
+                    className="sm:col-span-2 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    value={addrNumber}
+                    onChange={(e) => setAddrNumber(e.target.value)}
+                    placeholder="Número"
+                    className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
+                  />
+                  <input
+                    value={addrComplement}
+                    onChange={(e) => setAddrComplement(e.target.value)}
+                    placeholder="Complemento / Sala"
+                    className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
+                  />
+                  <input
+                    value={addrDistrict}
+                    onChange={(e) => setAddrDistrict(e.target.value)}
+                    placeholder="Bairro"
+                    className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    value={addrCity}
+                    onChange={(e) => setAddrCity(e.target.value)}
+                    placeholder="Cidade"
+                    className="sm:col-span-2 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)]"
+                  />
+                  <input
+                    value={addrState}
+                    onChange={(e) => setAddrState(e.target.value.slice(0, 2).toUpperCase())}
+                    placeholder="UF (ex.: PR)"
+                    maxLength={2}
+                    className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] px-3 py-2 text-xs text-[var(--crm-text)] uppercase"
+                  />
+                </div>
+                {shippingAddress && (
+                  <p className="text-[11px] text-[var(--crm-text-muted)]">
+                    Endereço salvo atual:{' '}
+                    <strong className="text-[var(--crm-text)]">{shippingAddress}</strong>
+                  </p>
+                )}
+              </div>
               <button
                 type="submit"
                 disabled={submitting}

@@ -208,23 +208,18 @@ export async function POST(req: NextRequest) {
       admin.from("ai_chat_messages").delete().eq("user_id", user.id),
       admin.from("ai_chat_threads").delete().eq("user_id", user.id),
       admin.from("team_members").delete().eq("user_id", user.id),
-      // Scrub CPF/CNPJ, PIX, phone, address, legal name from affiliate_profiles
+      // Scrub CPF/CNPJ, PIX, WhatsApp, address, legal name from affiliate_profiles
       admin
         .from("affiliate_profiles")
         .update({
-          nome_completo: "Usuário removido (LGPD)",
-          documento: null,
-          telefone: null,
-          pix_tipo: null,
-          pix_chave: null,
-          endereco_cep: null,
-          endereco_logradouro: null,
-          endereco_numero: null,
-          endereco_complemento: null,
-          endereco_bairro: null,
-          endereco_cidade: null,
-          endereco_estado: null,
-          status: "encerrado",
+          full_name: "Usuário removido (LGPD)",
+          document_number: null,
+          whatsapp: null,
+          instagram_or_channel: null,
+          pix_key_type: null,
+          pix_key: null,
+          shipping_address: null,
+          status: "suspended",
         })
         .eq("user_id", user.id),
       // Remove memberships so user loses panel access immediately

@@ -29,8 +29,10 @@ import {
   PanelRightOpen,
   Paperclip,
   Phone,
+  RefreshCw,
   Search,
   Send,
+  Sparkles,
   Square,
   Tag,
   UserCheck,
@@ -140,14 +142,69 @@ function getInitials(name: string | null, fallback: string | null): string {
   return src.slice(0, 2).toUpperCase()
 }
 
+function ChannelAvatarBadge({ canal }: { canal?: string | null }) {
+  const c = (canal || 'whatsapp').toLowerCase()
+  if (c.includes('insta')) {
+    return (
+      <span
+        title="Instagram"
+        className="w-4 h-4 rounded-full flex items-center justify-center border border-white dark:border-zinc-900 shadow-sm shrink-0"
+        style={{ background: 'linear-gradient(135deg, #F58529 0%, #DD2A7B 55%, #8134AF 100%)' }}
+      >
+        <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" strokeWidth="2.4">
+          <rect x="3" y="3" width="18" height="18" rx="5" />
+          <circle cx="12" cy="12" r="4" />
+        </svg>
+      </span>
+    )
+  }
+  if (c.includes('face') || c.includes('messenger')) {
+    return (
+      <span
+        title="Facebook"
+        className="w-4 h-4 rounded-full bg-[#1877F2] flex items-center justify-center border border-white dark:border-zinc-900 shadow-sm shrink-0"
+      >
+        <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 text-white" fill="currentColor">
+          <path d="M14 9h3V5h-3c-2.8 0-5 2.2-5 5v2H6v4h3v5h4v-5h3l1-4h-4v-2c0-.6.4-1 1-1z" />
+        </svg>
+      </span>
+    )
+  }
+  if (c.includes('mail')) {
+    return (
+      <span
+        title="E-mail"
+        className="w-4 h-4 rounded-full bg-slate-700 flex items-center justify-center border border-white dark:border-zinc-900 shadow-sm shrink-0"
+      >
+        <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" strokeWidth="2.4">
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="M3 7l9 6 9-6" />
+        </svg>
+      </span>
+    )
+  }
+  return (
+    <span
+      title="WhatsApp"
+      className="w-4 h-4 rounded-full bg-[#25D366] flex items-center justify-center border border-white dark:border-zinc-900 shadow-sm shrink-0"
+    >
+      <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 text-white" fill="currentColor">
+        <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.1c-.2.6-1.2 1.1-1.7 1.2-.5.1-1 .1-1.6-.1-2.5-.8-4.4-2.7-5.5-4.7-.5-.9-.6-1.8 0-2.5.4-.4.9-.7 1.3-.7.3 0 .5 0 .7.4l.9 2c.1.2.1.5-.1.7l-.4.5c-.1.2-.2.3 0 .6.6 1 1.4 1.8 2.5 2.3.3.1.4.1.6-.1l.6-.7c.2-.2.4-.2.7-.1l1.8.8c.3.1.5.2.5.5 0 .3-.1.9-.3 1.1z" />
+      </svg>
+    </span>
+  )
+}
+
 function ContactAvatar({
   contact,
   size = 'md',
   surface = 'surface-3',
+  showChannelBadge = false,
 }: {
-  contact: Pick<Contact, 'id' | 'nome' | 'telefone'>
+  contact: Pick<Contact, 'id' | 'nome' | 'telefone'> & { canal?: string | null }
   size?: 'md' | 'lg'
   surface?: 'surface-2' | 'surface-3'
+  showChannelBadge?: boolean
 }) {
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -157,23 +214,30 @@ function ContactAvatar({
   const dim = size === 'lg' ? 'w-12 h-12 text-[14px]' : 'w-9 h-9 text-[12px]'
   const bg = surface === 'surface-2' ? 'bg-[var(--crm-surface-2)]' : 'bg-[var(--crm-surface-3)]'
 
-  if (!failed) {
-    return (
-      <img
-        src={`/api/inbox/avatar/${contact.id}`}
-        alt={contact.nome || contact.telefone || 'Foto do contato'}
-        loading="lazy"
-        onError={() => setFailed(true)}
-        className={`${dim} rounded-full object-cover border border-[var(--crm-border)] shrink-0 ${bg}`}
-      />
-    )
-  }
-
-  return (
+  const avatarEl = !failed ? (
+    <img
+      src={`/api/inbox/avatar/${contact.id}`}
+      alt={contact.nome || contact.telefone || 'Foto do contato'}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className={`${dim} rounded-full object-cover border border-[var(--crm-border)] shrink-0 ${bg}`}
+    />
+  ) : (
     <div
       className={`${dim} rounded-full ${bg} border border-[var(--crm-border)] flex items-center justify-center font-semibold text-[var(--crm-text)] shrink-0`}
     >
       {getInitials(contact.nome, contact.telefone)}
+    </div>
+  )
+
+  if (!showChannelBadge) return avatarEl
+
+  return (
+    <div className="relative shrink-0">
+      {avatarEl}
+      <div className="absolute -bottom-1 -right-1">
+        <ChannelAvatarBadge canal={contact.canal} />
+      </div>
     </div>
   )
 }
@@ -244,6 +308,7 @@ export function InboxPage() {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [sendingMedia, setSendingMedia] = useState(false)
+  const [generatingSummary, setGeneratingSummary] = useState(false)
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
   const [brokenMediaIds, setBrokenMediaIds] = useState<Record<string, boolean>>({})
   const [isRecording, setIsRecording] = useState(false)
@@ -902,7 +967,7 @@ export function InboxPage() {
                       : 'hover:bg-[var(--crm-surface-2)]/55'
                   }`}
                 >
-                  <ContactAvatar contact={contact} surface="surface-3" />
+                  <ContactAvatar contact={contact} surface="surface-3" showChannelBadge />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[14px] font-semibold text-[var(--crm-text)] truncate">
@@ -924,21 +989,11 @@ export function InboxPage() {
                         </span>
                       )}
                     </div>
-                    <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                      {(() => {
-                        const ch = getChannelMeta(contact.canal)
-                        return (
-                          <span
-                            className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${ch.className}`}
-                          >
-                            {ch.label}
-                          </span>
-                        )
-                      })()}
-                      {contact.ia_pausada && (
+                    {contact.ia_pausada && (
+                      <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
                         <StatusBadge tone="warning">IA pausada</StatusBadge>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </button>
               )
@@ -953,22 +1008,12 @@ export function InboxPage() {
           <>
             <header className="shrink-0 h-16 px-5 border-b border-[var(--crm-border)] bg-[var(--crm-surface)] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <ContactAvatar contact={selectedContact} surface="surface-2" />
+                <ContactAvatar contact={selectedContact} surface="surface-2" showChannelBadge />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-[14px] font-semibold text-[var(--crm-text)] truncate">
                       {selectedContact.nome || selectedContact.telefone}
                     </h2>
-                    {(() => {
-                      const ch = getChannelMeta(selectedContact.canal)
-                      return (
-                        <span
-                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10.5px] font-semibold ${ch.className}`}
-                        >
-                          {ch.label}
-                        </span>
-                      )
-                    })()}
                     <StatusBadge tone={selectedContact.ia_pausada ? 'warning' : 'success'}>
                       {selectedContact.ia_pausada ? 'Humano' : 'IA ativa'}
                     </StatusBadge>
@@ -1496,6 +1541,67 @@ export function InboxPage() {
               placeholder="Adicionar tag e pressionar Enter"
               className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
             />
+          </div>
+
+          <div className="p-5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[13px] font-semibold text-[var(--crm-text)] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#2563EB]" />
+                <span>Resumo da IA</span>
+              </h3>
+              <button
+                type="button"
+                disabled={generatingSummary}
+                onClick={async () => {
+                  if (!currentTenant || !selectedContact) return
+                  setGeneratingSummary(true)
+                  try {
+                    const res = await fetch('/api/inbox/lead-summary', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      credentials: 'same-origin',
+                      body: JSON.stringify({
+                        contactId: selectedContact.id,
+                        tenantId: currentTenant.id,
+                      }),
+                    })
+                    const json = (await res.json().catch(() => ({}))) as {
+                      summary?: string
+                      error?: string
+                    }
+                    if (!res.ok || !json.summary) {
+                      toast.error(json.error || 'Não foi possível gerar o resumo agora.')
+                      return
+                    }
+                    setContacts((prev) =>
+                      prev.map((c) =>
+                        c.id === selectedContact.id ? { ...c, intent_summary: json.summary! } : c
+                      )
+                    )
+                    toast.success('Resumo do lead atualizado pela IA!')
+                  } catch {
+                    toast.error('Erro ao gerar resumo da IA.')
+                  } finally {
+                    setGeneratingSummary(false)
+                  }
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2563EB] hover:underline cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3 h-3 ${generatingSummary ? 'animate-spin' : ''}`} />
+                <span>{selectedContact.intent_summary ? 'Atualizar' : 'Gerar'}</span>
+              </button>
+            </div>
+            <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/70 p-3">
+              {selectedContact.intent_summary ? (
+                <p className="text-[12.5px] leading-relaxed text-[var(--crm-text)]">
+                  {selectedContact.intent_summary}
+                </p>
+              ) : (
+                <p className="text-[12px] text-[var(--crm-text-subtle)] leading-relaxed">
+                  Clique em <strong>Gerar</strong> para a IA mapear interesse, objeções e próximo passo deste lead.
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="p-5 space-y-2">
