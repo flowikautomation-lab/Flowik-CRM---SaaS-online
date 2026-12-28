@@ -191,6 +191,18 @@ export function FooterSection({ showCta = true }: { showCta?: boolean }) {
             <Link href="/terms" className="hover:text-zinc-400 transition-colors">
               {labels.terms}
             </Link>
+            <span>•</span>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent("flowik:open-cookie-settings"))}
+              className="hover:text-zinc-400 transition-colors cursor-pointer"
+            >
+              {locale === "pt-BR"
+                ? "Preferências de cookies"
+                : locale === "es"
+                ? "Preferencias de cookies"
+                : "Cookie preferences"}
+            </button>
           </div>
         </div>
       </footer>

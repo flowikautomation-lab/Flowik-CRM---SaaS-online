@@ -8,6 +8,7 @@ import { AccessProvider } from '@/contexts/AccessContext'
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext'
 import { RequirePage } from '@/components/access/RequirePage'
 import { AppLayout } from '@/components/layout/AppLayout'
+import { MfaChallengeGate } from '@/components/auth/MfaChallengeGate'
 import { PageSkeleton, ShellSkeleton } from '@/components/ui/fintech'
 
 const DashboardPage = lazy(() =>
@@ -133,10 +134,23 @@ class ErrorBoundary extends Component<
     return { hasError: true, message: error.message }
   }
 
-  componentDidCatch(error: Error) {
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
     if (isDynamicChunkError(error.message)) {
       tryReloadOnceForStaleChunk()
+      return
     }
+    void fetch('/api/system-errors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        source: 'frontend',
+        severity: 'error',
+        route: window.location.pathname,
+        message: error.message || 'React ErrorBoundary',
+        stack: (error.stack || info?.componentStack || '').slice(0, 1500),
+      }),
+    }).catch(() => undefined)
   }
 
   render() {
@@ -252,11 +266,39 @@ function ThemedToaster() {
 
 export function App() {
   useEffect(() => {
+    const reportClientCrash = (message: string, stack?: string) => {
+      if (!message || isDynamicChunkError(message)) return
+      void fetch('/api/system-errors', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          source: 'frontend',
+          severity: 'error',
+          route: window.location.pathname,
+          message: message.slice(0, 1000),
+          stack: stack ? stack.slice(0, 1500) : null,
+        }),
+      }).catch(() => undefined)
+    }
     const onPreloadError = (event: Event) => {
       event.preventDefault()
       tryReloadOnceForStaleChunk()
     }
+    const onWindowError = (event: ErrorEvent) => {
+      reportClientCrash(event.message || 'Erro de execução no navegador', event.error?.stack)
+    }
+    const onRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason
+      const msg = reason instanceof Error ? reason.message : String(reason || '')
+      const stack = reason instanceof Error ? reason.stack : undefined
+      if (msg && !/abort|cancelled/i.test(msg)) {
+        reportClientCrash(`UnhandledPromise: ${msg}`, stack)
+      }
+    }
     window.addEventListener('vite:preloadError', onPreloadError)
+    window.addEventListener('error', onWindowError)
+    window.addEventListener('unhandledrejection', onRejection)
     const clearTimer = window.setTimeout(() => {
       try {
         window.sessionStorage.removeItem(CHUNK_RELOAD_KEY)
@@ -266,6 +308,8 @@ export function App() {
     }, 8000)
     return () => {
       window.removeEventListener('vite:preloadError', onPreloadError)
+      window.removeEventListener('error', onWindowError)
+      window.removeEventListener('unhandledrejection', onRejection)
       window.clearTimeout(clearTimer)
     }
   }, [])
@@ -285,7 +329,9 @@ export function App() {
                   <Route
                     element={
                       <ProtectedRoute>
-                        <AppLayout />
+                        <MfaChallengeGate>
+                          <AppLayout />
+                        </MfaChallengeGate>
                       </ProtectedRoute>
                     }
                   >

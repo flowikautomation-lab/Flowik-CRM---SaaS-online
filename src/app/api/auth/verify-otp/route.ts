@@ -140,12 +140,29 @@ export async function POST(request: NextRequest) {
 
   if (!isMatch) {
     const nextAttempts = row.attempts + 1;
+    const isNowLocked = nextAttempts >= row.max_attempts;
+    const nowIso = new Date().toISOString();
     await admin
       .from("email_verification_codes")
-      .update({ attempts: nextAttempts })
+      .update({
+        attempts: nextAttempts,
+        ...(isNowLocked ? { consumed_at: nowIso, locked_at: nowIso } : {}),
+      })
       .eq("id", row.id)
       .eq("attempts", row.attempts)
       .is("consumed_at", null);
+
+    if (isNowLocked) {
+      return NextResponse.json(
+        {
+          error:
+            "Código bloqueado após 5 tentativas incorretas. Solicite um novo código de 6 dígitos.",
+          code: "otp_max_attempts",
+          remainingAttempts: 0,
+        },
+        { status: 429, headers: NO_STORE_HEADERS }
+      );
+    }
 
     return NextResponse.json(
       {

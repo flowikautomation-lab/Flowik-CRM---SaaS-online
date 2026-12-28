@@ -12,7 +12,18 @@ import {
   SkeletonBlock,
   StatusBadge,
 } from '@/components/ui/fintech'
-import { Download, Eye, KeyRound, LogOut, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { Download, Eye, KeyRound, LogOut, Plus, ShieldCheck, Trash2, Users } from 'lucide-react'
+import { useAuth } from '@/contexts/AuthContext'
+
+interface PanelMemberAccess {
+  user_id: string
+  role: string
+  nome: string | null
+  email: string | null
+  ativo: boolean
+  criado_em: string
+  last_sign_in_at: string | null
+}
 
 interface SessionItem {
   id: string
@@ -51,14 +62,17 @@ function SegurancaSkeleton({ embedded = false }: { embedded?: boolean }) {
 
 export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate()
-  const { currentTenant, canManageWorkspace } = useTenant()
+  const { user } = useAuth()
+  const { currentTenant, currentRole, canManageWorkspace } = useTenant()
   const [loading, setLoading] = useState(true)
   const [mfaEnabled, setMfaEnabled] = useState(false)
   const [sessions, setSessions] = useState<SessionItem[]>([])
   const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>([])
+  const [panelMembers, setPanelMembers] = useState<PanelMemberAccess[]>([])
   const [newKeyLabel, setNewKeyLabel] = useState('')
   const [createdToken, setCreatedToken] = useState<string | null>(null)
   const [creatingKey, setCreatingKey] = useState(false)
+  const [revokingUserId, setRevokingUserId] = useState<string | null>(null)
 
   const buildHeaders = useCallback(
     (includeJson = false): Record<string, string> => {
@@ -76,7 +90,7 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
     setLoading(true)
     try {
       const headers = buildHeaders(false)
-      const [mfaRes, sRes, kRes] = await Promise.all([
+      const [mfaRes, sRes, kRes, memRes] = await Promise.all([
         supabase.auth.mfa.listFactors().catch(() => ({ data: null })),
         fetch('/api/security/sessions', {
           cache: 'no-store',
@@ -90,6 +104,9 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
               headers,
             }).catch(() => null)
           : Promise.resolve(null),
+        currentTenant?.id
+          ? supabase.rpc('list_tenant_members', { p_tenant: currentTenant.id })
+          : Promise.resolve({ data: null, error: null }),
       ])
 
       const totpVerified =
@@ -104,10 +121,13 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
         const kJson = (await kRes.json()) as { keys?: ApiKeyItem[] }
         setApiKeys(kJson.keys || [])
       }
+      if (memRes && Array.isArray(memRes.data)) {
+        setPanelMembers(memRes.data as unknown as PanelMemberAccess[])
+      }
     } finally {
       setLoading(false)
     }
-  }, [buildHeaders, canManageWorkspace])
+  }, [buildHeaders, canManageWorkspace, currentTenant?.id])
 
   useEffect(() => {
     void loadData()
@@ -175,6 +195,28 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
     await loadData()
   }
 
+  const handleRevokeMemberAccess = async (member: PanelMemberAccess) => {
+    if (!currentTenant || !canManageWorkspace) return
+    if (!window.confirm(`Remover imediatamente o acesso de ${member.nome || member.email} ao painel?`)) {
+      return
+    }
+    setRevokingUserId(member.user_id)
+    try {
+      const res = await fetch(
+        `/api/team/members?tenant_id=${encodeURIComponent(currentTenant.id)}&user_id=${encodeURIComponent(member.user_id)}`,
+        { method: 'DELETE', credentials: 'same-origin' }
+      )
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) throw new Error(data.error || 'Erro ao retirar acesso.')
+      toast.success('Acesso removido e sessões invalidadas.')
+      setPanelMembers((prev) => prev.filter((m) => m.user_id !== member.user_id))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao retirar acesso.')
+    } finally {
+      setRevokingUserId(null)
+    }
+  }
+
   if (loading) return <SegurancaSkeleton embedded={embedded} />
 
   return (
@@ -210,6 +252,73 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
         <FintechButton variant="secondary" onClick={() => navigate('/usuario')}>
           Gerenciar 2FA
         </FintechButton>
+      </FintechCard>
+
+      {/* Quem tem acesso ao painel */}
+      <FintechCard className="space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <Users className="w-4 h-4 text-[var(--crm-text-muted)]" />
+            <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+              Quem tem acesso ao painel ({panelMembers.length})
+            </h2>
+          </div>
+          <span className="text-[12px] text-[var(--crm-text-muted)]">
+            Revise antigos colaboradores, sócios ou agências e remova quem não deve mais entrar
+          </span>
+        </div>
+        {panelMembers.length === 0 ? (
+          <p className="text-[13px] text-[var(--crm-text-subtle)]">Nenhum membro encontrado.</p>
+        ) : (
+          <div className="divide-y divide-[var(--crm-border)]">
+            {panelMembers.map((m) => {
+              const lastDate = m.last_sign_in_at ? new Date(m.last_sign_in_at) : null
+              const isStale =
+                !lastDate || Date.now() - lastDate.getTime() > 60 * 24 * 60 * 60 * 1000
+              const canRevoke =
+                canManageWorkspace &&
+                m.user_id !== user?.id &&
+                (currentRole === 'owner' || m.role !== 'owner')
+              return (
+                <div key={m.user_id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[14px] font-medium text-[var(--crm-text)] truncate">
+                        {m.nome || m.email || m.user_id.slice(0, 8)}
+                        {m.user_id === user?.id ? ' (você)' : ''}
+                      </p>
+                      <StatusBadge tone={m.ativo ? 'success' : 'danger'}>
+                        {m.ativo ? m.role : 'Suspenso'}
+                      </StatusBadge>
+                      {isStale && m.user_id !== user?.id && (
+                        <StatusBadge tone="warning">
+                          {lastDate ? 'Inativo >60d' : 'Nunca entrou'}
+                        </StatusBadge>
+                      )}
+                    </div>
+                    <p className="text-[12px] text-[var(--crm-text-muted)] tabular-nums">
+                      {m.email || 'Sem e-mail'} · Último login:{' '}
+                      {lastDate
+                        ? format(lastDate, 'dd/MM/yyyy HH:mm', { locale: ptBR })
+                        : 'Nunca acessou'}
+                    </p>
+                  </div>
+                  {canRevoke && (
+                    <FintechButton
+                      variant="dangerOutline"
+                      size="sm"
+                      loading={revokingUserId === m.user_id}
+                      onClick={() => void handleRevokeMemberAccess(m)}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Retirar acesso</span>
+                    </FintechButton>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
       </FintechCard>
 
       {/* Sessões ativas */}

@@ -6,6 +6,7 @@ import { useTenant } from '@/contexts/TenantContext'
 import type { Tables } from '@/types/database'
 import { toast } from 'sonner'
 import { AdminAffiliatesPanel } from '@/components/admin/AdminAffiliatesPanel'
+import { AdminSystemErrorsPanel } from '@/components/admin/AdminSystemErrorsPanel'
 import {
   ShieldAlert,
   Handshake,
@@ -76,7 +77,8 @@ export function AdminPage() {
   const { switchTenant, refreshTenants } = useTenant()
   const navigate = useNavigate()
 
-  const [tab, setTab] = useState<'overview' | 'tenants' | 'users' | 'ai' | 'onboarding' | 'demos' | 'affiliates'>('overview')
+  const [tab, setTab] = useState<'overview' | 'tenants' | 'users' | 'ai' | 'onboarding' | 'demos' | 'affiliates' | 'errors'>('overview')
+  const [unresolvedErrorCount, setUnresolvedErrorCount] = useState(0)
   const [demoBookings, setDemoBookings] = useState<
     Array<{
       id: string
@@ -208,7 +210,7 @@ export function AdminPage() {
 
   const loadAll = async () => {
     setLoading(true)
-    const [tRes, sRes, uRes, eRes] = await Promise.all([
+    const [tRes, sRes, uRes, eRes, sysCountRes] = await Promise.all([
       supabase.from('tenants').select('*').order('criado_em', { ascending: false }),
       supabase.rpc('admin_platform_stats'),
       supabase.rpc('admin_list_users'),
@@ -232,11 +234,17 @@ export function AdminPage() {
         .select('id, workflow_name, error_message, criado_em')
         .order('criado_em', { ascending: false })
         .limit(10),
+      fetch('/api/admin/system-errors?status=open', { credentials: 'include', cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
     ])
     if (tRes.data) setTenants(tRes.data)
     if (sRes.data) setStats(sRes.data as unknown as PlatformStats)
     if (uRes.data) setUsers(uRes.data as unknown as AdminUserRow[])
     if (eRes?.data) setAdminAlerts(eRes.data)
+    if (sysCountRes && typeof sysCountRes.unresolvedCount === 'number') {
+      setUnresolvedErrorCount(sysCountRes.unresolvedCount)
+    }
     setLoading(false)
   }
 
@@ -579,6 +587,11 @@ export function AdminPage() {
               { id: 'onboarding', label: 'Respostas Onboarding', icon: ClipboardList },
               { id: 'demos', label: 'Demonstrações', icon: Calendar },
               { id: 'affiliates', label: 'Associados & Saques', icon: Handshake },
+              {
+                id: 'errors',
+                label: unresolvedErrorCount > 0 ? `Erros & Logs (${unresolvedErrorCount})` : 'Erros & Logs',
+                icon: ShieldAlert,
+              },
               { id: 'ai', label: 'Assistente (LLM)', icon: Bot },
             ] as const
           ).map((item) => {
@@ -1618,6 +1631,10 @@ export function AdminPage() {
 
       {/* Aba: Associados, Saques com Comprovante & Rastreio de Placas */}
       {tab === 'affiliates' && <AdminAffiliatesPanel />}
+
+      {tab === 'errors' && (
+        <AdminSystemErrorsPanel onUnresolvedCountChange={setUnresolvedErrorCount} />
+      )}
 
       {editingLimitsTenant && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">

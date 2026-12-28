@@ -71,10 +71,72 @@ export async function GET(request: NextRequest) {
     try{document.cookie=k+'='+encodeURIComponent(v)+'; path=/; max-age=15552000; SameSite=Lax';}catch(e){}
   }
 
-  var visitorId=readStorage(VID_KEY);
-  if(!visitorId){visitorId=genId();writeStorage(VID_KEY,visitorId);}
+  var visitorId=null;
+  var attr={};
+  var leadData={};
+  var pageStartMs=Date.now();
+  var maxScroll=0;
+  var sentScroll={};
+  var started=false;
+  var CONSENT_KEY='flowik_cookie_consent';
+  var PREFS_KEY='flowik_cookie_prefs';
+
+  function hasCookieConsent(){
+    try{
+      var s=document.currentScript;
+      if(s&&s.getAttribute&&s.getAttribute('data-consent')==='granted')return true;
+    }catch(e){}
+    try{
+      var raw=localStorage.getItem(PREFS_KEY);
+      if(raw){
+        var p=JSON.parse(raw);
+        if(p&&p.analytics===true)return true;
+        if(p&&p.analytics===false)return false;
+      }
+    }catch(e){}
+    try{
+      if(localStorage.getItem(CONSENT_KEY)==='all')return true;
+      if(localStorage.getItem(CONSENT_KEY)==='essential')return false;
+    }catch(e){}
+    try{
+      var m=document.cookie.match(/(?:^|; )flowik_cookie_consent=([^;]*)/);
+      if(m){
+        var v=decodeURIComponent(m[1]);
+        if(v==='all')return true;
+        if(v==='essential')return false;
+      }
+    }catch(e){}
+    return false;
+  }
+
+  function clearPixelStorage(){
+    try{localStorage.removeItem(VID_KEY);localStorage.removeItem(ATTR_KEY);}catch(e){}
+    try{
+      document.cookie=VID_KEY+'=; path=/; max-age=0; SameSite=Lax';
+      document.cookie=ATTR_KEY+'=; path=/; max-age=0; SameSite=Lax';
+    }catch(e){}
+    visitorId=null;
+    attr={};
+  }
+
+  function ensureIdentity(){
+    if(!consentGranted)return null;
+    if(!visitorId){
+      visitorId=readStorage(VID_KEY);
+      if(!visitorId){visitorId=genId();writeStorage(VID_KEY,visitorId);}
+    }
+    return visitorId;
+  }
+
+  // Strict LGPD / ANPD default: NEVER track or write cookies/localStorage before explicit opt-in consent
+  var consentGranted=hasCookieConsent();
+  if(consentGranted){
+    ensureIdentity();
+    attr=captureAttribution();
+  }
 
   function captureAttribution(){
+    if(!consentGranted)return {};
     var saved={};
     try{saved=JSON.parse(readStorage(ATTR_KEY)||'{}')||{};}catch(e){saved={};}
     var sp;
@@ -88,37 +150,6 @@ export async function GET(request: NextRequest) {
     if(changed){writeStorage(ATTR_KEY,JSON.stringify(saved));}
     return saved;
   }
-
-  var attr=captureAttribution();
-  var leadData={};
-  var pageStartMs=Date.now();
-  var maxScroll=0;
-  var sentScroll={};
-  var started=false;
-  var CONSENT_KEY='flowik_cookie_consent';
-
-  function hasCookieConsent(){
-    try{
-      if(localStorage.getItem(CONSENT_KEY)==='all')return true;
-    }catch(e){}
-    try{
-      var m=document.cookie.match(/(?:^|; )flowik_cookie_consent=([^;]*)/);
-      if(m&&decodeURIComponent(m[1])==='all')return true;
-    }catch(e){}
-    return false;
-  }
-
-  function needsExplicitConsent(){
-    try{
-      var h=(window.location.hostname||'').toLowerCase();
-      if(h==='flowik.online'||h==='www.flowik.online'||h==='localhost'||h==='127.0.0.1')return true;
-      var s=document.currentScript;
-      if(s&&s.getAttribute&&s.getAttribute('data-require-consent')==='true')return true;
-    }catch(e){}
-    return false;
-  }
-
-  var consentGranted=!needsExplicitConsent()||hasCookieConsent();
 
   function currentPageMeta(){
     var path='/';
@@ -135,6 +166,8 @@ export async function GET(request: NextRequest) {
 
   function send(eventName,extra){
     if(!eventName||!consentGranted)return;
+    var vid=ensureIdentity();
+    if(!vid)return;
     extra=extra||{};
     var curAttr=captureAttribution();
     var meta=currentPageMeta();
@@ -152,7 +185,7 @@ export async function GET(request: NextRequest) {
 
     var payload={
       key:KEY,
-      visitor_id:visitorId,
+      visitor_id:vid,
       event_name:String(eventName),
       page_url:window.location.href,
       referrer:document.referrer||'',
@@ -198,10 +231,14 @@ export async function GET(request: NextRequest) {
   };
   window.flowikSetConsent=function(accepted){
     consentGranted=Boolean(accepted);
-    if(consentGranted&&!started){
-      startTracking();
-    }else if(!consentGranted){
+    if(consentGranted){
+      ensureIdentity();
+      attr=captureAttribution();
+      if(!started)startTracking();
+    }else{
+      started=false;
       try{clearInterval(hbTimer);}catch(e){}
+      clearPixelStorage();
     }
   };
   window.addEventListener('flowik:cookie-consent',function(ev){

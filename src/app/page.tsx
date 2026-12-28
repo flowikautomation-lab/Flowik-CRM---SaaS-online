@@ -5,6 +5,7 @@ import { Navbar } from "@/components/landing/Navbar";
 import { HeroSection } from "@/components/landing/HeroSection";
 import { ChannelsShowcaseSection } from "@/components/landing/ChannelsShowcaseSection";
 import { IntegrationsStrip } from "@/components/landing/IntegrationsStrip";
+import { ConsentGatedOfferPixel } from "@/components/legal/ConsentGatedOfferPixel";
 
 const ChemiclyBentoSection = dynamic(() =>
   import("@/components/landing/ChemiclyBentoSection").then((m) => m.ChemiclyBentoSection)
@@ -44,10 +45,9 @@ export default async function HomePage() {
 
   return (
     <div className="min-h-screen bg-[#060609] text-[#F5F5F7]">
-      <script
-        async
+      <ConsentGatedOfferPixel
+        pixelKey="1fa6ee13f69a48cd94d4fa9018f9edafee47aa29aaac495f9945d139b967f4bd"
         nonce={nonce}
-        src="https://flowik.online/api/offers/pixel.js?key=1fa6ee13f69a48cd94d4fa9018f9edafee47aa29aaac495f9945d139b967f4bd"
       />
       <script
         type="application/ld+json"

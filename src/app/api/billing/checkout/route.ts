@@ -260,28 +260,23 @@ export async function POST(req: NextRequest) {
     const origin = resolvePublicAppOrigin(req.nextUrl.origin);
     const lookupKey = defaultLookupKey;
 
+    // Deterministic idempotency key prevents double Checkout Session creation on double-click
+    const idempotencyBucket = Math.floor(Date.now() / (5 * 60 * 1000));
+    const checkoutIdempotencyKey = `flowik_chk_${organizationId}_${plan.slug}_${billingInterval}_${normalizedCurrency}_${idempotencyBucket}`;
+
     // Do NOT force top-level `currency` when passing an explicit `price` ID in line_items:
     // Stripe Checkout derives currency from the Price object (avoids BRL/EUR/USD mismatch errors)
     // and automatically shows all enabled payment methods configured in the Stripe Dashboard.
-    const createCheckoutSession = (customerId: string, priceId: string) =>
-      stripe.checkout.sessions.create({
-        mode: "subscription",
-        customer: customerId,
-        line_items: [{ price: priceId, quantity: 1 }],
-        payment_method_collection: "always",
-        allow_promotion_codes: false,
-        billing_address_collection: "required",
-        client_reference_id: organizationId ?? undefined,
-        metadata: {
-          user_id: user.id,
-          organization_id: organizationId,
-          ...(tenantId ? { tenant_id: tenantId } : {}),
-          plan_id: plan.id,
-          plan_slug: plan.slug,
-          billing_interval: billingInterval,
-          currency: normalizedCurrency,
-        },
-        subscription_data: {
+    const createCheckoutSession = (customerId: string, priceId: string, attemptIdx: number) =>
+      stripe.checkout.sessions.create(
+        {
+          mode: "subscription",
+          customer: customerId,
+          line_items: [{ price: priceId, quantity: 1 }],
+          payment_method_collection: "always",
+          allow_promotion_codes: false,
+          billing_address_collection: "required",
+          client_reference_id: organizationId ?? undefined,
           metadata: {
             user_id: user.id,
             organization_id: organizationId,
@@ -291,10 +286,25 @@ export async function POST(req: NextRequest) {
             billing_interval: billingInterval,
             currency: normalizedCurrency,
           },
+          subscription_data: {
+            metadata: {
+              user_id: user.id,
+              organization_id: organizationId,
+              ...(tenantId ? { tenant_id: tenantId } : {}),
+              plan_id: plan.id,
+              plan_slug: plan.slug,
+              billing_interval: billingInterval,
+              currency: normalizedCurrency,
+            },
+          },
+          success_url: `${origin}/crm/assinatura-ativa?session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${origin}/crm/configuracoes?tab=billing&checkout=canceled`,
         },
-        success_url: `${origin}/crm/assinatura-ativa?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${origin}/crm/configuracoes?tab=billing&checkout=canceled`,
-      });
+        {
+          idempotencyKey:
+            attemptIdx === 0 ? checkoutIdempotencyKey : `${checkoutIdempotencyKey}_r${attemptIdx}`,
+        }
+      );
 
     const recreateStripeCustomer = async () => {
       const freshCustomer = await stripe.customers.create({
@@ -324,7 +334,7 @@ export async function POST(req: NextRequest) {
 
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        session = await createCheckoutSession(activeCustomerId, activePriceId);
+        session = await createCheckoutSession(activeCustomerId, activePriceId, attempt);
         break;
       } catch (err) {
         if (isStripeMissingCustomerError(err) && !triedCustomerRecovery) {

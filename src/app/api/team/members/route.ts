@@ -230,6 +230,11 @@ export async function DELETE(req: NextRequest) {
       .delete()
       .eq("organization_id", ctx.tenant.organization_id)
       .eq("user_id", userId);
+    await ctx.admin
+      .from("user_sessions")
+      .delete()
+      .eq("organization_id", ctx.tenant.organization_id)
+      .eq("user_id", userId);
   }
 
   await ctx.admin.from("audit_logs").insert({

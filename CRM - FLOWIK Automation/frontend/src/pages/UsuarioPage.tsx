@@ -166,8 +166,13 @@ export function UsuarioPage() {
 
   // Security modals
   const [activeModal, setActiveModal] = useState<
-    null | 'password' | 'mfa' | 'sessions' | 'deactivate' | 'delete'
+    null | 'email' | 'password' | 'mfa' | 'sessions' | 'deactivate' | 'delete'
   >(null)
+
+  // Email change state
+  const [emailForm, setEmailForm] = useState({ newEmail: '', currentPassword: '' })
+  const [emailError, setEmailError] = useState<string | null>(null)
+  const [emailSaving, setEmailSaving] = useState(false)
 
   // Password state
   const [pwdForm, setPwdForm] = useState({
@@ -245,6 +250,8 @@ export function UsuarioPage() {
 
   const openModal = (modal: NonNullable<typeof activeModal>) => {
     setPwdError(null)
+    setEmailError(null)
+    setEmailForm({ newEmail: '', currentPassword: '' })
     setDangerError(null)
     setDangerPassword('')
     setDangerConfirmText('')
@@ -331,6 +338,43 @@ export function UsuarioPage() {
     }
   }
 
+  const handleChangeEmail = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!user?.email) return
+    setEmailError(null)
+    if (!emailForm.newEmail.trim() || !emailForm.currentPassword) {
+      setEmailError('Informe o novo e-mail e sua senha atual para confirmar.')
+      return
+    }
+    setEmailSaving(true)
+    try {
+      const res = await fetch('/api/auth/change-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          newEmail: emailForm.newEmail.trim(),
+          currentPassword: emailForm.currentPassword,
+        }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string }
+      if (!res.ok) {
+        setEmailError(data.error || 'Não foi possível alterar o e-mail.')
+        return
+      }
+      setEmailForm({ newEmail: '', currentPassword: '' })
+      setActiveModal(null)
+      toast.success(
+        data.message ||
+          'E-mail atualizado! Um aviso de segurança foi enviado ao seu e-mail anterior.'
+      )
+    } catch {
+      setEmailError('Erro de conexão ao alterar o e-mail.')
+    } finally {
+      setEmailSaving(false)
+    }
+  }
+
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!user?.email) return
@@ -344,24 +388,24 @@ export function UsuarioPage() {
 
     setPwdSaving(true)
     try {
-      // Reauthentication with current password before sensitive change
-      const reauth = await supabase.auth.signInWithPassword({
-        email: user.email,
-        password: parsed.data.currentPassword,
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          currentPassword: parsed.data.currentPassword,
+          newPassword: parsed.data.newPassword,
+        }),
       })
-      if (reauth.error) {
-        setPwdError('Senha atual incorreta.')
+      const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string }
+      if (!res.ok) {
+        setPwdError(data.error || 'Não foi possível alterar a senha.')
         return
       }
 
-      const { error } = await supabase.auth.updateUser({
-        password: parsed.data.newPassword,
-      })
-      if (error) throw error
-
       setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
       setActiveModal(null)
-      toast.success('Senha alterada com sucesso.')
+      toast.success(data.message || 'Senha alterada com sucesso e aviso enviado ao seu e-mail.')
     } catch (err) {
       setPwdError(err instanceof Error ? err.message : 'Não foi possível alterar a senha.')
     } finally {
@@ -474,13 +518,24 @@ export function UsuarioPage() {
         const res = await fetch('/api/privacy/delete', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ confirm: 'DELETE_MY_DATA' }),
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            currentPassword: dangerPassword,
+            confirmPhrase: 'EXCLUIR',
+          }),
         })
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string
+          protocolId?: string
+        }
         if (!res.ok) {
-          const data = (await res.json().catch(() => ({}))) as { error?: string }
           throw new Error(data.error || 'Solicitação de exclusão não concluída pelo servidor.')
         }
-        toast.success('Solicitação de exclusão registrada.')
+        toast.success(
+          data.protocolId
+            ? `Conta excluída e dados pessoais removidos (LGPD). Protocolo: ${data.protocolId}`
+            : 'Conta excluída e dados pessoais removidos conforme a LGPD.'
+        )
       } else {
         toast.success('Conta desativada nesta sessão.')
       }
@@ -606,14 +661,28 @@ export function UsuarioPage() {
               >
                 E-mail
               </label>
-              <input
-                id="profile-email"
-                type="email"
-                readOnly
-                disabled
-                value={user?.email || ''}
-                className="w-full h-10 px-3.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-bg)] text-[14px] text-[var(--crm-text-muted)] cursor-not-allowed"
-              />
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                <input
+                  id="profile-email"
+                  type="email"
+                  readOnly
+                  disabled
+                  value={user?.email || ''}
+                  className="flex-1 h-10 px-3.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-bg)] text-[14px] text-[var(--crm-text-muted)] cursor-not-allowed"
+                />
+                <FintechButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="h-10 shrink-0"
+                  onClick={() => openModal('email')}
+                >
+                  Alterar e-mail
+                </FintechButton>
+              </div>
+              <p className="text-[11.5px] text-[var(--crm-text-subtle)]">
+                Por segurança, a troca de e-mail exige sua senha atual e envia alerta para o endereço anterior.
+              </p>
             </div>
 
             {/* Telefone / Idioma */}
@@ -794,6 +863,81 @@ export function UsuarioPage() {
           </FintechCard>
         </div>
       </div>
+
+      {/* Modal: Alterar e-mail (Reautenticação + aviso no e-mail antigo) */}
+      {activeModal === 'email' && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          onClick={() => setActiveModal(null)}
+        >
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-label="Alterar e-mail"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleChangeEmail}
+            className="w-full max-w-[440px] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-[18px] font-semibold text-[var(--crm-text)]">Alterar e-mail</h3>
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                aria-label="Fechar"
+                className="p-1 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-[12.5px] text-[var(--crm-text-muted)] leading-relaxed">
+              Para proteger sua conta contra acesso indevido, confirme sua senha atual. Enviaremos um aviso de segurança ao e-mail antigo (<strong className="text-[var(--crm-text)]">{user?.email}</strong>).
+            </p>
+
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <label className="block text-[13px] font-medium text-[var(--crm-text)]">
+                  Novo e-mail
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={emailForm.newEmail}
+                  onChange={(e) => setEmailForm((f) => ({ ...f, newEmail: e.target.value }))}
+                  placeholder="novo@empresa.com"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[13px] font-medium text-[var(--crm-text)]">
+                  Senha atual
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={emailForm.currentPassword}
+                  onChange={(e) => setEmailForm((f) => ({ ...f, currentPassword: e.target.value }))}
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                />
+              </div>
+
+              {emailError && (
+                <p className="text-[12px] text-[var(--crm-danger-text)]">{emailError}</p>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <FintechButton type="button" variant="secondary" onClick={() => setActiveModal(null)}>
+                Cancelar
+              </FintechButton>
+              <FintechButton type="submit" variant="contrast" loading={emailSaving}>
+                Confirmar troca
+              </FintechButton>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Modal: Alterar senha */}
       {activeModal === 'password' && (
@@ -1077,9 +1221,29 @@ export function UsuarioPage() {
 
             <p className="text-[13px] text-[var(--crm-text-muted)]">
               {activeModal === 'delete'
-                ? 'Esta ação solicita a exclusão permanente dos seus dados (LGPD). Confirme sua senha e digite EXCLUIR.'
+                ? 'Seus dados pessoais e sensíveis serão apagados ou anonimizados imediatamente (LGPD).'
                 : 'Sua sessão será encerrada e a conta ficará desativada até reativação. Confirme sua senha atual.'}
             </p>
+
+            {activeModal === 'delete' && (
+              <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-3.5 space-y-2 text-[11.5px] leading-relaxed">
+                <p className="font-semibold text-[var(--crm-text)]">O que é apagado agora:</p>
+                <ul className="list-disc pl-4 text-[var(--crm-text-muted)] space-y-0.5">
+                  <li>Nome, e-mail, foto, telefone e preferências pessoais</li>
+                  <li>CPF/CNPJ, chave PIX, endereço e respostas de onboarding</li>
+                  <li>Tokens OAuth, chaves de API, sessões e histórico de IA</li>
+                  <li>Contatos, leads e mensagens de workspaces exclusivos</li>
+                </ul>
+                <p className="font-semibold text-[var(--crm-text)] pt-1.5">
+                  O que a lei obriga a manter (LGPD, art. 16, I):
+                </p>
+                <ul className="list-disc pl-4 text-[var(--crm-text-muted)] space-y-0.5">
+                  <li>Dados fiscais e pagamentos: 5 anos (CTN / legislação fiscal)</li>
+                  <li>Logs mínimos de acesso anonimizados: 6 meses (Marco Civil)</li>
+                  <li>Comprovante desta exclusão e termos aceitos: 5 anos</li>
+                </ul>
+              </div>
+            )}
 
             <div className="space-y-3">
               <div className="space-y-1.5">

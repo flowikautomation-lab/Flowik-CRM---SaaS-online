@@ -410,20 +410,25 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
 
     try {
       if (authView === "forgot") {
-        const supabase = createSupabaseBrowserClient();
-        if (!supabase) {
-          setErrorMsg("Supabase environment variables are not configured.");
-          setLoading(false);
-          return;
-        }
-        const redirectTo = `${window.location.origin}/auth/reset-password`;
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo,
+        const res = await fetch("/api/auth/forgot-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email.trim() }),
         });
-        if (error) {
-          setErrorMsg(error.message);
+        const data = (await res.json().catch(() => ({}))) as {
+          message?: string;
+          error?: string;
+        };
+        if (res.status === 429) {
+          setErrorMsg(
+            data.error || "Muitas solicitações de recuperação. Aguarde alguns minutos."
+          );
         } else {
-          setInfoMsg("Email de recuperação enviado. Verifique sua caixa de entrada.");
+          // Always show the exact same generic message whether the account exists or not
+          setInfoMsg(
+            data.message ||
+              "Se existir uma conta associada a este e-mail, enviamos um link de recuperação."
+          );
         }
         setLoading(false);
         return;
@@ -465,36 +470,30 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
         return;
       }
 
-      const supabase = createSupabaseBrowserClient();
-      if (!supabase) {
-        setErrorMsg("Supabase environment variables are not configured.");
-        setLoading(false);
-        return;
-      }
-
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
+      const loginRes = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
       });
+      const loginData = (await loginRes.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        user?: { user_metadata?: Record<string, unknown> };
+      };
 
-      if (error) {
-        if (/email not confirmed/i.test(error.message)) {
-          setErrorMsg("Seu e-mail ainda não foi confirmado.");
+      if (!loginRes.ok || !loginData.ok) {
+        setErrorMsg(loginData.error || "E-mail ou senha inválidos.");
+        if (loginRes.status === 401) {
           setShowUnconfirmedAction(true);
-        } else {
-          setErrorMsg(error.message);
         }
         setLoading(false);
         return;
       }
 
-      if (!data.session) {
-        setErrorMsg("Sessão não criada. Verifique se o seu e-mail foi confirmado.");
-        setLoading(false);
-        return;
-      }
-
-      await finalizePostLogin(data.session);
+      await finalizePostLogin({ user: loginData.user });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Erro ao autenticar.");
       setLoading(false);

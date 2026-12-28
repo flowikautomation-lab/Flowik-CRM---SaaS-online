@@ -355,36 +355,65 @@ export async function POST(req: NextRequest) {
       return freshCustomer.id;
     };
 
-    const createIncompleteSub = (customerId: string, priceId: string) =>
-      stripe.subscriptions.create({
-        customer: customerId,
-        items: [{ price: priceId, quantity: 1 }],
-        payment_behavior: "default_incomplete",
-        payment_settings: {
-          save_default_payment_method: "on_subscription",
-        },
-        metadata: {
-          user_id: user.id,
-          organization_id: organizationId,
-          ...(tenantId ? { tenant_id: tenantId } : {}),
-          plan_id: plan.id,
-          plan_slug: plan.slug,
-          billing_interval: billingInterval,
-          currency: normalizedCurrency,
-          source: "flowik_custom_checkout",
-        },
-        expand: ["latest_invoice.confirmation_secret", "latest_invoice.payment_intent"],
+    // Reuse a recent incomplete subscription for the same customer+price to prevent double billing
+    let existingIncomplete: Stripe.Subscription | null = null;
+    try {
+      const recentSubs = await stripe.subscriptions.list({
+        customer: stripeCustomerId,
+        status: "incomplete",
+        limit: 5,
+        expand: ["data.latest_invoice.confirmation_secret", "data.latest_invoice.payment_intent"],
       });
+      const cutoffSec = Math.floor(Date.now() / 1000) - 30 * 60;
+      existingIncomplete =
+        recentSubs.data.find(
+          (s) =>
+            s.created >= cutoffSec &&
+            s.items.data.some((item) => item.price?.id === stripePriceId)
+        ) ?? null;
+    } catch {
+      // Non-fatal; fallback to idempotent create below
+    }
+
+    const idempotencyBucket = Math.floor(Date.now() / (10 * 60 * 1000));
+    const subIdempotencyKey = `flowik_sub_${organizationId}_${plan.slug}_${billingInterval}_${normalizedCurrency}_${idempotencyBucket}`;
+
+    const createIncompleteSub = (customerId: string, priceId: string, attemptIdx: number) =>
+      stripe.subscriptions.create(
+        {
+          customer: customerId,
+          items: [{ price: priceId, quantity: 1 }],
+          payment_behavior: "default_incomplete",
+          payment_settings: {
+            save_default_payment_method: "on_subscription",
+          },
+          metadata: {
+            user_id: user.id,
+            organization_id: organizationId,
+            ...(tenantId ? { tenant_id: tenantId } : {}),
+            plan_id: plan.id,
+            plan_slug: plan.slug,
+            billing_interval: billingInterval,
+            currency: normalizedCurrency,
+            source: "flowik_custom_checkout",
+          },
+          expand: ["latest_invoice.confirmation_secret", "latest_invoice.payment_intent"],
+        },
+        {
+          idempotencyKey:
+            attemptIdx === 0 ? subIdempotencyKey : `${subIdempotencyKey}_r${attemptIdx}`,
+        }
+      );
 
     let activeCustomerId = stripeCustomerId;
     let activePriceId = stripePriceId;
     let triedCustomerRecovery = false;
     let triedPriceLookupRecovery = false;
-    let subscription: Stripe.Subscription | null = null;
+    let subscription: Stripe.Subscription | null = existingIncomplete;
 
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 3 && !subscription; attempt++) {
       try {
-        subscription = await createIncompleteSub(activeCustomerId, activePriceId);
+        subscription = await createIncompleteSub(activeCustomerId, activePriceId, attempt);
         break;
       } catch (err) {
         if (isStripeMissingCustomerError(err) && !triedCustomerRecovery) {

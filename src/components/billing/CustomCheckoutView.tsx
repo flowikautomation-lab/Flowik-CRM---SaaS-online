@@ -127,13 +127,15 @@ function StripePaymentForm({
   const stripe = useStripe();
   const elements = useElements();
   const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [elementReady, setElementReady] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!stripe || !elements || submitting) return;
+    if (!stripe || !elements || submitting || submitLockRef.current) return;
 
+    submitLockRef.current = true;
     setSubmitting(true);
     setFormError(null);
 
@@ -159,6 +161,7 @@ function StripePaymentForm({
 
       if (error) {
         setFormError(error.message || "Não foi possível processar o pagamento.");
+        submitLockRef.current = false;
         setSubmitting(false);
         return;
       }
@@ -174,10 +177,12 @@ function StripePaymentForm({
       }
 
       setFormError("Pagamento aguardando confirmação. Verifique seu método de pagamento.");
+      submitLockRef.current = false;
     } catch (err) {
       setFormError(
         err instanceof Error ? err.message : "Erro inesperado ao confirmar o pagamento."
       );
+      submitLockRef.current = false;
     } finally {
       setSubmitting(false);
     }
@@ -284,6 +289,7 @@ export function CustomCheckoutView() {
   );
   const [confirmedSuccess, setConfirmedSuccess] = useState(false);
   const [hostedLoading, setHostedLoading] = useState(false);
+  const hostedLockRef = useRef(false);
   const confirmTriggeredRef = useRef(false);
 
   const copy =
@@ -724,6 +730,8 @@ export function CustomCheckoutView() {
   };
 
   const handleHostedFallback = async () => {
+    if (hostedLockRef.current || hostedLoading) return;
+    hostedLockRef.current = true;
     setHostedLoading(true);
     setIntentError(null);
     try {
@@ -743,9 +751,13 @@ export function CustomCheckoutView() {
       };
       if (!res.ok || !data.checkoutUrl) {
         setIntentError(data.error || "Não foi possível abrir o checkout da Stripe.");
+        hostedLockRef.current = false;
         return;
       }
       window.location.assign(data.checkoutUrl);
+    } catch {
+      setIntentError("Falha de conexão ao abrir o checkout da Stripe.");
+      hostedLockRef.current = false;
     } finally {
       setHostedLoading(false);
     }

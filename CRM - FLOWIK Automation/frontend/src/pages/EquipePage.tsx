@@ -53,6 +53,8 @@ interface MemberItem {
   descricao_atendimento?: string | null
   palavras_chave?: string[] | null
   aceita_relotacao?: boolean
+  last_sign_in_at?: string | null
+  email_confirmed_at?: string | null
 }
 
 interface TeamItem {
@@ -702,9 +704,12 @@ export function EquipePage() {
                           <StatusBadge tone="info">Recebe leads</StatusBadge>
                         )}
                       </div>
-                      <p className="text-[12px] text-[var(--crm-text-muted)] truncate">
-                        {m.email || '—'} · Desde{' '}
-                        {format(new Date(m.criado_em), 'dd/MM/yyyy', { locale: ptBR })}
+                      <p className="text-[12px] text-[var(--crm-text-muted)] truncate tabular-nums">
+                        {m.email || 'Sem e-mail'} · Desde{' '}
+                        {format(new Date(m.criado_em), 'dd/MM/yyyy', { locale: ptBR })} · Último acesso:{' '}
+                        {m.last_sign_in_at
+                          ? format(new Date(m.last_sign_in_at), 'dd/MM/yyyy HH:mm', { locale: ptBR })
+                          : 'Nunca acessou'}
                       </p>
                       {(m.team_ids || []).length > 0 && (
                         <div className="flex flex-wrap gap-1.5 pt-0.5">
