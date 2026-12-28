@@ -5,8 +5,10 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
 import type { Tables } from '@/types/database'
 import { toast } from 'sonner'
+import { AdminAffiliatesPanel } from '@/components/admin/AdminAffiliatesPanel'
 import {
   ShieldAlert,
+  Handshake,
   Plus,
   ArrowRight,
   Building2,
@@ -74,7 +76,7 @@ export function AdminPage() {
   const { switchTenant, refreshTenants } = useTenant()
   const navigate = useNavigate()
 
-  const [tab, setTab] = useState<'overview' | 'tenants' | 'users' | 'ai' | 'onboarding' | 'demos'>('overview')
+  const [tab, setTab] = useState<'overview' | 'tenants' | 'users' | 'ai' | 'onboarding' | 'demos' | 'affiliates'>('overview')
   const [demoBookings, setDemoBookings] = useState<
     Array<{
       id: string
@@ -576,6 +578,7 @@ export function AdminPage() {
               { id: 'users', label: 'Usuários', icon: Users },
               { id: 'onboarding', label: 'Respostas Onboarding', icon: ClipboardList },
               { id: 'demos', label: 'Demonstrações', icon: Calendar },
+              { id: 'affiliates', label: 'Associados & Saques', icon: Handshake },
               { id: 'ai', label: 'Assistente (LLM)', icon: Bot },
             ] as const
           ).map((item) => {
@@ -1612,6 +1615,9 @@ export function AdminPage() {
           )}
         </div>
       )}
+
+      {/* Aba: Associados, Saques com Comprovante & Rastreio de Placas */}
+      {tab === 'affiliates' && <AdminAffiliatesPanel />}
 
       {editingLimitsTenant && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">

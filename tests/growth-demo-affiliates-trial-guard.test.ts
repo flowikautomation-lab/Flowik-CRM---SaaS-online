@@ -117,7 +117,8 @@ describe("Request 80 integration assertions", () => {
     expect(flowy).toContain("Dúvidas ou Agendar");
     expect(flowy).not.toContain("Dúvidas ou Demo");
     expect(flowy).toContain("/api/public/flowy-chat");
-    expect(flowy).toContain("fixed left-3 sm:left-5");
+    expect(flowy).toContain("fixed right-3 sm:right-5");
+    expect(flowy).toContain("sm:w-[min(680px,52vw)]");
     expect(flowy).toContain("Maximize2");
 
     const homeAi = read("src/components/landing/HomeAiAndAboutSection.tsx");
@@ -128,21 +129,44 @@ describe("Request 80 integration assertions", () => {
     expect(assocPublic).toContain("chemicly-starfield");
     expect(assocPublic).toContain("chemicly-dot-halo");
     expect(assocPublic).toContain("+5%");
-    expect(assocPublic).toContain("Placa Silver Flowik CRM");
-    expect(assocPublic).toContain("Placa Black Diamond Flowik CRM");
+    expect(assocPublic).toContain("Placa Silver");
+    expect(assocPublic).toContain("Placa Black Diamond");
+    expect(assocPublic).not.toContain("Lei nº");
+    expect(assocPublic).not.toContain("LGPD");
 
     const pricing = read("src/components/landing/PricingSection.tsx");
     expect(pricing).toContain("Programa de Associados Flowik");
 
     const crmAssoc = read("CRM - FLOWIK Automation/frontend/src/pages/AssociadosPage.tsx");
-    expect(crmAssoc).toContain("LGPD");
+    expect(crmAssoc).not.toContain("Conformidade LGPD");
+    expect(crmAssoc).not.toContain("Código do seu link");
+    expect(crmAssoc).toContain("shippingAddress");
     expect(crmAssoc).toContain("termsAccepted");
     expect(crmAssoc).toContain("Nível 2");
     expect(crmAssoc).toContain("Placas Físicas Flowik CRM");
+    expect(crmAssoc).toContain("receipt_signed_url");
 
     const adminPage = read("CRM - FLOWIK Automation/frontend/src/pages/AdminPage.tsx");
     expect(adminPage).toContain("/api/admin/demo-bookings");
     expect(adminPage).toContain("Demonstrações");
+    expect(adminPage).toContain("Associados & Saques");
+    expect(adminPage).toContain("AdminAffiliatesPanel");
+
+    const nav = read("CRM - FLOWIK Automation/frontend/src/config/navigation.ts");
+    expect(nav).not.toContain("slug: 'fluxos'");
+    expect(nav).toContain("slug: 'google-meu-negocio'");
+    expect(nav).toContain("children: INBOX_SUBITEMS");
+
+    const crmApp = read("CRM - FLOWIK Automation/frontend/src/App.tsx");
+    expect(crmApp).toContain('path="/google-meu-negocio"');
+    expect(crmApp).toContain('path="/fluxos" element={<Navigate to="/followup" replace />}');
+
+    const dash = read("CRM - FLOWIK Automation/frontend/src/pages/DashboardPage.tsx");
+    expect(dash).toContain("DashboardQuickOverview");
+
+    const followupFn = read("supabase/functions/n8n-crm-bridge/followup-dispatch.ts");
+    expect(followupFn).toContain("DEFAULT_WAHA_BASE_URL");
+    expect(followupFn).toContain("/api/followup/dispatch");
 
     const tour = read("CRM - FLOWIK Automation/frontend/src/components/onboarding/CrmGuidedTour.tsx");
     expect(tour).toContain("id: 'associados'");

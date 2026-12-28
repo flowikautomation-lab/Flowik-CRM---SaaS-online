@@ -46,6 +46,7 @@ import {
   Lock,
   LogOut,
   Mail,
+  MapPin,
   Menu,
   MessageSquare,
   Moon,
@@ -101,6 +102,7 @@ const ICON_MAP: Record<NavigationIconName, React.ComponentType<{ className?: str
   ShieldCheck,
   Settings,
   ShieldAlert,
+  MapPin,
 }
 
 const SUPPORT_EMAIL = 'support@flowik.online'
@@ -134,6 +136,32 @@ export function AppLayout() {
   const [tourOpen, setTourOpen] = useState(false)
   const [advisoryPromoOpen, setAdvisoryPromoOpen] = useState(false)
   const [hasSocialChannelConnected, setHasSocialChannelConnected] = useState(false)
+  const [hoveredSubmenu, setHoveredSubmenu] = useState<{
+    slug: string
+    label: string
+    top: number
+    left: number
+    children: Array<{
+      slug: string
+      label: string
+      path: string
+      icon: React.ComponentType<{ className?: string }>
+    }>
+  } | null>(null)
+  const [mobileExpandedParent, setMobileExpandedParent] = useState<string | null>(null)
+  const hoverCloseTimerRef = useRef<number | null>(null)
+  const cancelHoverClose = useCallback(() => {
+    if (hoverCloseTimerRef.current !== null) {
+      window.clearTimeout(hoverCloseTimerRef.current)
+      hoverCloseTimerRef.current = null
+    }
+  }, [])
+  const scheduleHoverClose = useCallback(() => {
+    cancelHoverClose()
+    hoverCloseTimerRef.current = window.setTimeout(() => {
+      setHoveredSubmenu(null)
+    }, 170)
+  }, [cancelHoverClose])
   const sidebarOrderStorageKey = `flowik:sidebar-order:${user?.id || 'anonymous'}`
   const collapsedGroupsStorageKey = `flowik:sidebar-collapsed-groups:${user?.id || 'anonymous'}`
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
@@ -468,6 +496,19 @@ export function AppLayout() {
             label: item.label,
             path: item.crmPath,
             icon: ICON_MAP[item.icon],
+            children: (item.children || [])
+              .filter(
+                (child) =>
+                  !child.requiresSocialConnection ||
+                  hasSocialChannelConnected ||
+                  location.pathname === child.crmPath
+              )
+              .map((child) => ({
+                slug: child.slug,
+                label: child.label,
+                path: child.crmPath,
+                icon: ICON_MAP[child.icon],
+              })),
           }))
         const orderedItems =
           group.title === 'ADMINISTRAÇÃO'
@@ -561,13 +602,33 @@ export function AppLayout() {
     }, SIDEBAR_HOLD_MS)
   }
 
-  const allNavItems = useMemo(
-    () => [
-      ...navGroups.flatMap((g) => g.items.map((item) => ({ ...item, group: g.title }))),
-      { slug: 'usuario', label: 'Meu perfil', path: '/usuario', icon: User, group: 'CONTA' },
-    ],
-    [navGroups]
-  )
+  const allNavItems = useMemo(() => {
+    const out: Array<{
+      slug: string
+      label: string
+      path: string
+      icon: React.ComponentType<{ className?: string }>
+      group: string
+    }> = []
+    const seen = new Set<string>()
+    for (const g of navGroups) {
+      for (const item of g.items) {
+        if (item.children && item.children.length > 0) {
+          for (const child of item.children) {
+            if (!seen.has(child.path)) {
+              seen.add(child.path)
+              out.push({ ...child, group: g.title })
+            }
+          }
+        } else if (!seen.has(item.path)) {
+          seen.add(item.path)
+          out.push({ ...item, group: g.title })
+        }
+      }
+    }
+    out.push({ slug: 'usuario', label: 'Meu perfil', path: '/usuario', icon: User, group: 'CONTA' })
+    return out
+  }, [navGroups])
 
   const filteredSearchItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -677,7 +738,11 @@ export function AppLayout() {
             const groupHasPendingActivities =
               isGroupCollapsed &&
               messageNotifs.pendingActivitiesCount > 0 &&
-              visibleGroupItems.some((item) => item.path === '/activities')
+              visibleGroupItems.some(
+                (item) =>
+                  item.path === '/activities' ||
+                  (item.children || []).some((ch) => ch.path === '/activities')
+              )
 
             return (
               <div key={group.title}>
@@ -726,15 +791,51 @@ export function AppLayout() {
                       const locked = Boolean(
                         pageSlug && item.path !== '/admin' && !isPageUnlocked(pageSlug)
                       )
+                      const visibleChildren = (item.children || []).filter((ch) => {
+                        const cSlug = getRouteSlug(ch.path)
+                        return !(cSlug && ch.path !== '/admin' && isRestrictedByAdmin(cSlug))
+                      })
+                      const hasFlyout = visibleChildren.length > 1
+                      const childActive = visibleChildren.some(
+                        (ch) => location.pathname === ch.path
+                      )
                       const activitiesBadge =
-                        item.path === '/activities' ? messageNotifs.pendingActivitiesCount : 0
+                        item.path === '/activities' ||
+                        visibleChildren.some((ch) => ch.path === '/activities')
+                          ? messageNotifs.pendingActivitiesCount
+                          : 0
                       const isHolding =
                         holdingItem?.groupTitle === group.title && holdingItem?.slug === item.slug
                       const isDragging =
                         draggingItem?.groupTitle === group.title && draggingItem?.slug === item.slug
+                      const mobileOpenChildren =
+                        isMobile && hasFlyout && (mobileExpandedParent === item.slug || childActive)
+
                       return (
-                        <NavLink
+                        <div
                           key={item.path}
+                          onMouseEnter={(e) => {
+                            if (isMobile || !hasFlyout) return
+                            cancelHoverClose()
+                            const rect = e.currentTarget.getBoundingClientRect()
+                            const estimatedH = visibleChildren.length * 40 + 44
+                            const top = Math.max(
+                              12,
+                              Math.min(rect.top - 4, window.innerHeight - estimatedH - 12)
+                            )
+                            setHoveredSubmenu({
+                              slug: item.slug,
+                              label: item.label,
+                              top,
+                              left: rect.right + 8,
+                              children: visibleChildren,
+                            })
+                          }}
+                          onMouseLeave={() => {
+                            if (!isMobile && hasFlyout) scheduleHoverClose()
+                          }}
+                        >
+                        <NavLink
                           to={item.path}
                           data-tour={item.slug}
                           data-sidebar-group={group.title}
@@ -745,23 +846,32 @@ export function AppLayout() {
                             if (suppressClickRef.current) {
                               e.preventDefault()
                               e.stopPropagation()
+                              return
+                            }
+                            if (isMobile && hasFlyout) {
+                              setMobileExpandedParent((prev) =>
+                                prev === item.slug ? null : item.slug
+                              )
                             }
                           }}
                           title={
                             isCompact
                               ? locked
-                                ? `${item.label} — Disponível nos planos`
+                                ? `${item.label} | Disponível nos planos`
                                 : activitiesBadge > 0
                                   ? `${item.label} (${activitiesBadge} pendente${activitiesBadge === 1 ? '' : 's'})`
                                   : item.label
                               : locked
                               ? 'Disponível nos planos'
-                              : group.title !== 'ADMINISTRAÇÃO'
-                                ? 'Segure por 3 segundos para reordenar'
-                                : undefined
+                              : hasFlyout
+                                ? 'Passe o mouse para ver subpáginas'
+                                : group.title !== 'ADMINISTRAÇÃO'
+                                  ? 'Segure por 3 segundos para reordenar'
+                                  : undefined
                           }
                           aria-label={isCompact ? item.label : undefined}
                           className={({ isActive }) => {
+                            const activeNow = isActive || childActive
                             const dragStyle = isDragging
                               ? 'ring-2 ring-[var(--crm-accent)] scale-[1.02] cursor-grabbing z-10 select-none'
                               : isHolding
@@ -769,12 +879,12 @@ export function AppLayout() {
                                 : 'select-none'
                             return isCompact
                               ? `relative overflow-hidden flex items-center justify-center h-9 w-full rounded-[10px] transition-all ${dragStyle} ${
-                                  isActive
+                                  activeNow
                                     ? 'bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)]'
                                     : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)]'
                                 }`
                               : `relative overflow-hidden flex items-center justify-between gap-2 h-9 px-3 rounded-[10px] text-[14px] leading-[20px] transition-all ${dragStyle} ${
-                                  isActive
+                                  activeNow
                                     ? 'bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)] font-semibold'
                                     : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] font-medium'
                                 }`
@@ -790,24 +900,59 @@ export function AppLayout() {
                             <Icon className="w-[17px] h-[17px] stroke-[1.75] shrink-0" />
                             {!isCompact && <span className="truncate">{item.label}</span>}
                           </span>
-                          {!isCompact && activitiesBadge > 0 && !locked && (
-                            <span
-                              aria-label={`${activitiesBadge} pendência${activitiesBadge === 1 ? '' : 's'}`}
-                              className="min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--crm-warning)] text-[#0d0d12] text-[11px] font-semibold inline-flex items-center justify-center tabular-nums shrink-0"
-                            >
-                              {activitiesBadge > 99 ? '99+' : activitiesBadge}
-                            </span>
-                          )}
+                          <span className="flex items-center gap-1.5 shrink-0">
+                            {!isCompact && activitiesBadge > 0 && !locked && (
+                              <span
+                                aria-label={`${activitiesBadge} pendência${activitiesBadge === 1 ? '' : 's'}`}
+                                className="min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--crm-warning)] text-[#0d0d12] text-[11px] font-semibold inline-flex items-center justify-center tabular-nums shrink-0"
+                              >
+                                {activitiesBadge > 99 ? '99+' : activitiesBadge}
+                              </span>
+                            )}
+                            {!isCompact && locked && (
+                              <Lock className="w-3.5 h-3.5 shrink-0 opacity-65" aria-label="Disponível nos planos" />
+                            )}
+                            {!isCompact && hasFlyout && (
+                              <ChevronRight className="w-3.5 h-3.5 opacity-55 shrink-0" />
+                            )}
+                          </span>
                           {isCompact && activitiesBadge > 0 && !locked && (
                             <span
                               aria-hidden="true"
                               className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--crm-warning)]"
                             />
                           )}
-                          {!isCompact && locked && (
-                            <Lock className="w-3.5 h-3.5 shrink-0 opacity-65" aria-label="Disponível nos planos" />
-                          )}
                         </NavLink>
+
+                        {mobileOpenChildren && (
+                          <div className="mt-0.5 ml-4 pl-2.5 border-l border-[var(--crm-sidebar-border)] space-y-0.5">
+                            {visibleChildren.map((ch) => {
+                              const ChIcon = ch.icon
+                              const cSlug = getRouteSlug(ch.path)
+                              const cLocked = Boolean(cSlug && !isPageUnlocked(cSlug))
+                              return (
+                                <NavLink
+                                  key={ch.path}
+                                  to={ch.path}
+                                  className={({ isActive }) =>
+                                    `flex items-center justify-between gap-2 h-8 px-2.5 rounded-lg text-[13px] transition-colors ${
+                                      isActive
+                                        ? 'bg-[var(--crm-sidebar-hover)] text-[var(--crm-sidebar-text)] font-semibold'
+                                        : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)]'
+                                    }`
+                                  }
+                                >
+                                  <span className="flex items-center gap-2 min-w-0">
+                                    <ChIcon className="w-3.5 h-3.5 shrink-0" />
+                                    <span className="truncate">{ch.label}</span>
+                                  </span>
+                                  {cLocked && <Lock className="w-3 h-3 opacity-60 shrink-0" />}
+                                </NavLink>
+                              )
+                            })}
+                          </div>
+                        )}
+                        </div>
                       )
                     })}
                   </div>
@@ -1075,6 +1220,54 @@ export function AppLayout() {
         >
           {sidebarBody(false)}
         </aside>
+
+        {/* Desktop Hover Flyout Submenu */}
+        {hoveredSubmenu && (
+          <div
+            role="menu"
+            aria-label={`Subpáginas de ${hoveredSubmenu.label}`}
+            style={{ top: hoveredSubmenu.top, left: hoveredSubmenu.left }}
+            onMouseEnter={cancelHoverClose}
+            onMouseLeave={scheduleHoverClose}
+            className="hidden lg:block fixed z-50 w-[224px] rounded-xl border border-[var(--crm-border-strong)] bg-[var(--crm-sidebar)] text-[var(--crm-sidebar-text)] shadow-2xl p-1.5 space-y-0.5"
+          >
+            <div className="px-2.5 py-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--crm-sidebar-text-subtle)] border-b border-[var(--crm-sidebar-border)] mb-1">
+              {hoveredSubmenu.label}
+            </div>
+            {hoveredSubmenu.children.map((ch) => {
+              const ChIcon = ch.icon
+              const cSlug = getRouteSlug(ch.path)
+              const cLocked = Boolean(cSlug && !isPageUnlocked(cSlug))
+              const cBadge =
+                ch.path === '/activities' ? messageNotifs.pendingActivitiesCount : 0
+              return (
+                <NavLink
+                  key={ch.path}
+                  to={ch.path}
+                  onClick={() => setHoveredSubmenu(null)}
+                  className={({ isActive }) =>
+                    `flex items-center justify-between gap-2 h-9 px-2.5 rounded-lg text-[13px] transition-colors ${
+                      isActive
+                        ? 'bg-[var(--crm-inverse-surface)] text-[var(--crm-inverse-text)] font-semibold'
+                        : 'text-[var(--crm-sidebar-text-muted)] hover:text-[var(--crm-sidebar-text)] hover:bg-[var(--crm-sidebar-hover)] font-medium'
+                    }`
+                  }
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <ChIcon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{ch.label}</span>
+                  </span>
+                  {cBadge > 0 && !cLocked && (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--crm-warning)] text-[#0d0d12] text-[10.5px] font-semibold inline-flex items-center justify-center tabular-nums shrink-0">
+                      {cBadge > 99 ? '99+' : cBadge}
+                    </span>
+                  )}
+                  {cLocked && <Lock className="w-3.5 h-3.5 opacity-65 shrink-0" />}
+                </NavLink>
+              )
+            })}
+          </div>
+        )}
 
         {/* Mobile Drawer */}
         {mobileOpen && (

@@ -58,9 +58,6 @@ const FunilPage = lazy(() =>
 const OfertasPage = lazy(() =>
   import('@/pages/OfertasPage').then((m) => ({ default: m.OfertasPage }))
 )
-const FluxosPage = lazy(() =>
-  import('@/pages/FluxosPage').then((m) => ({ default: m.FluxosPage }))
-)
 const AutomacoesSociaisPage = lazy(() =>
   import('@/pages/AutomacoesSociaisPage').then((m) => ({ default: m.AutomacoesSociaisPage }))
 )
@@ -81,6 +78,9 @@ const LembretesPage = lazy(() =>
 )
 const FollowUpPage = lazy(() =>
   import('@/pages/FollowUpPage').then((m) => ({ default: m.FollowUpPage }))
+)
+const GoogleMeuNegocioPage = lazy(() =>
+  import('@/pages/GoogleMeuNegocioPage').then((m) => ({ default: m.GoogleMeuNegocioPage }))
 )
 
 const CHUNK_RELOAD_KEY = 'flowik:chunk-reload-attempted'
@@ -297,8 +297,9 @@ export function App() {
                     <Route path="/agenda" element={<RequirePage slug="agenda"><AgendaPage /></RequirePage>} />
                     <Route path="/lembretes" element={<RequirePage slug="lembretes"><LembretesPage /></RequirePage>} />
                     <Route path="/followup" element={<RequirePage slug="followup"><FollowUpPage /></RequirePage>} />
-                    <Route path="/fluxos" element={<RequirePage slug="fluxos"><FluxosPage /></RequirePage>} />
+                    <Route path="/fluxos" element={<Navigate to="/followup" replace />} />
                     <Route path="/automacoes-sociais" element={<RequirePage slug="automacoes-sociais"><AutomacoesSociaisPage /></RequirePage>} />
+                    <Route path="/google-meu-negocio" element={<RequirePage slug="google-meu-negocio"><GoogleMeuNegocioPage /></RequirePage>} />
                     <Route path="/horarios" element={<Navigate to="/roteadores" replace />} />
                     <Route path="/activities" element={<RequirePage slug="activities"><ActivitiesPage /></RequirePage>} />
                     <Route path="/conexoes" element={<Navigate to="/integracoes?open=whatsapp" replace />} />

@@ -231,9 +231,9 @@ describe("Landing, Pricing, AI CRM & Features Overhaul", () => {
     expect(ai.toLowerCase()).not.toContain("conversión");
   });
 
-  it("FeaturesPageView uses FlowikCrmDemoReel and the 3 generated dark-mode visuals", () => {
+  it("FeaturesPageView uses FlowikIntegrationsShowcase and the 3 generated dark-mode visuals", () => {
     const features = read("src/components/landing/FeaturesPageView.tsx");
-    expect(features).toContain("FlowikCrmDemoReel");
+    expect(features).toContain("FlowikIntegrationsShowcase");
     expect(features).toContain("/images/features/multichannel-ai-hub.png");
     expect(features).toContain("/images/features/neural-offers-funnel.png");
     expect(features).toContain("/images/features/bi-roi-dashboard.png");

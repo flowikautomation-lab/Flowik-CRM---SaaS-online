@@ -24,15 +24,20 @@ const enrollSchema = z.object({
   documentNumber: z
     .string()
     .trim()
-    .min(11, "Informe um CPF ou CNPJ válido para conformidade fiscal.")
+    .min(11, "Informe um CPF ou CNPJ válido.")
     .max(24),
-  whatsapp: z.string().trim().min(10, "Informe seu WhatsApp com DDD.").max(30),
+  whatsapp: z.string().trim().max(30).optional().or(z.literal("")),
+  shippingAddress: z
+    .string()
+    .trim()
+    .min(8, "Informe seu endereço completo (rua, número, cidade, estado e CEP) para envio de placas.")
+    .max(400),
   instagramOrChannel: z.string().trim().max(160).optional().or(z.literal("")),
   customCode: z.string().trim().max(24).optional().or(z.literal("")),
   pixKey: z.string().trim().max(140).optional().or(z.literal("")),
   pixKeyType: z.enum(["cpf", "cnpj", "email", "phone", "random"]).optional(),
   termsAccepted: z.literal(true, {
-    message: "Você precisa ler e aceitar os Termos do Programa de Associados e a LGPD.",
+    message: "Você precisa ler e aceitar o Termo de Adesão do Programa de Associados.",
   }),
 });
 
@@ -40,6 +45,7 @@ const updatePixSchema = z.object({
   action: z.literal("update_pix"),
   pixKey: z.string().trim().min(3, "Informe uma chave PIX válida.").max(140),
   pixKeyType: z.enum(["cpf", "cnpj", "email", "phone", "random"]),
+  shippingAddress: z.string().trim().max(400).optional().or(z.literal("")),
 });
 
 const payoutSchema = z.object({
@@ -61,8 +67,10 @@ const bodySchema = z.discriminatedUnion("action", [
   claimRewardSchema,
 ]);
 
+type AdminClient = NonNullable<ReturnType<typeof createSupabaseAdminClient>>;
+
 async function checkPaidAccess(
-  admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
+  admin: AdminClient,
   userId: string,
   organizationId: string
 ): Promise<{ allowed: boolean; isSuperAdmin: boolean }> {
@@ -80,6 +88,88 @@ async function checkPaidAccess(
   return { allowed, isSuperAdmin: false };
 }
 
+async function resolveUserPrefill(
+  admin: AdminClient,
+  userId: string,
+  organizationId: string
+): Promise<{ fullName: string; whatsapp: string; address: string }> {
+  const [userProfileRes, tenantRes, onboardingRes] = await Promise.all([
+    admin.from("profiles").select("nome").eq("id", userId).maybeSingle(),
+    admin
+      .from("tenants")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .order("criado_em", { ascending: true })
+      .limit(1)
+      .maybeSingle(),
+    admin
+      .from("onboarding_responses")
+      .select("answers")
+      .eq("user_id", userId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  let whatsapp = "";
+  const answers = (onboardingRes.data?.answers as Record<string, unknown> | null) || null;
+  const welcome = (answers?.welcome as Record<string, unknown> | undefined) || undefined;
+  const address = typeof welcome?.businessAddress === "string" ? welcome.businessAddress.trim() : "";
+
+  if (typeof welcome?.whatsapp === "string" && welcome.whatsapp.replace(/\D/g, "").length >= 10) {
+    whatsapp = welcome.whatsapp.trim();
+  } else if (typeof welcome?.phone === "string" && welcome.phone.replace(/\D/g, "").length >= 10) {
+    whatsapp = welcome.phone.trim();
+  }
+
+  if (!whatsapp && tenantRes.data?.id) {
+    const { data: sessionRow } = await admin
+      .from("whatsapp_sessions")
+      .select("numero")
+      .eq("tenant_id", tenantRes.data.id)
+      .not("numero", "is", null)
+      .order("atualizado_em", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (sessionRow?.numero && String(sessionRow.numero).replace(/\D/g, "").length >= 10) {
+      whatsapp = String(sessionRow.numero).trim();
+    }
+  }
+
+  return {
+    fullName: typeof userProfileRes.data?.nome === "string" ? userProfileRes.data.nome.trim() : "",
+    whatsapp,
+    address,
+  };
+}
+
+function deriveCodeFromAccountName(name: string, fallbackSeed: string): string {
+  const base = String(name || fallbackSeed || "FLOWIK")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9]/g, "")
+    .toUpperCase()
+    .slice(0, 18);
+  if (base.length >= 4) return base;
+  return generateReferralCode(base || "FLW");
+}
+
+async function resolveReceiptSignedUrl(
+  admin: AdminClient,
+  receiptUrl: string | null | undefined
+): Promise<string | null> {
+  if (!receiptUrl) return null;
+  if (/^https?:\/\//i.test(receiptUrl)) return receiptUrl;
+  try {
+    const { data } = await admin.storage
+      .from("affiliate-receipts")
+      .createSignedUrl(receiptUrl, 3600);
+    return data?.signedUrl || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function GET(request: NextRequest) {
   const auth = await authorizeWorkspaceRequest(request, "api:leads:read", { skipCsrf: true });
   if (!auth.ok) return auth.response;
@@ -93,14 +183,13 @@ export async function GET(request: NextRequest) {
   }
 
   const { userId, organizationId } = auth.ctx;
-  const access = await checkPaidAccess(admin, userId, organizationId);
+  const [access, prefill, profileRes] = await Promise.all([
+    checkPaidAccess(admin, userId, organizationId),
+    resolveUserPrefill(admin, userId, organizationId),
+    admin.from("affiliate_profiles").select("*").eq("user_id", userId).maybeSingle(),
+  ]);
   const appOrigin = resolvePublicAppOrigin(request.nextUrl.origin).replace(/\/+$/, "");
-
-  const { data: profile } = await admin
-    .from("affiliate_profiles")
-    .select("*")
-    .eq("user_id", userId)
-    .maybeSingle();
+  const profile = profileRes.data;
 
   if (!profile) {
     return NextResponse.json(
@@ -114,6 +203,7 @@ export async function GET(request: NextRequest) {
         termsText: AFFILIATE_TERMS_TEXT,
         medals: AFFILIATE_MEDALS,
         plaques: AFFILIATE_PLAQUES,
+        prefill,
         appOrigin,
       },
       { headers: NO_STORE_HEADERS }
@@ -137,7 +227,9 @@ export async function GET(request: NextRequest) {
       .limit(200),
     admin
       .from("affiliate_payouts")
-      .select("id, amount_cents, currency, pix_key, pix_key_type, status, requested_at, paid_at, notes")
+      .select(
+        "id, amount_cents, currency, pix_key, pix_key_type, status, requested_at, paid_at, notes, receipt_url, receipt_name"
+      )
       .eq("affiliate_id", profile.id)
       .order("requested_at", { ascending: false })
       .limit(50),
@@ -149,16 +241,23 @@ export async function GET(request: NextRequest) {
       .limit(100),
     admin
       .from("affiliate_reward_claims")
-      .select("id, milestone_slug, recipient_name, status, tracking_code, created_at")
+      .select("id, milestone_slug, recipient_name, shipping_address, status, tracking_code, created_at")
       .eq("affiliate_id", profile.id)
       .order("created_at", { ascending: false }),
   ]);
 
   const referrals = referralsRes.data || [];
   const commissions = commissionsRes.data || [];
-  const payouts = payoutsRes.data || [];
+  const rawPayouts = payoutsRes.data || [];
   const subAffiliates = childrenRes.data || [];
   const rewardClaims = claimsRes.data || [];
+
+  const payouts = await Promise.all(
+    rawPayouts.map(async (p) => ({
+      ...p,
+      receipt_signed_url: await resolveReceiptSignedUrl(admin, p.receipt_url),
+    }))
+  );
 
   const nowMs = Date.now();
   let pendingCents = 0;
@@ -215,6 +314,7 @@ export async function GET(request: NextRequest) {
       termsText: AFFILIATE_TERMS_TEXT,
       medals: AFFILIATE_MEDALS,
       plaques: AFFILIATE_PLAQUES,
+      prefill,
       profile: {
         id: profile.id,
         referralCode: profile.referral_code,
@@ -225,6 +325,7 @@ export async function GET(request: NextRequest) {
         ),
         fullName: profile.full_name ?? "",
         whatsapp: profile.whatsapp ?? "",
+        shippingAddress: profile.shipping_address ?? "",
         instagramOrChannel: profile.instagram_or_channel ?? "",
         pixKey: profile.pix_key ?? "",
         pixKeyType: profile.pix_key_type ?? null,
@@ -337,12 +438,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, profile: existing }, { headers: NO_STORE_HEADERS });
     }
 
-    const requestedCode = parsed.data.customCode
-      ? normalizeReferralCode(parsed.data.customCode)
-      : null;
-    if (parsed.data.customCode && !requestedCode) {
+    const prefill = await resolveUserPrefill(admin, userId, organizationId);
+    const resolvedWhatsapp = (parsed.data.whatsapp || prefill.whatsapp || "").replace(/\D/g, "");
+    if (resolvedWhatsapp.length < 10) {
       return NextResponse.json(
-        { error: "Use de 4 a 24 letras ou números no código de indicação." },
+        { error: "Informe seu WhatsApp com DDD." },
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
@@ -367,44 +467,71 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const seed = parsed.data.fullName || userEmail?.split("@")[0] || "FLW";
-    const referralCode = requestedCode || generateReferralCode(seed);
+    // Derive referral code directly from the account name (auto-suffix only on collision)
+    const accountName = prefill.fullName || parsed.data.fullName;
+    const requestedCode = parsed.data.customCode
+      ? normalizeReferralCode(parsed.data.customCode)
+      : null;
+    const baseCode =
+      requestedCode ||
+      deriveCodeFromAccountName(accountName, userEmail?.split("@")[0] || "FLOWIK");
+
     const nowIso = new Date().toISOString();
     const clientIp = extractClientIp(request);
     const userAgent = (request.headers.get("user-agent") || "").slice(0, 300);
 
-    const { data: created, error } = await admin
-      .from("affiliate_profiles")
-      .insert({
-        user_id: userId,
-        organization_id: organizationId,
-        referral_code: referralCode,
-        parent_affiliate_id: parentAffiliateId,
-        commission_rate_bps: DEFAULT_COMMISSION_RATE_BPS,
-        tier2_commission_rate_bps: DEFAULT_TIER2_COMMISSION_RATE_BPS,
-        full_name: parsed.data.fullName,
-        document_number: parsed.data.documentNumber.replace(/\D/g, ""),
-        whatsapp: parsed.data.whatsapp.replace(/\D/g, ""),
-        instagram_or_channel: parsed.data.instagramOrChannel || null,
-        pix_key: parsed.data.pixKey || null,
-        pix_key_type: parsed.data.pixKey ? parsed.data.pixKeyType || "email" : null,
-        terms_version: AFFILIATE_TERMS_VERSION,
-        terms_accepted_at: nowIso,
-        terms_accepted_ip: clientIp,
-        terms_accepted_user_agent: userAgent,
-        status: "active",
-      })
-      .select("*")
-      .single();
+    let created: Record<string, unknown> | null = null;
+    let lastError: { code?: string; message?: string } | null = null;
 
-    if (error) {
-      const msg =
-        error.code === "23505"
-          ? "Este código de indicação já está em uso. Escolha outro."
-          : "Não foi possível ativar sua conta de associado.";
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const candidateCode =
+        attempt === 0
+          ? baseCode
+          : `${baseCode.slice(0, 16)}${Math.floor(100 + Math.random() * 900)}`;
+
+      const { data: inserted, error } = await admin
+        .from("affiliate_profiles")
+        .insert({
+          user_id: userId,
+          organization_id: organizationId,
+          referral_code: candidateCode,
+          parent_affiliate_id: parentAffiliateId,
+          commission_rate_bps: DEFAULT_COMMISSION_RATE_BPS,
+          tier2_commission_rate_bps: DEFAULT_TIER2_COMMISSION_RATE_BPS,
+          full_name: parsed.data.fullName,
+          document_number: parsed.data.documentNumber.replace(/\D/g, ""),
+          whatsapp: resolvedWhatsapp,
+          shipping_address: parsed.data.shippingAddress,
+          instagram_or_channel: parsed.data.instagramOrChannel || null,
+          pix_key: parsed.data.pixKey || null,
+          pix_key_type: parsed.data.pixKey ? parsed.data.pixKeyType || "email" : null,
+          terms_version: AFFILIATE_TERMS_VERSION,
+          terms_accepted_at: nowIso,
+          terms_accepted_ip: clientIp,
+          terms_accepted_user_agent: userAgent,
+          status: "active",
+        })
+        .select("*")
+        .single();
+
+      if (!error && inserted) {
+        created = inserted as Record<string, unknown>;
+        lastError = null;
+        break;
+      }
+      lastError = error;
+      if (error?.code !== "23505") break;
+    }
+
+    if (!created) {
       return NextResponse.json(
-        { error: msg },
-        { status: error.code === "23505" ? 409 : 500, headers: NO_STORE_HEADERS }
+        {
+          error:
+            lastError?.code === "23505"
+              ? "Não foi possível gerar um código exclusivo agora. Tente novamente."
+              : "Não foi possível ativar sua conta de associado.",
+        },
+        { status: lastError?.code === "23505" ? 409 : 500, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -428,17 +555,22 @@ export async function POST(request: NextRequest) {
   }
 
   if (parsed.data.action === "update_pix") {
+    const patchPayload: Record<string, unknown> = {
+      pix_key: parsed.data.pixKey,
+      pix_key_type: parsed.data.pixKeyType,
+    };
+    if (parsed.data.shippingAddress && parsed.data.shippingAddress.length >= 8) {
+      patchPayload.shipping_address = parsed.data.shippingAddress;
+    }
+
     const { error } = await admin
       .from("affiliate_profiles")
-      .update({
-        pix_key: parsed.data.pixKey,
-        pix_key_type: parsed.data.pixKeyType,
-      })
+      .update(patchPayload)
       .eq("id", profile.id);
 
     if (error) {
       return NextResponse.json(
-        { error: "Não foi possível atualizar a chave PIX." },
+        { error: "Não foi possível atualizar os dados de recebimento." },
         { status: 500, headers: NO_STORE_HEADERS }
       );
     }

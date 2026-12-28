@@ -230,11 +230,68 @@ async function generateAiFollowUpText(params: {
   return fallback;
 }
 
+const DEFAULT_WAHA_BASE_URL = "https://waha.189-11-190-147.sslip.io";
+
+function buildWahaHeaders(wahaKey: string): Record<string, string> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (wahaKey) headers["X-Api-Key"] = wahaKey;
+  const cfId = (Deno.env.get("CF_ACCESS_CLIENT_ID") || "").trim();
+  const cfSecret = (Deno.env.get("CF_ACCESS_CLIENT_SECRET") || "").trim();
+  if (cfId && cfSecret) {
+    headers["CF-Access-Client-Id"] = cfId;
+    headers["CF-Access-Client-Secret"] = cfSecret;
+  }
+  return headers;
+}
+
 export async function handleDispatchFollowups(admin: AdminClient) {
-  const wahaBase = (Deno.env.get("WAHA_BASE_URL") || Deno.env.get("WAHA_URL") || "")
+  const wahaBase = (
+    Deno.env.get("WAHA_BASE_URL") ||
+    Deno.env.get("WAHA_API_URL") ||
+    Deno.env.get("WAHA_URL") ||
+    DEFAULT_WAHA_BASE_URL
+  )
     .trim()
     .replace(/\/+$/, "");
   const wahaKey = (Deno.env.get("WAHA_API_KEY") || "").trim();
+
+  if (!wahaKey) {
+    const appBase = (
+      Deno.env.get("FLOWIK_APP_URL") ||
+      Deno.env.get("NEXT_PUBLIC_APP_URL") ||
+      "https://flowik.online"
+    )
+      .trim()
+      .replace(/\/+$/, "");
+    const bridgeSecret = (
+      Deno.env.get("N8N_BRIDGE_SECRET") ||
+      Deno.env.get("N8N_WEBHOOK_SECRET") ||
+      ""
+    ).trim();
+    const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "").trim();
+    if (bridgeSecret || serviceRoleKey) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 20000);
+        const relayHeaders: Record<string, string> = { "Content-Type": "application/json" };
+        if (bridgeSecret) relayHeaders["x-flowik-bridge-secret"] = bridgeSecret;
+        if (serviceRoleKey) relayHeaders["Authorization"] = `Bearer ${serviceRoleKey}`;
+        const relayRes = await fetch(`${appBase}/api/followup/dispatch`, {
+          method: "POST",
+          headers: relayHeaders,
+          body: JSON.stringify({ source: "n8n-crm-bridge" }),
+          signal: controller.signal,
+        }).finally(() => clearTimeout(timer));
+        if (relayRes.ok) {
+          const payload = await relayRes.json().catch(() => ({ ok: true }));
+          return json({ ...payload, via: "app_relay" }, 200);
+        }
+      } catch {
+        // Fall through to direct WAHA dispatch below
+      }
+    }
+  }
+
   const expiredCleanup = await disconnectExpiredTrialSessions(admin, wahaBase, wahaKey);
 
   const nowMs = Date.now();
@@ -353,7 +410,8 @@ export async function handleDispatchFollowups(admin: AdminClient) {
             .from("whatsapp_sessions")
             .select("session_name, waha_session_name, status, connection_status")
             .eq("tenant_id", row.tenant_id)
-            .or("connection_status.eq.connected,status.eq.WORKING,status.eq.connected")
+            .or("connection_status.eq.connected,status.eq.WORKING,status.eq.connected,status.eq.CONNECTED")
+            .order("atualizado_em", { ascending: false })
             .limit(1)
             .maybeSingle(),
         ]);
@@ -428,8 +486,7 @@ export async function handleDispatchFollowups(admin: AdminClient) {
         continue;
       }
 
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (wahaKey) headers["X-Api-Key"] = wahaKey;
+      const headers = buildWahaHeaders(wahaKey);
 
       const sendRes = await fetch(`${wahaBase}/api/sendText`, {
         method: "POST",

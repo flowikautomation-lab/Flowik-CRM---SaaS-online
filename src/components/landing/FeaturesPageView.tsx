@@ -23,7 +23,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useI18n } from "@/i18n/provider";
-import { FlowikCrmDemoReel } from "./FlowikCrmDemoReel";
+import { FlowikIntegrationsShowcase } from "./FlowikIntegrationsShowcase";
 
 interface FeatureBlock {
   eyebrow: string;
@@ -365,7 +365,7 @@ export function FeaturesPageView() {
           </div>
 
           <div className="mt-14 mx-auto max-w-5xl">
-            <FlowikCrmDemoReel compact />
+            <FlowikIntegrationsShowcase />
           </div>
         </div>
       </section>

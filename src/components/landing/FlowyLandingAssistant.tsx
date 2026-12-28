@@ -325,7 +325,7 @@ export function FlowyLandingAssistant() {
         </span>
       </motion.button>
 
-      {/* Left-Side Chat Drawer (default) with Expand-to-Fullscreen toggle */}
+      {/* Right-Side Chat Drawer (default) with proportional half-screen expand toggle */}
       <AnimatePresence>
         {open && (
           <>
@@ -335,18 +335,18 @@ export function FlowyLandingAssistant() {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={() => setExpanded(false)}
-                className="fixed inset-0 z-[68] bg-black/60 backdrop-blur-sm"
+                className="fixed inset-0 z-[68] bg-black/45 backdrop-blur-[2px]"
               />
             )}
             <motion.aside
-              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: -24, y: 12 }}
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: 24, y: 12 }}
               animate={{ opacity: 1, x: 0, y: 0 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: -20, y: 10 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: 20, y: 10 }}
               transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
               className={
                 expanded
-                  ? "fixed inset-3 sm:inset-6 z-[70] rounded-3xl border border-white/[0.14] bg-[#0B0B12] text-white shadow-[0_32px_100px_rgba(0,0,0,0.9)] flex flex-col overflow-hidden"
-                  : "fixed left-3 sm:left-5 bottom-4 z-[70] w-[calc(100vw-1.5rem)] sm:w-[400px] h-[min(580px,82vh)] rounded-2xl border border-white/[0.14] bg-[#0B0B12]/95 backdrop-blur-2xl text-white shadow-[0_24px_70px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden"
+                  ? "fixed right-3 sm:right-5 bottom-4 z-[70] w-[calc(100vw-1.5rem)] sm:w-[min(680px,52vw)] h-[min(720px,84vh)] rounded-3xl border border-white/[0.14] bg-[#0B0B12]/98 backdrop-blur-2xl text-white shadow-[0_28px_90px_rgba(0,0,0,0.88)] flex flex-col overflow-hidden"
+                  : "fixed right-3 sm:right-5 bottom-4 z-[70] w-[calc(100vw-1.5rem)] sm:w-[400px] h-[min(580px,82vh)] rounded-2xl border border-white/[0.14] bg-[#0B0B12]/95 backdrop-blur-2xl text-white shadow-[0_24px_70px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden"
               }
             >
               {/* Clean Top Bar (no mascot boxed inside) */}
@@ -362,8 +362,8 @@ export function FlowyLandingAssistant() {
                   <button
                     type="button"
                     onClick={() => setExpanded((v) => !v)}
-                    aria-label={expanded ? "Reduzir chat" : "Expandir para tela cheia"}
-                    title={expanded ? "Voltar ao modo lateral" : "Expandir para tela cheia"}
+                    aria-label={expanded ? "Reduzir painel" : "Expandir painel"}
+                    title={expanded ? "Voltar ao tamanho compacto" : "Expandir painel"}
                     className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-white transition-colors"
                   >
                     {expanded ? (

@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { readServerEnv } from "@/lib/env";
 import { disconnectAllExpiredTrialSessions } from "@/lib/whatsapp/trial-cleanup";
+import { buildCfAccessHeaders, getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
 
 function eqConst(a: string, b: string): boolean {
   const ba = Buffer.from(a, "utf8");
@@ -208,8 +209,10 @@ export async function POST(req: NextRequest) {
     errors: 1,
   }));
 
-  const wahaBase = (readServerEnv("WAHA_BASE_URL") || "").replace(/\/+$/, "");
-  const wahaKey = readServerEnv("WAHA_API_KEY") || "";
+  const wahaCfg = getWahaRuntimeConfig(req.nextUrl.origin);
+  const wahaBase = wahaCfg.baseUrl;
+  const wahaKey = wahaCfg.apiKey || "";
+  const cfHeaders = buildCfAccessHeaders(wahaCfg);
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
 
@@ -328,7 +331,8 @@ export async function POST(req: NextRequest) {
             .from("whatsapp_sessions")
             .select("session_name, waha_session_name, status, connection_status")
             .eq("tenant_id", row.tenant_id)
-            .or("connection_status.eq.connected,status.eq.WORKING,status.eq.connected")
+            .or("connection_status.eq.connected,status.eq.WORKING,status.eq.connected,status.eq.CONNECTED")
+            .order("atualizado_em", { ascending: false })
             .limit(1)
             .maybeSingle(),
         ]);
@@ -403,7 +407,10 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        ...cfHeaders,
+      };
       if (wahaKey) headers["X-Api-Key"] = wahaKey;
 
       const sendRes = await fetch(`${wahaBase}/api/sendText`, {

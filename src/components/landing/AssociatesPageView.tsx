@@ -13,7 +13,6 @@ import {
   Medal,
   ShieldCheck,
   Sparkles,
-  TrendingUp,
   Trophy,
   Wallet,
 } from "lucide-react";
@@ -24,98 +23,124 @@ const STEPS = [
   {
     step: "01",
     icon: Link2,
-    title: "Ative seu link exclusivo",
-    desc: "Assinantes de qualquer plano pago do Flowik CRM ativam o painel de Associados com cadastro protegido pela LGPD e geram um link ?ref=SEUCODIGO com cookie de 60 dias.",
+    title: "Ative seu link com o nome da sua conta",
+    desc: "Assinantes de qualquer plano pago do Flowik CRM ativam o painel de Associados em segundos e recebem um link exclusivo com rastreamento de 60 dias.",
   },
   {
     step: "02",
     icon: GitBranch,
-    title: "Ganhe em 2 níveis (20% + 5%)",
-    desc: "Receba 20% sobre todas as vendas diretas do seu link e +5% sobre as vendas fechadas por novos associados que você indicou para a plataforma.",
+    title: "Comissão dupla: 20% direto + 5% na rede",
+    desc: "Cada empresa indicada pelo seu link gera 20% para você, e sempre que um indicado seu também indicar novos clientes, você recebe +5% automático.",
   },
   {
     step: "03",
     icon: Trophy,
-    title: "Suba de medalha e conquiste placas",
-    desc: "Acompanhe ganhos em tempo real, saque via PIX e desbloqueie Medalhas (Bronze, Prata, Ouro, Diamante) e Placas físicas oficiais da Flowik CRM.",
+    title: "Saque via PIX, medalhas e placas em casa",
+    desc: "Acompanhe cliques, vendas e extrato em tempo real, solicite saques via PIX com comprovante no painel e receba as placas oficiais da Flowik CRM no seu endereço.",
   },
 ];
 
 const MEDALS = [
   {
     name: "Bronze",
+    tag: "Primeira tração",
     range: "1 a 4 vendas",
     border: "border-[#CD7F32]/40",
     bg: "from-[#CD7F32]/15 to-transparent",
     text: "text-[#F5B97F]",
-    desc: "Selo oficial Bronze no seu painel + comissões 20% direto e 5% na rede já ativas.",
+    perks: [
+      "Selo oficial Bronze visível no painel",
+      "Comissões 20% direto + 5% rede liberadas",
+      "Acesso imediato ao painel de extrato e PIX",
+    ],
   },
   {
     name: "Prata",
+    tag: "Ritmo constante",
     range: "5 a 14 vendas",
     border: "border-slate-300/35",
     bg: "from-slate-300/15 to-transparent",
     text: "text-slate-200",
-    desc: "Kit criativo exclusivo para divulgação em Reels, WhatsApp e páginas de indicação.",
+    perks: [
+      "Kit pronto de scripts de WhatsApp e criativos",
+      "Atendimento prioritário no canal de parceiros",
+      "Acesso antecipado a recursos novos do CRM",
+    ],
   },
   {
     name: "Ouro",
+    tag: "Parceiro referência",
     range: "15 a 49 vendas",
     border: "border-amber-400/45",
     bg: "from-amber-400/15 to-transparent",
     text: "text-amber-300",
-    desc: "Destaque de parceiro oficial e desbloqueio da Placa Silver ao chegar em 25 vendas.",
+    perks: [
+      "Destaque como Parceiro Certificado Flowik",
+      "Desbloqueio da Placa Silver física (25 vendas)",
+      "Apoio comercial para fechar contas maiores",
+    ],
   },
   {
     name: "Diamante",
+    tag: "Elite comercial",
     range: "50+ vendas",
     border: "border-sky-400/45",
     bg: "from-sky-400/15 to-transparent",
     text: "text-sky-300",
-    desc: "Grupo VIP com fundadores + Placa Gold (50 vendas) e Black Diamond (100 vendas).",
+    perks: [
+      "Grupo fechado com os fundadores da Flowik",
+      "Placas Gold (50) e Black Diamond (100 vendas)",
+      "Condições sob medida para grandes indicações",
+    ],
   },
 ];
 
 const PLAQUES = [
   {
     milestone: "25 vendas",
-    title: "Placa Silver Flowik CRM",
+    title: "Placa Silver",
+    subtitle: "Acabamento escovado premium",
     accent: "from-slate-200/20 via-white/5 to-transparent border-slate-300/30",
     badge: "text-slate-200 bg-slate-400/15",
-    desc: "Placa física oficial de reconhecimento enviada para o seu endereço no Brasil.",
+    desc: "Reconhecimento físico personalizado com o seu nome e marco de 25 empresas trazidas para o Flowik CRM, enviado com rastreio até o seu escritório.",
+    extra: "Envio gratuito com código de rastreio no painel",
   },
   {
     milestone: "50 vendas",
-    title: "Placa Gold Flowik CRM",
+    title: "Placa Gold",
+    subtitle: "Metal dourado + selo de parceiro",
     accent: "from-amber-400/20 via-amber-500/5 to-transparent border-amber-400/35",
     badge: "text-amber-300 bg-amber-400/15",
-    desc: "Placa metálica personalizada Gold + destaque especial como Parceiro Oficial Flowik.",
+    desc: "Peça metálica em acabamento Gold gravada a laser para destacar sua autoridade em vídeos, reuniões e no escritório, acompanhada de destaque oficial.",
+    extra: "Kit de boas-vindas Gold + prioridade comercial",
   },
   {
     milestone: "100 vendas",
-    title: "Placa Black Diamond Flowik CRM",
+    title: "Placa Black Diamond",
+    subtitle: "Edição numerada de colecionador",
     accent: "from-[#8B5CF6]/25 via-[#22D3EE]/10 to-transparent border-[#8B5CF6]/45",
     badge: "text-[#E9D5FF] bg-[#8B5CF6]/20",
-    desc: "Edição colecionador Black Diamond + sessão estratégica exclusiva com os fundadores.",
+    desc: "Nosso troféu máximo em acrílico preto espelhado com gravação exclusiva, acompanhado de uma sessão estratégica individual com os fundadores.",
+    extra: "Edição numerada + acesso direto à diretoria",
   },
 ];
 
 const FAQS = [
   {
     q: "Quem pode participar do Programa de Associados?",
-    a: "O programa é aberto gratuitamente para todos os clientes cadastrados e assinantes ativos de planos pagos do Flowik CRM.",
+    a: "Qualquer cliente com assinatura ativa em um plano pago do Flowik CRM pode ativar sua conta de associado gratuitamente dentro do painel.",
   },
   {
-    q: "Como funciona o sistema em árvore de 2 níveis (20% + 5%)?",
-    a: "Quando alguém compra pelo seu link, você ganha 20% (Nível 1). Se essa pessoa também se tornar associada e indicar um cliente que compra, você ganha +5% sobre essa venda (Nível 2), sem tirar nada dos 20% dela.",
+    q: "Como funciona a comissão em 2 níveis (20% + 5%)?",
+    a: "Quando uma empresa assina pelo seu link, você recebe 20% sobre a venda confirmada. Se esse cliente também ativar o painel de associado e indicar novas empresas, ele ganha os 20% dele e você recebe +5% automático por ter aberto essa conexão.",
   },
   {
-    q: "O programa está em conformidade com a lei brasileira e a LGPD?",
-    a: "Sim. A adesão é gratuita e toda comissão vem exclusivamente de assinaturas reais do software (em conformidade com a Lei nº 1.521/1951, sem bônus por mero recrutamento). O aceite do termo registra IP, data/hora e base legal da LGPD (Lei nº 13.709/2018).",
+    q: "Como acompanho meus ganhos e recebo os pagamentos?",
+    a: "Cada clique, cadastro e venda aparece em tempo real no painel de Associados. Após 14 dias de confirmação do pagamento, o valor fica disponível para saque via PIX (a partir de R$ 50) com comprovante anexado direto na sua conta.",
   },
   {
-    q: "Como recebo minhas comissões e solicito minhas placas?",
-    a: "As comissões confirmadas via Stripe passam por carência de 14 dias e ficam disponíveis para saque via PIX (a partir de R$ 50). Ao bater 25, 50 ou 100 vendas, o botão de resgate da placa libera automaticamente dentro do painel.",
+    q: "Como funciona o envio das placas físicas?",
+    a: "Assim que você atinge 25, 50 ou 100 vendas confirmadas, sua placa é produzida e enviada para o endereço cadastrado no seu perfil, com status de produção e código de rastreio visíveis dentro do CRM.",
   },
 ];
 
@@ -146,8 +171,8 @@ export function AssociatesPageView() {
 
             <p className="text-sm sm:text-base text-zinc-400 max-w-2xl mx-auto leading-relaxed">
               Transforme sua audiência, consultoria ou carteira de clientes em renda recorrente.
-              Ganhe 20% por cada venda direta, +5% sobre vendas da sua rede de associados, suba de
-              medalha e receba as placas físicas oficiais da Flowik CRM.
+              Receba 20% por cada assinatura direta, +5% sobre vendas geradas pela sua rede,
+              desbloqueie benefícios por nível e receba as placas oficiais da Flowik CRM.
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
@@ -196,35 +221,43 @@ export function AssociatesPageView() {
           </div>
         </section>
 
-        {/* 2-Tier Tree System visual explanation */}
+        {/* 2-Tier Tree System */}
         <section className="mx-auto max-w-6xl px-4 sm:px-6 py-12">
           <div className="rounded-3xl border border-white/[0.1] bg-gradient-to-br from-[#10101C] via-[#0B0B12] to-[#09090F] p-7 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-7 space-y-4">
               <div className="inline-flex items-center gap-2 rounded-full border border-[#8B5CF6]/35 bg-[#8B5CF6]/10 px-3 py-1 text-xs font-medium text-[#E9D5FF]">
                 <GitBranch className="w-3.5 h-3.5" />
-                <span>Comissionamento em Árvore (2 Níveis Transparentes)</span>
+                <span>Estrutura de Ganhos em 2 Níveis</span>
               </div>
-              <h2 className="text-2xl sm:text-3xl font-semibold text-white">
-                Ganhe na sua indicação direta e também quando seu indicado indicar
+              <h2 className="text-2xl sm:text-3xl font-semibold text-white leading-tight">
+                Uma única indicação certa continua gerando receita para você
               </h2>
               <p className="text-sm text-zinc-400 leading-relaxed">
-                Cada venda confirmada no Stripe dispara a comissão automaticamente em tempo real —
-                sem planilhas manuais, sem atrasos e com isolamento multi-tenant.
+                Além da comissão imediata nas suas indicações diretas, você constrói uma segunda
+                camada de receita sempre que um parceiro trazido por você recomenda o Flowik CRM
+                para a própria rede de contatos.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.07] p-4 space-y-1.5">
-                  <span className="text-xs font-semibold text-emerald-300">Nível 1 · Venda Direta</span>
-                  <p className="text-2xl font-bold text-white">20%</p>
+                  <span className="text-xs font-semibold text-emerald-300">
+                    Nível 1 · Suas Indicações
+                  </span>
+                  <p className="text-2xl font-bold text-white">20% por venda</p>
                   <p className="text-xs text-zinc-300 leading-relaxed">
-                    Você compartilha seu link <span className="font-mono text-white">?ref=SEUCODIGO</span> e recebe 20% sobre cada assinatura fechada.
+                    Em um plano Business (R$ 1.299/mês), uma única assinatura já gera{" "}
+                    <strong className="text-white">R$ 259,80</strong> direto no seu saldo.
                   </p>
                 </div>
                 <div className="rounded-2xl border border-[#8B5CF6]/35 bg-[#8B5CF6]/[0.08] p-4 space-y-1.5">
-                  <span className="text-xs font-semibold text-[#C4B5FD]">Nível 2 · Rede Indicada</span>
-                  <p className="text-2xl font-bold text-white">+5%</p>
+                  <span className="text-xs font-semibold text-[#C4B5FD]">
+                    Nível 2 · Rede de Parceiros
+                  </span>
+                  <p className="text-2xl font-bold text-white">+5% automático</p>
                   <p className="text-xs text-zinc-300 leading-relaxed">
-                    Se o cliente que você indicou ativar o painel de Associado e vender o CRM, você recebe +5% sobre cada venda dele!
+                    Seu indicado fecha um cliente? Ele recebe os 20% integrais e você ganha{" "}
+                    <strong className="text-white">+5% extra</strong> sem precisar participar da
+                    venda.
                   </p>
                 </div>
               </div>
@@ -236,10 +269,17 @@ export function AssociatesPageView() {
                 alt="Flowy AI explicando o programa de associados"
                 className="w-44 h-44 object-contain drop-shadow-[0_18px_38px_rgba(139,92,246,0.3)]"
               />
-              <div className="rounded-2xl border border-white/[0.1] bg-white/[0.03] p-4 w-full text-xs text-zinc-300 space-y-1.5">
-                <p className="font-semibold text-white">Exemplo real de ganhos:</p>
-                <p>Você indica João (Plano Business) → <strong className="text-emerald-300">20%</strong> direto para você.</p>
-                <p>João indica a clínica da Ana → João ganha <strong className="text-emerald-300">20%</strong> e você ganha <strong className="text-[#C4B5FD]">+5%</strong> automaticamente.</p>
+              <div className="rounded-2xl border border-white/[0.1] bg-white/[0.03] p-4 w-full text-xs text-zinc-300 space-y-2 text-left">
+                <p className="font-semibold text-white">Na prática:</p>
+                <p>
+                  1. Você indica a agência do Lucas → recebe{" "}
+                  <strong className="text-emerald-300">20%</strong> assim que ele assinar.
+                </p>
+                <p>
+                  2. Lucas indica 4 clientes dele → Lucas ganha{" "}
+                  <strong className="text-emerald-300">20%</strong> em cada um e você recebe{" "}
+                  <strong className="text-[#C4B5FD]">+5%</strong> sobre todas essas vendas.
+                </p>
               </div>
             </div>
           </div>
@@ -250,13 +290,14 @@ export function AssociatesPageView() {
           <div className="text-center max-w-2xl mx-auto space-y-2">
             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-300">
               <Medal className="w-4 h-4" />
-              <span>Premiação Gamificada</span>
+              <span>Níveis de Parceria</span>
             </div>
             <h2 className="text-2xl sm:text-4xl font-semibold text-white">
-              Evolua de Medalha a cada nova venda
+              Cada nova empresa indicada desbloqueia benefícios reais
             </h2>
             <p className="text-sm text-zinc-400">
-              Suas vendas diretas e de rede contabilizam automaticamente no seu nível de associado.
+              Mais do que selos no painel: cada medalha entrega ferramentas, suporte prioritário e
+              proximidade com o time Flowik para acelerar suas indicações.
             </p>
           </div>
 
@@ -264,14 +305,28 @@ export function AssociatesPageView() {
             {MEDALS.map((m) => (
               <div
                 key={m.name}
-                className={`rounded-2xl border ${m.border} bg-gradient-to-b ${m.bg} bg-[#0B0B11] p-5 space-y-3`}
+                className={`rounded-2xl border ${m.border} bg-gradient-to-b ${m.bg} bg-[#0B0B11] p-5 flex flex-col justify-between gap-4`}
               >
-                <div className="flex items-center justify-between">
-                  <Award className={`w-6 h-6 ${m.text}`} />
-                  <span className={`text-[11px] font-semibold ${m.text}`}>{m.range}</span>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <Award className={`w-6 h-6 ${m.text}`} />
+                    <span className={`text-[11px] font-semibold ${m.text}`}>{m.range}</span>
+                  </div>
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold">
+                      {m.tag}
+                    </p>
+                    <h3 className="text-lg font-semibold text-white mt-0.5">Medalha {m.name}</h3>
+                  </div>
+                  <ul className="space-y-1.5 text-xs text-zinc-300 leading-relaxed">
+                    {m.perks.map((perk) => (
+                      <li key={perk} className="flex items-start gap-1.5">
+                        <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${m.text}`} />
+                        <span>{perk}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <h3 className="text-lg font-semibold text-white">Medalha {m.name}</h3>
-                <p className="text-xs text-zinc-400 leading-relaxed">{m.desc}</p>
               </div>
             ))}
           </div>
@@ -282,14 +337,14 @@ export function AssociatesPageView() {
           <div className="text-center max-w-2xl mx-auto space-y-2">
             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#C4B5FD]">
               <Sparkles className="w-4 h-4" />
-              <span>Reconhecimento Físico Oficial</span>
+              <span>Troféus Enviados ao Seu Endereço</span>
             </div>
             <h2 className="text-2xl sm:text-4xl font-semibold text-white">
-              Conquiste as Placas Oficiais da Flowik CRM
+              Placas exclusivas para celebrar seus maiores marcos
             </h2>
             <p className="text-sm text-zinc-400">
-              Ao atingir cada marco de vendas confirmadas, libere o resgate da sua placa personalizada
-              direto pelo painel de Associados no CRM.
+              Produzidas sob encomenda com seu nome gravado e acompanhamento de produção até a
+              entrega direto no seu painel do CRM.
             </p>
           </div>
 
@@ -297,48 +352,62 @@ export function AssociatesPageView() {
             {PLAQUES.map((plaque) => (
               <div
                 key={plaque.title}
-                className={`rounded-3xl border bg-gradient-to-b ${plaque.accent} bg-[#0B0B11] p-6 space-y-4`}
+                className={`rounded-3xl border bg-gradient-to-b ${plaque.accent} bg-[#0B0B11] p-6 flex flex-col justify-between gap-5`}
               >
-                <div className="flex items-center justify-between">
-                  <Trophy className="w-7 h-7 text-white" />
-                  <span className={`rounded-full px-3 py-1 text-xs font-semibold ${plaque.badge}`}>
-                    {plaque.milestone}
-                  </span>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <Trophy className="w-7 h-7 text-white" />
+                    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${plaque.badge}`}>
+                      {plaque.milestone}
+                    </span>
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-semibold text-white">{plaque.title}</h3>
+                    <p className="text-xs text-zinc-400 mt-0.5">{plaque.subtitle}</p>
+                  </div>
+                  <p className="text-sm text-zinc-300 leading-relaxed">{plaque.desc}</p>
                 </div>
-                <h3 className="text-xl font-semibold text-white">{plaque.title}</h3>
-                <p className="text-sm text-zinc-300 leading-relaxed">{plaque.desc}</p>
+                <div className="pt-3 border-t border-white/[0.08] text-xs font-medium text-zinc-200 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>{plaque.extra}</span>
+                </div>
               </div>
             ))}
           </div>
         </section>
 
-        {/* Compliance & LGPD */}
+        {/* Trust, Transparency & Instant Payouts (no laws/statute numbers on public page) */}
         <section className="mx-auto max-w-6xl px-4 sm:px-6 py-12">
           <div className="rounded-3xl border border-white/[0.1] bg-[#0B0B11] p-7 sm:p-10 grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
             <div className="space-y-4">
               <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-300">
                 <ShieldCheck className="w-4 h-4" />
-                <span>Segurança Jurídica & Conformidade LGPD</span>
+                <span>Transparência de Ponta a Ponta</span>
               </div>
               <h2 className="text-2xl font-semibold text-white">
-                Transparente, auditável e 100% em conformidade com a lei
+                Regras claras, rastreio em tempo real e repasse direto no PIX
               </h2>
+              <p className="text-sm text-zinc-400 leading-relaxed">
+                Criamos o Programa de Associados para ser simples de acompanhar e justo para quem
+                indica. Sem letras miúdas, sem metas escondidas e com controle total dos seus ganhos
+                dentro do próprio CRM.
+              </p>
               <ul className="space-y-2.5 text-sm text-zinc-300">
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  Adesão gratuita para clientes ativos — remuneração 100% vinculada a assinaturas reais (Lei nº 1.521/1951).
+                  Participação gratuita para assinantes ativos, sem taxas ocultas nem compras obrigatórias.
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  Termo de Associado com aceite auditado (versão, data/hora, IP e navegador) conforme LGPD (Lei nº 13.709/2018).
+                  Atribuição automática com cookie de 60 dias e extrato atualizado a cada assinatura confirmada.
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  Bloqueio automático de auto-indicação e isolamento rigoroso por conta (RLS no Supabase).
+                  Proteção contra duplicidade e dados da sua conta completamente isolados no painel.
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  Saques via PIX com histórico transparente e carência antifraude de 14 dias.
+                  Saques via PIX a partir de R$ 50 com comprovante oficial anexado ao histórico.
                 </li>
               </ul>
             </div>
