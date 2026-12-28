@@ -35,7 +35,7 @@ const passwordSchema = z
     currentPassword: z.string().min(1, 'Informe sua senha atual para confirmar.'),
     newPassword: z
       .string()
-      .min(8, 'A nova senha deve ter no mínimo 8 caracteres.')
+      .min(10, 'A nova senha deve ter no mínimo 10 caracteres.')
       .regex(/[A-Z]/, 'Inclua pelo menos uma letra maiúscula.')
       .regex(/[a-z]/, 'Inclua pelo menos uma letra minúscula.')
       .regex(/\d/, 'Inclua pelo menos um número.'),
@@ -75,6 +75,7 @@ interface ActiveSessionRow {
   device_label: string
   last_activity_at: string
   created_at: string
+  isCurrent?: boolean
 }
 
 export function UsuarioSkeleton() {
@@ -135,7 +136,7 @@ export function UsuarioSkeleton() {
 }
 
 export function UsuarioPage() {
-  const { user, profile, loading: authLoading, signOut } = useAuth()
+  const { user, profile, loading: authLoading, signOut, refreshProfile } = useAuth()
   const { subscription, currentTenant } = useTenant()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -329,6 +330,16 @@ export function UsuarioPage() {
 
       if (profileRes.error) throw profileRes.error
       if (authRes.error) throw authRes.error
+
+      setForm({
+        firstName: parsed.data.firstName,
+        lastName: parsed.data.lastName,
+        phone: parsed.data.phone,
+        language: parsed.data.language,
+        timezone: parsed.data.timezone,
+        avatarUrl: form.avatarUrl,
+      })
+      await refreshProfile()
 
       toast.success('Perfil atualizado com sucesso.')
     } catch (err) {
@@ -867,7 +878,7 @@ export function UsuarioPage() {
       {/* Modal: Alterar e-mail (Reautenticação + aviso no e-mail antigo) */}
       {activeModal === 'email' && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => setActiveModal(null)}
         >
           <form
@@ -942,7 +953,7 @@ export function UsuarioPage() {
       {/* Modal: Alterar senha */}
       {activeModal === 'password' && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => setActiveModal(null)}
         >
           <form
@@ -1023,7 +1034,7 @@ export function UsuarioPage() {
       {/* Modal: Autenticação em dois fatores (MFA TOTP) */}
       {activeModal === 'mfa' && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => setActiveModal(null)}
         >
           <div
@@ -1130,7 +1141,7 @@ export function UsuarioPage() {
       {/* Modal: Sessões ativas */}
       {activeModal === 'sessions' && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => setActiveModal(null)}
         >
           <div
@@ -1138,7 +1149,7 @@ export function UsuarioPage() {
             aria-modal="true"
             aria-label="Sessões ativas"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[460px] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-4"
+            className="crm-card-expand w-full max-w-[480px] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-[18px] font-semibold text-[var(--crm-text)]">Sessões ativas</h3>
@@ -1157,8 +1168,12 @@ export function UsuarioPage() {
                 <SkeletonBlock className="h-12 w-full" />
                 <SkeletonBlock className="h-12 w-full" />
               </div>
+            ) : sessions.length === 0 ? (
+              <p className="text-[13px] text-[var(--crm-text-muted)]">
+                Nenhuma sessão adicional registrada no momento.
+              </p>
             ) : (
-              <div className="divide-y divide-[var(--crm-border)]">
+              <div className="divide-y divide-[var(--crm-border)] max-h-[300px] overflow-y-auto crm-elastic-scroll">
                 {sessions.map((s) => (
                   <div key={s.id} className="py-3 flex items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -1169,7 +1184,9 @@ export function UsuarioPage() {
                         Última atividade: {new Date(s.last_activity_at).toLocaleString('pt-BR')}
                       </p>
                     </div>
-                    <StatusBadge tone="success">Ativa</StatusBadge>
+                    <StatusBadge tone={s.isCurrent ? 'info' : 'success'}>
+                      {s.isCurrent ? 'Sessão atual' : 'Ativa'}
+                    </StatusBadge>
                   </div>
                 ))}
               </div>
@@ -1194,7 +1211,7 @@ export function UsuarioPage() {
       {/* Modal: Desativar / Excluir conta (Reautenticação obrigatória) */}
       {(activeModal === 'deactivate' || activeModal === 'delete') && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => setActiveModal(null)}
         >
           <form

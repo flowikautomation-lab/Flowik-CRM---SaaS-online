@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { supabase } from '@/lib/supabase'
@@ -12,7 +11,17 @@ import {
   SkeletonBlock,
   StatusBadge,
 } from '@/components/ui/fintech'
-import { Download, Eye, KeyRound, LogOut, Plus, ShieldCheck, Trash2, Users } from 'lucide-react'
+import {
+  Download,
+  Eye,
+  KeyRound,
+  LogOut,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 
 interface PanelMemberAccess {
@@ -30,6 +39,7 @@ interface SessionItem {
   device_label: string
   last_activity_at: string
   expires_at: string
+  isCurrent?: boolean
 }
 
 interface ApiKeyItem {
@@ -38,6 +48,12 @@ interface ApiKeyItem {
   key_prefix: string
   expires_at: string | null
   revoked_at: string | null
+}
+
+interface MfaFactorRow {
+  id: string
+  friendly_name?: string
+  status?: string
 }
 
 function SegurancaSkeleton({ embedded = false }: { embedded?: boolean }) {
@@ -61,11 +77,19 @@ function SegurancaSkeleton({ embedded = false }: { embedded?: boolean }) {
 }
 
 export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
-  const navigate = useNavigate()
   const { user } = useAuth()
   const { currentTenant, currentRole, canManageWorkspace } = useTenant()
   const [loading, setLoading] = useState(true)
   const [mfaEnabled, setMfaEnabled] = useState(false)
+  const [mfaFactors, setMfaFactors] = useState<MfaFactorRow[]>([])
+  const [mfaModalOpen, setMfaModalOpen] = useState(false)
+  const [mfaBusy, setMfaBusy] = useState(false)
+  const [enrollData, setEnrollData] = useState<{
+    id: string
+    qrCode: string
+    secret: string
+  } | null>(null)
+  const [mfaCode, setMfaCode] = useState('')
   const [sessions, setSessions] = useState<SessionItem[]>([])
   const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>([])
   const [panelMembers, setPanelMembers] = useState<PanelMemberAccess[]>([])
@@ -85,6 +109,18 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
     },
     [currentTenant?.organization_id]
   )
+
+  const refreshMfaFactors = useCallback(async () => {
+    try {
+      const { data } = await supabase.auth.mfa.listFactors()
+      const list = (data?.totp || []) as MfaFactorRow[]
+      setMfaFactors(list)
+      setMfaEnabled(list.some((f) => f.status === 'verified'))
+    } catch {
+      setMfaFactors([])
+      setMfaEnabled(false)
+    }
+  }, [])
 
   const loadData = useCallback(async () => {
     setLoading(true)
@@ -109,9 +145,9 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
           : Promise.resolve({ data: null, error: null }),
       ])
 
-      const totpVerified =
-        mfaRes.data?.totp?.some((f) => f.status === 'verified') ?? false
-      setMfaEnabled(totpVerified)
+      const list = (mfaRes.data?.totp || []) as MfaFactorRow[]
+      setMfaFactors(list)
+      setMfaEnabled(list.some((f) => f.status === 'verified'))
 
       if (sRes && sRes.ok) {
         const sJson = (await sRes.json()) as { sessions?: SessionItem[] }
@@ -133,6 +169,66 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
     void loadData()
   }, [loadData])
 
+  const handleEnrollMfa = async () => {
+    setMfaBusy(true)
+    try {
+      const { data, error } = await supabase.auth.mfa.enroll({
+        factorType: 'totp',
+        friendlyName: 'Google Authenticator',
+      })
+      if (error || !data) throw error || new Error('Falha ao iniciar configuração do 2FA.')
+      setEnrollData({
+        id: data.id,
+        qrCode: data.totp.qr_code,
+        secret: data.totp.secret,
+      })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao configurar 2FA.')
+    } finally {
+      setMfaBusy(false)
+    }
+  }
+
+  const handleVerifyMfa = async () => {
+    if (!enrollData || mfaCode.trim().length !== 6) {
+      toast.error('Digite os 6 dígitos do aplicativo autenticador.')
+      return
+    }
+    setMfaBusy(true)
+    try {
+      const { error } = await supabase.auth.mfa.challengeAndVerify({
+        factorId: enrollData.id,
+        code: mfaCode.trim(),
+      })
+      if (error) throw error
+      toast.success('Autenticação em dois fatores ativada!')
+      setEnrollData(null)
+      setMfaCode('')
+      await refreshMfaFactors()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Código inválido.')
+    } finally {
+      setMfaBusy(false)
+    }
+  }
+
+  const handleUnenrollMfa = async (factorId: string) => {
+    if (!window.confirm('Deseja realmente desativar a autenticação em dois fatores da sua conta?')) {
+      return
+    }
+    setMfaBusy(true)
+    try {
+      const { error } = await supabase.auth.mfa.unenroll({ factorId })
+      if (error) throw error
+      toast.success('Autenticação em dois fatores desativada.')
+      await refreshMfaFactors()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao desativar 2FA.')
+    } finally {
+      setMfaBusy(false)
+    }
+  }
+
   const handleRevokeSession = async (id: string) => {
     const res = await fetch('/api/security/sessions', {
       method: 'DELETE',
@@ -146,6 +242,21 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
     }
     setSessions((prev) => prev.filter((s) => s.id !== id))
     toast.success('Sessão encerrada.')
+  }
+
+  const handleRevokeOtherSessions = async () => {
+    const res = await fetch('/api/security/sessions', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      headers: buildHeaders(true),
+      body: JSON.stringify({ revokeAll: true }),
+    })
+    if (!res.ok) {
+      toast.error('Não foi possível encerrar as outras sessões.')
+      return
+    }
+    toast.success('Todas as outras sessões foram encerradas.')
+    await loadData()
   }
 
   const handleCreateKey = async (e: React.FormEvent) => {
@@ -224,11 +335,11 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
       {!canManageWorkspace && (
         <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-4 py-3 flex items-center gap-2.5 text-[13px] text-[var(--crm-text-muted)]">
           <Eye className="w-4 h-4 shrink-0" />
-          <span>Modo visualização: criação e revogação de chaves de API são restritas a Owner e Admin.</span>
+          <span>Você pode gerenciar seu próprio 2FA e sessões ativas. Chaves de API e remoção de membros são restritas a Owner e Admin.</span>
         </div>
       )}
 
-      {/* Proteção de credenciais + MFA */}
+      {/* Proteção de credenciais + MFA (disponível para Owner, Admin e membros da equipe) */}
       <FintechCard className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-[var(--crm-surface-2)] border border-[var(--crm-border)] flex items-center justify-center text-[var(--crm-text)]">
@@ -245,11 +356,19 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
               <StatusBadge tone="success">AES-256-GCM</StatusBadge>
             </div>
             <p className="text-[13px] text-[var(--crm-text-muted)]">
-              Proteja sua conta com código TOTP via aplicativo autenticador. Tokens de integração são criptografados no servidor.
+              Ative ou desative o Google Authenticator na sua conta. Todos os membros da equipe também podem configurar seu próprio 2FA.
             </p>
           </div>
         </div>
-        <FintechButton variant="secondary" onClick={() => navigate('/usuario')}>
+        <FintechButton
+          variant="secondary"
+          onClick={() => {
+            setEnrollData(null)
+            setMfaCode('')
+            void refreshMfaFactors()
+            setMfaModalOpen(true)
+          }}
+        >
           Gerenciar 2FA
         </FintechButton>
       </FintechCard>
@@ -323,32 +442,48 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
 
       {/* Sessões ativas */}
       <FintechCard className="space-y-3">
-        <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">Sessões ativas</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">Sessões ativas</h2>
+          {sessions.length > 1 && (
+            <FintechButton
+              variant="dangerOutline"
+              size="sm"
+              onClick={() => void handleRevokeOtherSessions()}
+            >
+              Encerrar outras sessões
+            </FintechButton>
+          )}
+        </div>
         {sessions.length === 0 ? (
           <p className="text-[13px] text-[var(--crm-text-subtle)]">
             Nenhuma sessão adicional registrada.
           </p>
         ) : (
-          <div className="divide-y divide-[var(--crm-border)]">
+          <div className="divide-y divide-[var(--crm-border)] crm-elastic-scroll">
             {sessions.map((s) => (
               <div key={s.id} className="py-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-[14px] font-medium text-[var(--crm-text)] truncate">
-                    {s.device_label || 'Navegador web'}
-                  </p>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-[14px] font-medium text-[var(--crm-text)] truncate">
+                      {s.device_label || 'Navegador web'}
+                    </p>
+                    {s.isCurrent && <StatusBadge tone="info">Sessão atual</StatusBadge>}
+                  </div>
                   <p className="text-[12px] text-[var(--crm-text-muted)] tabular-nums">
                     Última atividade:{' '}
                     {format(new Date(s.last_activity_at), 'dd/MM/yyyy HH:mm', { locale: ptBR })}
                   </p>
                 </div>
-                <FintechButton
-                  variant="dangerOutline"
-                  size="sm"
-                  onClick={() => void handleRevokeSession(s.id)}
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Encerrar</span>
-                </FintechButton>
+                {!s.isCurrent && (
+                  <FintechButton
+                    variant="dangerOutline"
+                    size="sm"
+                    onClick={() => void handleRevokeSession(s.id)}
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Encerrar</span>
+                  </FintechButton>
+                )}
               </div>
             ))}
           </div>
@@ -431,6 +566,108 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
           <span>Exportar dados</span>
         </a>
       </FintechCard>
+
+      {/* Modal inline de Gerenciamento 2FA (Owner, Admin e Membros da Equipe) */}
+      {mfaModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => setMfaModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Gerenciar autenticação em dois fatores"
+            onClick={(e) => e.stopPropagation()}
+            className="crm-card-expand w-full max-w-[460px] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[18px] font-semibold text-[var(--crm-text)]">
+                Gerenciar 2FA (Google Authenticator)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setMfaModalOpen(false)}
+                aria-label="Fechar"
+                className="p-1 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {enrollData ? (
+              <div className="space-y-4">
+                <p className="text-[13px] text-[var(--crm-text-muted)]">
+                  Escaneie o QR Code no aplicativo Google Authenticator e informe o código de 6 dígitos.
+                </p>
+                <div className="flex justify-center bg-white rounded-xl p-3">
+                  <img src={enrollData.qrCode} alt="QR Code 2FA" className="w-44 h-44 crm-img-reveal" />
+                </div>
+                <p className="text-[12px] text-[var(--crm-text-muted)] break-all">
+                  Chave manual: <strong className="text-[var(--crm-text)]">{enrollData.secret}</strong>
+                </p>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="000000"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ''))}
+                  className="w-full h-11 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[18px] tracking-[0.3em] text-center text-[var(--crm-text)] tabular-nums"
+                />
+                <div className="flex justify-end gap-2">
+                  <FintechButton variant="secondary" onClick={() => setEnrollData(null)}>
+                    Voltar
+                  </FintechButton>
+                  <FintechButton variant="contrast" loading={mfaBusy} onClick={() => void handleVerifyMfa()}>
+                    Ativar 2FA
+                  </FintechButton>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {mfaFactors.length > 0 ? (
+                  <div className="divide-y divide-[var(--crm-border)]">
+                    {mfaFactors.map((f) => (
+                      <div key={f.id} className="flex items-center justify-between gap-3 py-3">
+                        <div>
+                          <p className="text-[14px] font-medium text-[var(--crm-text)]">
+                            {f.friendly_name || 'Google Authenticator'}
+                          </p>
+                          <p className="text-[12px] text-emerald-600 dark:text-emerald-400">
+                            {f.status === 'verified' ? 'Ativo' : 'Pendente'}
+                          </p>
+                        </div>
+                        <FintechButton
+                          variant="dangerOutline"
+                          size="sm"
+                          loading={mfaBusy}
+                          onClick={() => void handleUnenrollMfa(f.id)}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Desligar 2FA</span>
+                        </FintechButton>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[13px] text-[var(--crm-text-muted)]">
+                    O 2FA está desativado na sua conta. Clique abaixo para conectar seu Google Authenticator. Todos os membros da equipe também podem ativar aqui.
+                  </p>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <FintechButton variant="secondary" onClick={() => setMfaModalOpen(false)}>
+                    Fechar
+                  </FintechButton>
+                  <FintechButton variant="contrast" loading={mfaBusy} onClick={() => void handleEnrollMfa()}>
+                    {mfaFactors.length > 0 ? 'Adicionar autenticador' : 'Ativar 2FA'}
+                  </FintechButton>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

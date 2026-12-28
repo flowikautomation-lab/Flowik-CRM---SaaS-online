@@ -144,14 +144,6 @@ export const NAVIGATION_TREE: NavigationItem[] = [
 
   // IA & AUTOMAÇÃO
   {
-    slug: 'assistente',
-    label: 'Assistente',
-    crmPath: '/assistente',
-    nextPath: '/crm/assistente',
-    icon: 'Bot',
-    group: 'IA & AUTOMAÇÃO',
-  },
-  {
     slug: 'agentes',
     label: 'Agentes',
     crmPath: '/roteadores',
@@ -191,6 +183,14 @@ export const NAVIGATION_TREE: NavigationItem[] = [
     icon: 'Target',
     group: 'IA & AUTOMAÇÃO',
   },
+  {
+    slug: 'assistente',
+    label: 'Flowy AI',
+    crmPath: '/assistente',
+    nextPath: '/crm/assistente',
+    icon: 'Bot',
+    group: 'IA & AUTOMAÇÃO',
+  },
 
   // GESTÃO
   {
@@ -199,14 +199,6 @@ export const NAVIGATION_TREE: NavigationItem[] = [
     crmPath: '/integracoes',
     nextPath: '/crm/integracoes',
     icon: 'Plug',
-    group: 'GESTÃO',
-  },
-  {
-    slug: 'equipe',
-    label: 'Equipe',
-    crmPath: '/equipe',
-    nextPath: '/crm/equipe',
-    icon: 'UserCheck',
     group: 'GESTÃO',
   },
   {
@@ -231,6 +223,14 @@ export const NAVIGATION_TREE: NavigationItem[] = [
     crmPath: '/relatorios',
     nextPath: '/crm/relatorios',
     icon: 'BarChart3',
+    group: 'GESTÃO',
+  },
+  {
+    slug: 'equipe',
+    label: 'Equipe',
+    crmPath: '/equipe',
+    nextPath: '/crm/equipe',
+    icon: 'UserCheck',
     group: 'GESTÃO',
   },
   {

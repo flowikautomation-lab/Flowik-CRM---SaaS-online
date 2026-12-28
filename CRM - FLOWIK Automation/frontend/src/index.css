@@ -316,3 +316,77 @@ html[data-crm-theme="light"] {
 .flowik-ambient-blue {
   background: none;
 }
+
+/* Global CRM tactile motion physics (< 400ms, GPU-friendly, respects reduced motion) */
+@keyframes crm-btn-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.42);
+    transform: scaleX(1.03) scaleY(0.95);
+  }
+  55% {
+    box-shadow: 0 0 0 7px rgba(37, 99, 235, 0);
+    transform: scaleX(0.99) scaleY(1.02);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+    transform: scale(1);
+  }
+}
+
+.crm-btn-pulse {
+  animation: crm-btn-pulse-ring 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes crm-card-expand-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.95) translateY(8px);
+    filter: blur(2.5px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: blur(0px);
+  }
+}
+
+.crm-card-expand {
+  animation: crm-card-expand-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes crm-img-slide-fade {
+  0% {
+    opacity: 0;
+    transform: translateX(-12px);
+    filter: blur(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+    filter: blur(0px);
+  }
+}
+
+.crm-img-reveal {
+  animation: crm-img-slide-fade 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.crm-elastic-scroll {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
+.crm-modal-backdrop {
+  background: rgba(9, 10, 15, 0.65);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crm-btn-pulse,
+  .crm-card-expand,
+  .crm-img-reveal {
+    animation: none !important;
+  }
+}

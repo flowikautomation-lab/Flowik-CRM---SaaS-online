@@ -809,11 +809,11 @@ export function AutomacoesSociaisPage() {
       {/* Rule Modal */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-md p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] shadow-2xl p-6 space-y-4">
+          <div className="crm-card-expand w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[17px] font-semibold text-[var(--crm-text)]">
                 {editingRule ? 'Editar regra' : 'Nova regra de automação'}

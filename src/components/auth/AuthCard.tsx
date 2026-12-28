@@ -14,7 +14,6 @@ import {
   Loader2,
   Lock,
   Mail,
-  ShieldCheck,
   User,
 } from "lucide-react";
 import { FlowikLogo } from "@/components/brand/FlowikLogo";
@@ -59,6 +58,18 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+  const [lastLoginMethod, setLastLoginMethod] = useState<"google" | "email" | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("flowik_last_login_method");
+      if (saved === "google" || saved === "email") {
+        setLastLoginMethod(saved);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   const [otpDigits, setOtpDigits] = useState<string[]>(["", "", "", "", "", ""]);
   const [otpEmail, setOtpEmail] = useState("");
@@ -229,6 +240,11 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
     }
 
     const origin = window.location.origin;
+    try {
+      window.localStorage.setItem("flowik_last_login_method", "google");
+    } catch {
+      // Ignore storage errors
+    }
     const callbackUrl = new URL("/auth/callback", origin);
     if (selectedPlan) {
       callbackUrl.searchParams.set("plan", selectedPlan);
@@ -493,6 +509,11 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
         return;
       }
 
+      try {
+        window.localStorage.setItem("flowik_last_login_method", "email");
+      } catch {
+        // Ignore storage errors
+      }
       await finalizePostLogin({ user: loginData.user });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Erro ao autenticar.");
@@ -816,7 +837,7 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
             <button
               type="submit"
               disabled={loading}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#F8F9FB] hover:bg-[#DFE1E6] disabled:opacity-60 py-2.5 px-4 text-[14px] font-semibold text-[#0D0D12] transition-colors cursor-pointer"
+              className="relative w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#F8F9FB] hover:bg-[#DFE1E6] disabled:opacity-60 py-2.5 px-4 text-[14px] font-semibold text-[#0D0D12] transition-colors cursor-pointer"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>
@@ -826,6 +847,11 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
                   ? "Criar conta"
                   : "Entrar"}
               </span>
+              {mode === "login" && authView === "default" && lastLoginMethod === "email" && (
+                <span className="ml-1 rounded-full bg-violet-600/15 border border-violet-600/30 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
+                  Último login usado
+                </span>
+              )}
             </button>
 
             {authView === "forgot" && (
@@ -873,6 +899,11 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
                   />
                 </svg>
                 <span>{dict.auth.continueWithGoogle}</span>
+                {mode === "login" && authView === "default" && lastLoginMethod === "google" && (
+                  <span className="ml-1 rounded-full bg-violet-500/20 border border-violet-400/35 px-2 py-0.5 text-[10px] font-semibold text-violet-200">
+                    Último login usado
+                  </span>
+                )}
               </button>
             </>
           )}
@@ -884,10 +915,6 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
               >
                 {mode === "login" ? dict.auth.switchToRegister : dict.auth.switchToLogin}
               </Link>
-              <div className="inline-flex items-center justify-center gap-1.5 text-[11px] text-[#808897]">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#40C4AA]" />
-                <span>{dict.auth.securityNote}</span>
-              </div>
             </div>
             </div>
           </motion.div>

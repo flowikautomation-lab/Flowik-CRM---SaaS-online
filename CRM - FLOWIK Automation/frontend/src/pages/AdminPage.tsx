@@ -7,6 +7,7 @@ import type { Tables } from '@/types/database'
 import { toast } from 'sonner'
 import { AdminAffiliatesPanel } from '@/components/admin/AdminAffiliatesPanel'
 import { AdminSystemErrorsPanel } from '@/components/admin/AdminSystemErrorsPanel'
+import { AdminReset2faPanel } from '@/components/admin/AdminReset2faPanel'
 import {
   ShieldAlert,
   Handshake,
@@ -77,7 +78,7 @@ export function AdminPage() {
   const { switchTenant, refreshTenants } = useTenant()
   const navigate = useNavigate()
 
-  const [tab, setTab] = useState<'overview' | 'tenants' | 'users' | 'ai' | 'onboarding' | 'demos' | 'affiliates' | 'errors'>('overview')
+  const [tab, setTab] = useState<'overview' | 'tenants' | 'users' | 'mfa' | 'ai' | 'onboarding' | 'demos' | 'affiliates' | 'errors'>('overview')
   const [unresolvedErrorCount, setUnresolvedErrorCount] = useState(0)
   const [demoBookings, setDemoBookings] = useState<
     Array<{
@@ -587,6 +588,7 @@ export function AdminPage() {
               { id: 'onboarding', label: 'Respostas Onboarding', icon: ClipboardList },
               { id: 'demos', label: 'Demonstrações', icon: Calendar },
               { id: 'affiliates', label: 'Associados & Saques', icon: Handshake },
+              { id: 'mfa', label: 'Reset 2FA', icon: ShieldCheck },
               {
                 id: 'errors',
                 label: unresolvedErrorCount > 0 ? `Erros & Logs (${unresolvedErrorCount})` : 'Erros & Logs',
@@ -1631,6 +1633,8 @@ export function AdminPage() {
 
       {/* Aba: Associados, Saques com Comprovante & Rastreio de Placas */}
       {tab === 'affiliates' && <AdminAffiliatesPanel />}
+
+      {tab === 'mfa' && <AdminReset2faPanel />}
 
       {tab === 'errors' && (
         <AdminSystemErrorsPanel onUnresolvedCountChange={setUnresolvedErrorCount} />

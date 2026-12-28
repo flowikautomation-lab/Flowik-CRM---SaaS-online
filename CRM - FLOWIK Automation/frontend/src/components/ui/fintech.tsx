@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react'
+import React, { createContext, useContext, useState } from 'react'
 import {
   AlertCircle,
   Bell,
@@ -36,12 +36,14 @@ export function FintechButton({
   className = '',
   disabled,
   children,
+  onClick,
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant
   size?: ButtonSize
   loading?: boolean
 }) {
+  const [pulsing, setPulsing] = useState(false)
   const variantClasses: Record<ButtonVariant, string> = {
     primary: 'bg-[var(--crm-accent)] hover:bg-[var(--crm-accent-hover)] text-white border border-transparent',
     contrast:
@@ -60,10 +62,20 @@ export function FintechButton({
     lg: 'px-5 py-2.5 text-[14px] leading-[20px] rounded-lg gap-2',
   }
 
+  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (variant === 'primary' || variant === 'contrast' || props.type === 'submit') {
+      setPulsing(false)
+      window.requestAnimationFrame(() => setPulsing(true))
+      window.setTimeout(() => setPulsing(false), 300)
+    }
+    onClick?.(e)
+  }
+
   return (
     <button
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--crm-accent)]/40 ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
+      onClick={handleClick}
+      className={`inline-flex items-center justify-center font-semibold transition-all duration-150 active:scale-y-[0.95] active:scale-x-[1.02] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--crm-accent)]/40 ${pulsing ? 'crm-btn-pulse' : ''} ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
       {...props}
     >
       {loading && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}

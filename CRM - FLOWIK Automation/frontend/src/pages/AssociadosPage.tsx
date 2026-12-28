@@ -40,6 +40,11 @@ import {
 } from 'lucide-react'
 import { useTenant } from '@/contexts/TenantContext'
 import { PageSkeleton, UnderlineTabs } from '@/components/ui/fintech'
+import { MorphIcon } from '@/components/ui/MotionPrimitives'
+import {
+  AssociadosDuolingoPlaybook,
+  getStoredQuestXp,
+} from '@/components/affiliates/AssociadosDuolingoPlaybook'
 
 interface MedalTier {
   slug: string
@@ -213,6 +218,7 @@ export function AssociadosPage() {
   const [data, setData] = useState<AffiliateData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [questXp, setQuestXp] = useState(0)
 
   // Registration form
   const [fullName, setFullName] = useState('')
@@ -275,6 +281,9 @@ export function AssociadosPage() {
         if (json.prefill.fullName) setFullName((prev) => prev || json.prefill!.fullName)
         if (json.prefill.whatsapp) setWhatsapp((prev) => prev || json.prefill!.whatsapp)
         if (json.prefill.address) setShippingAddress((prev) => prev || json.prefill!.address)
+      }
+      if (json.profile?.referralCode) {
+        setQuestXp(getStoredQuestXp(json.profile.referralCode))
       }
       if (json.profile?.pixKey) setPixKey(json.profile.pixKey)
       if (json.profile?.shippingAddress) {
@@ -729,7 +738,8 @@ export function AssociadosPage() {
   const payouts = data.payouts || []
   const rate1Pct = (profile.commissionRateBps / 100).toFixed(0)
   const rate2Pct = (profile.tier2CommissionRateBps / 100).toFixed(0)
-  const xpPoints = gamification.totalSales * 100 + metrics.totalSignups * 20 + metrics.totalClicks * 2
+  const salesXp = gamification.totalSales * 100 + metrics.totalSignups * 20 + metrics.totalClicks * 2
+  const xpPoints = salesXp + questXp
   const convRate =
     metrics.totalClicks > 0
       ? Math.round((metrics.totalSalesForRewards / metrics.totalClicks) * 100)
@@ -803,10 +813,12 @@ export function AssociadosPage() {
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] border-b-2 border-[#1E40AF] active:translate-y-0.5 text-white px-3.5 py-1.5 text-xs font-bold shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#367F00] hover:bg-[#2F7000] border-b-4 border-[#2B6600] active:translate-y-[2px] active:border-b-2 text-white px-4 py-2 text-xs font-extrabold uppercase tracking-[0.04em] shrink-0 cursor-pointer transition-transform duration-100"
             >
-              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {copied ? 'Copiado!' : 'Copiar'}
+              <MorphIcon morphKey={copied ? 'copied' : 'copy'}>
+                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              </MorphIcon>
+              <span>{copied ? 'Copiado!' : 'Copiar'}</span>
             </button>
           </div>
         </div>
@@ -827,7 +839,14 @@ export function AssociadosPage() {
       />
 
       {activeTab === 'conquistas' ? (
-        <div className="space-y-5">
+        <div className="space-y-6">
+          <AssociadosDuolingoPlaybook
+            referralLink={profile.referralLink}
+            referralCode={profile.referralCode}
+            salesXp={salesXp}
+            onQuestXpChange={setQuestXp}
+          />
+
           {/* Tactile KPI Cards */}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             {[

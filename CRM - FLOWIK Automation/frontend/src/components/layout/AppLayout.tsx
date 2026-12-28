@@ -162,7 +162,7 @@ export function AppLayout() {
       setHoveredSubmenu(null)
     }, 170)
   }, [cancelHoverClose])
-  const sidebarOrderStorageKey = `flowik:sidebar-order:${user?.id || 'anonymous'}`
+  const sidebarOrderStorageKey = `flowik:sidebar-order-v2:${user?.id || 'anonymous'}`
   const collapsedGroupsStorageKey = `flowik:sidebar-collapsed-groups:${user?.id || 'anonymous'}`
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
     try {
@@ -174,7 +174,7 @@ export function AppLayout() {
   })
   const [sidebarOrder, setSidebarOrder] = useState<SidebarOrderMap>(() => {
     try {
-      const raw = localStorage.getItem(`flowik:sidebar-order:${user?.id || 'anonymous'}`)
+      const raw = localStorage.getItem(`flowik:sidebar-order-v2:${user?.id || 'anonymous'}`)
       return raw ? (JSON.parse(raw) as SidebarOrderMap) : {}
     } catch {
       return {}

@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { BrandLogo } from '@/components/BrandLogo'
 import { toast } from 'sonner'
-import { Loader2, Lock, Mail, User, ShieldCheck } from 'lucide-react'
+import { Loader2, Lock, Mail, User } from 'lucide-react'
 
 export function LoginPage() {
   const { user, loading: authLoading } = useAuth()
@@ -270,10 +270,6 @@ export function LoginPage() {
           >
             {mode === 'login' ? 'Não tem conta? Criar agora' : 'Já possui conta? Entrar'}
           </button>
-          <div className="flex items-center justify-center gap-1.5 text-[11px] font-mono text-white/40">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#2563EB]" />
-            <span>Supabase Auth • Multi-Tenant</span>
-          </div>
         </div>
       </div>
     </div>
