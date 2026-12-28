@@ -267,6 +267,32 @@ export function IntegrationBrandLogo({
         </div>
       )
 
+    case 'tiktok_business':
+    case 'tiktok':
+      return (
+        <div
+          className={`${boxClass} bg-[#09090B] border border-white/10 flex items-center justify-center shrink-0 shadow-xs`}
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 32 32" className={iconClass} fill="none">
+            <path
+              d="M21.2 6c.4 2.5 2.1 4.4 4.6 4.8v3.6c-1.8 0-3.4-.5-4.7-1.4v6.7a6.6 6.6 0 1 1-6.6-6.6c.4 0 .8 0 1.2.1v3.7a3 3 0 1 0 1.8 2.8V6h3.7Z"
+              fill="#25F4EE"
+              transform="translate(-1.1 -0.8)"
+            />
+            <path
+              d="M21.2 6c.4 2.5 2.1 4.4 4.6 4.8v3.6c-1.8 0-3.4-.5-4.7-1.4v6.7a6.6 6.6 0 1 1-6.6-6.6c.4 0 .8 0 1.2.1v3.7a3 3 0 1 0 1.8 2.8V6h3.7Z"
+              fill="#FE2C55"
+              transform="translate(1.1 0.8)"
+            />
+            <path
+              d="M21.2 6c.4 2.5 2.1 4.4 4.6 4.8v3.6c-1.8 0-3.4-.5-4.7-1.4v6.7a6.6 6.6 0 1 1-6.6-6.6c.4 0 .8 0 1.2.1v3.7a3 3 0 1 0 1.8 2.8V6h3.7Z"
+              fill="#FFFFFF"
+            />
+          </svg>
+        </div>
+      )
+
     default:
       return (
         <div

@@ -662,6 +662,7 @@ export type IntegrationAppKey =
   | "instagram_direct"
   | "facebook_messenger"
   | "meta_ads"
+  | "tiktok_business"
   | "olx"
   | "webmotors";
 
@@ -686,6 +687,7 @@ export const INTEGRATION_PLAN_ACCESS: Record<IntegrationAppKey, IntegrationPlanR
   telegram: { minimumPlan: "professional", availability: "active" },
   instagram_direct: { minimumPlan: "professional", availability: "active" },
   facebook_messenger: { minimumPlan: "professional", availability: "active" },
+  tiktok_business: { minimumPlan: "professional", availability: "active" },
 
   // Coming soon
   olx: { minimumPlan: "professional", availability: "coming_soon" },

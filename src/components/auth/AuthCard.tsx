@@ -552,9 +552,21 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
   }, [prefersReducedMotion, backdropSlides.length]);
 
   return (
-    <div className="crm-theme min-h-screen w-full bg-[#08090D] text-[#F8F9FB] grid grid-cols-1 lg:grid-cols-12">
+    <div className="crm-theme relative min-h-screen w-full bg-[#060609] text-[#F5F5F7] grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+      {/* Main site signature ambient dots & violet/white spotlight */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 chemicly-starfield opacity-70" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 chemicly-spotlight opacity-45" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 -left-24 w-[520px] h-[520px] rounded-full blur-3xl opacity-45"
+        style={{
+          background:
+            "radial-gradient(circle, rgba(124,58,237,0.34) 0%, rgba(37,99,235,0.14) 48%, transparent 74%)",
+        }}
+      />
+
       {/* Left Auth Column */}
-      <div className="lg:col-span-5 flex flex-col justify-between min-h-screen bg-[#08090D]">
+      <div className="relative z-10 lg:col-span-5 flex flex-col justify-between min-h-screen bg-transparent">
         <header className="w-full px-6 sm:px-8 py-5 flex items-center justify-between gap-3">
           <FlowikLogo href="/?landing=1" size="sm" />
           <div className="flex items-center gap-2.5">
@@ -574,7 +586,7 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
             initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, ease }}
-            className="w-full max-w-[400px] space-y-6"
+            className="w-full max-w-[420px] rounded-2xl border border-white/[0.10] bg-[#0B0B11]/85 backdrop-blur-xl p-6 sm:p-7 shadow-[0_24px_80px_rgba(0,0,0,0.65)] space-y-6"
           >
             <div className="space-y-2">
               <div className="w-11 h-11 rounded-full border border-[#232636] bg-[#12141D] flex items-center justify-center text-[#F8F9FB] overflow-hidden">
@@ -894,7 +906,7 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
       </div>
 
       {/* Right Editorial Artwork Showcase — smooth 3-image realistic loop */}
-      <aside className="hidden lg:block lg:col-span-7 p-3 lg:p-4 bg-[#08090D]">
+      <aside className="relative z-10 hidden lg:block lg:col-span-7 p-3 lg:p-4 bg-transparent">
         <motion.div
           initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 1.03 }}
           animate={{ opacity: 1, scale: 1 }}

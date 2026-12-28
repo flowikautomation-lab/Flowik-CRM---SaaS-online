@@ -36,8 +36,18 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#080A10] text-[#F5F5F5] flex flex-col items-center justify-center p-4 subtle-grid">
-      <div className="w-full max-w-md rounded-2xl border border-white/12 bg-[#111214] p-8 space-y-6">
+    <div className="relative min-h-screen bg-[#060609] text-[#F5F5F7] flex flex-col items-center justify-center p-4 overflow-hidden">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 chemicly-starfield opacity-80" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 chemicly-spotlight opacity-55" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[720px] h-[360px] blur-3xl opacity-65"
+        style={{
+          background:
+            "radial-gradient(ellipse 60% 55% at 50% 0%, rgba(124,58,237,0.32), rgba(37,99,235,0.12) 48%, transparent 76%)",
+        }}
+      />
+      <div className="relative z-10 w-full max-w-md rounded-2xl border border-white/[0.10] bg-[#0B0B11]/85 backdrop-blur-xl p-8 space-y-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
         <FlowikLogo href="/" />
         <div>
           <h1 className="text-2xl font-semibold text-white">Update Password</h1>

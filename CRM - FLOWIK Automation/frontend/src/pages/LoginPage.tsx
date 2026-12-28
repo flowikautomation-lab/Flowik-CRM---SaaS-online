@@ -95,10 +95,38 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-[#0D0D12] text-[#F8F9FB] p-4 relative overflow-hidden">
-      <div className="absolute inset-0 flowik-ambient-blue pointer-events-none" />
+    <div className="min-h-screen w-full flex items-center justify-center bg-[#060609] text-[#F5F5F7] p-4 relative overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            'radial-gradient(rgba(255,255,255,0.14) 1px, transparent 1px), radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px)',
+          backgroundSize: '26px 26px, 42px 42px',
+          backgroundPosition: '0 0, 13px 19px',
+          WebkitMaskImage:
+            'radial-gradient(ellipse 80% 70% at 50% 24%, black 18%, transparent 84%)',
+          maskImage: 'radial-gradient(ellipse 80% 70% at 50% 24%, black 18%, transparent 84%)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-60"
+        style={{
+          backgroundImage:
+            'linear-gradient(132deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.04) 14%, transparent 34%), linear-gradient(142deg, rgba(255,255,255,0.08) 0%, transparent 45%)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 w-[680px] h-[360px] blur-3xl opacity-65"
+        style={{
+          background:
+            'radial-gradient(ellipse 60% 55% at 50% 0%, rgba(124,58,237,0.34), rgba(37,99,235,0.12) 48%, transparent 76%)',
+        }}
+      />
 
-      <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#14161F]/95 shadow-[0_30px_90px_rgba(0,0,0,0.75)] p-7 sm:p-8 space-y-6">
+      <div className="relative z-10 w-full max-w-md rounded-2xl border border-white/[0.10] bg-[#0B0B11]/85 backdrop-blur-xl shadow-[0_24px_80px_rgba(0,0,0,0.65)] p-7 sm:p-8 space-y-6">
         <div className="flex flex-col items-center text-center space-y-3">
           <BrandLogo layout="vertical" />
           <p className="text-xs text-white/60">

@@ -69,10 +69,12 @@ export function useMessageNotifications({
   tenantId,
   onOpenContact,
   onOpenActivities,
+  enableRealtime = true,
 }: {
   tenantId: string | null | undefined
   onOpenContact: (contactId: string) => void
   onOpenActivities?: () => void
+  enableRealtime?: boolean
 }) {
   const [items, setItems] = useState<MessageNotificationItem[]>([])
   const [pendingActivitiesCount, setPendingActivitiesCount] = useState<number>(0)
@@ -83,6 +85,7 @@ export function useMessageNotifications({
   const prefsRef = useRef<NotificationPrefs>(readLocalNotificationPrefs())
   const seenIdsRef = useRef<Set<string>>(new Set())
   const contactNameCacheRef = useRef<Map<string, string>>(new Map())
+  const instanceIdRef = useRef<string>(Math.random().toString(36).slice(2, 10))
   const onOpenContactRef = useRef(onOpenContact)
   const onOpenActivitiesRef = useRef(onOpenActivities)
 
@@ -130,10 +133,10 @@ export function useMessageNotifications({
   )
 
   useEffect(() => {
-    if (!tenantId) return
+    if (!tenantId || !enableRealtime) return
 
     const channel = supabase
-      .channel(`global-msg-notif-${tenantId}`)
+      .channel(`global-msg-notif-${tenantId}-${instanceIdRef.current}`)
       .on(
         'postgres_changes',
         {
@@ -216,7 +219,7 @@ export function useMessageNotifications({
     return () => {
       void supabase.removeChannel(channel)
     }
-  }, [resolveSenderName, tenantId])
+  }, [enableRealtime, resolveSenderName, tenantId])
 
   const refreshPendingActivitiesCount = useCallback(async () => {
     if (!tenantId) {
@@ -271,8 +274,10 @@ export function useMessageNotifications({
 
     void refreshPendingActivitiesCount()
 
+    if (!enableRealtime) return
+
     const channel = supabase
-      .channel(`global-activities-notif-${tenantId}`)
+      .channel(`global-activities-notif-${tenantId}-${instanceIdRef.current}`)
       .on(
         'postgres_changes',
         {
@@ -377,7 +382,7 @@ export function useMessageNotifications({
     return () => {
       void supabase.removeChannel(channel)
     }
-  }, [refreshPendingActivitiesCount, resolveSenderName, tenantId])
+  }, [enableRealtime, refreshPendingActivitiesCount, resolveSenderName, tenantId])
 
   const requestBrowserPermission = useCallback(async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {

@@ -53,6 +53,7 @@ type ChannelKey =
   | 'instagram_direct'
   | 'facebook_messenger'
   | 'meta_ads'
+  | 'tiktok_business'
   | 'google_calendar'
   | 'google_sheets'
   | 'google_business'
@@ -75,6 +76,7 @@ type CatalogId =
   | 'instagram_direct'
   | 'facebook_messenger'
   | 'meta_ads'
+  | 'tiktok_business'
   | 'olx'
   | 'webmotors'
 
@@ -278,6 +280,20 @@ const CATALOG_APPS: CatalogApp[] = [
     tileFg: '#FFFFFF',
     icon: BarChart3,
     scopes: 'ads_read, business_management',
+  },
+  {
+    id: 'tiktok_business',
+    channels: ['tiktok_business'],
+    name: 'TikTok for Business',
+    description: 'Capture Lead Ads em tempo real e responda DMs automaticamente com IA usando a API oficial do TikTok Business.',
+    category: 'canais',
+    minimumPlan: 'professional',
+    availability: 'active',
+    docsUrl: 'https://business-api.tiktok.com/portal/docs',
+    tileBg: '#09090B',
+    tileFg: '#FFFFFF',
+    icon: Send,
+    scopes: 'lead_ads, business_messaging',
   },
   {
     id: 'olx',
@@ -784,6 +800,37 @@ export function IntegracoesPage() {
     next.delete('app')
     setSearchParams(next, { replace: true })
   }, [loadIntegrations, searchParams, setSearchParams])
+
+  useEffect(() => {
+    const tiktokState = searchParams.get('tiktok')
+    if (!tiktokState) return
+    if (tiktokState === 'connected') {
+      toast.success('TikTok for Business conectado! Lead Ads e DMs com IA já estão ativos.')
+      void loadIntegrations({ silent: true })
+      window.dispatchEvent(new Event('flowik:integrations-changed'))
+    } else if (tiktokState === 'not_configured') {
+      toast.error('App TikTok Business ainda não configurado no servidor (TIKTOK_APP_ID e TIKTOK_SECRET).')
+    } else if (tiktokState === 'forbidden') {
+      toast.error('Somente Owner e Admin podem conectar o TikTok for Business.')
+    } else if (tiktokState === 'plan_required') {
+      toast.error('Assine o plano Professional ou superior para conectar o TikTok for Business.')
+    } else {
+      const detail = searchParams.get('message')
+      toast.error(detail || 'Não foi possível concluir a conexão com o TikTok for Business.')
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('tiktok')
+    next.delete('message')
+    setSearchParams(next, { replace: true })
+  }, [loadIntegrations, searchParams, setSearchParams])
+
+  const startTikTokOAuth = () => {
+    const params = new URLSearchParams({
+      tenant_id: currentTenant?.id || '',
+      return_to: '/crm/integracoes',
+    })
+    window.location.assign(`/api/integrations/tiktok/start?${params.toString()}`)
+  }
 
   const startMetaOneClickOAuth = (
     app: 'meta_social' | 'instagram_direct' | 'facebook_messenger' | 'meta_ads'
@@ -1704,6 +1751,45 @@ export function IntegracoesPage() {
                 >
                   <ExternalLink className="w-4 h-4" />
                   <span>Ou conectar via Página do Facebook (Facebook + Instagram)</span>
+                </FintechButton>
+              </div>
+            )}
+
+            {selectedChannel === 'tiktok_business' && (
+              <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 space-y-3">
+                <div className="space-y-1">
+                  <p className="text-[14px] font-semibold text-[var(--crm-text)]">
+                    Conectar TikTok for Business em 1 clique
+                  </p>
+                  <p className="text-[12px] text-[var(--crm-text-muted)]">
+                    Autorize sua conta comercial do TikTok para receber Lead Ads instantâneos via webhook e ativar o atendimento por IA nas DMs respeitando a janela de 48h.
+                  </p>
+                </div>
+                {typeof activeChannelDto?.publicConfig?.tiktokBusinessId === 'string' &&
+                  activeChannelDto.publicConfig.tiktokBusinessId && (
+                    <div className="flex items-center gap-2 text-[12px] text-[var(--crm-success-text)]">
+                      <Check className="w-4 h-4 shrink-0" />
+                      <span>
+                        Business ID: <strong>{activeChannelDto.publicConfig.tiktokBusinessId}</strong>
+                        {typeof activeChannelDto.publicConfig.advertiserCount === 'number'
+                          ? ` (${activeChannelDto.publicConfig.advertiserCount} conta(s) de anúncios)`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
+                <FintechButton
+                  type="button"
+                  variant="contrast"
+                  disabled={!canManage}
+                  onClick={() => startTikTokOAuth()}
+                  className="w-full"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>
+                    {activeChannelDto?.status === 'connected'
+                      ? 'Reconectar TikTok Business'
+                      : 'Conectar TikTok Business'}
+                  </span>
                 </FintechButton>
               </div>
             )}

@@ -31,6 +31,7 @@ import {
   ToggleSwitch,
   UnderlineTabs,
 } from '@/components/ui/fintech'
+import { IntegrationBrandLogo } from '@/components/integrations/IntegrationBrandLogo'
 
 type RuleType =
   | 'comment_to_dm'
@@ -140,6 +141,7 @@ export function AutomacoesSociaisPage() {
   const [loading, setLoading] = useState(true)
   const [igConnected, setIgConnected] = useState(false)
   const [fbConnected, setFbConnected] = useState(false)
+  const [networkDivision, setNetworkDivision] = useState<Platform>('instagram')
   const [activeTab, setActiveTab] = useState<RuleType>('comment_to_dm')
 
   const [rules, setRules] = useState<SocialRule[]>([])
@@ -258,7 +260,12 @@ export function AutomacoesSociaisPage() {
     }
   }, [tenantId])
 
-  const filteredRules = rules.filter((r) => r.tipo === activeTab)
+  const divisionRules = rules.filter((r) => r.plataforma === networkDivision)
+  const filteredRules = divisionRules.filter((r) => r.tipo === activeTab)
+  const divisionLogs = logs.filter((log) => {
+    if (networkDivision === 'all') return true
+    return String(log.plataforma || '').toLowerCase() === networkDivision
+  })
   const effectiveTipo: RuleType = editingRule?.tipo || activeTab
   const needsKeywords =
     effectiveTipo === 'comment_to_dm' ||
@@ -273,7 +280,7 @@ export function AutomacoesSociaisPage() {
   const openNewRule = () => {
     setEditingRule(null)
     setFormNome('')
-    setFormPlataforma(igConnected && fbConnected ? 'all' : igConnected ? 'instagram' : fbConnected ? 'facebook' : 'all')
+    setFormPlataforma(networkDivision)
     setFormPalavras('')
     setFormEscopo('all')
     setFormPostIds('')
@@ -408,8 +415,8 @@ export function AutomacoesSociaisPage() {
     return (
       <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-5">
         <PageHeader
-          title="Automações Sociais"
-          subtitle="Instagram, Facebook, Lives, Novos Seguidores e IA no Inbox"
+          title="Redes Sociais"
+          subtitle="Painéis separados para Instagram, Facebook e automações conjuntas"
         />
         <SkeletonBlock className="h-44 rounded-2xl" />
       </div>
@@ -419,12 +426,34 @@ export function AutomacoesSociaisPage() {
   const anySocialConnected = igConnected || fbConnected
   const anyLiveNow = Boolean(liveStatus?.instagram.isLive || liveStatus?.facebook.isLive)
   const tabMeta = TAB_DESCRIPTIONS[activeTab]
+  const networkCounts = {
+    instagram: rules.filter((r) => r.plataforma === 'instagram').length,
+    facebook: rules.filter((r) => r.plataforma === 'facebook').length,
+    all: rules.filter((r) => r.plataforma === 'all').length,
+  }
+  const divisionMeta: Record<Platform, { title: string; subtitle: string; badge: string }> = {
+    instagram: {
+      title: 'Instagram',
+      subtitle: 'Regras exclusivas para Direct, Reels, Posts, Lives e Novos Seguidores.',
+      badge: igConnected ? 'Conectado' : 'Desconectado',
+    },
+    facebook: {
+      title: 'Facebook',
+      subtitle: 'Regras exclusivas para Messenger, Página, Posts e Lives ao vivo.',
+      badge: fbConnected ? 'Conectado' : 'Desconectado',
+    },
+    all: {
+      title: 'Instagram + Facebook',
+      subtitle: 'Regras conjuntas que rodam ao mesmo tempo nas duas redes sociais.',
+      badge: igConnected && fbConnected ? 'Ambas conectadas' : anySocialConnected ? 'Parcial' : 'Desconectado',
+    },
+  }
 
   return (
     <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
       <PageHeader
-        title="Automações Sociais"
-        subtitle="Automatize comentários, Lives, novos seguidores e respostas da IA no Instagram Direct e Facebook Messenger. Todas as conversas aparecem no Inbox identificadas pelo canal."
+        title="Redes Sociais"
+        subtitle="Gerencie automações separadas para Instagram, Facebook e regras conjuntas para as duas redes em um só lugar."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge tone={igConnected ? 'success' : 'neutral'} dot={igConnected}>
@@ -458,6 +487,59 @@ export function AutomacoesSociaisPage() {
         />
       )}
 
+      {/* Divisão por Rede Social (Instagram | Facebook | Ambas juntas) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5" role="tablist" aria-label="Divisão por rede social">
+        {(['instagram', 'facebook', 'all'] as Platform[]).map((divKey) => {
+          const isSelected = networkDivision === divKey
+          const meta = divisionMeta[divKey]
+          const isConnected =
+            divKey === 'instagram' ? igConnected : divKey === 'facebook' ? fbConnected : igConnected && fbConnected
+          return (
+            <button
+              key={divKey}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              onClick={() => setNetworkDivision(divKey)}
+              className={`text-left rounded-2xl border p-4 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                isSelected
+                  ? 'border-[#2563EB] bg-[#2563EB]/[0.06] shadow-[0_10px_28px_-14px_rgba(37,99,235,0.45)] ring-1 ring-[#2563EB]/25'
+                  : 'border-[var(--crm-border)] bg-[var(--crm-surface)] hover:border-[var(--crm-border-strong)]'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {divKey === 'instagram' ? (
+                    <IntegrationBrandLogo id="instagram_direct" size="sm" />
+                  ) : divKey === 'facebook' ? (
+                    <IntegrationBrandLogo id="facebook_messenger" size="sm" />
+                  ) : (
+                    <div className="flex items-center -space-x-2 shrink-0">
+                      <IntegrationBrandLogo id="instagram_direct" size="sm" />
+                      <IntegrationBrandLogo id="facebook_messenger" size="sm" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-[14.5px] font-semibold text-[var(--crm-text)] truncate">
+                      {meta.title}
+                    </p>
+                    <p className="text-[11px] font-medium text-[var(--crm-text-muted)]">
+                      {networkCounts[divKey]} {networkCounts[divKey] === 1 ? 'regra' : 'regras'}
+                    </p>
+                  </div>
+                </div>
+                <StatusBadge tone={isConnected ? 'success' : 'neutral'} dot={isConnected}>
+                  {meta.badge}
+                </StatusBadge>
+              </div>
+              <p className="text-[12px] leading-[17.5px] text-[var(--crm-text-muted)]">
+                {meta.subtitle}
+              </p>
+            </button>
+          )
+        })}
+      </div>
+
       <div data-tour-focus="social-rules">
         <UnderlineTabs
           activeId={activeTab}
@@ -466,27 +548,27 @@ export function AutomacoesSociaisPage() {
             {
               id: 'comment_to_dm',
               label: 'Comentário → Direct',
-              count: rules.filter((r) => r.tipo === 'comment_to_dm').length,
+              count: divisionRules.filter((r) => r.tipo === 'comment_to_dm').length,
             },
             {
               id: 'comment_auto_reply',
               label: 'Resposta em Comentários',
-              count: rules.filter((r) => r.tipo === 'comment_auto_reply').length,
+              count: divisionRules.filter((r) => r.tipo === 'comment_auto_reply').length,
             },
             {
               id: 'live_keyword_dm',
               label: 'Lives (Palavra-chave)',
-              count: rules.filter((r) => r.tipo === 'live_keyword_dm').length,
+              count: divisionRules.filter((r) => r.tipo === 'live_keyword_dm').length,
             },
             {
               id: 'new_follower_dm',
               label: 'Novos Seguidores',
-              count: rules.filter((r) => r.tipo === 'new_follower_dm').length,
+              count: divisionRules.filter((r) => r.tipo === 'new_follower_dm').length,
             },
             {
               id: 'social_inbox_ai',
               label: 'IA no Inbox (IG & FB)',
-              count: rules.filter((r) => r.tipo === 'social_inbox_ai').length,
+              count: divisionRules.filter((r) => r.tipo === 'social_inbox_ai').length,
             },
           ]}
         />
@@ -667,20 +749,20 @@ export function AutomacoesSociaisPage() {
           <div className="flex items-center gap-2">
             <Activity className="w-4 h-4 text-[var(--crm-accent)]" />
             <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
-              Execuções em tempo real ({logs.length})
+              Execuções em tempo real ({divisionLogs.length})
             </h2>
           </div>
           <Link to="/inbox" className="text-[12px] font-medium text-[var(--crm-accent)] hover:underline">
             Abrir conversas no Inbox
           </Link>
         </div>
-        {logs.length === 0 ? (
+        {divisionLogs.length === 0 ? (
           <p className="text-[13px] text-[var(--crm-text-muted)] py-4">
-            Nenhuma execução registrada ainda.
+            Nenhuma execução registrada para {divisionMeta[networkDivision].title} ainda.
           </p>
         ) : (
           <div className="space-y-2">
-            {logs.map((log) => (
+            {divisionLogs.map((log) => (
               <div
                 key={log.id}
                 className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12px]"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import {
@@ -133,8 +133,11 @@ export function NotificacoesPage() {
   const [selectedCategory, setSelectedCategory] = useState<'all' | NotificationCategory>('all')
   const [onlyUnread, setOnlyUnread] = useState(false)
 
+  const channelUidRef = useRef<string>(Math.random().toString(36).slice(2, 10))
+
   const messageNotifs = useMessageNotifications({
     tenantId,
+    enableRealtime: false,
     onOpenContact: (cid) => navigate(`/inbox?contato=${cid}`),
     onOpenActivities: () => navigate('/activities'),
   })
@@ -179,7 +182,7 @@ export function NotificacoesPage() {
   useEffect(() => {
     if (!tenantId) return
     const ch = supabase
-      .channel(`unified-notifs-${tenantId}`)
+      .channel(`unified-notifs-${tenantId}-${channelUidRef.current}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'messages', filter: `tenant_id=eq.${tenantId}` },

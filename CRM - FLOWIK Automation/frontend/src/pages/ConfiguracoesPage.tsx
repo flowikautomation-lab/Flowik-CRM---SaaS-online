@@ -8,6 +8,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { SegurancaSection } from '@/pages/SegurancaPage'
 import { AuditoriaSection } from '@/pages/AuditoriaPage'
 import { InvoicesSection } from '@/components/settings/InvoicesSection'
+import { Refund7DaysCard } from '@/components/billing/Refund7DaysCard'
 import { playNotificationSound } from '@/lib/notificationSound'
 import {
   DEFAULT_NOTIFICATION_PREFS,
@@ -167,7 +168,7 @@ function CheckboxRow({
 export function ConfiguracoesPage() {
   const { currentTenant, tenants, subscription, canManageWorkspace, switchTenant, refreshTenants } =
     useTenant()
-  const { access } = useAccess()
+  const { access, refetchAccess } = useAccess()
   const { theme, setTheme } = useTheme()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -1033,6 +1034,14 @@ export function ConfiguracoesPage() {
                 </div>
               </FintechCard>
             </div>
+
+            <Refund7DaysCard
+              canManage={canManageWorkspace}
+              isPaid={isPaid}
+              onRefunded={() => {
+                void refetchAccess()
+              }}
+            />
 
             {plans.length > 0 && (() => {
               const LANDING_PLAN_COPY: Record<

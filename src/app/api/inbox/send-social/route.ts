@@ -64,20 +64,95 @@ export async function POST(req: NextRequest) {
   }
 
   const canal = String(contact.canal || "").toLowerCase();
-  if (canal !== "instagram" && canal !== "facebook") {
+  if (canal !== "instagram" && canal !== "facebook" && canal !== "tiktok") {
     return NextResponse.json(
-      { error: "Este contato não pertence ao canal Instagram ou Facebook." },
+      { error: "Este contato não pertence ao canal Instagram, Facebook ou TikTok." },
       { status: 400 }
     );
   }
 
   const rawChatId = String(contact.chat_id || "");
-  const recipientId = rawChatId.replace(/^(ig|fb):/i, "").trim();
+  const recipientId = rawChatId.replace(/^(ig|fb|tiktok):/i, "").trim();
   if (!recipientId) {
     return NextResponse.json(
       { error: "ID do destinatário ausente neste contato." },
       { status: 400 }
     );
+  }
+
+  if (canal === "tiktok") {
+    const { data: ttIntegration } = await admin
+      .from("tiktok_integrations")
+      .select("tiktok_business_id, access_token, status")
+      .eq("organization_id", auth.ctx.organizationId)
+      .eq("status", "active")
+      .limit(1)
+      .maybeSingle();
+
+    if (!ttIntegration?.access_token) {
+      return NextResponse.json(
+        { error: "TikTok Business não está conectado neste workspace." },
+        { status: 400 }
+      );
+    }
+
+    if (process.env.NODE_ENV !== "test") {
+      const ttRes = await fetch("https://business-api.tiktok.com/open_api/v1.3/business/message/send/", {
+        method: "POST",
+        headers: {
+          "Access-Token": ttIntegration.access_token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          business_id: ttIntegration.tiktok_business_id,
+          recipient_id: recipientId,
+          conversation_id: rawChatId,
+          message_type: "TEXT",
+          text: { body: parsed.data.text },
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const ttJson = (await ttRes.json().catch(() => ({}))) as { code?: number; message?: string };
+      if (!ttRes.ok || (typeof ttJson.code === "number" && ttJson.code !== 0)) {
+        return NextResponse.json(
+          { error: ttJson.message || `Falha ao enviar mensagem pelo TikTok (HTTP ${ttRes.status}).` },
+          { status: 502 }
+        );
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const { data: savedMsg, error: msgErr } = await admin
+      .from("messages")
+      .insert({
+        tenant_id: tenantRow.id,
+        contact_id: contact.id,
+        direcao: "out",
+        remetente: "humano",
+        tipo: "texto",
+        conteudo: parsed.data.text,
+        canal: "tiktok",
+        origem_evento: "humano_inbox",
+        enviada_em: nowIso,
+      })
+      .select("*")
+      .single();
+
+    if (msgErr || !savedMsg) {
+      return NextResponse.json({ error: "Mensagem enviada, mas falhou ao salvar no Inbox." }, { status: 500 });
+    }
+
+    await admin
+      .from("contacts")
+      .update({
+        ultima_msg_em: nowIso,
+        ultima_msg_preview: parsed.data.text.slice(0, 120),
+        ia_pausada: true,
+      })
+      .eq("id", contact.id)
+      .eq("tenant_id", tenantRow.id);
+
+    return NextResponse.json({ ok: true, message: savedMsg });
   }
 
   const channelKey = canal === "instagram" ? "instagram_direct" : "facebook_messenger";

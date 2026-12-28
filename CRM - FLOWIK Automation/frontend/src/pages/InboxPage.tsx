@@ -82,7 +82,7 @@ function renderMessageAck(ackStatus?: string | null) {
 }
 
 type FilterMode = 'todas' | 'nao_lidas' | 'ia_pausada'
-type ChannelFilter = 'all' | 'whatsapp' | 'instagram' | 'facebook'
+type ChannelFilter = 'all' | 'whatsapp' | 'instagram' | 'facebook' | 'tiktok'
 
 function getChannelMeta(canal?: string | null): {
   key: string
@@ -116,6 +116,13 @@ function getChannelMeta(canal?: string | null): {
       key: 'telegram',
       label: 'Telegram',
       className: 'bg-[#26A5E4]/12 text-[#0284C7] dark:text-[#38BDF8] border-[#26A5E4]/30',
+    }
+  }
+  if (c === 'tiktok' || c === 'tiktok_ads' || c === 'tiktok_business') {
+    return {
+      key: 'tiktok',
+      label: c === 'tiktok_ads' ? 'TikTok Ads' : 'TikTok',
+      className: 'bg-zinc-900/10 text-zinc-900 dark:text-zinc-100 border-zinc-400/35',
     }
   }
   return {
@@ -166,6 +173,18 @@ function ChannelAvatarBadge({ canal }: { canal?: string | null }) {
       >
         <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 text-white" fill="currentColor">
           <path d="M14 9h3V5h-3c-2.8 0-5 2.2-5 5v2H6v4h3v5h4v-5h3l1-4h-4v-2c0-.6.4-1 1-1z" />
+        </svg>
+      </span>
+    )
+  }
+  if (c.includes('tiktok')) {
+    return (
+      <span
+        title="TikTok"
+        className="w-4 h-4 rounded-full bg-zinc-950 flex items-center justify-center border border-white dark:border-zinc-900 shadow-sm shrink-0"
+      >
+        <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 text-white" fill="currentColor">
+          <path d="M16.5 3c.3 2 1.6 3.6 3.6 3.9v2.8c-1.4 0-2.7-.4-3.7-1.1v5.3a5.2 5.2 0 1 1-5.2-5.2c.3 0 .6 0 .9.1v2.9a2.4 2.4 0 1 0 1.5 2.2V3h2.9Z" />
         </svg>
       </span>
     )
@@ -641,7 +660,7 @@ export function InboxPage() {
 
     try {
       const channelMeta = getChannelMeta(selectedContact.canal)
-      if (channelMeta.key === 'instagram' || channelMeta.key === 'facebook') {
+      if (channelMeta.key === 'instagram' || channelMeta.key === 'facebook' || channelMeta.key === 'tiktok') {
         const res = await fetch('/api/inbox/send-social', {
           method: 'POST',
           credentials: 'same-origin',
@@ -938,6 +957,7 @@ export function InboxPage() {
               <option value="whatsapp">WhatsApp</option>
               <option value="instagram">Instagram</option>
               <option value="facebook">Facebook</option>
+              <option value="tiktok">TikTok</option>
             </select>
           </div>
         </div>

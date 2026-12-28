@@ -14,6 +14,7 @@ import {
   StatusBadge,
 } from '@/components/ui/fintech'
 import { AlertTriangle, Check, CreditCard, ExternalLink, Eye } from 'lucide-react'
+import { Refund7DaysCard } from '@/components/billing/Refund7DaysCard'
 
 interface PlanItem {
   id: string
@@ -57,7 +58,7 @@ function formatPrice(centsOrUnits: number | null | undefined): string {
 
 export function BillingPage() {
   const { currentTenant, canManageWorkspace } = useTenant()
-  const { access } = useAccess()
+  const { access, refetchAccess } = useAccess()
   const [plans, setPlans] = useState<PlanItem[]>([])
   const [loading, setLoading] = useState(true)
   const [interval, setInterval] = useState<BillingInterval>('annual')
@@ -222,6 +223,14 @@ export function BillingPage() {
           </div>
         )}
       </FintechCard>
+
+      <Refund7DaysCard
+        canManage={canManageWorkspace}
+        isPaid={isPaid}
+        onRefunded={() => {
+          void refetchAccess()
+        }}
+      />
 
       {/* Cards de planos */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

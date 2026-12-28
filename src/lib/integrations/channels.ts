@@ -9,6 +9,7 @@ export const CHANNEL_KEYS = [
   "instagram_direct",
   "facebook_messenger",
   "meta_ads",
+  "tiktok_business",
   "google_calendar",
   "google_sheets",
   "google_business",
@@ -30,6 +31,7 @@ export interface ChannelMeta {
     | "instagram"
     | "facebook"
     | "meta_ads"
+    | "tiktok_business"
     | "google_calendar"
     | "google_sheets"
     | "google_business"
@@ -78,6 +80,13 @@ export const CHANNEL_CATALOG: Record<ChannelKey, ChannelMeta> = {
     group: "meta_ads",
     label: "Meta Ads",
     providerLabel: "Meta Marketing API v21.0",
+    supportsMetaChallenge: false,
+  },
+  tiktok_business: {
+    key: "tiktok_business",
+    group: "tiktok_business",
+    label: "TikTok for Business",
+    providerLabel: "TikTok Business API v1.3 (Lead Ads & DMs)",
     supportsMetaChallenge: false,
   },
   google_calendar: {
@@ -151,6 +160,7 @@ export const CHANNEL_SECRET_FIELDS: Record<ChannelKey, readonly string[]> = {
   instagram_direct: ["accessToken", "appSecret"],
   facebook_messenger: ["pageAccessToken", "appSecret"],
   meta_ads: ["accessToken", "appSecret"],
+  tiktok_business: ["accessToken", "refreshToken"],
   google_calendar: ["accessToken"],
   google_sheets: ["accessToken"],
   google_business: ["accessToken"],
@@ -205,6 +215,12 @@ export const metaAdsSchema = z.object({
   adAccountId: z.string().trim().min(3, "Informe o Ad Account ID (ex: act_123456).").max(64),
   accessToken: z.string().trim().min(10).max(2048).optional(),
   appSecret: z.string().trim().min(8).max(512).optional(),
+});
+
+export const tiktokBusinessSchema = z.object({
+  tiktokBusinessId: z.string().trim().min(2).max(128).optional(),
+  accessToken: z.string().trim().min(10).max(2048).optional(),
+  refreshToken: z.string().trim().min(10).max(2048).optional(),
 });
 
 export const googleCalendarSchema = z.object({
@@ -310,6 +326,9 @@ export function parseChannelConfig(
       break;
     case "meta_ads":
       parsed = metaAdsSchema.parse(cleaned);
+      break;
+    case "tiktok_business":
+      parsed = tiktokBusinessSchema.parse(cleaned);
       break;
     case "google_calendar":
       parsed = googleCalendarSchema.parse(cleaned);
@@ -722,6 +741,21 @@ export async function testChannelConnectionLive(
         headers["X-Dealer-Id"] = dealerId;
         break;
       }
+
+      case "tiktok_business": {
+        const accessToken = secrets.accessToken;
+        if (!accessToken) {
+          return {
+            ok: false,
+            status: "error",
+            error: "Conecte sua conta TikTok for Business pelo botão de autorização OAuth.",
+            testedAt,
+          };
+        }
+        url = assertSafeExternalUrl("https://business-api.tiktok.com/open_api/v1.3/business/get/");
+        headers["Access-Token"] = accessToken;
+        break;
+      }
     }
 
     const res = await fetch(url.toString(), {
@@ -847,6 +881,7 @@ export function normalizeInboundLeadPayload(
     case "google_business":
     case "custom_email":
     case "meta_ads":
+    case "tiktok_business":
     case "notion":
       return null;
 
