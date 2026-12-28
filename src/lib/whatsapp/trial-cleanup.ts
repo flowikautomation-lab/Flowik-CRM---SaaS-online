@@ -114,37 +114,68 @@ export async function disconnectExpiredTrialSessionsForWorkspace(
 }
 
 /**
- * Periodic sweep across expired trials (capped at 20 workspaces per run so Worker runtime stays fast).
+ * Periodic sweep across expired trials (capped at 50 active sessions per run).
+ * Queries active WhatsApp sessions FIRST in a single call and returns immediately
+ * when none are connected, eliminating repeated N+1 queries on idle ticks.
  */
 export async function disconnectAllExpiredTrialSessions(
   admin: SupabaseClient
 ): Promise<{ workspacesChecked: number; disconnected: number; errors: number }> {
-  const nowIso = new Date().toISOString();
+  const { data: activeSessions } = await admin
+    .from("whatsapp_sessions")
+    .select("id, tenant_id, session_name, waha_session_name")
+    .or("connection_status.eq.connected,status.eq.WORKING")
+    .limit(50);
 
-  const { data: expiredSubs } = await admin
+  if (!activeSessions || activeSessions.length === 0) {
+    return { workspacesChecked: 0, disconnected: 0, errors: 0 };
+  }
+
+  const tenantIds = Array.from(
+    new Set(activeSessions.map((s) => String(s.tenant_id || "")).filter(Boolean))
+  );
+  if (tenantIds.length === 0) {
+    return { workspacesChecked: 0, disconnected: 0, errors: 0 };
+  }
+
+  const { data: tenants } = await admin
+    .from("tenants")
+    .select("id, organization_id")
+    .in("id", tenantIds);
+
+  const orgIds = Array.from(
+    new Set((tenants || []).map((t) => String(t.organization_id || "")).filter(Boolean))
+  );
+  if (orgIds.length === 0) {
+    return { workspacesChecked: 0, disconnected: 0, errors: 0 };
+  }
+
+  const { data: subs } = await admin
     .from("subscriptions")
     .select("organization_id, status, trial_ends_at")
-    .or(`status.eq.expired,status.eq.incomplete_expired,and(status.eq.trialing,trial_ends_at.lte.${nowIso})`)
-    .limit(20);
+    .in("organization_id", orgIds);
 
-  if (!expiredSubs || expiredSubs.length === 0) {
-    return { workspacesChecked: 0, disconnected: 0, errors: 0 };
+  const expiredOrgIds = (subs || [])
+    .filter((sub) => sub.organization_id && isSubscriptionExpiredTrial(sub))
+    .map((sub) => String(sub.organization_id));
+
+  if (expiredOrgIds.length === 0) {
+    return { workspacesChecked: orgIds.length, disconnected: 0, errors: 0 };
   }
 
   let disconnected = 0;
   let errors = 0;
-  for (const sub of expiredSubs) {
-    if (!sub.organization_id) continue;
-    const res = await disconnectExpiredTrialSessionsForWorkspace(
-      admin,
-      String(sub.organization_id)
-    ).catch(() => ({ disconnected: 0, errors: 1 }));
+  for (const orgId of expiredOrgIds) {
+    const res = await disconnectExpiredTrialSessionsForWorkspace(admin, orgId).catch(() => ({
+      disconnected: 0,
+      errors: 1,
+    }));
     disconnected += res.disconnected;
     errors += res.errors;
   }
 
   return {
-    workspacesChecked: expiredSubs.length,
+    workspacesChecked: expiredOrgIds.length,
     disconnected,
     errors,
   };

@@ -123,7 +123,7 @@ async function generateAiFollowUpText(params: {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 8000);
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(geminiKey)}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -219,18 +219,54 @@ export async function POST(req: NextRequest) {
   let enqueued = 0;
 
   // Phase 1: Automatic discovery of eligible leads per active rule (24h, 48h, etc.)
+  // Batch tenant timezones, cache tenant_access_internal, skip rules outside window,
+  // and batch follow_up_queue dedup checks to avoid N+1 DB load on every tick.
   const { data: activeRules } = await admin
     .from("follow_up_rules")
-    .select("id, tenant_id, atraso_horas, temperatura_alvo, mensagem_template, gatilho")
+    .select(
+      "id, tenant_id, atraso_horas, temperatura_alvo, mensagem_template, gatilho, horario_inicio, horario_fim, dias_semana"
+    )
     .eq("ativo", true)
     .limit(80);
 
+  const uniqueRuleTenantIds = Array.from(
+    new Set((activeRules || []).map((r) => String(r.tenant_id || "")).filter(Boolean))
+  );
+  const tenantTzMap = new Map<string, string>();
+  const tenantAllowedMap = new Map<string, boolean>();
+
+  if (uniqueRuleTenantIds.length > 0) {
+    const [{ data: ruleTenants }] = await Promise.all([
+      admin.from("tenants").select("id, timezone").in("id", uniqueRuleTenantIds),
+      Promise.all(
+        uniqueRuleTenantIds.map(async (tid) => {
+          const { data: access } = await admin.rpc("tenant_access_internal", {
+            p_tenant: tid,
+          });
+          tenantAllowedMap.set(tid, access !== "bloqueado");
+        })
+      ),
+    ]);
+    for (const t of ruleTenants || []) {
+      tenantTzMap.set(String(t.id), String(t.timezone || "America/Sao_Paulo"));
+    }
+  }
+
   for (const rule of activeRules || []) {
     try {
-      const { data: access } = await admin.rpc("tenant_access_internal", {
-        p_tenant: rule.tenant_id,
-      });
-      if (access === "bloqueado") continue;
+      const tid = String(rule.tenant_id || "");
+      if (!tenantAllowedMap.get(tid)) continue;
+
+      if (
+        !isInsideWindow(
+          tenantTzMap.get(tid) || "America/Sao_Paulo",
+          rule.horario_inicio,
+          rule.horario_fim,
+          Array.isArray(rule.dias_semana) ? rule.dias_semana : [1, 2, 3, 4, 5]
+        )
+      ) {
+        continue;
+      }
 
       const delayHours = Math.max(1, Math.min(720, Number(rule.atraso_horas) || 24));
       const upperCutoff = new Date(nowMs - delayHours * 3600_000).toISOString();
@@ -252,22 +288,34 @@ export async function POST(req: NextRequest) {
       }
 
       const { data: candidates } = await contactsQuery;
-      for (const c of candidates || []) {
-        if (!c.ultima_msg_em) continue;
-        // Skip if already queued/sent for this contact + rule after their last message
-        const { data: existingQueue } = await admin
-          .from("follow_up_queue")
-          .select("id")
-          .eq("tenant_id", rule.tenant_id)
-          .eq("rule_id", rule.id)
-          .eq("contact_id", c.id)
-          .gte("criado_em", c.ultima_msg_em)
-          .limit(1)
-          .maybeSingle();
+      const validCandidates = (candidates || []).filter((c) => Boolean(c.ultima_msg_em));
+      if (validCandidates.length === 0) continue;
 
-        if (existingQueue?.id) continue;
+      const candidateIds = validCandidates.map((c) => String(c.id));
+      const { data: existingRows } = await admin
+        .from("follow_up_queue")
+        .select("contact_id, criado_em")
+        .eq("tenant_id", rule.tenant_id)
+        .eq("rule_id", rule.id)
+        .in("contact_id", candidateIds)
+        .gte("criado_em", lowerCutoff);
 
-        const { error: insErr } = await admin.from("follow_up_queue").insert({
+      const lastQueueByContact = new Map<string, number>();
+      for (const eq of existingRows || []) {
+        const cid = String(eq.contact_id || "");
+        const ts = eq.criado_em ? new Date(eq.criado_em).getTime() : 0;
+        if (ts > (lastQueueByContact.get(cid) || 0)) {
+          lastQueueByContact.set(cid, ts);
+        }
+      }
+
+      const toInsert = validCandidates
+        .filter((c) => {
+          const lastMsgMs = new Date(String(c.ultima_msg_em)).getTime();
+          const lastQueuedMs = lastQueueByContact.get(String(c.id)) || 0;
+          return lastQueuedMs < lastMsgMs;
+        })
+        .map((c) => ({
           tenant_id: rule.tenant_id,
           rule_id: rule.id,
           contact_id: c.id,
@@ -275,8 +323,11 @@ export async function POST(req: NextRequest) {
           mensagem_final: null,
           agendado_para: nowIso,
           tentativas: 0,
-        });
-        if (!insErr) enqueued += 1;
+        }));
+
+      if (toInsert.length > 0) {
+        const { error: insErr } = await admin.from("follow_up_queue").insert(toInsert);
+        if (!insErr) enqueued += toInsert.length;
       }
     } catch {
       // Continue scanning other rules

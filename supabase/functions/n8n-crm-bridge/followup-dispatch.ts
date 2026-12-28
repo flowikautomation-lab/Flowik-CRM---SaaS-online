@@ -55,59 +55,74 @@ async function disconnectExpiredTrialSessions(
   let errors = 0;
 
   try {
-    const nowIso = new Date().toISOString();
-    const { data: expiredSubs } = await admin
+    // Check connected sessions first in a single query; exit early when idle.
+    const { data: activeSessions } = await admin
+      .from("whatsapp_sessions")
+      .select("id, tenant_id, waha_session_name, session_name")
+      .or("connection_status.eq.connected,status.eq.WORKING")
+      .limit(50);
+
+    if (!activeSessions || activeSessions.length === 0) {
+      return { disconnected: 0, errors: 0 };
+    }
+
+    const tenantIds = Array.from(
+      new Set(activeSessions.map((s: { tenant_id?: string }) => String(s.tenant_id || "")).filter(Boolean))
+    );
+    const { data: tenants } = await admin
+      .from("tenants")
+      .select("id, organization_id")
+      .in("id", tenantIds);
+
+    const orgByTenant = new Map<string, string>();
+    for (const t of tenants || []) {
+      if (t.id && t.organization_id) orgByTenant.set(String(t.id), String(t.organization_id));
+    }
+
+    const orgIds = Array.from(new Set(orgByTenant.values()));
+    if (orgIds.length === 0) return { disconnected: 0, errors: 0 };
+
+    const nowMs = Date.now();
+    const { data: subs } = await admin
       .from("subscriptions")
-      .select("tenant_id, organization_id")
-      .in("status", ["trialing", "trial"])
-      .not("trial_ends_at", "is", null)
-      .lte("trial_ends_at", nowIso)
-      .limit(40);
+      .select("organization_id, status, trial_ends_at")
+      .in("organization_id", orgIds);
 
-    for (const sub of expiredSubs || []) {
+    const expiredOrgs = new Set<string>();
+    for (const sub of subs || []) {
+      const st = String(sub.status || "");
+      const expired =
+        st === "expired" ||
+        st === "incomplete_expired" ||
+        ((st === "trialing" || st === "trial") &&
+          sub.trial_ends_at &&
+          new Date(sub.trial_ends_at).getTime() <= nowMs);
+      if (expired && sub.organization_id) expiredOrgs.add(String(sub.organization_id));
+    }
+
+    if (expiredOrgs.size === 0) return { disconnected: 0, errors: 0 };
+
+    for (const sess of activeSessions) {
+      const orgId = orgByTenant.get(String(sess.tenant_id || ""));
+      if (!orgId || !expiredOrgs.has(orgId)) continue;
+      const sName = String(sess.waha_session_name || sess.session_name || "").trim();
+      if (!sName) continue;
       try {
-        let tenantId: string | null = sub.tenant_id || null;
-        if (!tenantId && sub.organization_id) {
-          const { data: tRow } = await admin
-            .from("tenants")
-            .select("id")
-            .eq("organization_id", sub.organization_id)
-            .limit(1)
-            .maybeSingle();
-          tenantId = tRow?.id || null;
-        }
-        if (!tenantId) continue;
-
-        const { data: sessions } = await admin
+        const headers: Record<string, string> = {};
+        if (wahaKey) headers["X-Api-Key"] = wahaKey;
+        await fetch(`${wahaBase}/api/sessions/${encodeURIComponent(sName)}/logout`, {
+          method: "POST",
+          headers,
+        }).catch(() => undefined);
+        await admin
           .from("whatsapp_sessions")
-          .select("id, waha_session_name, session_name")
-          .eq("tenant_id", tenantId)
-          .or("connection_status.eq.connected,status.eq.WORKING")
-          .limit(10);
-
-        for (const sess of sessions || []) {
-          const sName = String(sess.waha_session_name || sess.session_name || "").trim();
-          if (!sName) continue;
-          try {
-            const headers: Record<string, string> = {};
-            if (wahaKey) headers["X-Api-Key"] = wahaKey;
-            await fetch(`${wahaBase}/api/sessions/${encodeURIComponent(sName)}/logout`, {
-              method: "POST",
-              headers,
-            }).catch(() => undefined);
-            await admin
-              .from("whatsapp_sessions")
-              .update({
-                connection_status: "disconnected",
-                status: "STOPPED",
-                qr_code: null,
-              })
-              .eq("id", sess.id);
-            disconnected += 1;
-          } catch {
-            errors += 1;
-          }
-        }
+          .update({
+            connection_status: "disconnected",
+            status: "STOPPED",
+            qr_code: null,
+          })
+          .eq("id", sess.id);
+        disconnected += 1;
       } catch {
         errors += 1;
       }
@@ -167,7 +182,7 @@ async function generateAiFollowUpText(params: {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 8000);
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(geminiKey)}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -302,18 +317,53 @@ export async function handleDispatchFollowups(admin: AdminClient) {
   let enqueued = 0;
 
   // Phase 1: Discover eligible leads per active rule (24h, 48h, etc.)
+  // Batched timezone lookup, cached tenant_access_internal, window pre-check, and batched queue dedup.
   const { data: activeRules } = await admin
     .from("follow_up_rules")
-    .select("id, tenant_id, atraso_horas, temperatura_alvo, mensagem_template, gatilho")
+    .select(
+      "id, tenant_id, atraso_horas, temperatura_alvo, mensagem_template, gatilho, horario_inicio, horario_fim, dias_semana"
+    )
     .eq("ativo", true)
     .limit(80);
 
+  const uniqueRuleTenantIds = Array.from(
+    new Set((activeRules || []).map((r: { tenant_id?: string }) => String(r.tenant_id || "")).filter(Boolean))
+  );
+  const tenantTzMap = new Map<string, string>();
+  const tenantAllowedMap = new Map<string, boolean>();
+
+  if (uniqueRuleTenantIds.length > 0) {
+    const [{ data: ruleTenants }] = await Promise.all([
+      admin.from("tenants").select("id, timezone").in("id", uniqueRuleTenantIds),
+      Promise.all(
+        uniqueRuleTenantIds.map(async (tid) => {
+          const { data: access } = await admin.rpc("tenant_access_internal", {
+            p_tenant: tid,
+          });
+          tenantAllowedMap.set(tid, access !== "bloqueado");
+        })
+      ),
+    ]);
+    for (const t of ruleTenants || []) {
+      tenantTzMap.set(String(t.id), String(t.timezone || "America/Sao_Paulo"));
+    }
+  }
+
   for (const rule of activeRules || []) {
     try {
-      const { data: access } = await admin.rpc("tenant_access_internal", {
-        p_tenant: rule.tenant_id,
-      });
-      if (access === "bloqueado") continue;
+      const tid = String(rule.tenant_id || "");
+      if (!tenantAllowedMap.get(tid)) continue;
+
+      if (
+        !isInsideWindow(
+          tenantTzMap.get(tid) || "America/Sao_Paulo",
+          rule.horario_inicio,
+          rule.horario_fim,
+          Array.isArray(rule.dias_semana) ? rule.dias_semana : [1, 2, 3, 4, 5]
+        )
+      ) {
+        continue;
+      }
 
       const delayHours = Math.max(1, Math.min(720, Number(rule.atraso_horas) || 24));
       const upperCutoff = new Date(nowMs - delayHours * 3600_000).toISOString();
@@ -335,21 +385,36 @@ export async function handleDispatchFollowups(admin: AdminClient) {
       }
 
       const { data: candidates } = await contactsQuery;
-      for (const c of candidates || []) {
-        if (!c.ultima_msg_em) continue;
-        const { data: existingQueue } = await admin
-          .from("follow_up_queue")
-          .select("id")
-          .eq("tenant_id", rule.tenant_id)
-          .eq("rule_id", rule.id)
-          .eq("contact_id", c.id)
-          .gte("criado_em", c.ultima_msg_em)
-          .limit(1)
-          .maybeSingle();
+      const validCandidates = (candidates || []).filter((c: { ultima_msg_em?: string }) =>
+        Boolean(c.ultima_msg_em)
+      );
+      if (validCandidates.length === 0) continue;
 
-        if (existingQueue?.id) continue;
+      const candidateIds = validCandidates.map((c: { id: string }) => String(c.id));
+      const { data: existingRows } = await admin
+        .from("follow_up_queue")
+        .select("contact_id, criado_em")
+        .eq("tenant_id", rule.tenant_id)
+        .eq("rule_id", rule.id)
+        .in("contact_id", candidateIds)
+        .gte("criado_em", lowerCutoff);
 
-        const { error: insErr } = await admin.from("follow_up_queue").insert({
+      const lastQueueByContact = new Map<string, number>();
+      for (const eq of existingRows || []) {
+        const cid = String(eq.contact_id || "");
+        const ts = eq.criado_em ? new Date(eq.criado_em).getTime() : 0;
+        if (ts > (lastQueueByContact.get(cid) || 0)) {
+          lastQueueByContact.set(cid, ts);
+        }
+      }
+
+      const toInsert = validCandidates
+        .filter((c: { id: string; ultima_msg_em?: string }) => {
+          const lastMsgMs = new Date(String(c.ultima_msg_em)).getTime();
+          const lastQueuedMs = lastQueueByContact.get(String(c.id)) || 0;
+          return lastQueuedMs < lastMsgMs;
+        })
+        .map((c: { id: string }) => ({
           tenant_id: rule.tenant_id,
           rule_id: rule.id,
           contact_id: c.id,
@@ -357,8 +422,11 @@ export async function handleDispatchFollowups(admin: AdminClient) {
           mensagem_final: null,
           agendado_para: nowIso,
           tentativas: 0,
-        });
-        if (!insErr) enqueued += 1;
+        }));
+
+      if (toInsert.length > 0) {
+        const { error: insErr } = await admin.from("follow_up_queue").insert(toInsert);
+        if (!insErr) enqueued += toInsert.length;
       }
     } catch {
       // Continue scanning other rules
