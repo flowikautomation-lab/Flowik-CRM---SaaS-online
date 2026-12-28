@@ -51,33 +51,6 @@ export interface NavigationGroup {
   items: NavigationItem[]
 }
 
-const INBOX_SUBITEMS: NavigationItem[] = [
-  {
-    slug: 'inbox',
-    label: 'Inbox',
-    crmPath: '/inbox',
-    nextPath: '/crm/inbox',
-    icon: 'MessageSquare',
-    group: 'PRINCIPAL',
-  },
-  {
-    slug: 'emails',
-    label: 'E-mails',
-    crmPath: '/emails',
-    nextPath: '/crm/emails',
-    icon: 'Mail',
-    group: 'PRINCIPAL',
-  },
-  {
-    slug: 'activities',
-    label: 'Activities',
-    crmPath: '/activities',
-    nextPath: '/crm/activities',
-    icon: 'Activity',
-    group: 'PRINCIPAL',
-  },
-]
-
 const LEADS_SUBITEMS: NavigationItem[] = [
   {
     slug: 'leads',
@@ -124,26 +97,6 @@ const AGENDA_SUBITEMS: NavigationItem[] = [
   },
 ]
 
-const AUTOMATION_SUBITEMS: NavigationItem[] = [
-  {
-    slug: 'followup',
-    label: 'FollowUp',
-    crmPath: '/followup',
-    nextPath: '/crm/followup',
-    icon: 'Repeat',
-    group: 'IA & AUTOMAÇÃO',
-  },
-  {
-    slug: 'automacoes-sociais',
-    label: 'Automações Sociais',
-    crmPath: '/automacoes-sociais',
-    nextPath: '/crm/automacoes-sociais',
-    icon: 'Share2',
-    group: 'IA & AUTOMAÇÃO',
-    requiresSocialConnection: true,
-  },
-]
-
 export const NAVIGATION_TREE: NavigationItem[] = [
   // PRINCIPAL
   {
@@ -161,7 +114,14 @@ export const NAVIGATION_TREE: NavigationItem[] = [
     nextPath: '/crm/inbox',
     icon: 'MessageSquare',
     group: 'PRINCIPAL',
-    children: INBOX_SUBITEMS,
+  },
+  {
+    slug: 'emails',
+    label: 'E-mails',
+    crmPath: '/emails',
+    nextPath: '/crm/emails',
+    icon: 'Mail',
+    group: 'PRINCIPAL',
   },
   {
     slug: 'leads',
@@ -200,13 +160,28 @@ export const NAVIGATION_TREE: NavigationItem[] = [
     group: 'IA & AUTOMAÇÃO',
   },
   {
+    slug: 'activities',
+    label: 'Activities',
+    crmPath: '/activities',
+    nextPath: '/crm/activities',
+    icon: 'Activity',
+    group: 'IA & AUTOMAÇÃO',
+  },
+  {
     slug: 'followup',
     label: 'FollowUp',
     crmPath: '/followup',
     nextPath: '/crm/followup',
     icon: 'Repeat',
     group: 'IA & AUTOMAÇÃO',
-    children: AUTOMATION_SUBITEMS,
+  },
+  {
+    slug: 'automacoes-sociais',
+    label: 'Redes Sociais',
+    crmPath: '/automacoes-sociais',
+    nextPath: '/crm/automacoes-sociais',
+    icon: 'Share2',
+    group: 'IA & AUTOMAÇÃO',
   },
   {
     slug: 'ofertas',
@@ -214,14 +189,6 @@ export const NAVIGATION_TREE: NavigationItem[] = [
     crmPath: '/ofertas',
     nextPath: '/crm/ofertas',
     icon: 'Target',
-    group: 'IA & AUTOMAÇÃO',
-  },
-  {
-    slug: 'google-meu-negocio',
-    label: 'Google Meu Negócio',
-    crmPath: '/google-meu-negocio',
-    nextPath: '/crm/google-meu-negocio',
-    icon: 'MapPin',
     group: 'IA & AUTOMAÇÃO',
   },
 
@@ -240,6 +207,14 @@ export const NAVIGATION_TREE: NavigationItem[] = [
     crmPath: '/equipe',
     nextPath: '/crm/equipe',
     icon: 'UserCheck',
+    group: 'GESTÃO',
+  },
+  {
+    slug: 'google-meu-negocio',
+    label: 'Google Meu Negócio',
+    crmPath: '/google-meu-negocio',
+    nextPath: '/crm/google-meu-negocio',
+    icon: 'MapPin',
     group: 'GESTÃO',
   },
   {
@@ -324,6 +299,7 @@ export const NAVIGATION_GROUPS: NavigationGroup[] = GROUP_ORDER.map((groupId) =>
 const ROUTE_TITLE_ALIASES: Record<string, string> = {
   '/contatos': 'Leads',
   '/usuario': 'Meu perfil',
+  '/notificacoes': 'Notificações',
   '/conexoes': 'Integrações',
   '/fluxos': 'FollowUp',
 }
@@ -331,6 +307,7 @@ const ROUTE_TITLE_ALIASES: Record<string, string> = {
 const ROUTE_SLUG_ALIASES: Record<string, string> = {
   '/contatos': 'leads',
   '/usuario': 'usuario',
+  '/notificacoes': 'notificacoes',
   '/conexoes': 'integracoes',
   '/fluxos': 'followup',
 }

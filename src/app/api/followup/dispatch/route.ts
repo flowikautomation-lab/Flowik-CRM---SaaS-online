@@ -306,9 +306,9 @@ export async function POST(req: NextRequest) {
 
   for (const row of dueRows || []) {
     try {
-      const [{ data: tenant }, { data: rule }, { data: contact }, { data: session }] =
+      const [{ data: tenant }, { data: rule }, { data: contact }, { data: tenantSession }] =
         await Promise.all([
-          admin.from("tenants").select("id, timezone").eq("id", row.tenant_id).maybeSingle(),
+          admin.from("tenants").select("id, organization_id, timezone").eq("id", row.tenant_id).maybeSingle(),
           row.rule_id
             ? admin
                 .from("follow_up_rules")
@@ -331,11 +331,24 @@ export async function POST(req: NextRequest) {
             .from("whatsapp_sessions")
             .select("session_name, waha_session_name, status, connection_status")
             .eq("tenant_id", row.tenant_id)
-            .or("connection_status.eq.connected,status.eq.WORKING,status.eq.connected,status.eq.CONNECTED")
+            .or("connection_status.eq.connected,status.eq.WORKING")
             .order("atualizado_em", { ascending: false })
             .limit(1)
             .maybeSingle(),
         ]);
+
+      let session = tenantSession;
+      if (!session && tenant?.organization_id) {
+        const { data: wsSession } = await admin
+          .from("whatsapp_sessions")
+          .select("session_name, waha_session_name, status, connection_status")
+          .eq("workspace_id", tenant.organization_id)
+          .or("connection_status.eq.connected,status.eq.WORKING")
+          .order("atualizado_em", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        session = wsSession;
+      }
 
       const activeWahaSession = session?.waha_session_name || session?.session_name || "";
       if (!contact?.telefone || !activeWahaSession || !wahaBase) {
@@ -412,6 +425,42 @@ export async function POST(req: NextRequest) {
         ...cfHeaders,
       };
       if (wahaKey) headers["X-Api-Key"] = wahaKey;
+
+      const { data: waQuota } = await admin.rpc("check_and_record_whatsapp_outbound", {
+        p_tenant_id: row.tenant_id,
+      });
+      if ((waQuota as { allowed?: boolean } | null)?.allowed === false) {
+        await admin
+          .from("follow_up_queue")
+          .update({
+            status: "cancelado",
+            erro: "Limite mensal de mensagens do WhatsApp atingido.",
+          })
+          .eq("id", row.id)
+          .eq("tenant_id", row.tenant_id);
+        continue;
+      }
+
+      if (tenant?.organization_id) {
+        const { data: creditRes } = await admin.rpc("reserve_and_debit_ai_credits", {
+          p_organization_id: tenant.organization_id,
+          p_action_type: "text",
+          p_idempotency_key: `followup:${row.id}`,
+          p_actor_user_id: null,
+          p_metadata: { source: "followup_dispatch", queue_id: row.id },
+        });
+        if ((creditRes as { allowed?: boolean } | null)?.allowed === false) {
+          await admin
+            .from("follow_up_queue")
+            .update({
+              status: "cancelado",
+              erro: "Créditos de IA esgotados para envio automático.",
+            })
+            .eq("id", row.id)
+            .eq("tenant_id", row.tenant_id);
+          continue;
+        }
+      }
 
       const sendRes = await fetch(`${wahaBase}/api/sendText`, {
         method: "POST",

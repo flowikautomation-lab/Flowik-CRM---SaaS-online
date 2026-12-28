@@ -63,7 +63,7 @@ describe("Geo Country Language Detection & UX Redesign", () => {
       "utf8"
     );
     expect(src).not.toContain("Envios de e-mail");
-    expect(src).toContain("Math.max(aiUsageSum, outboundRows.length)");
+    expect(src).toContain("Math.max(aiUsageSum, counterCredits, outboundRows.length)");
     expect(src).toContain("AreaChart");
     expect(src).toContain('/configuracoes?tab=billing');
     expect(src).not.toContain("${LANDING_URL}/billing");

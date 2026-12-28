@@ -1175,6 +1175,25 @@ export function AppLayout() {
                   role="menuitem"
                   onClick={() => {
                     setUserMenuOpen(false)
+                    navigate('/notificacoes')
+                  }}
+                  className="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Bell className="w-4 h-4 text-[var(--crm-text-muted)]" />
+                    <span>Notificações</span>
+                  </span>
+                  {messageNotifs.unreadCount > 0 && (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--crm-accent)] text-white text-[10px] font-semibold inline-flex items-center justify-center tabular-nums">
+                      {messageNotifs.unreadCount > 99 ? '99+' : messageNotifs.unreadCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUserMenuOpen(false)
                     navigate('/configuracoes')
                   }}
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] transition-colors cursor-pointer"
@@ -1563,6 +1582,16 @@ export function AppLayout() {
                   ))}
                 </div>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  setNotificationsOpen(false)
+                  navigate('/notificacoes')
+                }}
+                className="w-full py-2 px-3 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] hover:bg-[var(--crm-surface-3)] text-[12px] font-semibold text-[var(--crm-text)] transition-colors cursor-pointer"
+              >
+                Ver todas as notificações
+              </button>
             </div>
           )}
 

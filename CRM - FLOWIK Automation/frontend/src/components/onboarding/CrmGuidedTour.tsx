@@ -167,7 +167,7 @@ export const CRM_TOUR_STEPS: TourStep[] = [
     target: 'automacoes-sociais',
     focusTarget: 'social-rules',
     route: '/automacoes-sociais',
-    routeLabel: 'Automações Sociais',
+    routeLabel: 'Redes Sociais',
     title: 'Automações em Redes e Lives',
     description:
       'Responda comentários em posts, Reels e Lives do Instagram e Facebook, dê boas-vindas a novos seguidores e ative a IA no Direct.',

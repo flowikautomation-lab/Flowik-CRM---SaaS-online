@@ -71,6 +71,7 @@ import {
 import { MetaAdsReturnModal } from '@/components/offers/MetaAdsReturnModal'
 import { AdEnrichmentDrawer } from '@/components/offers/AdEnrichmentDrawer'
 import { OffersGuidedWalkthrough } from '@/components/offers/OffersGuidedWalkthrough'
+import { MetaAdsManagerTab } from '@/components/offers/MetaAdsManagerTab'
 import {
   NeuralFunnelCanvas,
   type NeuralTransitionEvent,
@@ -185,7 +186,7 @@ interface EditableStage {
   is_conversao: boolean
 }
 
-type TabId = 'funil' | 'editor' | 'instalacao'
+type TabId = 'funil' | 'anuncios' | 'editor' | 'instalacao'
 type PeriodFilter = '7d' | '30d' | '90d' | 'all'
 
 const STAGE_ICON_OPTIONS = [
@@ -2111,10 +2112,26 @@ window.flowikIdentify({
                 onChange={(id) => setActiveTab(id as TabId)}
                 tabs={[
                   { id: 'funil', label: 'Funil em Tempo Real', count: metrics.totalSessions },
+                  { id: 'anuncios', label: 'Anúncios Meta Ads', count: catalogAds.length },
                   { id: 'editor', label: 'Editor de Fluxo', count: editableStages.length },
                   { id: 'instalacao', label: 'Instalação (Pixel & Webhook)' },
                 ]}
               />
+
+              {activeTab === 'anuncios' && (
+                <MetaAdsManagerTab
+                  orgId={currentTenant?.organization_id || ''}
+                  connected={Boolean(metaAds?.connected)}
+                  tokenExpired={Boolean(metaAds?.tokenExpired)}
+                  catalogAds={catalogAds}
+                  offers={offers.map((o) => ({ id: o.id, nome: o.nome, dominio: o.dominio }))}
+                  sessions={sessions}
+                  syncingAds={syncingAds}
+                  onSyncAds={() => void handleSyncMetaAds()}
+                  onRefreshAds={() => void loadMetaAdsInsights()}
+                  onConnectMeta={startMetaAdsOAuth}
+                />
+              )}
 
               {activeTab === 'funil' && (
                 <div className="space-y-6">

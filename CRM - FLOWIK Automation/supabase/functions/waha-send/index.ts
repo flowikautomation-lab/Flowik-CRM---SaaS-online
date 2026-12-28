@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
       .from('whatsapp_sessions')
       .select('id, waha_session_name, session_name, connection_status, status')
       .eq('tenant_id', tenant_id)
-      .or('connection_status.eq.connected,status.eq.WORKING,status.eq.connected')
+      .or('connection_status.eq.connected,status.eq.WORKING')
       .order('connected_at', { ascending: false })
       .limit(1)
       .maybeSingle()

@@ -29,6 +29,77 @@ export function renderEmailVariables(
   });
 }
 
+function escapeHtmlBasic(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/**
+ * Automatically converts plain-text paragraphs into clean HTML paragraphs
+ * when the user writes normal text without raw <p> tags.
+ */
+export function plainTextToCleanHtml(input: string | null | undefined): string {
+  const raw = String(input || "").trim();
+  if (!raw) return "";
+  if (/<\/?(p|div|br|table|tr|td|ul|ol|li|h[1-6])\b/i.test(raw)) {
+    return raw;
+  }
+  const paragraphs = raw.split(/\n\s*\n/).map((block) => block.trim()).filter(Boolean);
+  return paragraphs
+    .map((block) => {
+      const inner = escapeHtmlBasic(block).replace(/\n/g, "<br/>");
+      return `<p style="margin:0 0 14px 0;line-height:1.6;">${inner}</p>`;
+    })
+    .join("");
+}
+
+/**
+ * Personalizes subject and body automatically with the contact's first name
+ * even when the user does NOT write {{nome}} / {{oferta}} variables.
+ * Still supports legacy {{nome}}, {{oferta}}, and {{empresa}} placeholders.
+ */
+export function smartPersonalizeEmail(
+  template: string,
+  vars: { nome?: string | null; oferta?: string | null; empresa?: string | null },
+  options?: { isSubject?: boolean; convertPlainTextToHtml?: boolean }
+): string {
+  const raw = String(template || "").trim();
+  const hasExplicitNameVar = /\{\{\s*nome\s*\}\}/i.test(raw);
+  const cleanFirstName = (vars.nome || "").trim().split(/\s+/)[0] || "";
+  const isGenericName =
+    !cleanFirstName || /^(cliente|lead|contato|visitante|amigo)$/i.test(cleanFirstName);
+
+  let out = renderEmailVariables(raw, {
+    nome: isGenericName ? "cliente" : cleanFirstName,
+    oferta: vars.oferta || "nossas soluções",
+    empresa: vars.empresa || "nossa equipe",
+  });
+
+  if (!hasExplicitNameVar && !isGenericName) {
+    if (options?.isSubject) {
+      out = out.replace(
+        /^(Olá|Oi|Bom dia|Boa tarde|Boa noite|Bem-vindo\(a\)|Seja bem-vindo\(a\))([!,.:?\s])/i,
+        (_, greet: string, sep: string) => `${greet}, ${cleanFirstName}${sep}`
+      );
+    } else {
+      out = out.replace(
+        /^(\s*(?:<p[^>]*>\s*)?)(Olá|Oi|Bom dia|Boa tarde|Boa noite|Bem-vindo\(a\)|Seja bem-vindo\(a\))([!,.\s])/i,
+        (_, prefix: string, greet: string, sep: string) =>
+          `${prefix}${greet}, ${cleanFirstName}${sep}`
+      );
+    }
+  }
+
+  if (options?.convertPlainTextToHtml) {
+    out = plainTextToCleanHtml(out);
+  }
+
+  return out;
+}
+
 function getUnsubscribeSecret(): string {
   const configured =
     readServerEnv("UNSUBSCRIBE_HMAC_SECRET") ||

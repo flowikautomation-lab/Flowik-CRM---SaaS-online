@@ -263,7 +263,7 @@ export async function syncGoogleBusinessProfileAndReviews(params: {
 
   const accountName = firstAccount.name;
   const locationsRes = await fetch(
-    `https://mybusinessbusinessinformation.googleapis.com/v1/${accountName}/locations?readMask=name,title,phoneNumbers,websiteUri,storefrontAddress,profile`,
+    `https://mybusinessbusinessinformation.googleapis.com/v1/${accountName}/locations?readMask=name,title,phoneNumbers,websiteUri,storefrontAddress,profile,categories,regularHours,metadata,serviceItems`,
     { headers, signal: AbortSignal.timeout(12000) }
   );
 
@@ -273,6 +273,29 @@ export async function syncGoogleBusinessProfileAndReviews(params: {
   let websiteUrl: string | null = null;
   let addressText: string | null = null;
   let description: string | null = null;
+  let mapsUrl: string | null = null;
+  let primaryCategory: string | null = null;
+  let categories: string[] = [];
+  let regularHours: Array<{ day: string; open: string; close: string }> = [];
+  let businessHoursText: string | null = null;
+  let remoteProducts: Array<{
+    id: string;
+    name: string;
+    category: string;
+    price_label: string;
+    description: string;
+    image_url?: string | null;
+  }> = [];
+
+  const DAY_PT: Record<string, string> = {
+    MONDAY: "Segunda",
+    TUESDAY: "Terça",
+    WEDNESDAY: "Quarta",
+    THURSDAY: "Quinta",
+    FRIDAY: "Sexta",
+    SATURDAY: "Sábado",
+    SUNDAY: "Domingo",
+  };
 
   if (locationsRes.ok) {
     const locData = (await locationsRes.json()) as {
@@ -283,6 +306,33 @@ export async function syncGoogleBusinessProfileAndReviews(params: {
         websiteUri?: string;
         storefrontAddress?: { addressLines?: string[]; locality?: string; administrativeArea?: string };
         profile?: { description?: string };
+        metadata?: { mapsUri?: string };
+        categories?: {
+          primaryCategory?: { displayName?: string };
+          additionalCategories?: Array<{ displayName?: string }>;
+        };
+        regularHours?: {
+          periods?: Array<{
+            openDay?: string;
+            openTime?: { hours?: number; minutes?: number };
+            closeTime?: { hours?: number; minutes?: number };
+          }>;
+        };
+        serviceItems?: Array<{
+          freeFormServiceItem?: {
+            label?: { displayName?: string; description?: string };
+            category?: string;
+          };
+          structuredServiceItem?: {
+            serviceTypeId?: string;
+            description?: string;
+          };
+          price?: {
+            currencyCode?: string;
+            units?: string | number;
+            nanos?: number;
+          };
+        }>;
       }>;
     };
     const firstLoc = locData.locations?.[0];
@@ -291,6 +341,7 @@ export async function syncGoogleBusinessProfileAndReviews(params: {
       businessTitle = firstLoc.title || businessTitle;
       primaryPhone = firstLoc.phoneNumbers?.primaryPhone || null;
       websiteUrl = firstLoc.websiteUri || null;
+      mapsUrl = firstLoc.metadata?.mapsUri || null;
       const addrParts = [
         ...(firstLoc.storefrontAddress?.addressLines || []),
         firstLoc.storefrontAddress?.locality,
@@ -298,6 +349,120 @@ export async function syncGoogleBusinessProfileAndReviews(params: {
       ].filter(Boolean);
       addressText = addrParts.length > 0 ? addrParts.join(", ") : null;
       description = firstLoc.profile?.description || null;
+
+      if (firstLoc.categories?.primaryCategory?.displayName) {
+        primaryCategory = firstLoc.categories.primaryCategory.displayName;
+        categories.push(primaryCategory);
+      }
+      for (const extra of firstLoc.categories?.additionalCategories || []) {
+        if (extra.displayName && !categories.includes(extra.displayName)) {
+          categories.push(extra.displayName);
+        }
+      }
+
+      if (Array.isArray(firstLoc.regularHours?.periods)) {
+        const fmtTime = (t?: { hours?: number; minutes?: number }) => {
+          const hh = String(t?.hours ?? 0).padStart(2, "0");
+          const mm = String(t?.minutes ?? 0).padStart(2, "0");
+          return `${hh}:${mm}`;
+        };
+        regularHours = firstLoc.regularHours.periods
+          .filter((p) => p.openDay)
+          .map((p) => ({
+            day: DAY_PT[String(p.openDay).toUpperCase()] || String(p.openDay),
+            open: fmtTime(p.openTime),
+            close: fmtTime(p.closeTime),
+          }));
+        if (regularHours.length > 0) {
+          businessHoursText = regularHours
+            .slice(0, 7)
+            .map((h) => `${h.day}: ${h.open} às ${h.close}`)
+            .join(" | ");
+        }
+      }
+
+      if (Array.isArray(firstLoc.serviceItems)) {
+        remoteProducts = firstLoc.serviceItems
+          .map((item, idx) => {
+            const name =
+              item.freeFormServiceItem?.label?.displayName ||
+              item.structuredServiceItem?.serviceTypeId ||
+              "";
+            if (!name.trim()) return null;
+            let priceLabel = "Sob consulta";
+            if (item.price?.units !== undefined) {
+              const val = Number(item.price.units || 0) + Number(item.price.nanos || 0) / 1e9;
+              if (Number.isFinite(val) && val > 0) {
+                try {
+                  priceLabel = new Intl.NumberFormat("pt-BR", {
+                    style: "currency",
+                    currency: item.price.currencyCode || "BRL",
+                  }).format(val);
+                } catch {
+                  priceLabel = `R$ ${val.toFixed(2)}`;
+                }
+              }
+            }
+            return {
+              id: `gbp-srv-${idx}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 12)}`,
+              name: name.trim(),
+              category: item.freeFormServiceItem?.category || primaryCategory || "Serviço",
+              price_label: priceLabel,
+              description:
+                item.freeFormServiceItem?.label?.description ||
+                item.structuredServiceItem?.description ||
+                "",
+            };
+          })
+          .filter((v): v is NonNullable<typeof v> => v !== null);
+      }
+    }
+  }
+
+  let logoUrl: string | null = null;
+  let coverUrl: string | null = null;
+  let remotePhotos: Array<{
+    id: string;
+    url: string;
+    category: string;
+    description: string;
+  }> = [];
+
+  if (locationName) {
+    try {
+      const mediaRes = await fetch(
+        `https://mybusiness.googleapis.com/v4/${accountName}/${locationName}/media?pageSize=30`,
+        { headers, signal: AbortSignal.timeout(10000) }
+      );
+      if (mediaRes.ok) {
+        const mediaJson = (await mediaRes.json()) as {
+          mediaItems?: Array<{
+            name?: string;
+            googleUrl?: string;
+            thumbnailUrl?: string;
+            description?: string;
+            locationAssociation?: { category?: string };
+          }>;
+        };
+        for (const item of mediaJson.mediaItems || []) {
+          const url = item.googleUrl || item.thumbnailUrl || "";
+          if (!url) continue;
+          const cat = String(item.locationAssociation?.category || "EXTERIOR").toUpperCase();
+          if ((cat === "LOGO" || cat === "PROFILE") && !logoUrl) {
+            logoUrl = url;
+          } else if (cat === "COVER" && !coverUrl) {
+            coverUrl = url;
+          }
+          remotePhotos.push({
+            id: item.name || `photo-${remotePhotos.length}`,
+            url,
+            category: cat,
+            description: item.description || "",
+          });
+        }
+      }
+    } catch {
+      // Media endpoint may be empty or restricted on some accounts; keep syncing profile & reviews
     }
   }
 
@@ -307,6 +472,31 @@ export async function syncGoogleBusinessProfileAndReviews(params: {
     .select("*")
     .eq("tenant_id", tenantId)
     .maybeSingle();
+
+  const mergedProducts =
+    remoteProducts.length > 0
+      ? remoteProducts
+      : Array.isArray(existingProfile?.products)
+        ? existingProfile.products
+        : [];
+  const mergedPhotos =
+    remotePhotos.length > 0
+      ? remotePhotos
+      : Array.isArray(existingProfile?.photos)
+        ? existingProfile.photos
+        : [];
+  const mergedCategories =
+    categories.length > 0
+      ? categories
+      : Array.isArray(existingProfile?.categories)
+        ? existingProfile.categories
+        : [];
+  const mergedHours =
+    regularHours.length > 0
+      ? regularHours
+      : Array.isArray(existingProfile?.regular_hours)
+        ? existingProfile.regular_hours
+        : [];
 
   const { data: upsertedProfile } = await admin
     .from("google_business_profiles")
@@ -320,7 +510,16 @@ export async function syncGoogleBusinessProfileAndReviews(params: {
         primary_phone: primaryPhone || existingProfile?.primary_phone || null,
         website_url: websiteUrl || existingProfile?.website_url || null,
         address_text: addressText || existingProfile?.address_text || null,
+        business_hours_text: businessHoursText || existingProfile?.business_hours_text || null,
         description: description || existingProfile?.description || null,
+        maps_url: mapsUrl || existingProfile?.maps_url || null,
+        primary_category: primaryCategory || existingProfile?.primary_category || null,
+        categories: mergedCategories,
+        regular_hours: mergedHours,
+        logo_url: logoUrl || existingProfile?.logo_url || null,
+        cover_url: coverUrl || existingProfile?.cover_url || null,
+        photos: mergedPhotos,
+        products: mergedProducts,
         auto_reply_enabled: Boolean(existingProfile?.auto_reply_enabled),
         reply_tone: existingProfile?.reply_tone || "Cordial, humano e profissional",
         reply_instructions: existingProfile?.reply_instructions || null,

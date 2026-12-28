@@ -234,24 +234,87 @@ export function FollowUpPage() {
 
   const updateQueueMutation = useMutation({
     mutationFn: async (params: { id: string; status: QueueStatus }) => {
-      if (!tenantId) return
-      const patch: Record<string, unknown> = { status: params.status }
+      if (!tenantId) return null
       if (params.status === 'pendente') {
-        patch.agendado_para = new Date().toISOString()
-        patch.erro = null
+        const res = await fetch('/api/followup/run', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(currentTenant?.organization_id
+              ? { 'x-organization-id': currentTenant.organization_id }
+              : {}),
+          },
+          body: JSON.stringify({ queue_id: params.id, force_now: true }),
+        })
+        const json = (await res.json().catch(() => ({}))) as {
+          ok?: boolean
+          sent?: number
+          failed?: number
+          lastError?: string | null
+          error?: string
+        }
+        if (!res.ok) {
+          throw new Error(json.error || json.lastError || `Erro HTTP ${res.status}`)
+        }
+        if ((json.failed || 0) > 0 && !(json.sent || 0)) {
+          throw new Error(json.lastError || 'Falha ao enviar follow-up.')
+        }
+        return 'sent' as const
       }
       const { error } = await db
         .from('follow_up_queue')
-        .update(patch)
+        .update({ status: params.status })
         .eq('id', params.id)
         .eq('tenant_id', tenantId)
       if (error) throw error
+      return 'updated' as const
     },
-    onSuccess: () => {
+    onSuccess: (mode) => {
       void queryClient.invalidateQueries({ queryKey: ['follow_up_queue', tenantId] })
-      toast.success('Fila atualizada!')
+      toast.success(
+        mode === 'sent' ? 'Follow-up enviado pelo WhatsApp!' : 'Fila atualizada!'
+      )
     },
-    onError: (err: Error) => toast.error(err.message || 'Erro ao atualizar fila.'),
+    onError: (err: Error) => {
+      void queryClient.invalidateQueries({ queryKey: ['follow_up_queue', tenantId] })
+      toast.error(err.message || 'Erro ao atualizar fila.')
+    },
+  })
+
+  const runPendingQueueMutation = useMutation({
+    mutationFn: async () => {
+      if (!currentTenant?.organization_id) throw new Error('Workspace não encontrado.')
+      const res = await fetch('/api/followup/run', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-organization-id': currentTenant.organization_id,
+        },
+        body: JSON.stringify({ force_now: true }),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        sent?: number
+        failed?: number
+        checked?: number
+        lastError?: string | null
+        error?: string
+      }
+      if (!res.ok) throw new Error(json.error || `Erro HTTP ${res.status}`)
+      return json
+    },
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['follow_up_queue', tenantId] })
+      if ((res.checked || 0) === 0) {
+        toast.info('Nenhum follow-up pendente na fila no momento.')
+      } else if ((res.sent || 0) > 0) {
+        toast.success(`${res.sent} follow-up(s) enviado(s) com sucesso!`)
+      } else {
+        toast.error(res.lastError || `${res.failed || 0} envio(s) falharam.`)
+      }
+    },
+    onError: (err: Error) => toast.error(err.message || 'Erro ao processar fila.'),
   })
 
   const rules = rulesQuery.data || []
@@ -306,10 +369,24 @@ export function FollowUpPage() {
         title="FollowUp com IA"
         subtitle="Configure cadências automáticas para recuperar leads sem resposta, frios ou com reuniões desmarcadas"
         actions={
-          <FintechButton variant="contrast" onClick={openCreate}>
-            <Plus className="w-4 h-4" />
-            <span>Nova regra</span>
-          </FintechButton>
+          <div className="flex flex-wrap items-center gap-2">
+            {stats.pendentes > 0 && (
+              <FintechButton
+                variant="secondary"
+                onClick={() => runPendingQueueMutation.mutate()}
+                disabled={runPendingQueueMutation.isPending}
+              >
+                <Send className="w-4 h-4" />
+                <span>
+                  {runPendingQueueMutation.isPending ? 'Enviando...' : `Disparar fila (${stats.pendentes})`}
+                </span>
+              </FintechButton>
+            )}
+            <FintechButton variant="contrast" onClick={openCreate}>
+              <Plus className="w-4 h-4" />
+              <span>Nova regra</span>
+            </FintechButton>
+          </div>
         }
       />
 

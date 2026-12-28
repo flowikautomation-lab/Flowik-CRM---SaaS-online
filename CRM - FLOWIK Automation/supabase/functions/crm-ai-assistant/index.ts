@@ -43,6 +43,10 @@ const WRITE_TOOLS = new Set([
   'editar_agente_ia',
   'gerenciar_fluxo',
   'atualizar_configuracoes_crm',
+  'gerenciar_followup',
+  'gerenciar_trafego_funil',
+  'gerenciar_google_meu_negocio',
+  'gerenciar_email_ia',
 ])
 
 function formatPendingActionSummary(
@@ -53,7 +57,14 @@ function formatPendingActionSummary(
 ): { error: string } | PendingActionRecord {
   const id = crypto.randomUUID()
 
-  const restricted = toolName === 'editar_agente_ia' || toolName === 'gerenciar_fluxo' || toolName === 'atualizar_configuracoes_crm'
+  const restricted =
+    toolName === 'editar_agente_ia' ||
+    toolName === 'gerenciar_fluxo' ||
+    toolName === 'atualizar_configuracoes_crm' ||
+    toolName === 'gerenciar_followup' ||
+    toolName === 'gerenciar_trafego_funil' ||
+    toolName === 'gerenciar_google_meu_negocio' ||
+    toolName === 'gerenciar_email_ia'
   if (restricted && !canManageWorkspace) {
     return { error: 'Somente Owner, Admin ou Gestor do workspace podem realizar esta alteração.' }
   }
@@ -252,6 +263,96 @@ function formatPendingActionSummary(
       changes,
       args,
       route: '/fluxos',
+      status: 'pending',
+    }
+  }
+
+  if (toolName === 'gerenciar_followup') {
+    const acao = String(args.acao || 'criar').trim()
+    const nome = typeof args.nome === 'string' && args.nome.trim() ? args.nome.trim() : 'Regra FollowUp'
+    const changes: string[] = [`Ação: ${acao}`, `Regra: ${nome}`]
+    if (typeof args.atraso_horas === 'number') changes.push(`Atraso: ${Math.round(args.atraso_horas)}h`)
+    if (typeof args.ativo === 'boolean') changes.push(`Status: ${args.ativo ? 'Ativa' : 'Pausada'}`)
+    if (typeof args.mensagem_template === 'string' && args.mensagem_template.trim()) {
+      changes.push(`Mensagem: "${args.mensagem_template.trim().slice(0, 120)}"`)
+    }
+    return {
+      id,
+      tool: toolName,
+      title: `FollowUp: ${nome}`,
+      summary: 'Alterar cadência automática de FollowUp com IA.',
+      changes,
+      args,
+      route: '/followup',
+      status: 'pending',
+    }
+  }
+
+  if (toolName === 'gerenciar_trafego_funil') {
+    const changes: string[] = []
+    if (typeof args.ad_id === 'string') changes.push(`Anúncio ID: ${args.ad_id}`)
+    if (typeof args.status === 'string') changes.push(`Status anúncio: ${args.status}`)
+    if (typeof args.offer_nome === 'string') changes.push(`Oferta: ${args.offer_nome}`)
+    if (typeof args.auto_ai_outreach_enabled === 'boolean') {
+      changes.push(`Contato automático WhatsApp IA: ${args.auto_ai_outreach_enabled ? 'Ativo' : 'Pausado'}`)
+    }
+    if (changes.length === 0) return { error: 'Informe uma ação de Tráfego & Funil.' }
+    return {
+      id,
+      tool: toolName,
+      title: 'Atualizar Tráfego & Funil / Meta Ads',
+      summary: 'Aplicar alteração nas ofertas ou nos anúncios vinculados ao funil.',
+      changes,
+      args,
+      route: '/ofertas',
+      status: 'pending',
+    }
+  }
+
+  if (toolName === 'gerenciar_google_meu_negocio') {
+    const changes: string[] = []
+    if (typeof args.business_title === 'string') changes.push(`Nome: ${args.business_title}`)
+    if (typeof args.primary_category === 'string') changes.push(`Categoria: ${args.primary_category}`)
+    if (typeof args.description === 'string') changes.push(`Descrição atualizada (${args.description.length} chars)`)
+    if (typeof args.auto_reply_enabled === 'boolean') {
+      changes.push(`Piloto automático de avaliações: ${args.auto_reply_enabled ? 'Ativo' : 'Desligado'}`)
+    }
+    if (typeof args.reply_tone === 'string') changes.push(`Tom: ${args.reply_tone}`)
+    if (changes.length === 0) return { error: 'Nenhum campo informado para Google Meu Negócio.' }
+    return {
+      id,
+      tool: toolName,
+      title: 'Atualizar Google Meu Negócio',
+      summary: 'Atualizar ficha comercial e configurações de resposta com IA.',
+      changes,
+      args,
+      route: '/google-meu-negocio',
+      status: 'pending',
+    }
+  }
+
+  if (toolName === 'gerenciar_email_ia') {
+    const changes: string[] = []
+    if (typeof args.ai_mode === 'string') changes.push(`Modo IA: ${args.ai_mode}`)
+    if (typeof args.ai_tone === 'string') changes.push(`Tom: ${args.ai_tone}`)
+    if (typeof args.auto_welcome_form_enabled === 'boolean') {
+      changes.push(`Boas-vindas formulário: ${args.auto_welcome_form_enabled ? 'Ativo' : 'Desligado'}`)
+    }
+    if (typeof args.auto_welcome_whatsapp_enabled === 'boolean') {
+      changes.push(`Captura e-mail WhatsApp: ${args.auto_welcome_whatsapp_enabled ? 'Ativo' : 'Desligado'}`)
+    }
+    if (typeof args.daily_digest_enabled === 'boolean') {
+      changes.push(`Resumo diário IA: ${args.daily_digest_enabled ? 'Ativo' : 'Desligado'}`)
+    }
+    if (changes.length === 0) return { error: 'Nenhuma alteração de E-mail IA informada.' }
+    return {
+      id,
+      tool: toolName,
+      title: 'Atualizar Agente de E-mail IA',
+      summary: 'Atualizar automações e tom de voz do módulo de E-mails.',
+      changes,
+      args,
+      route: '/emails',
       status: 'pending',
     }
   }
@@ -668,6 +769,80 @@ const CRM_TOOLS: ToolDef[] = [
         },
       },
       required: ['provedores', 'motivo'],
+    },
+  },
+  {
+    name: 'listar_followups',
+    description: 'Lista as regras automáticas de FollowUp e os últimos envios/falhas da fila.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'gerenciar_followup',
+    description: 'Cria, edita, pausa/ativa uma regra de FollowUp ou reenvia um item com falha (exige aprovação do usuário).',
+    parameters: {
+      type: 'object',
+      properties: {
+        acao: { type: 'string', enum: ['criar', 'alternar_status', 'excluir', 'reenviar_falhas'] },
+        rule_id: { type: 'string' },
+        nome: { type: 'string' },
+        atraso_horas: { type: 'number' },
+        mensagem_template: { type: 'string' },
+        ativo: { type: 'boolean' },
+      },
+      required: ['acao'],
+    },
+  },
+  {
+    name: 'listar_ofertas_anuncios',
+    description: 'Lista as ofertas/funis em Tráfego & Funil e os anúncios sincronizados do Meta Ads.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'gerenciar_trafego_funil',
+    description: 'Atualiza status de anúncio Meta Ads, vincula anúncio a uma oferta/funil ou ativa contato automático por IA na oferta (exige aprovação do usuário).',
+    parameters: {
+      type: 'object',
+      properties: {
+        ad_id: { type: 'string' },
+        status: { type: 'string', enum: ['ACTIVE', 'PAUSED'] },
+        offer_id: { type: 'string' },
+        offer_nome: { type: 'string' },
+        auto_ai_outreach_enabled: { type: 'boolean' },
+      },
+    },
+  },
+  {
+    name: 'consultar_google_meu_negocio',
+    description: 'Consulta a ficha do Google Meu Negócio, quantidade de fotos/produtos, avaliações recentes e último diagnóstico IA.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'gerenciar_google_meu_negocio',
+    description: 'Atualiza nome, categoria, descrição, tom ou piloto automático de avaliações do Google Meu Negócio (exige aprovação do usuário).',
+    parameters: {
+      type: 'object',
+      properties: {
+        business_title: { type: 'string' },
+        primary_category: { type: 'string' },
+        description: { type: 'string' },
+        auto_reply_enabled: { type: 'boolean' },
+        reply_tone: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'gerenciar_email_ia',
+    description: 'Atualiza o modo da IA, tom, boas-vindas automáticas e resumo diário do módulo de E-mails (exige aprovação do usuário).',
+    parameters: {
+      type: 'object',
+      properties: {
+        ai_mode: { type: 'string', enum: ['off', 'draft', 'autopilot'] },
+        ai_tone: { type: 'string' },
+        ai_prompt: { type: 'string' },
+        auto_welcome_form_enabled: { type: 'boolean' },
+        auto_welcome_whatsapp_enabled: { type: 'boolean' },
+        daily_digest_enabled: { type: 'boolean' },
+      },
     },
   },
 ]
@@ -1750,6 +1925,172 @@ async function executeCrmTool(params: {
     return { ok: true, propostas: proposals }
   }
 
+  if (toolName === 'listar_followups') {
+    const [{ data: rules }, { data: queue }] = await Promise.all([
+      userClient
+        .from('follow_up_rules')
+        .select('id, nome, ativo, gatilho, atraso_horas, temperatura_alvo, mensagem_template')
+        .eq('tenant_id', tenantId)
+        .order('criado_em', { ascending: false })
+        .limit(20),
+      userClient
+        .from('follow_up_queue')
+        .select('id, status, erro, agendado_para, enviado_em')
+        .eq('tenant_id', tenantId)
+        .order('agendado_para', { ascending: false })
+        .limit(15),
+    ])
+    return { regras: rules || [], fila_recente: queue || [] }
+  }
+
+  if (toolName === 'gerenciar_followup') {
+    const acao = String(args.acao || 'criar')
+    if (acao === 'criar') {
+      const nome = String(args.nome || 'FollowUp automático').trim()
+      const msg = String(args.mensagem_template || 'Oi {nome}! Ficou alguma dúvida sobre nossa conversa?').trim()
+      const { error } = await userClient.from('follow_up_rules').insert({
+        tenant_id: tenantId,
+        nome,
+        gatilho: 'sem_resposta',
+        atraso_horas: Math.max(1, Math.min(720, Number(args.atraso_horas) || 24)),
+        temperatura_alvo: 'todos',
+        mensagem_template: msg,
+        usar_ia: true,
+        ativo: true,
+        horario_inicio: '09:00',
+        horario_fim: '18:00',
+        dias_semana: [1, 2, 3, 4, 5],
+      })
+      if (error) return { error: error.message }
+      actionsTaken.push({ tool: 'gerenciar_followup', label: 'Regra de FollowUp criada', detail: nome, route: '/followup' })
+      return { ok: true, acao, nome }
+    }
+    if (acao === 'alternar_status' && typeof args.rule_id === 'string') {
+      const { error } = await userClient
+        .from('follow_up_rules')
+        .update({ ativo: Boolean(args.ativo) })
+        .eq('id', args.rule_id)
+        .eq('tenant_id', tenantId)
+      if (error) return { error: error.message }
+      actionsTaken.push({ tool: 'gerenciar_followup', label: 'FollowUp atualizado', detail: args.ativo ? 'Regra ativada' : 'Regra pausada', route: '/followup' })
+      return { ok: true }
+    }
+    if (acao === 'excluir' && typeof args.rule_id === 'string') {
+      const { error } = await userClient
+        .from('follow_up_rules')
+        .delete()
+        .eq('id', args.rule_id)
+        .eq('tenant_id', tenantId)
+      if (error) return { error: error.message }
+      actionsTaken.push({ tool: 'gerenciar_followup', label: 'FollowUp excluído', detail: 'Regra removida', route: '/followup' })
+      return { ok: true }
+    }
+    if (acao === 'reenviar_falhas') {
+      const { error } = await userClient
+        .from('follow_up_queue')
+        .update({ status: 'pendente', agendado_para: new Date().toISOString(), erro: null })
+        .eq('tenant_id', tenantId)
+        .eq('status', 'falha')
+      if (error) return { error: error.message }
+      actionsTaken.push({ tool: 'gerenciar_followup', label: 'Fila reativada', detail: 'Itens com falha marcados como pendentes', route: '/followup' })
+      return { ok: true }
+    }
+    return { error: 'Ação de FollowUp inválida ou ID ausente.' }
+  }
+
+  if (toolName === 'listar_ofertas_anuncios') {
+    const [{ data: offers }, { data: ads }] = await Promise.all([
+      userClient
+        .from('offers')
+        .select('id, nome, dominio, ativo, auto_ai_outreach_enabled')
+        .eq('tenant_id', tenantId)
+        .limit(20),
+      userClient
+        .from('meta_ads_catalog')
+        .select('ad_id, ad_name, ad_status, campaign_name, offer_id, insights')
+        .eq('tenant_id', tenantId)
+        .limit(30),
+    ])
+    return { ofertas: offers || [], anuncios_meta: ads || [] }
+  }
+
+  if (toolName === 'gerenciar_trafego_funil') {
+    const details: string[] = []
+    if (typeof args.ad_id === 'string' && args.ad_id.trim()) {
+      const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
+      if (args.status === 'ACTIVE' || args.status === 'PAUSED') patch.ad_status = args.status
+      if (typeof args.offer_id === 'string') patch.offer_id = args.offer_id
+      const { error } = await userClient
+        .from('meta_ads_catalog')
+        .update(patch)
+        .eq('tenant_id', tenantId)
+        .eq('ad_id', args.ad_id.trim())
+      if (error) return { error: error.message }
+      details.push(`Anúncio ${args.ad_id} atualizado`)
+    }
+    if (typeof args.offer_id === 'string' && typeof args.auto_ai_outreach_enabled === 'boolean') {
+      const { error } = await userClient
+        .from('offers')
+        .update({ auto_ai_outreach_enabled: args.auto_ai_outreach_enabled })
+        .eq('tenant_id', tenantId)
+        .eq('id', args.offer_id)
+      if (error) return { error: error.message }
+      details.push(`Contato automático IA ${args.auto_ai_outreach_enabled ? 'ativado' : 'pausado'}`)
+    }
+    if (details.length === 0) return { error: 'Nenhuma alteração de Tráfego & Funil aplicada.' }
+    actionsTaken.push({ tool: 'gerenciar_trafego_funil', label: 'Tráfego & Funil atualizado', detail: details.join(', '), route: '/ofertas' })
+    return { ok: true, details }
+  }
+
+  if (toolName === 'consultar_google_meu_negocio') {
+    const [{ data: profile }, { data: reviews }] = await Promise.all([
+      userClient
+        .from('google_business_profiles')
+        .select('business_title, primary_category, address_text, description, auto_reply_enabled, reply_tone, photos, products, ai_diagnostic')
+        .eq('tenant_id', tenantId)
+        .maybeSingle(),
+      userClient
+        .from('google_business_reviews')
+        .select('reviewer_name, star_rating, comment, reply_status')
+        .eq('tenant_id', tenantId)
+        .order('review_created_at', { ascending: false })
+        .limit(10),
+    ])
+    return { ficha: profile || null, avaliacoes_recentes: reviews || [] }
+  }
+
+  if (toolName === 'gerenciar_google_meu_negocio') {
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
+    if (typeof args.business_title === 'string') patch.business_title = args.business_title.trim()
+    if (typeof args.primary_category === 'string') patch.primary_category = args.primary_category.trim()
+    if (typeof args.description === 'string') patch.description = args.description.trim()
+    if (typeof args.auto_reply_enabled === 'boolean') patch.auto_reply_enabled = args.auto_reply_enabled
+    if (typeof args.reply_tone === 'string') patch.reply_tone = args.reply_tone.trim()
+    const { error } = await userClient
+      .from('google_business_profiles')
+      .upsert({ tenant_id: tenantId, organization_id: organizationId, ...patch }, { onConflict: 'tenant_id' })
+    if (error) return { error: error.message }
+    actionsTaken.push({ tool: 'gerenciar_google_meu_negocio', label: 'Google Meu Negócio atualizado', detail: 'Configurações da ficha salvas', route: '/google-meu-negocio' })
+    return { ok: true }
+  }
+
+  if (toolName === 'gerenciar_email_ia') {
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
+    if (args.ai_mode === 'off' || args.ai_mode === 'draft' || args.ai_mode === 'autopilot') patch.ai_mode = args.ai_mode
+    if (typeof args.ai_tone === 'string') patch.ai_tone = args.ai_tone.trim()
+    if (typeof args.ai_prompt === 'string') patch.ai_prompt = args.ai_prompt.trim()
+    if (typeof args.auto_welcome_form_enabled === 'boolean') patch.auto_welcome_form_enabled = args.auto_welcome_form_enabled
+    if (typeof args.auto_welcome_whatsapp_enabled === 'boolean') patch.auto_welcome_whatsapp_enabled = args.auto_welcome_whatsapp_enabled
+    if (typeof args.daily_digest_enabled === 'boolean') patch.daily_digest_enabled = args.daily_digest_enabled
+    const { error } = await userClient
+      .from('email_domains')
+      .update(patch)
+      .eq('tenant_id', tenantId)
+    if (error) return { error: error.message }
+    actionsTaken.push({ tool: 'gerenciar_email_ia', label: 'Agente de E-mail atualizado', detail: 'Configurações salvas', route: '/emails' })
+    return { ok: true }
+  }
+
   return { error: `Ferramenta desconhecida: ${toolName}` }
 }
 
@@ -2475,29 +2816,39 @@ O que você pode fazer com ferramentas reais:
 1. Consultar e analisar leads, funil, ROI por canal e produtos (\`buscar_leads\`, \`resumo_pipeline\`, \`consultar_produtos\`).
 2. Criar e atualizar leads e criar agendamentos (\`criar_lead\`, \`atualizar_lead\`, \`criar_agendamento\`).
 3. Consultar e EDITAR Agentes de IA completos (\`listar_agentes_ia\`, \`editar_agente_ia\`): prompt de introdução, personalidade, delay de resposta em segundos, mensagens picadas (Sim/Não), dados da empresa, FAQ, objeções, horários, conhecimentos e skills.
-4. Listar, criar, editar, ativar/pausar e excluir fluxos de automação (\`listar_fluxos\`, \`gerenciar_fluxo\`).
-5. Alterar configurações gerais do CRM e regras de estágios do funil (\`atualizar_configuracoes_crm\`).
-6. Propor integrações exibindo cards clicáveis direto no chat (\`propor_integracao\`). Use quando o usuário pedir para conectar um provedor ou quando uma integração (ex.: Google Calendar para agenda, Google Sheets para planilhas, WhatsApp para atendimento, Notion, Webhooks, Telegram, Instagram Direct, Facebook Messenger) destravar o resultado desejado.
+4. Listar, criar, pausar/ativar e reenviar FollowUps (\`listar_followups\`, \`gerenciar_followup\`).
+5. Consultar e gerenciar Tráfego & Funil / anúncios Meta Ads (\`listar_ofertas_anuncios\`, \`gerenciar_trafego_funil\`).
+6. Consultar e otimizar a ficha do Google Meu Negócio e respostas automáticas (\`consultar_google_meu_negocio\`, \`gerenciar_google_meu_negocio\`).
+7. Ajustar o Agente de IA de E-mails (\`gerenciar_email_ia\`) e configurações gerais do CRM (\`atualizar_configuracoes_crm\`).
+8. Propor integrações exibindo cards clicáveis direto no chat (\`propor_integracao\`). Use quando o usuário pedir para conectar um provedor ou quando uma integração (ex.: Google Calendar para agenda, Google Sheets para planilhas, WhatsApp para atendimento, Notion, Webhooks, Telegram, Instagram Direct, Facebook Messenger) destravar o resultado desejado.
 
 Rotas oficiais do CRM:
 - Dashboard (/dashboard)
 - Inbox (/inbox)
+- E-mails (/emails)
 - Leads (/leads)
 - Pipeline (/pipeline)
 - Funil (/funil)
 - Agenda (/agenda)
-- Agentes de IA (/agentes)
-- Fluxos (/fluxos)
+- Lembretes (/lembretes)
+- Agentes de IA (/roteadores)
 - Activities (/activities)
-- Conexões (/conexoes)
+- FollowUp (/followup)
+- Redes Sociais (/automacoes-sociais)
+- Tráfego & Funil (/ofertas)
+- Google Meu Negócio (/google-meu-negocio)
 - Integrações (/integracoes)
 - Equipe (/equipe)
+- Associados (/associados)
+- Relatórios (/relatorios)
+- Consumo (/consumo)
+- Notificações (/notificacoes)
 - Configurações (/configuracoes)
 
 Regras de resposta:
-- Responda sempre em Português do Brasil, de forma objetiva, prática e cordial.
+- Responda sempre em Português do Brasil, de forma objetiva, prática e cordial. Não use travessões (—) nos textos.
 - Formate valores em R$ e datas em DD/MM/AAAA HH:mm.
-- REGRA CRÍTICA DE APROVAÇÃO: Toda ferramenta que ALTERA dados do CRM (\`atualizar_lead\`, \`criar_lead\`, \`criar_agendamento\`, \`editar_agente_ia\`, \`gerenciar_fluxo\`, \`atualizar_configuracoes_crm\`) retorna \`status: "pending_approval"\` e NÃO executa a mudança sozinha. Quando isso acontecer, NUNCA diga "já alterei/criei/atualizei"! Diga exatamente o que foi preparado e peça ao usuário para clicar no botão **Permitir** para aplicar ou **Não quero** para cancelar.
+- REGRA CRÍTICA DE APROVAÇÃO: Toda ferramenta que ALTERA dados do CRM (\`atualizar_lead\`, \`criar_lead\`, \`criar_agendamento\`, \`editar_agente_ia\`, \`gerenciar_fluxo\`, \`gerenciar_followup\`, \`gerenciar_trafego_funil\`, \`gerenciar_google_meu_negocio\`, \`gerenciar_email_ia\`, \`atualizar_configuracoes_crm\`) retorna \`status: "pending_approval"\` e NÃO executa a mudança sozinha. Quando isso acontecer, NUNCA diga "já alterei/criei/atualizei"! Diga exatamente o que foi preparado e peça ao usuário para clicar no botão **Permitir** para aplicar ou **Não quero** para cancelar.
 - Nunca exponha chaves, tokens, URLs internas ou dados de outros workspaces.
 
 Contexto atual do Workspace (somente este tenant):

@@ -40,6 +40,7 @@ import type { Tables } from '@/types/database'
 import { exportToExcel } from '@/lib/exportExcel'
 import { formatBrl } from '@/lib/dashboard-helpers'
 import { WeeklyReportSection } from '@/components/reports/WeeklyReportSection'
+import { TeamPerformanceTab, type PerfMemberInput } from '@/components/equipe/TeamPerformanceTab'
 import {
   EmptyStateCard,
   ErrorStateCard,
@@ -57,7 +58,7 @@ type Stage = Tables<'pipeline_stages'>
 type Message = Tables<'messages'>
 type Appointment = Tables<'appointments'>
 type Product = Tables<'products'>
-type ReportTab = 'visao_geral' | 'semanal' | 'comercial' | 'atendimento' | 'roi'
+type ReportTab = 'visao_geral' | 'equipe' | 'semanal' | 'comercial' | 'atendimento' | 'roi'
 
 const PLAN_MONTHLY_COST_BRL: Record<string, number> = {
   trial: 0,
@@ -135,6 +136,7 @@ export function RelatoriosPage() {
   const [messages, setMessages] = useState<Message[]>([])
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [products, setProducts] = useState<Product[]>([])
+  const [teamMembers, setTeamMembers] = useState<PerfMemberInput[]>([])
 
   const loadReportsData = async () => {
     if (!currentTenant) return
@@ -181,6 +183,35 @@ export function RelatoriosPage() {
       setMessages(mRes.data || [])
       setAppointments(aRes.data || [])
       setProducts(pRes.data || [])
+
+      // Fetch real workspace members for the Team Performance section
+      try {
+        const { data: rpcMembers } = await (
+          supabase.rpc as unknown as (
+            fn: string,
+            args: Record<string, unknown>
+          ) => Promise<{ data: PerfMemberInput[] | null }>
+        )('list_tenant_members', { p_tenant: currentTenant.id })
+        if (Array.isArray(rpcMembers) && rpcMembers.length > 0) {
+          setTeamMembers(rpcMembers)
+        } else {
+          const { data: rawMembers } = await supabase
+            .from('tenant_members')
+            .select('user_id, role, ativo')
+            .eq('tenant_id', currentTenant.id)
+          setTeamMembers(
+            (rawMembers || []).map((m) => ({
+              user_id: m.user_id,
+              nome: 'Membro',
+              email: null,
+              role: m.role,
+              ativo: m.ativo !== false,
+            }))
+          )
+        }
+      } catch {
+        setTeamMembers([])
+      }
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Erro ao carregar relatórios.')
     } finally {
@@ -595,6 +626,7 @@ export function RelatoriosPage() {
         onChange={setTab}
         tabs={[
           { id: 'visao_geral', label: 'Visão Geral & BI' },
+          { id: 'equipe', label: 'Performance da Equipe', count: teamMembers.length },
           { id: 'semanal', label: 'Relatório Semanal' },
           { id: 'comercial', label: 'Funil & Conversão' },
           { id: 'atendimento', label: 'Atendimento & IA' },
@@ -611,6 +643,10 @@ export function RelatoriosPage() {
           transition={{ duration: 0.24, ease: CARD_EASE }}
           className="space-y-5"
         >
+          {tab === 'equipe' && currentTenant?.id && (
+            <TeamPerformanceTab tenantId={currentTenant.id} members={teamMembers} />
+          )}
+
           {tab === 'semanal' && currentTenant?.id && (
             <WeeklyReportSection tenantId={currentTenant.id} />
           )}

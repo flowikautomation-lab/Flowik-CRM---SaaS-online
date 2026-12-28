@@ -27,18 +27,21 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       "funil",
       "ofertas",
       "agenda",
-      "fluxos",
+      "followup",
       "automacoes-sociais",
       "activities",
       "assistente",
       "integracoes",
       "equipe",
+      "google-meu-negocio",
+      "associados",
       "configuracoes",
       "admin",
     ];
     for (const slug of required) {
       expect(slugs.has(slug), `Missing navigation slug "${slug}"`).toBe(true);
     }
+    expect(slugs.has("fluxos")).toBe(false);
     expect(slugs.has("horarios")).toBe(false);
     expect(slugs.has("produtos")).toBe(false);
     expect(slugs.has("billing")).toBe(false);
@@ -87,7 +90,19 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       path.resolve("supabase/migrations/202612250005_email_marketing_inbox_ai_digest.sql"),
       "utf8"
     );
-    const combined = `${mig3}\n${mig7}\n${mig11}\n${migOffers}\n${migSocialGbp}\n${migEmail}`;
+    const migGrowth = fs.readFileSync(
+      path.resolve("supabase/migrations/202612270003_triggers_demo_trial_affiliates.sql"),
+      "utf8"
+    );
+    const migGmb = fs.readFileSync(
+      path.resolve("supabase/migrations/202612270005_affiliates_admin_payouts_and_gmb.sql"),
+      "utf8"
+    );
+    const migOverhaul = fs.readFileSync(
+      path.resolve("supabase/migrations/202612280001_emails_notifications_gmb_ads_quotas.sql"),
+      "utf8"
+    );
+    const combined = `${mig3}\n${mig7}\n${mig11}\n${migOffers}\n${migSocialGbp}\n${migEmail}\n${migGrowth}\n${migGmb}\n${migOverhaul}`;
     for (const item of NAVIGATION_ITEMS) {
       if (item.superAdminOnly) continue;
       expect(
@@ -108,7 +123,8 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       ["/pipeline", 'slug="pipeline"'],
       ["/funil", 'slug="funil"'],
       ["/ofertas", 'slug="ofertas"'],
-      ["/fluxos", 'slug="fluxos"'],
+      ["/followup", 'slug="followup"'],
+      ["/notificacoes", 'slug="notificacoes"'],
       ["/automacoes-sociais", 'slug="automacoes-sociais"'],
       ["/activities", 'slug="activities"'],
       ["/equipe", 'slug="equipe"'],
@@ -117,6 +133,9 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       expect(appTsx).toContain(`path="${route}"`);
       expect(appTsx).toContain(guard);
     }
+    expect(appTsx).toContain(
+      '<Route path="/fluxos" element={<Navigate to="/followup" replace />} />'
+    );
     expect(appTsx).toContain(
       '<Route path="/horarios" element={<Navigate to="/roteadores" replace />} />'
     );
@@ -139,7 +158,6 @@ describe("Phase 5 (Part C) — Single navigation source, equal menu for all role
       "EquipePage.tsx",
       "AuditoriaPage.tsx",
       "BillingPage.tsx",
-      "FluxosPage.tsx",
       "SegurancaPage.tsx",
     ];
     for (const file of pages) {

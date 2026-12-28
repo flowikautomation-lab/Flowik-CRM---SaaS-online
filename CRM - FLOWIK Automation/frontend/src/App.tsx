@@ -46,6 +46,9 @@ const OSIntelligencePage = lazy(() =>
 const UsuarioPage = lazy(() =>
   import('@/pages/UsuarioPage').then((m) => ({ default: m.UsuarioPage }))
 )
+const NotificacoesPage = lazy(() =>
+  import('@/pages/NotificacoesPage').then((m) => ({ default: m.NotificacoesPage }))
+)
 const IntegracoesPage = lazy(() =>
   import('@/pages/IntegracoesPage').then((m) => ({ default: m.IntegracoesPage }))
 )
@@ -313,6 +316,7 @@ export function App() {
                     <Route path="/seguranca" element={<Navigate to="/configuracoes?tab=seguranca" replace />} />
                     <Route path="/integracoes" element={<RequirePage slug="integracoes"><IntegracoesPage /></RequirePage>} />
                     <Route path="/usuario" element={<RequirePage slug="usuario"><UsuarioPage /></RequirePage>} />
+                    <Route path="/notificacoes" element={<RequirePage slug="notificacoes"><NotificacoesPage /></RequirePage>} />
                     <Route path="/chamadas" element={<Navigate to="/dashboard" replace />} />
                     <Route path="/campanhas" element={<Navigate to="/dashboard" replace />} />
                     <Route path="/consumo" element={<RequirePage slug="consumo"><ConsumoPage /></RequirePage>} />

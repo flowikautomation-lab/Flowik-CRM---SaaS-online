@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { readServerEnv } from "@/lib/env";
 import { buildCfAccessHeaders, getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
 import { resolveWahaOutboundChatId } from "@/lib/whatsapp/types";
-import { renderEmailVariables, sendTenantEmail } from "@/lib/email/provider";
+import { smartPersonalizeEmail, sendTenantEmail } from "@/lib/email/provider";
 
 async function callLlmText(systemPrompt: string, userPrompt: string): Promise<string | null> {
   const geminiKey =
@@ -205,13 +205,15 @@ export async function triggerWelcomeEmailForLead(
     oferta: params.oferta || "nossa solução",
     empresa: domain.from_name || "nossa equipe",
   };
-  const subject = renderEmailVariables(
-    domain.welcome_subject || "Bem-vindo(a), {{nome}}!",
-    vars
+  const subject = smartPersonalizeEmail(
+    domain.welcome_subject || "Bem-vindo(a)! Recebemos seu contato",
+    vars,
+    { isSubject: true }
   );
-  const bodyHtml = renderEmailVariables(
-    domain.welcome_body_html || "<p>Olá, {{nome}}! Recebemos seu contato.</p>",
-    vars
+  const bodyHtml = smartPersonalizeEmail(
+    domain.welcome_body_html || "Olá!\n\nRecebemos seu contato. Nossa equipe já está à disposição para te ajudar no que precisar.",
+    vars,
+    { convertPlainTextToHtml: true }
   );
 
   const sendResult = await sendTenantEmail({
@@ -359,15 +361,16 @@ export async function generateDailyEmailDigestForTenant(
   if (domain?.daily_digest_send_whatsapp && totalReceived > 0 && process.env.NODE_ENV !== "test") {
     const { data: waSession } = await admin
       .from("whatsapp_sessions")
-      .select("session_name, phone_number")
+      .select("session_name, waha_session_name, numero")
       .eq("tenant_id", tenantId)
-      .in("status", ["WORKING", "connected", "ONLINE"])
+      .or("connection_status.eq.connected,status.eq.WORKING")
       .order("atualizado_em", { ascending: false })
       .limit(1)
       .maybeSingle();
 
-    const phone = String(waSession?.phone_number || "").replace(/\D/g, "");
-    if (waSession?.session_name && phone.length >= 10) {
+    const phone = String(waSession?.numero || "").replace(/\D/g, "");
+    const sessionName = waSession?.waha_session_name || waSession?.session_name || "";
+    if (sessionName && phone.length >= 10) {
       try {
         const cfg = getWahaRuntimeConfig();
         const headers: Record<string, string> = {
@@ -380,7 +383,7 @@ export async function generateDailyEmailDigestForTenant(
           method: "POST",
           headers,
           body: JSON.stringify({
-            session: waSession.session_name,
+            session: sessionName,
             chatId: resolveWahaOutboundChatId(null, phone),
             text,
           }),

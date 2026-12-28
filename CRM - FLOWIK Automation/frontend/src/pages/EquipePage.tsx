@@ -118,7 +118,7 @@ export function EquipePage() {
   const { currentTenant, currentRole, canManageWorkspace } = useTenant()
   const { access } = useAccess()
 
-  const [tab, setTab] = useState<EquipeTab>('membros')
+  const [tab, setTab] = useState<EquipeTab>('performance')
   const [members, setMembers] = useState<MemberItem[]>([])
   const [teams, setTeams] = useState<TeamItem[]>([])
   const [invites, setInvites] = useState<InviteItem[]>([])
@@ -392,6 +392,12 @@ export function EquipePage() {
     await loadAll()
   }
 
+  useEffect(() => {
+    if (!canManageWorkspace && tab === 'performance') {
+      setTab('membros')
+    }
+  }, [canManageWorkspace, tab])
+
   if (loading) return <EquipeSkeleton />
 
   return (
@@ -430,12 +436,12 @@ export function EquipePage() {
           activeId={tab}
           onChange={setTab}
           tabs={[
-            { id: 'membros', label: 'Membros e Convites', count: members.length },
-            { id: 'equipes', label: 'Equipes', count: teams.length },
-            { id: 'distribuicao', label: 'Distribuição de Leads' },
             ...(canManageWorkspace
               ? [{ id: 'performance' as const, label: 'Performance & Gestor' }]
               : []),
+            { id: 'membros', label: 'Membros e Convites', count: members.length },
+            { id: 'equipes', label: 'Equipes', count: teams.length },
+            { id: 'distribuicao', label: 'Distribuição de Leads' },
           ]}
         />
       </div>

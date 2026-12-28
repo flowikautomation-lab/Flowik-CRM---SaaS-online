@@ -87,20 +87,35 @@ export function ConsumoPage() {
   const [aiCreditDates, setAiCreditDates] = useState<string[]>([])
   const [whatsappSentCount, setWhatsappSentCount] = useState(0)
   const [whatsappDates, setWhatsappDates] = useState<string[]>([])
+  const [assistantUsage, setAssistantUsage] = useState<{
+    chars_used: number
+    chars_limit: number
+    requests_count: number
+    resets_at: string
+  }>({ chars_used: 0, chars_limit: 1000, requests_count: 0, resets_at: '' })
 
   useEffect(() => {
     if (!currentTenant) return
     let active = true
     setLoading(true)
 
+    const now = new Date()
+    const defaultCycleStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString()
+    const periodStartRaw = (subscription as { current_period_start?: string | null } | null)
+      ?.current_period_start
+    const cycleStart = periodStartRaw || defaultCycleStart
+    const monthKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`
+
     const aiPromise = currentTenant.organization_id
       ? (
           supabase as unknown as {
             from: (t: string) => {
               select: (s: string) => {
-                eq: (c: string, v: string) => Promise<{
-                  data: Array<{ quantity: number; created_at?: string | null }> | null
-                }>
+                eq: (c: string, v: string) => {
+                  gte: (c2: string, v2: string) => Promise<{
+                    data: Array<{ quantity: number; created_at?: string | null }> | null
+                  }>
+                }
               }
             }
           }
@@ -108,26 +123,91 @@ export function ConsumoPage() {
           .from('ai_usage')
           .select('quantity, created_at')
           .eq('organization_id', currentTenant.organization_id)
+          .gte('created_at', cycleStart)
       : Promise.resolve({ data: [] as Array<{ quantity: number; created_at?: string | null }> })
+
+    const usageCounterPromise = currentTenant.organization_id
+      ? (
+          supabase as unknown as {
+            from: (t: string) => {
+              select: (s: string) => {
+                eq: (c: string, v: string) => {
+                  order: (c2: string, opts: { ascending: boolean }) => {
+                    limit: (n: number) => {
+                      maybeSingle: () => Promise<{
+                        data: { ai_credits_used?: number | null; leads_used?: number | null } | null
+                      }>
+                    }
+                  }
+                }
+              }
+            }
+          }
+        )
+          .from('usage_counters')
+          .select('ai_credits_used, leads_used')
+          .eq('organization_id', currentTenant.organization_id)
+          .order('period_start', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : Promise.resolve({ data: null })
+
+    const autoQuotaPromise = (
+      supabase as unknown as {
+        from: (t: string) => {
+          select: (s: string) => {
+            eq: (c: string, v: string) => {
+              eq: (c2: string, v2: string) => {
+                maybeSingle: () => Promise<{
+                  data: { leads_processed?: number | null } | null
+                }>
+              }
+            }
+          }
+        }
+      }
+    )
+      .from('tenant_automation_quotas')
+      .select('leads_processed')
+      .eq('tenant_id', currentTenant.id)
+      .eq('month_key', monthKey)
+      .maybeSingle()
+
+    const weeklyAssistantPromise = (
+      supabase.rpc as unknown as (
+        fn: string,
+        args?: Record<string, unknown>
+      ) => Promise<{ data: unknown; error: unknown }>
+    )('get_ai_weekly_usage', { p_tenant_id: currentTenant.id })
 
     Promise.all([
       supabase
         .from('contacts')
         .select('id, criado_em')
-        .eq('tenant_id', currentTenant.id),
+        .eq('tenant_id', currentTenant.id)
+        .gte('criado_em', cycleStart),
       supabase
         .from('messages')
         .select('id, direcao, remetente, criado_em')
         .eq('tenant_id', currentTenant.id)
-        .eq('direcao', 'out'),
+        .eq('direcao', 'out')
+        .gte('criado_em', cycleStart),
       aiPromise,
-    ]).then(([cRes, mRes, aiRes]) => {
+      usageCounterPromise,
+      autoQuotaPromise,
+      weeklyAssistantPromise,
+    ]).then(([cRes, mRes, aiRes, counterRes, quotaRes, weeklyRes]) => {
       if (!active) return
       const contactsRows = cRes.data || []
       const outboundRows = mRes.data || []
       const aiRows = aiRes.data || []
 
-      setContactsCount(contactsRows.length)
+      const leadsCount = Math.max(
+        contactsRows.length,
+        Number(counterRes.data?.leads_used || 0),
+        Number(quotaRes.data?.leads_processed || 0)
+      )
+      setContactsCount(leadsCount)
       setContactDates(contactsRows.map((r) => r.criado_em))
 
       setWhatsappSentCount(outboundRows.length)
@@ -135,21 +215,40 @@ export function ConsumoPage() {
       setWhatsappDates(outboundDates)
 
       const aiUsageSum = aiRows.reduce((acc, r) => acc + (r.quantity || 0), 0)
-      // Every outbound message sent to a lead counts as at least 1 AI credit consumed.
-      const effectiveAiCredits = Math.max(aiUsageSum, outboundRows.length)
+      const counterCredits = Number(counterRes.data?.ai_credits_used || 0)
+      const effectiveAiCredits = Math.max(aiUsageSum, counterCredits, outboundRows.length)
       setAiCreditsUsed(effectiveAiCredits)
       setAiCreditDates(
         outboundRows.length >= aiUsageSum
           ? outboundDates
           : aiRows.map((r) => r.created_at || '')
       )
+
+      if (!weeklyRes.error && weeklyRes.data && typeof weeklyRes.data === 'object') {
+        const w = weeklyRes.data as {
+          chars_used?: number
+          chars_limit?: number
+          requests_count?: number
+          resets_at?: string
+        }
+        setAssistantUsage({
+          chars_used: Number(w.chars_used || 0),
+          chars_limit: Number(w.chars_limit || 1000),
+          requests_count: Number(w.requests_count || 0),
+          resets_at: String(w.resets_at || ''),
+        })
+      }
       setLoading(false)
     })
 
     return () => {
       active = false
     }
-  }, [currentTenant?.id, currentTenant?.organization_id])
+  }, [
+    currentTenant?.id,
+    currentTenant?.organization_id,
+    (subscription as { current_period_start?: string | null } | null)?.current_period_start,
+  ])
 
   const leadsSeries = useMemo(() => buildDailySeries(contactDates, 14), [contactDates])
   const aiSeries = useMemo(() => buildDailySeries(aiCreditDates, 14), [aiCreditDates])
@@ -208,12 +307,27 @@ export function ConsumoPage() {
     {
       id: 'whatsapp',
       label: 'Mensagens WhatsApp',
-      subtitle: isTrial ? 'Limite do período de teste (3 dias)' : 'Envios registrados nos últimos 14 dias',
+      subtitle: isTrial ? 'Limite do período de teste (3 dias)' : 'Envios registrados no ciclo atual',
       used: whatsappSentCount,
       limit: maxWhatsapp,
       color: '#3B82F6',
       series: whatsappSeries,
-      wide: true,
+      wide: false,
+    },
+    {
+      id: 'assistant',
+      label: 'Assistente Flowik (semanal)',
+      subtitle: assistantUsage.resets_at
+        ? `Renova em ${new Date(assistantUsage.resets_at).toLocaleDateString('pt-BR')} · ${assistantUsage.requests_count} uso(s)`
+        : 'Caracteres usados na semana',
+      used: assistantUsage.chars_used,
+      limit: Math.max(1, assistantUsage.chars_limit),
+      color: '#8B5CF6',
+      series: leadsSeries.map((pt, i, arr) => ({
+        dia: pt.dia,
+        total: i === arr.length - 1 ? assistantUsage.chars_used : 0,
+      })),
+      wide: false,
     },
   ]
 

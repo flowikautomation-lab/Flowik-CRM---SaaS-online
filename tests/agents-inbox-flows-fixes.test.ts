@@ -82,16 +82,16 @@ describe("Agents knowledge/skills, inbox media, flows execution, billing plans, 
     expect(sendRoute).toContain("inbox-media");
   });
 
-  it("persists structured definicao and executes flows via /api/flows/execute in FluxosPage", () => {
+  it("dispatches FollowUp rules and instant retries via /api/followup/run in FollowUpPage", () => {
     const src = fs.readFileSync(
-      path.resolve("CRM - FLOWIK Automation/frontend/src/pages/FluxosPage.tsx"),
+      path.resolve("CRM - FLOWIK Automation/frontend/src/pages/FollowUpPage.tsx"),
       "utf8"
     );
-    expect(src).toContain("definicao: defJson");
-    expect(src).toContain("/api/flows/execute");
-    expect(src).toContain("pipeline_stages");
-    expect(src).toContain("Testar fluxo");
-    expect(src).toContain("Executar agora");
+    expect(src).toContain("follow_up_rules");
+    expect(src).toContain("follow_up_queue");
+    expect(src).toContain("/api/followup/run");
+    expect(src).toContain("Disparar fila");
+    expect(src).toContain("Reenviar");
   });
 
   it("fixes the 400 error on BillingPage by selecting monthly_price instead of price_monthly", () => {

@@ -115,16 +115,16 @@ const QUICK_PROMPTS = [
     prompt: 'Revise meu agente de IA atual e ajuste o prompt para ser mais consultivo e ativar mensagens picadas.',
   },
   {
-    title: 'Criar fluxo de automação',
-    prompt: 'Crie um fluxo para palavra-chave "orçamento" que envie uma resposta inicial e marque a tag interesse.',
+    title: 'Gerenciar FollowUp',
+    prompt: 'Liste minhas regras de FollowUp e verifique se há envios pendentes ou falhas na fila.',
   },
   {
-    title: 'Conectar Google Calendar',
-    prompt: 'Quero que a IA agende reuniões direto na minha agenda. Me mostre as integrações recomendadas.',
+    title: 'Revisar Tráfego & Meta Ads',
+    prompt: 'Liste minhas ofertas e anúncios sincronizados do Meta Ads para otimizar o funil.',
   },
   {
-    title: 'Resumir funil e leads quentes',
-    prompt: 'Resuma meu funil atual, liste os leads mais quentes e sugira ajustes nas regras do funil.',
+    title: 'Diagnosticar Google Meu Negócio',
+    prompt: 'Consulte minha ficha do Google Meu Negócio e sugira melhorias na descrição e respostas com IA.',
   },
 ]
 

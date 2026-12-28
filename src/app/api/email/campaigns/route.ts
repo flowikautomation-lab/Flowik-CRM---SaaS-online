@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { renderEmailVariables, sendTenantEmail } from "@/lib/email/provider";
+import { smartPersonalizeEmail, sendTenantEmail } from "@/lib/email/provider";
 import { verifyCsrfOrigin } from "@/lib/security/session";
 
 async function authenticateTenant(tenantId: string) {
@@ -234,8 +234,10 @@ export async function POST(req: NextRequest) {
       nome: (r.nome || "").trim().split(/\s+/)[0] || "cliente",
       oferta: data.nome,
     };
-    const renderedSubject = renderEmailVariables(data.subject, vars);
-    const renderedHtml = renderEmailVariables(data.body_html, vars);
+    const renderedSubject = smartPersonalizeEmail(data.subject, vars, { isSubject: true });
+    const renderedHtml = smartPersonalizeEmail(data.body_html, vars, {
+      convertPlainTextToHtml: true,
+    });
 
     const res = await sendTenantEmail({
       admin: auth.admin,

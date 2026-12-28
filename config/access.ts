@@ -23,8 +23,10 @@ export type ResourceKey =
   | "route:/settings/security"
   | "route:/settings/integrations"
   | "route:/usuario"
+  | "route:/notificacoes"
   | "route:/integracoes"
   | "route:/billing"
+  | "api:notifications:read"
   | "api:leads:read"
   | "api:leads:write"
   | "api:pipelines:create"
@@ -229,6 +231,24 @@ export const ACCESS_MATRIX: Record<ResourceKey, ResourceRule> = {
   },
 
   // API Resources
+  "route:/notificacoes": {
+    resource: "route:/notificacoes",
+    minimumPlan: "start",
+    requiredFeature: "shared_inbox",
+    allowedRoles: ALL_WORKSPACE_ROLES,
+    isMutation: false,
+    requiresMfaForAdmins: false,
+    allowDuringReadOnly: true,
+  },
+  "api:notifications:read": {
+    resource: "api:notifications:read",
+    minimumPlan: "start",
+    requiredFeature: "shared_inbox",
+    allowedRoles: ALL_WORKSPACE_ROLES,
+    isMutation: false,
+    requiresMfaForAdmins: false,
+    allowDuringReadOnly: true,
+  },
   "api:leads:read": {
     resource: "api:leads:read",
     minimumPlan: "start",

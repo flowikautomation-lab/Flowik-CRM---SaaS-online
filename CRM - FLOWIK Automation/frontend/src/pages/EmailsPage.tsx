@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Bot,
   CheckCircle2,
+  ExternalLink,
   Forward,
+  GripVertical,
   Inbox,
   Mail,
   MailOpen,
@@ -17,7 +19,15 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
+import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
+import {
+  cleanSenderDisplay,
+  decodeHtmlEntities,
+  formatCleanEmailPlainText,
+  htmlToEditablePlainText,
+  sanitizeEmailHtml,
+} from '@/lib/emailFormatter'
 import {
   EmptyStateCard,
   FintechButton,
@@ -118,7 +128,7 @@ interface EmailDigest {
 }
 
 function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—'
+  if (!iso) return ''
   try {
     return new Intl.DateTimeFormat('pt-BR', {
       day: '2-digit',
@@ -131,14 +141,226 @@ function formatDateTime(iso: string | null | undefined): string {
   }
 }
 
+function FormattedEmailBody({ message }: { message: EmailMessage }) {
+  const hasRichHtml =
+    Boolean(message.body_html) &&
+    /<(p|div|table|br|h[1-6]|ul|ol|a|img|strong|b)\b/i.test(message.body_html || '')
+
+  if (hasRichHtml) {
+    const safeHtml = sanitizeEmailHtml(message.body_html)
+    return (
+      <div
+        className="text-[13.5px] leading-[1.65] text-[var(--crm-text)] break-words [&_a]:text-[var(--crm-accent)] [&_a]:underline [&_a]:break-all [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-3 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-3 [&_h1]:text-base [&_h1]:font-semibold [&_h1]:mb-2 [&_h2]:text-[15px] [&_h2]:font-semibold [&_h2]:mb-2 [&_h3]:text-[14px] [&_h3]:font-semibold [&_h3]:mb-1.5 [&_table]:w-full [&_table]:max-w-full [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-lg [&_hr]:my-3 [&_hr]:border-[var(--crm-border)]"
+        dangerouslySetInnerHTML={{ __html: safeHtml }}
+      />
+    )
+  }
+
+  const blocks = formatCleanEmailPlainText(message.body_text || message.body_html)
+  if (blocks.length === 0) {
+    return <p className="text-[13px] text-[var(--crm-text-muted)] italic">(Sem conteúdo textual)</p>
+  }
+
+  return (
+    <div className="space-y-2.5 text-[13.5px] leading-[1.65] text-[var(--crm-text)]">
+      {blocks.map((block, idx) => {
+        if (block.type === 'divider') {
+          return <hr key={idx} className="my-3 border-[var(--crm-border)]" />
+        }
+        if (block.type === 'heading') {
+          return (
+            <h4 key={idx} className="text-[14.5px] font-semibold text-[var(--crm-text)] pt-1">
+              {block.text}
+            </h4>
+          )
+        }
+        if (block.type === 'meta') {
+          const sepIdx = block.text.indexOf(':')
+          const key = sepIdx > 0 ? block.text.slice(0, sepIdx + 1) : ''
+          const val = sepIdx > 0 ? block.text.slice(sepIdx + 1).trim() : block.text
+          return (
+            <p key={idx} className="text-[12.5px] text-[var(--crm-text-muted)] leading-snug">
+              {key && <strong className="text-[var(--crm-text)] font-medium">{key} </strong>}
+              <span className="break-words">{val}</span>
+              {block.links?.map((lnk, li) => (
+                <a
+                  key={li}
+                  href={lnk.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ml-1.5 inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--crm-accent)] hover:underline"
+                >
+                  {lnk.label}
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              ))}
+            </p>
+          )
+        }
+        if (block.type === 'bullet') {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[var(--crm-text-subtle)] shrink-0" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="break-words">{block.text}</p>
+                {block.links && block.links.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {block.links.map((lnk, li) => (
+                      <a
+                        key={li}
+                        href={lnk.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--crm-accent)] hover:border-[var(--crm-accent)]/40 transition-colors"
+                      >
+                        {lnk.label}
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )
+        }
+        return (
+          <div key={idx} className="space-y-1.5">
+            {block.text && <p className="break-words">{block.text}</p>}
+            {block.links && block.links.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {block.links.map((lnk, li) => (
+                  <a
+                    key={li}
+                    href={lnk.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--crm-accent)] hover:border-[var(--crm-accent)]/40 transition-colors"
+                  >
+                    {lnk.label}
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function EmailsPage() {
+  const { user, profile } = useAuth()
   const { currentTenant } = useTenant()
   const tenantId = currentTenant?.id
   const orgId = currentTenant?.organization_id
+  const splitStorageKey = `flowik:email-split-pct:${user?.id || 'default'}`
 
   const [activeTab, setActiveTab] = useState<TabId>('inbox')
   const [loading, setLoading] = useState(true)
   const [domain, setDomain] = useState<EmailDomain | null>(null)
+
+  // Resizable split pane width (list column %, viewer takes remaining space)
+  const [splitPct, setSplitPct] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(`flowik:email-split-pct:${user?.id || 'default'}`))
+      if (Number.isFinite(saved) && saved >= 24 && saved <= 58) return saved
+    } catch {
+      // ignore
+    }
+    return 35
+  })
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false)
+  const splitContainerRef = useRef<HTMLDivElement>(null)
+  const splitPctRef = useRef(splitPct)
+  splitPctRef.current = splitPct
+
+  useEffect(() => {
+    const prefs = (profile as { ui_preferences?: Record<string, unknown> } | null)?.ui_preferences
+    const remotePct = Number(prefs?.email_inbox_list_pct)
+    if (Number.isFinite(remotePct) && remotePct >= 24 && remotePct <= 58) {
+      setSplitPct(remotePct)
+      try {
+        localStorage.setItem(splitStorageKey, String(remotePct))
+      } catch {
+        // ignore
+      }
+      return
+    }
+    try {
+      const localPct = Number(localStorage.getItem(splitStorageKey))
+      if (Number.isFinite(localPct) && localPct >= 24 && localPct <= 58) {
+        setSplitPct(localPct)
+      }
+    } catch {
+      // ignore
+    }
+  }, [profile, splitStorageKey])
+
+  const persistSplitPct = useCallback(
+    async (value: number) => {
+      const clamped = Math.round(Math.max(24, Math.min(58, value)) * 10) / 10
+      setSplitPct(clamped)
+      try {
+        localStorage.setItem(splitStorageKey, String(clamped))
+      } catch {
+        // ignore
+      }
+      if (user?.id) {
+        const currentPrefs =
+          ((profile as { ui_preferences?: Record<string, unknown> } | null)?.ui_preferences &&
+          typeof (profile as { ui_preferences?: Record<string, unknown> }).ui_preferences === 'object'
+            ? (profile as { ui_preferences?: Record<string, unknown> }).ui_preferences
+            : {}) || {}
+        await (
+          supabase as unknown as {
+            from: (t: string) => {
+              update: (v: Record<string, unknown>) => {
+                eq: (c: string, val: string) => Promise<unknown>
+              }
+            }
+          }
+        )
+          .from('profiles')
+          .update({
+            ui_preferences: {
+              ...currentPrefs,
+              email_inbox_list_pct: clamped,
+            },
+          })
+          .eq('id', user.id)
+          .then(
+            () => undefined,
+            () => undefined
+          )
+      }
+    },
+    [user?.id, profile, splitStorageKey]
+  )
+
+  const startSplitResize = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault()
+      setIsDraggingSplit(true)
+      const onMove = (ev: PointerEvent) => {
+        const container = splitContainerRef.current
+        if (!container) return
+        const rect = container.getBoundingClientRect()
+        if (rect.width <= 0) return
+        const pct = ((ev.clientX - rect.left) / rect.width) * 100
+        setSplitPct(Math.max(24, Math.min(58, pct)))
+      }
+      const onUp = () => {
+        setIsDraggingSplit(false)
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        void persistSplitPct(splitPctRef.current)
+      }
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
+    },
+    [persistSplitPct]
+  )
 
   // Inbox & Sent state
   const [inboxFilter, setInboxFilter] = useState<InboxFilter>('all')
@@ -162,7 +384,9 @@ export function EmailsPage() {
   const [campModalOpen, setCampModalOpen] = useState(false)
   const [campNome, setCampNome] = useState('')
   const [campSubject, setCampSubject] = useState('')
-  const [campBody, setCampBody] = useState('<p>Olá, {{nome}}!</p><p>Confira nossa condição especial para <strong>{{oferta}}</strong>.</p>')
+  const [campBody, setCampBody] = useState(
+    'Olá!\n\nPreparamos uma condição especial para você conhecer nossas soluções.\n\nResponda este e-mail se quiser receber os detalhes.'
+  )
   const [campStageId, setCampStageId] = useState('')
   const [campOrigem, setCampOrigem] = useState('')
   const [campTemp, setCampTemp] = useState('')
@@ -208,8 +432,13 @@ export function EmailsPage() {
         setAiTone(json.domain.ai_tone || 'Cordial, consultivo e objetivo')
         setAutoWelcomeForm(Boolean(json.domain.auto_welcome_form_enabled))
         setAutoWelcomeWa(Boolean(json.domain.auto_welcome_whatsapp_enabled))
-        setWelcomeSubject(json.domain.welcome_subject || '')
-        setWelcomeBody(json.domain.welcome_body_html || '')
+        setWelcomeSubject(
+          (json.domain.welcome_subject || '')
+            .replace(/\s*,\s*\{\{\s*nome\s*\}\}/gi, '')
+            .replace(/\{\{\s*nome\s*\}\}/gi, '')
+            .trim()
+        )
+        setWelcomeBody(htmlToEditablePlainText(json.domain.welcome_body_html || ''))
         setDigestEnabled(Boolean(json.domain.daily_digest_enabled))
         setDigestWhatsapp(Boolean(json.domain.daily_digest_send_whatsapp))
         setDigestHour(json.domain.daily_digest_hour || '08:00')
@@ -629,8 +858,11 @@ export function EmailsPage() {
       {activeTab === 'enviados' && (() => {
         const selectedSent = sentMessages.find((m) => m.id === selectedSentId) || sentMessages[0] || null
         return (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[460px]">
-            <FintechCard className="lg:col-span-5 flex flex-col gap-3" padding="p-4">
+          <div className="flex flex-col lg:flex-row gap-4 min-h-[540px]">
+            <FintechCard
+              className="w-full lg:w-[36%] lg:shrink-0 flex flex-col gap-3"
+              padding="p-4"
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[12px] font-semibold text-[var(--crm-text)] flex items-center gap-1.5">
                   <Send className="w-3.5 h-3.5 text-[var(--crm-accent)]" />
@@ -654,7 +886,7 @@ export function EmailsPage() {
                   <p>Nenhum e-mail enviado encontrado ainda.</p>
                 </div>
               ) : (
-                <div className="space-y-2 overflow-y-auto max-h-[540px]">
+                <div className="space-y-2 overflow-y-auto max-h-[600px]">
                   {sentMessages.map((m) => (
                     <button
                       key={m.id}
@@ -667,18 +899,21 @@ export function EmailsPage() {
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <p className="text-[13px] font-semibold text-[var(--crm-text)] truncate">
+                        <p className="text-[12.5px] font-semibold text-[var(--crm-text)] truncate">
                           Para: {m.to_email}
                         </p>
                         <span className="text-[11px] tabular-nums text-[var(--crm-text-subtle)] shrink-0">
                           {formatDateTime(m.created_at)}
                         </span>
                       </div>
-                      <p className="text-[12px] font-medium text-[var(--crm-text)] truncate mt-0.5">
-                        {m.subject || '(Sem assunto)'}
+                      <p className="text-[11px] text-[var(--crm-accent)] truncate mt-0.5">
+                        De: {m.from_email}
+                      </p>
+                      <p className="text-[12px] font-medium text-[var(--crm-text)] truncate mt-1">
+                        {decodeHtmlEntities(m.subject) || '(Sem assunto)'}
                       </p>
                       <p className="text-[11px] text-[var(--crm-text-muted)] truncate mt-0.5">
-                        {(m.body_text || m.body_html?.replace(/<[^>]+>/g, ' ') || '').slice(0, 120)}
+                        {htmlToEditablePlainText(m.body_text || m.body_html || '').slice(0, 120)}
                       </p>
                       <div className="flex items-center gap-1.5 mt-2">
                         <StatusBadge tone="success">{m.delivery_status || 'enviado'}</StatusBadge>
@@ -690,7 +925,7 @@ export function EmailsPage() {
               )}
             </FintechCard>
 
-            <FintechCard className="lg:col-span-7 flex flex-col gap-4">
+            <FintechCard className="flex-1 min-w-0 flex flex-col gap-4">
               {!selectedSent ? (
                 <div className="flex-1 flex flex-col items-center justify-center py-16 text-[var(--crm-text-muted)] gap-2">
                   <Send className="w-9 h-9 opacity-40" />
@@ -698,22 +933,20 @@ export function EmailsPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="pb-3 border-b border-[var(--crm-border)] space-y-1">
-                    <h3 className="text-[15px] font-semibold text-[var(--crm-text)]">
-                      {selectedSent.subject || '(Sem assunto)'}
+                  <div className="pb-3 border-b border-[var(--crm-border)] space-y-1.5">
+                    <h3 className="text-[15.5px] font-semibold text-[var(--crm-text)]">
+                      {decodeHtmlEntities(selectedSent.subject) || '(Sem assunto)'}
                     </h3>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--crm-text-muted)]">
                       <span>
-                        <strong>De:</strong> {selectedSent.from_email} · <strong>Para:</strong>{' '}
-                        {selectedSent.to_email}
+                        <strong className="text-[var(--crm-text)]">De:</strong> {selectedSent.from_email} ·{' '}
+                        <strong className="text-[var(--crm-text)]">Para:</strong> {selectedSent.to_email}
                       </span>
                       <span className="tabular-nums">{formatDateTime(selectedSent.created_at)}</span>
                     </div>
                   </div>
-                  <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/50 p-4 text-[13px] text-[var(--crm-text)] whitespace-pre-wrap leading-relaxed max-h-[420px] overflow-y-auto">
-                    {selectedSent.body_text ||
-                      selectedSent.body_html?.replace(/<[^>]+>/g, ' ') ||
-                      '(Sem conteúdo textual)'}
+                  <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-bg)] p-5 max-h-[540px] overflow-y-auto">
+                    <FormattedEmailBody message={selectedSent} />
                   </div>
                 </div>
               )}
@@ -722,93 +955,144 @@ export function EmailsPage() {
         )
       })()}
 
-      {/* TAB 1: INBOX */}
+      {/* TAB 1: INBOX (RESIZABLE SPLIT PANE, SAVED PER USER) */}
       {activeTab === 'inbox' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[460px]">
-          <FintechCard className="lg:col-span-5 flex flex-col gap-3" padding="p-4">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  ['all', 'Todos'],
-                  ['unread', 'Não lidos'],
-                  ['ai_replied', 'Respondidos IA'],
-                  ['pending', 'Pendentes'],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setInboxFilter(id)}
-                  className={`px-2.5 py-1 rounded-lg text-[12px] font-medium cursor-pointer transition-colors ${
-                    inboxFilter === id
-                      ? 'bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)]'
-                      : 'bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {threads.length === 0 ? (
-              <div className="py-12 text-center text-[13px] text-[var(--crm-text-muted)] space-y-2">
-                <Inbox className="w-8 h-8 mx-auto opacity-50" />
-                <p>Nenhuma conversa de e-mail encontrada.</p>
-              </div>
-            ) : (
-              <div className="space-y-2 overflow-y-auto max-h-[540px]">
-                {threads.map((t) => (
+        <div
+          ref={splitContainerRef}
+          className={`flex flex-col lg:flex-row gap-4 lg:gap-0 min-h-[580px] ${
+            isDraggingSplit ? 'select-none cursor-col-resize' : ''
+          }`}
+        >
+          <div
+            style={{ ['--email-list-w' as string]: `${splitPct}%` }}
+            className="w-full lg:w-[var(--email-list-w)] lg:shrink-0 flex flex-col min-w-0"
+          >
+            <FintechCard className="flex-1 flex flex-col gap-3" padding="p-4">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ['all', 'Todos'],
+                    ['unread', 'Não lidos'],
+                    ['ai_replied', 'Respondidos IA'],
+                    ['pending', 'Pendentes'],
+                  ] as const
+                ).map(([id, label]) => (
                   <button
-                    key={t.id}
+                    key={id}
                     type="button"
-                    onClick={() => void handleSelectThread(t)}
-                    className={`w-full text-left rounded-xl border p-3 transition-colors cursor-pointer ${
-                      selectedThreadId === t.id
-                        ? 'border-[var(--crm-accent)] bg-[var(--crm-surface-2)]'
-                        : 'border-[var(--crm-border)] hover:border-[var(--crm-border-strong)]'
+                    onClick={() => setInboxFilter(id)}
+                    className={`px-2.5 py-1 rounded-lg text-[12px] font-medium cursor-pointer transition-colors ${
+                      inboxFilter === id
+                        ? 'bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)]'
+                        : 'bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)]'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className={`text-[13px] truncate text-[var(--crm-text)] ${t.is_unread ? 'font-bold' : 'font-medium'}`}>
-                        {t.participant_name || t.participant_email}
-                      </p>
-                      <span className="text-[11px] tabular-nums text-[var(--crm-text-subtle)] shrink-0">
-                        {formatDateTime(t.last_message_at)}
-                      </span>
-                    </div>
-                    <p className="text-[12px] font-medium text-[var(--crm-text)] truncate mt-0.5">{t.subject}</p>
-                    <p className="text-[11px] text-[var(--crm-text-muted)] truncate mt-0.5">{t.snippet}</p>
-                    <div className="flex items-center gap-1.5 mt-2">
-                      {t.is_unread && <StatusBadge tone="info">Não lido</StatusBadge>}
-                      {t.status === 'ai_replied' && <StatusBadge tone="success">IA respondeu</StatusBadge>}
-                      {t.contact_id && <StatusBadge tone="neutral">Lead CRM</StatusBadge>}
-                    </div>
+                    {label}
                   </button>
                 ))}
               </div>
-            )}
-          </FintechCard>
 
-          <FintechCard className="lg:col-span-7 flex flex-col justify-between gap-4">
+              {threads.length === 0 ? (
+                <div className="py-12 text-center text-[13px] text-[var(--crm-text-muted)] space-y-2">
+                  <Inbox className="w-8 h-8 mx-auto opacity-50" />
+                  <p>Nenhuma conversa de e-mail encontrada.</p>
+                </div>
+              ) : (
+                <div className="space-y-2 overflow-y-auto max-h-[640px] pr-1">
+                  {threads.map((t) => {
+                    const sender = cleanSenderDisplay(t.participant_name, t.participant_email)
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => void handleSelectThread(t)}
+                        className={`w-full text-left rounded-xl border p-3 transition-colors cursor-pointer ${
+                          selectedThreadId === t.id
+                            ? 'border-[var(--crm-accent)] bg-[var(--crm-surface-2)]'
+                            : 'border-[var(--crm-border)] hover:border-[var(--crm-border-strong)]'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p
+                              className={`text-[13px] truncate text-[var(--crm-text)] ${
+                                t.is_unread ? 'font-bold' : 'font-semibold'
+                              }`}
+                            >
+                              {sender.displayName}
+                            </p>
+                            <p className="text-[11px] font-medium text-[var(--crm-accent)] truncate">
+                              {sender.displayEmail}
+                            </p>
+                          </div>
+                          <span className="text-[11px] tabular-nums text-[var(--crm-text-subtle)] shrink-0">
+                            {formatDateTime(t.last_message_at)}
+                          </span>
+                        </div>
+                        <p className="text-[12px] font-medium text-[var(--crm-text)] truncate mt-1.5">
+                          {decodeHtmlEntities(t.subject)}
+                        </p>
+                        <p className="text-[11.5px] text-[var(--crm-text-muted)] truncate mt-0.5">
+                          {decodeHtmlEntities(t.snippet)}
+                        </p>
+                        <div className="flex items-center gap-1.5 mt-2">
+                          {t.is_unread && <StatusBadge tone="info">Não lido</StatusBadge>}
+                          {t.status === 'ai_replied' && <StatusBadge tone="success">IA respondeu</StatusBadge>}
+                          {t.contact_id && <StatusBadge tone="neutral">Lead CRM</StatusBadge>}
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </FintechCard>
+          </div>
+
+          {/* Interactive Draggable Divider (Desktop) */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Arraste para redimensionar o visualizador de e-mail"
+            title="Arraste para ajustar a largura da caixa de leitura"
+            onPointerDown={startSplitResize}
+            className="hidden lg:flex w-4 shrink-0 items-center justify-center cursor-col-resize group select-none"
+          >
+            <div
+              className={`w-1.5 h-16 rounded-full flex items-center justify-center transition-colors ${
+                isDraggingSplit
+                  ? 'bg-[var(--crm-accent)]'
+                  : 'bg-[var(--crm-border-strong)]/70 group-hover:bg-[var(--crm-accent)]/80'
+              }`}
+            >
+              <GripVertical className="w-3 h-3 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+          </div>
+
+          <FintechCard className="flex-1 min-w-0 flex flex-col justify-between gap-4">
             {!selectedThread ? (
-              <div className="flex-1 flex flex-col items-center justify-center py-16 text-[var(--crm-text-muted)] gap-2">
+              <div className="flex-1 flex flex-col items-center justify-center py-20 text-[var(--crm-text-muted)] gap-2">
                 <MailOpen className="w-9 h-9 opacity-40" />
                 <p className="text-[13px]">Selecione uma conversa ao lado para ler e responder.</p>
+                <p className="text-[11.5px] text-[var(--crm-text-subtle)] hidden lg:block">
+                  Dica: arraste a barra central para aumentar ou diminuir o visualizador.
+                </p>
               </div>
             ) : (
               <>
-                <div className="space-y-3">
+                <div className="space-y-3 min-w-0">
                   <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--crm-border)]">
-                    <div>
-                      <h3 className="text-[15px] font-semibold text-[var(--crm-text)]">
-                        {selectedThread.subject}
+                    <div className="min-w-0 space-y-0.5">
+                      <h3 className="text-[16px] font-semibold text-[var(--crm-text)] break-words">
+                        {decodeHtmlEntities(selectedThread.subject)}
                       </h3>
-                      <p className="text-[12px] text-[var(--crm-text-muted)]">
-                        {selectedThread.participant_name ? `${selectedThread.participant_name} · ` : ''}
-                        {selectedThread.participant_email}
+                      <p className="text-[12.5px] text-[var(--crm-text-muted)] break-all">
+                        <strong className="text-[var(--crm-text)]">Remetente:</strong>{' '}
+                        {selectedThread.participant_name
+                          ? `${decodeHtmlEntities(selectedThread.participant_name)} <${selectedThread.participant_email}>`
+                          : selectedThread.participant_email}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       <FintechButton
                         variant="secondary"
                         size="sm"
@@ -819,31 +1103,29 @@ export function EmailsPage() {
                     </div>
                   </div>
 
-                  <div className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
+                  <div className="space-y-3 min-h-[340px] max-h-[560px] overflow-y-auto pr-1.5">
                     {messages.map((m) => (
                       <div
                         key={m.id}
-                        className={`rounded-xl border p-3 text-[13px] ${
+                        className={`rounded-xl border p-4 ${
                           m.direction === 'outbound'
-                            ? 'bg-[var(--crm-surface-2)] border-[var(--crm-border-strong)] ml-6'
-                            : 'bg-[var(--crm-surface)] border-[var(--crm-border)] mr-6'
+                            ? 'bg-[var(--crm-surface-2)] border-[var(--crm-border-strong)] ml-4'
+                            : 'bg-[var(--crm-bg)] border-[var(--crm-border)] mr-2'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 mb-1 text-[11px] text-[var(--crm-text-subtle)]">
-                          <span className="font-semibold text-[var(--crm-text)]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-[var(--crm-border)]/70 text-[11.5px] text-[var(--crm-text-subtle)]">
+                          <span className="font-semibold text-[var(--crm-text)] break-all">
                             {m.sender_type === 'ai'
-                              ? 'Agente de IA'
+                              ? `Agente de IA (${m.from_email})`
                               : m.direction === 'outbound'
-                                ? 'Você'
-                                : m.from_email}
+                                ? `Você (${m.from_email})`
+                                : `${m.from_email}`}
                           </span>
-                          <span className="tabular-nums">
+                          <span className="tabular-nums shrink-0">
                             {formatDateTime(m.created_at)} · {m.delivery_status}
                           </span>
                         </div>
-                        <p className="whitespace-pre-wrap text-[var(--crm-text)] leading-relaxed">
-                          {m.body_text || m.body_html?.replace(/<[^>]+>/g, ' ')}
-                        </p>
+                        <FormattedEmailBody message={m} />
                       </div>
                     ))}
                   </div>
@@ -1118,21 +1400,24 @@ export function EmailsPage() {
             </label>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             <input
               type="text"
               value={welcomeSubject}
               onChange={(e) => setWelcomeSubject(e.target.value)}
-              placeholder="Assunto do e-mail de boas-vindas (aceita {{nome}} e {{oferta}})"
+              placeholder="Assunto do e-mail de boas-vindas"
               className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
             />
             <textarea
               rows={4}
               value={welcomeBody}
               onChange={(e) => setWelcomeBody(e.target.value)}
-              placeholder="<p>Olá, {{nome}}! ...</p>"
-              className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[12px] font-mono text-[var(--crm-text)]"
+              placeholder="Escreva normalmente sua mensagem de boas-vindas. O CRM personaliza automaticamente com o nome do lead."
+              className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)] leading-relaxed"
             />
+            <p className="text-[11px] text-[var(--crm-text-muted)]">
+              Escreva como um e-mail normal. O CRM adapta automaticamente a saudação para o nome de cada contato sem precisar de códigos ou variáveis.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-[var(--crm-border)]">
@@ -1271,7 +1556,7 @@ export function EmailsPage() {
                   required
                   value={campSubject}
                   onChange={(e) => setCampSubject(e.target.value)}
-                  placeholder="Assunto (aceita {{nome}} e {{oferta}}) *"
+                  placeholder="Assunto da campanha *"
                   className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
                 />
               </div>
@@ -1315,26 +1600,19 @@ export function EmailsPage() {
                 />
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                {['{{nome}}', '{{oferta}}'].map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setCampBody((prev) => `${prev} ${v}`)}
-                    className="px-2 py-0.5 rounded-md bg-[var(--crm-surface-2)] border border-[var(--crm-border)] text-[11px] font-mono cursor-pointer text-[var(--crm-text)]"
-                  >
-                    + {v}
-                  </button>
-                ))}
+              <div className="space-y-1.5">
+                <textarea
+                  rows={6}
+                  required
+                  value={campBody}
+                  onChange={(e) => setCampBody(e.target.value)}
+                  placeholder="Escreva sua mensagem normalmente. O CRM personaliza a saudação com o nome de cada contato automaticamente."
+                  className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2.5 text-[13px] leading-relaxed text-[var(--crm-text)]"
+                />
+                <p className="text-[11px] text-[var(--crm-text-muted)]">
+                  Não precisa usar variáveis nem código HTML: basta escrever seu texto em parágrafos normais.
+                </p>
               </div>
-
-              <textarea
-                rows={5}
-                required
-                value={campBody}
-                onChange={(e) => setCampBody(e.target.value)}
-                className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[12px] font-mono text-[var(--crm-text)]"
-              />
 
               <div>
                 <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">

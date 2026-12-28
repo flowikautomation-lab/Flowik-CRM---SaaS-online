@@ -181,7 +181,10 @@ describe("Request 80 integration assertions", () => {
     expect(nav).not.toContain("Activities (Transbordo)");
     expect(nav).toContain("label: 'Tráfego & Funil'");
     expect(nav).toContain("slug: 'google-meu-negocio'");
-    expect(nav).toContain("children: INBOX_SUBITEMS");
+    expect(nav).toContain("children: LEADS_SUBITEMS");
+    expect(nav).toContain("children: AGENDA_SUBITEMS");
+    expect(nav).toContain("label: 'Redes Sociais'");
+    expect(nav).not.toContain("children: INBOX_SUBITEMS");
 
     const crmApp = read("CRM - FLOWIK Automation/frontend/src/App.tsx");
     expect(crmApp).toContain('path="/google-meu-negocio"');
