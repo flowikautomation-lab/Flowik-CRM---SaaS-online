@@ -339,7 +339,8 @@ export function App() {
                     <Route path="/contatos" element={<RequirePage slug="leads"><ContatosPage /></RequirePage>} />
                     <Route path="/pipeline" element={<RequirePage slug="pipeline"><PipelinePage /></RequirePage>} />
                     <Route path="/funil" element={<RequirePage slug="funil"><FunilPage /></RequirePage>} />
-                    <Route path="/ofertas" element={<RequirePage slug="ofertas"><OfertasPage /></RequirePage>} />
+                    <Route path="/trafego-funil" element={<RequirePage slug="ofertas"><OfertasPage /></RequirePage>} />
+                    <Route path="/ofertas" element={<Navigate to="/trafego-funil" replace />} />
                     <Route path="/agenda" element={<RequirePage slug="agenda"><AgendaPage /></RequirePage>} />
                     <Route path="/lembretes" element={<RequirePage slug="lembretes"><LembretesPage /></RequirePage>} />
                     <Route path="/followup" element={<RequirePage slug="followup"><FollowUpPage /></RequirePage>} />

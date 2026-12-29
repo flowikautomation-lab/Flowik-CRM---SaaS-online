@@ -35,7 +35,6 @@ import {
   Bot,
   ChevronRight,
   Clock,
-  ExternalLink,
   MessageSquare,
   Pencil,
   Plus,
@@ -46,7 +45,6 @@ import {
   X,
   Zap,
 } from 'lucide-react'
-import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 
 type AgentRow = Tables<'ai_agents'>
@@ -184,6 +182,7 @@ function AgentConfigModal({
   saving: boolean
 }) {
   const [tab, setTab] = useState<AgentModalTab>(initialTab)
+  const tabsScrollRef = useRef<HTMLDivElement>(null)
   const [newKnow, setNewKnow] = useState({ titulo: '', conteudo: '' })
   const [newSkill, setNewSkill] = useState({ nome: '', descricao: '', webhook_url: '' })
   const [newFaq, setNewFaq] = useState({ pergunta: '', resposta: '' })
@@ -192,6 +191,15 @@ function AgentConfigModal({
   useEffect(() => {
     setTab(initialTab)
   }, [initialTab, agent.id])
+
+  useEffect(() => {
+    const container = tabsScrollRef.current
+    if (!container) return
+    const activeBtn = container.querySelector('[role="tab"][aria-selected="true"]') as HTMLElement | null
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      activeBtn.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'end' })
+    }
+  }, [tab])
 
   const update = (patch: Partial<Agent>) => onChange({ ...agent, ...patch })
   const horarios = (agent.horarios as unknown as Horario[]) || []
@@ -387,7 +395,7 @@ function AgentConfigModal({
           </button>
         </div>
 
-        <div className="px-6 pt-3 shrink-0 overflow-x-auto">
+        <div ref={tabsScrollRef} className="px-6 pt-3 shrink-0 overflow-x-auto">
           <UnderlineTabs
             tabs={[
               { id: 'identidade' as const, label: 'Identidade' },
@@ -944,24 +952,6 @@ function AgentConfigModal({
 
             return (
               <div className="space-y-4">
-                <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-[14px] font-semibold text-[var(--crm-text)]">
-                      Abordagem automática de Formulário do Site
-                    </h3>
-                    <p className="text-[12px] text-[var(--crm-text-muted)] mt-0.5">
-                      Quando um lead preencher um formulário do site (ou <code className="font-mono">/f/</code>), este agente envia as mensagens iniciais configuradas abaixo e depois continua conversando naturalmente.
-                    </p>
-                  </div>
-                  <Link
-                    to="/integracoes"
-                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] text-[12px] font-medium text-[var(--crm-text)] hover:border-[var(--crm-border-strong)] shrink-0"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    Editar formulário (/f/)
-                  </Link>
-                </div>
-
                 <label className="flex items-center justify-between gap-3 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-4 py-3 cursor-pointer">
                   <div>
                     <p className="text-[13px] font-semibold text-[var(--crm-text)]">

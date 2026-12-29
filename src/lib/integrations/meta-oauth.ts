@@ -12,7 +12,7 @@ export interface MetaOAuthState {
   tenantId: string | null;
   userId: string;
   app: MetaOAuthApp;
-  returnTo?: "/crm/integracoes" | "/crm/ofertas";
+  returnTo?: "/crm/integracoes" | "/crm/trafego-funil" | "/crm/ofertas";
   ts: number;
 }
 

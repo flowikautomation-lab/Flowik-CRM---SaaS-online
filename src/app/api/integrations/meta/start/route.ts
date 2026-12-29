@@ -31,8 +31,10 @@ export async function GET(req: NextRequest) {
   }
 
   const returnToParam = req.nextUrl.searchParams.get("return_to");
-  const returnTo: "/crm/integracoes" | "/crm/ofertas" =
-    returnToParam === "/crm/ofertas" ? "/crm/ofertas" : "/crm/integracoes";
+  const returnTo: "/crm/integracoes" | "/crm/trafego-funil" =
+    returnToParam === "/crm/trafego-funil" || returnToParam === "/crm/ofertas"
+      ? "/crm/trafego-funil"
+      : "/crm/integracoes";
   const paramKey = app === "meta_ads" ? "meta_ads" : "meta_oauth";
 
   const origin = req.nextUrl.origin;

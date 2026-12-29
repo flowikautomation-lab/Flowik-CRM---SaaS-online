@@ -178,8 +178,8 @@ export const NAVIGATION_TREE: NavigationItem[] = [
   {
     slug: 'ofertas',
     label: 'Tráfego & Funil',
-    crmPath: '/ofertas',
-    nextPath: '/crm/ofertas',
+    crmPath: '/trafego-funil',
+    nextPath: '/crm/trafego-funil',
     icon: 'Target',
     group: 'IA & AUTOMAÇÃO',
   },

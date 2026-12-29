@@ -23,7 +23,7 @@ import { autoProvisionMetaPixelAndOffer } from "@/lib/integrations/meta-ads-pixe
 /**
  * GET /api/integrations/meta/callback
  * Handles Meta OAuth callbacks for:
- *  - meta_ads: connects Meta Ad Account for real-time insights on /crm/ofertas
+ *  - meta_ads: connects Meta Ad Account for real-time insights on /crm/trafego-funil
  *  - meta_social / facebook_messenger / instagram_direct: connects Page + IG Direct + webhooks
  */
 export async function GET(req: NextRequest) {
@@ -33,7 +33,10 @@ export async function GET(req: NextRequest) {
   const oauthError = req.nextUrl.searchParams.get("error");
 
   const state = rawState ? verifyMetaOAuthState(rawState) : null;
-  const returnTo = state?.returnTo === "/crm/ofertas" ? "/crm/ofertas" : "/crm/integracoes";
+  const returnTo =
+    state?.returnTo === "/crm/trafego-funil" || state?.returnTo === "/crm/ofertas"
+      ? "/crm/trafego-funil"
+      : "/crm/integracoes";
   const paramKey = state?.app === "meta_ads" ? "meta_ads" : "meta_oauth";
 
   if (oauthError) {

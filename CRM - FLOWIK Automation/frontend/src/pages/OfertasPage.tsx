@@ -938,7 +938,7 @@ export function OfertasPage() {
   const startMetaAdsOAuth = () => {
     const params = new URLSearchParams({
       app: 'meta_ads',
-      return_to: '/crm/ofertas',
+      return_to: '/crm/trafego-funil',
       tenant_id: currentTenant?.id || '',
     })
     if (currentTenant?.organization_id) {
@@ -3208,7 +3208,7 @@ window.flowikIdentify({
                         label="Ligar ou desligar contato automático por IA"
                       />
                       <Link
-                        to="/agentes?open=atendimento&tab=formulario"
+                        to="/roteadores?open=atendimento&tab=formulario"
                         className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] text-[12.5px] font-semibold hover:opacity-90 transition-opacity"
                       >
                         <Settings className="w-3.5 h-3.5" />

@@ -75,7 +75,7 @@ export const CRM_TOUR_STEPS: TourStep[] = [
     id: 'ofertas',
     target: 'ofertas',
     focusTarget: 'ofertas-actions',
-    route: '/ofertas',
+    route: '/trafego-funil',
     routeLabel: 'Tráfego & Funil',
     title: 'Configure Tráfego & Funil (Meta Ads)',
     description:
@@ -90,7 +90,7 @@ export const CRM_TOUR_STEPS: TourStep[] = [
     id: 'ofertas-neural',
     target: 'ofertas',
     focusTarget: 'ofertas-neural',
-    route: '/ofertas',
+    route: '/trafego-funil',
     routeLabel: 'Linha do Tempo Neural',
     title: 'Acompanhe Leads ao Vivo!',
     description:

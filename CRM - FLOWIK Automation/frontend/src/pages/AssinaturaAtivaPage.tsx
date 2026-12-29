@@ -77,7 +77,7 @@ const UNLOCKED_MODULES: UnlockedModule[] = [
   },
   {
     id: 'ofertas',
-    route: '/ofertas',
+    route: '/trafego-funil',
     title: 'Tráfego & Funil',
     badge: 'Atribuição',
     summary:

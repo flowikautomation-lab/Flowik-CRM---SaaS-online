@@ -276,7 +276,7 @@ export async function GET(req: NextRequest) {
       description: o.utm_campaign
         ? `Campanha: ${String(o.utm_campaign)}`
         : "Clique para inspecionar a jornada em Tráfego & Funil.",
-      href: "/ofertas",
+      href: "/trafego-funil",
       severity: isConv ? "success" : "info",
       createdAt,
       read: isItemRead(id, createdAt),

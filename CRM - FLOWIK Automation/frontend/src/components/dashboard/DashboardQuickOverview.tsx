@@ -170,7 +170,7 @@ export function DashboardQuickOverview({
       accent: 'text-[#2563EB]',
     },
     {
-      to: '/ofertas',
+      to: '/trafego-funil',
       title: 'Tráfego & Funil',
       icon: Target,
       value: `${summary.activeOffers} ativa${summary.activeOffers === 1 ? '' : 's'}`,
