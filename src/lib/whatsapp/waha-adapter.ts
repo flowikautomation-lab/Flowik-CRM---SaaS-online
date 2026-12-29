@@ -31,9 +31,12 @@ export class WahaCapacityError extends Error {
 }
 
 export class WahaQrNotReadyError extends Error {
-  constructor(message = "WAHA QR code not ready") {
+  readonly diagnosticCode?: string;
+
+  constructor(message = "WAHA QR code not ready", diagnosticCode?: string) {
     super(message);
     this.name = "WahaQrNotReadyError";
+    this.diagnosticCode = diagnosticCode;
   }
 }
 
@@ -70,6 +73,7 @@ export interface WahaProviderAdapter {
     webhookUrl: string;
     webhookHmacSecret: string;
   }): Promise<WahaSessionSnapshot>;
+  restartSession?(sessionName: string): Promise<WahaSessionSnapshot>;
   getQrImage(sessionName: string): Promise<WahaQrResult>;
   getSessionStatus(sessionName: string): Promise<WahaSessionSnapshot>;
   logoutAndDeleteSession(sessionName: string): Promise<void>;
@@ -238,6 +242,19 @@ export class MockWahaAdapter implements WahaProviderAdapter {
       webhookUrl: opts.webhookUrl,
     };
     mockSessions.set(opts.sessionName, entry);
+    return { status: entry.status, phoneLast4: entry.phoneLast4 };
+  }
+
+  async restartSession(sessionName: string): Promise<WahaSessionSnapshot> {
+    if (mockUnavailable) {
+      throw new WahaUnavailableError("Simulated WAHA outage");
+    }
+    const entry = mockSessions.get(sessionName);
+    if (!entry) {
+      throw new WahaSessionNotFoundError("Mock session not found");
+    }
+    entry.status = "scan_qr";
+    entry.qrRotation += 1;
     return { status: entry.status, phoneLast4: entry.phoneLast4 };
   }
 
@@ -648,21 +665,65 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
     );
   }
 
+  async restartSession(sessionName: string): Promise<WahaSessionSnapshot> {
+    const encoded = encodeURIComponent(sessionName);
+    const restartRes = await this.wahaFetch(`/api/sessions/${encoded}/restart`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+    }).catch(() => null);
+
+    if (restartRes && restartRes.ok) {
+      const json = await restartRes.json().catch(() => ({}));
+      return parseWahaSnapshot(json, "connecting");
+    }
+
+    const startRes = await this.wahaFetch(`/api/sessions/${encoded}/start`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+    });
+    if (startRes.status === 404) {
+      throw new WahaSessionNotFoundError("WAHA session not found");
+    }
+    if (!startRes.ok && startRes.status !== 409 && startRes.status !== 422) {
+      throw new WahaUnavailableError(
+        `WAHA session start returned HTTP ${startRes.status}`,
+        `http_${startRes.status}`
+      );
+    }
+    return this.getSessionStatus(sessionName);
+  }
+
   async getQrImage(sessionName: string): Promise<WahaQrResult> {
     const encoded = encodeURIComponent(sessionName);
     const res = await this.wahaFetch(`/api/${encoded}/auth/qr?format=image`, {
       method: "GET",
-      headers: { Accept: "image/png" },
+      headers: { Accept: "image/png, application/json" },
     });
 
     if (res.status === 404) {
       throw new WahaSessionNotFoundError("WAHA session not found");
     }
     if (res.status === 409 || res.status === 422) {
-      throw new WahaQrNotReadyError("WAHA QR code not ready");
+      const bodyText = await res.text().catch(() => "");
+      const lower = bodyText.toLowerCase();
+      const hint = lower.includes("starting")
+        ? "session_starting"
+        : lower.includes("failed")
+          ? "session_failed"
+          : lower.includes("stopped")
+            ? "session_stopped"
+            : lower.includes("working")
+              ? "session_working"
+              : lower.includes("status")
+                ? "session_status_mismatch"
+                : `http_${res.status}`;
+      throw new WahaQrNotReadyError(`WAHA QR code not ready (${hint})`, hint);
     }
     if (!res.ok) {
-      throw new WahaUnavailableError(`WAHA QR fetch returned HTTP ${res.status}`);
+      throw new WahaUnavailableError(
+        `WAHA QR fetch returned HTTP ${res.status}`,
+        `http_${res.status}`
+      );
     }
 
     const contentType = (res.headers.get("content-type") || "").toLowerCase();
@@ -670,7 +731,7 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
     if (contentType.includes("application/json")) {
       const json = (await res.json().catch(() => ({}))) as { data?: string };
       if (!json.data || typeof json.data !== "string") {
-        throw new WahaQrNotReadyError("WAHA returned empty QR payload");
+        throw new WahaQrNotReadyError("WAHA returned empty QR payload", "empty_json_payload");
       }
       const cleanBase64 = json.data.replace(/^data:image\/png;base64,/i, "").trim();
       buffer = Buffer.from(cleanBase64, "base64");
@@ -679,7 +740,7 @@ export class HttpWahaAdapter implements WahaProviderAdapter {
     }
 
     if (!isValidPngBuffer(buffer)) {
-      throw new WahaQrNotReadyError("WAHA returned invalid PNG QR image");
+      throw new WahaQrNotReadyError("WAHA returned invalid PNG QR image", "invalid_png");
     }
 
     return {

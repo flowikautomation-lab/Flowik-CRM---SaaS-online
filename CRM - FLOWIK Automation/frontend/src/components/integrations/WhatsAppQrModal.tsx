@@ -82,6 +82,7 @@ export function WhatsAppQrModal({
   const [riskChecked, setRiskChecked] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [qrSrc, setQrSrc] = useState<string | null>(null)
+  const [loadingLabel, setLoadingLabel] = useState('Verificando sessão do WhatsApp...')
   const [secondsLeft, setSecondsLeft] = useState(WHATSAPP_QR_DEFAULT_TTL_SECONDS)
   const [refreshingQr, setRefreshingQr] = useState(false)
   const [qrCooldown, setQrCooldown] = useState(false)
@@ -104,6 +105,7 @@ export function WhatsAppQrModal({
   const broadcastRef = useRef<BroadcastChannel | null>(null)
   const cooldownTimerRef = useRef<number | null>(null)
   const qrRetryTimerRef = useRef<number | null>(null)
+  const autoRestartedSessionRef = useRef<string | null>(null)
   const onStatusChangedRef = useRef(onStatusChanged)
   onStatusChangedRef.current = onStatusChanged
   const sessionRef = useRef(session)
@@ -197,6 +199,7 @@ export function WhatsAppQrModal({
       sessionId?: string | null
       reason?: 'initial' | 'refresh' | 'expired' | 'manual'
       retryAttempt?: number
+      riskAckAt?: string | null
     }) => {
       if (qrInFlightRef.current) return
       qrInFlightRef.current = true
@@ -211,6 +214,11 @@ export function WhatsAppQrModal({
         setRefreshingQr(true)
       } else {
         setViewState('loading_qr')
+        setLoadingLabel(
+          retryAttempt === 0
+            ? 'Gerando código QR...'
+            : `Preparando sessão do WhatsApp (tentativa ${retryAttempt + 1} de 4)...`
+        )
         announce('Gerando código QR do WhatsApp.')
       }
 
@@ -240,14 +248,60 @@ export function WhatsAppQrModal({
         }
 
         if (!res.ok) {
-          const errJson = (await res.json().catch(() => ({}))) as { code?: string }
+          const errJson = (await res.json().catch(() => ({}))) as {
+            code?: string
+            sessionStatus?: string
+            autoHealed?: boolean
+          }
           if (res.status === 429 && isBackground) {
-            // Keep existing QR visible and retry smoothly on next interval
             setSecondsLeft(4)
             return
           }
-          if (!isBackground && errJson.code === 'qr_not_ready' && retryAttempt < 4) {
+          const effectiveRiskAck = opts?.riskAckAt ?? sessionRef.current?.riskAckAt ?? null
+          const targetSessionId = opts?.sessionId ?? sessionRef.current?.id ?? 'default'
+
+          // Auto-restart session once if QR stays unavailable on attempt 1
+          if (
+            !isBackground &&
+            errJson.code === 'qr_not_ready' &&
+            retryAttempt === 1 &&
+            canManage &&
+            effectiveRiskAck &&
+            autoRestartedSessionRef.current !== targetSessionId
+          ) {
+            autoRestartedSessionRef.current = targetSessionId
+            setLoadingLabel('Reiniciando sessão no servidor WhatsApp...')
+            try {
+              const endpoint = memberMode
+                ? '/api/integrations/whatsapp/member'
+                : '/api/integrations/whatsapp/session'
+              await fetch(endpoint, {
+                method: 'POST',
+                headers: buildHeaders({ 'Content-Type': 'application/json' }),
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({
+                  acceptRisk: true,
+                  riskAckVersion: WHATSAPP_RISK_ACK_VERSION,
+                  forceNew: false,
+                  ...(displayName?.trim() ? { displayName: displayName.trim() } : {}),
+                  ...(assignedTeamId && !memberMode ? { assignedTeamId } : {}),
+                }),
+              })
+            } catch {
+              // continue to scheduled retry
+            }
+          }
+
+          if (!isBackground && errJson.code === 'qr_not_ready' && retryAttempt < 3) {
             setViewState('loading_qr')
+            setLoadingLabel(
+              errJson.autoHealed
+                ? 'Sessão reiniciada. Aguardando código QR...'
+                : errJson.sessionStatus === 'connecting'
+                  ? 'Iniciando motor do WhatsApp, gerando QR...'
+                  : `Aguardando código QR (tentativa ${retryAttempt + 2} de 4)...`
+            )
             announce('Preparando sessão do WhatsApp, gerando código QR...')
             qrRetryTimerRef.current = window.setTimeout(() => {
               qrRetryTimerRef.current = null
@@ -256,14 +310,22 @@ export function WhatsAppQrModal({
                 sessionId: opts?.sessionId,
                 reason: opts?.reason ?? 'initial',
                 retryAttempt: retryAttempt + 1,
+                riskAckAt: effectiveRiskAck,
               })
-            }, 3_200)
+            }, 3_100)
             return
           }
-          const friendly = mapApiFailureToFriendlyMessage({
-            status: res.status,
-            code: errJson.code,
-          })
+          const friendly =
+            errJson.code === 'qr_not_ready'
+              ? {
+                  kind: 'generic' as const,
+                  message:
+                    'O servidor WhatsApp ainda não liberou o código QR para esta sessão. Clique em "Reiniciar e gerar QR" para recriar a sessão.',
+                }
+              : mapApiFailureToFriendlyMessage({
+                  status: res.status,
+                  code: errJson.code,
+                })
           if (!isBackground) {
             clearQrImage()
             setErrorState(friendly)
@@ -340,7 +402,7 @@ export function WhatsAppQrModal({
         setRefreshingQr(false)
       }
     },
-    [announce, buildHeaders, clearQrImage, revokeBlobIfOwned, transitionToConnected]
+    [announce, assignedTeamId, buildHeaders, canManage, clearQrImage, displayName, memberMode, revokeBlobIfOwned, transitionToConnected]
   )
 
   const checkStatus = useCallback(
@@ -405,12 +467,67 @@ export function WhatsAppQrModal({
           setViewState('connecting')
           announce('Conectando...')
         } else if (derived === 'loading_qr' || opts?.forceQrIfPending) {
-          await fetchQr({ background: false, sessionId: nextSession?.id ?? null })
+          await fetchQr({
+            background: false,
+            sessionId: nextSession?.id ?? null,
+            riskAckAt: nextSession?.riskAckAt ?? null,
+          })
         } else if (derived === 'error') {
+          if (
+            canManage &&
+            nextSession?.riskAckAt &&
+            autoRestartedSessionRef.current !== nextSession.id
+          ) {
+            autoRestartedSessionRef.current = nextSession.id
+            setViewState('loading_qr')
+            setLoadingLabel('Reiniciando sessão anterior no servidor...')
+            try {
+              const endpoint = memberMode
+                ? '/api/integrations/whatsapp/member'
+                : '/api/integrations/whatsapp/session'
+              const restartRes = await fetch(endpoint, {
+                method: 'POST',
+                headers: buildHeaders({ 'Content-Type': 'application/json' }),
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({
+                  acceptRisk: true,
+                  riskAckVersion: WHATSAPP_RISK_ACK_VERSION,
+                  forceNew: false,
+                  ...(displayName?.trim() ? { displayName: displayName.trim() } : {}),
+                  ...(assignedTeamId && !memberMode ? { assignedTeamId } : {}),
+                }),
+              })
+              if (restartRes.ok) {
+                const restartedData = (await restartRes.json().catch(() => ({}))) as {
+                  session?: SafeWhatsAppSession
+                }
+                const healed = restartedData.session ?? nextSession
+                setSession(healed)
+                if (healed.status === 'connected') {
+                  transitionToConnected(healed)
+                  return healed
+                }
+                await new Promise((r) => window.setTimeout(r, 1_500))
+                await fetchQr({
+                  background: false,
+                  sessionId: healed.id,
+                  riskAckAt: healed.riskAckAt ?? nextSession.riskAckAt,
+                })
+                return healed
+              }
+            } catch {
+              // fall through to clear error state below
+            }
+          }
           clearQrImage()
-          setErrorState({ kind: 'generic', message: WHATSAPP_GENERIC_ERROR })
+          setErrorState({
+            kind: 'generic',
+            message:
+              'A sessão anterior do WhatsApp caiu no servidor. Clique em "Reiniciar e gerar QR" para abrir uma nova conexão.',
+          })
           setViewState('error')
-          announce(WHATSAPP_GENERIC_ERROR)
+          announce('A sessão anterior do WhatsApp caiu no servidor.')
         } else {
           transitionToRiskAck(false)
         }
@@ -426,20 +543,25 @@ export function WhatsAppQrModal({
     },
     [
       announce,
+      assignedTeamId,
       buildHeaders,
+      canManage,
       clearQrImage,
+      displayName,
       emitBroadcast,
       fetchQr,
+      memberMode,
       transitionToConnected,
       transitionToRiskAck,
     ]
   )
 
-  const handleGenerateQr = async () => {
-    if (!canManage || !riskChecked || inFlightActionRef.current) return
+  const handleGenerateQr = async (bypassCheckbox = false) => {
+    if (!canManage || (!riskChecked && !bypassCheckbox) || inFlightActionRef.current) return
     inFlightActionRef.current = true
     setSubmitting(true)
     setViewState('loading_qr')
+    setLoadingLabel('Iniciando conexão com o servidor WhatsApp...')
     announce('Iniciando conexão com o WhatsApp.')
 
     try {
@@ -485,7 +607,11 @@ export function WhatsAppQrModal({
         return
       }
 
-      await fetchQr({ background: false, sessionId: nextSession?.id ?? null })
+      await fetchQr({
+        background: false,
+        sessionId: nextSession?.id ?? null,
+        riskAckAt: nextSession?.riskAckAt ?? null,
+      })
     } catch {
       setErrorState({ kind: 'generic', message: WHATSAPP_GENERIC_ERROR })
       setViewState('error')
@@ -593,8 +719,9 @@ export function WhatsAppQrModal({
 
   const handleRetry = () => {
     setTestFeedback(null)
-    if (session?.riskAckAt && session.status !== 'disconnected') {
-      void fetchQr({ background: false, sessionId: session.id })
+    if (canManage && session?.riskAckAt) {
+      autoRestartedSessionRef.current = session.id
+      void handleGenerateQr(true)
       return
     }
     void checkStatus({ silent: false })
@@ -628,6 +755,8 @@ export function WhatsAppQrModal({
     }
 
     previousFocusRef.current = document.activeElement as HTMLElement | null
+    autoRestartedSessionRef.current = null
+    setLoadingLabel('Verificando sessão do WhatsApp...')
     setViewState('checking')
     setConfirmDisconnect(false)
     setTestFeedback(null)
@@ -923,7 +1052,10 @@ export function WhatsAppQrModal({
         {viewState === 'loading_qr' && (
           <div className="space-y-4 py-2 text-center" aria-busy="true" aria-label="Carregando código QR">
             <SkeletonBlock className="w-[288px] h-[288px] rounded-2xl mx-auto" />
-            <SkeletonBlock className="h-[18px] w-40 mx-auto" />
+            <div className="inline-flex items-center justify-center gap-2 text-[13px] font-medium text-[var(--crm-text-muted)]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span>{loadingLabel}</span>
+            </div>
             <div className="space-y-2 max-w-[360px] mx-auto">
               <SkeletonBlock className="h-[14px] w-full" />
               <SkeletonBlock className="h-[14px] w-5/6 mx-auto" />
@@ -1103,7 +1235,7 @@ export function WhatsAppQrModal({
                 Fechar
               </FintechButton>
               <FintechButton type="button" variant="contrast" onClick={handleRetry}>
-                Tentar novamente
+                {canManage && session?.riskAckAt ? 'Reiniciar e gerar QR' : 'Tentar novamente'}
               </FintechButton>
             </div>
           </div>

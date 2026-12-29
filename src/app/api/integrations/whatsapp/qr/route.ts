@@ -11,6 +11,7 @@ import {
   WahaUnavailableError,
   getWahaAdapter,
 } from "@/lib/whatsapp/waha-adapter";
+import { getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
 import {
   createSupabaseWhatsAppRepository,
   getWhatsAppSessionRepository,
@@ -166,10 +167,20 @@ export async function GET(req: NextRequest) {
   }
 
   const adapter = getWahaAdapter();
+  const autoHeal = req.nextUrl.searchParams.get("autoHeal") !== "0";
   let qr;
   try {
     qr = await adapter.getQrImage(session.waha_session_name);
   } catch (err) {
+    let liveSessionStatus: string | undefined;
+    let qrDiagnosticCode: string | undefined =
+      err instanceof WahaQrNotReadyError
+        ? err.diagnosticCode
+        : err instanceof WahaUnavailableError
+          ? err.diagnosticCode
+          : undefined;
+    let autoHealed = false;
+
     if (err instanceof WahaSessionNotFoundError) {
       await repo.updateStatusViaRpc({
         wahaSessionName: session.waha_session_name,
@@ -185,6 +196,8 @@ export async function GET(req: NextRequest) {
     } else if (err instanceof WahaQrNotReadyError && adapter.mode === "live") {
       try {
         const liveStatus = await adapter.getSessionStatus(session.waha_session_name);
+        liveSessionStatus = liveStatus.status;
+
         if (liveStatus.status === "connected") {
           await repo.updateStatusViaRpc({
             wahaSessionName: session.waha_session_name,
@@ -202,39 +215,80 @@ export async function GET(req: NextRequest) {
             { status: 409 }
           );
         }
+
+        // Auto-heal sessions stuck in FAILED or STOPPED state right on the server
+        if (
+          autoHeal &&
+          !isMemberFallback &&
+          (liveStatus.status === "failed" || liveStatus.status === "disconnected")
+        ) {
+          try {
+            const config = getWahaRuntimeConfig(req.nextUrl.origin);
+            const restarted = await adapter.createAndStartSession({
+              sessionName: session.waha_session_name,
+              webhookUrl: config.webhookPublicUrl,
+              webhookHmacSecret: config.webhookHmacSecret || "",
+            });
+            liveSessionStatus = restarted.status;
+            await repo.updateStatusViaRpc({
+              wahaSessionName: session.waha_session_name,
+              status: restarted.status,
+              phoneLast4: restarted.phoneLast4,
+            });
+            autoHealed = true;
+            await new Promise((r) => setTimeout(r, 1_500));
+            qr = await adapter.getQrImage(session.waha_session_name);
+          } catch (healErr) {
+            if (healErr instanceof WahaQrNotReadyError) {
+              qrDiagnosticCode = healErr.diagnosticCode ?? qrDiagnosticCode;
+            } else if (healErr instanceof WahaUnavailableError) {
+              qrDiagnosticCode = healErr.diagnosticCode ?? qrDiagnosticCode;
+            }
+          }
+        }
       } catch {
         // Proceed with qr_not_ready error below
       }
     }
 
-    const code =
-      err instanceof WahaSessionNotFoundError
-        ? "session_not_found"
-        : err instanceof WahaQrNotReadyError
-          ? "qr_not_ready"
-          : err instanceof WahaUnavailableError
-            ? "waha_unavailable"
-            : "qr_unavailable";
+    if (!qr) {
+      const code =
+        err instanceof WahaSessionNotFoundError
+          ? "session_not_found"
+          : err instanceof WahaQrNotReadyError
+            ? "qr_not_ready"
+            : err instanceof WahaUnavailableError
+              ? "waha_unavailable"
+              : "qr_unavailable";
 
-    await emitSecurityEvent({
-      organizationId: ctxOrganizationId,
-      requestId: ctxRequestId,
-      actorUserId: ctxUserId,
-      eventType: "whatsapp_qr_failed",
-      resource: "api:whatsapp:read",
-      severity: "warning",
-      ipAddress: ctxIpAddress,
-      metadata: { sessionId: session.id, reason: code },
-    });
+      await emitSecurityEvent({
+        organizationId: ctxOrganizationId,
+        requestId: ctxRequestId,
+        actorUserId: ctxUserId,
+        eventType: "whatsapp_qr_failed",
+        resource: "api:whatsapp:read",
+        severity: "warning",
+        ipAddress: ctxIpAddress,
+        metadata: {
+          sessionId: session.id,
+          reason: code,
+          ...(liveSessionStatus ? { sessionStatus: liveSessionStatus } : {}),
+          ...(qrDiagnosticCode ? { diagnosticCode: qrDiagnosticCode } : {}),
+          ...(autoHealed ? { autoHealed: true } : {}),
+        },
+      });
 
-    return jsonNoStore(
-      {
-        error: "Não foi possível gerar o QR agora. Tente novamente em instantes.",
-        status: "error",
-        code,
-      },
-      { status: 503 }
-    );
+      return jsonNoStore(
+        {
+          error: "Não foi possível gerar o QR agora. Tente novamente em instantes.",
+          status: "error",
+          code,
+          ...(liveSessionStatus ? { sessionStatus: liveSessionStatus } : {}),
+          ...(autoHealed ? { autoHealed: true } : {}),
+        },
+        { status: 503 }
+      );
+    }
   }
 
   const formatParam = req.nextUrl.searchParams.get("format");

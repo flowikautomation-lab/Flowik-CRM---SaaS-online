@@ -337,7 +337,6 @@ export function InboxPage() {
   >({})
 
   const [draft, setDraft] = useState('')
-  const [sending, setSending] = useState(false)
   const [sendingMedia, setSendingMedia] = useState(false)
   const [generatingSummary, setGeneratingSummary] = useState(false)
   const [generatingLostReport, setGeneratingLostReport] = useState(false)
@@ -356,6 +355,7 @@ export function InboxPage() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const docInputRef = useRef<HTMLInputElement>(null)
   const audioFileInputRef = useRef<HTMLInputElement>(null)
+  const attachMenuRef = useRef<HTMLDivElement>(null)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const audioChunksRef = useRef<Blob[]>([])
   const recordingTimerRef = useRef<number | null>(null)
@@ -494,6 +494,24 @@ export function InboxPage() {
   }, [searchParams])
 
   useEffect(() => {
+    if (!attachMenuOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (attachMenuRef.current && !attachMenuRef.current.contains(e.target as Node)) {
+        setAttachMenuOpen(false)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAttachMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [attachMenuOpen])
+
+  useEffect(() => {
     void loadContactsAndStages()
   }, [currentTenant?.id])
 
@@ -512,11 +530,26 @@ export function InboxPage() {
         .order('criado_em', { ascending: true })
       if (data) {
         setMessages((prev) => {
-          if (prev.length === data.length && prev[prev.length - 1]?.id === data[data.length - 1]?.id) {
+          const pendingOptimistic = prev.filter(
+            (m) =>
+              m.id.startsWith('optimistic-') &&
+              (m.ack_status === 'pending' || m.ack_status === 'failed') &&
+              !data.some(
+                (srv) =>
+                  srv.direcao === 'out' &&
+                  srv.remetente === 'humano' &&
+                  (srv.conteudo || '').trim() === (m.conteudo || '').trim()
+              )
+          )
+          const merged = pendingOptimistic.length > 0 ? [...data, ...pendingOptimistic] : data
+          if (
+            prev.length === merged.length &&
+            prev[prev.length - 1]?.id === merged[merged.length - 1]?.id
+          ) {
             return prev
           }
           scrollToBottom()
-          return data
+          return merged
         })
       }
     }
@@ -563,6 +596,18 @@ export function InboxPage() {
           if (newMsg.contact_id === activeId) {
             setMessages((prev) => {
               if (prev.some((m) => m.id === newMsg.id)) return prev
+              if (newMsg.direcao === 'out' && newMsg.remetente === 'humano') {
+                const optIdx = prev.findIndex(
+                  (m) =>
+                    m.id.startsWith('optimistic-') &&
+                    (m.conteudo || '').trim() === (newMsg.conteudo || '').trim()
+                )
+                if (optIdx !== -1) {
+                  const next = [...prev]
+                  next[optIdx] = newMsg
+                  return next
+                }
+              }
               return [...prev, newMsg]
             })
             scrollToBottom()
@@ -828,14 +873,51 @@ export function InboxPage() {
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!currentTenant || !selectedContact || !draft.trim() || sending) return
+    if (!currentTenant || !selectedContact || !draft.trim()) return
 
     const texto = draft.trim()
-    setSending(true)
+    const contactId = selectedContact.id
+    const channelMeta = getChannelMeta(selectedContact.canal)
+    const nowIso = new Date().toISOString()
+    const optimisticId = `optimistic-${crypto.randomUUID()}`
+
+    const optimisticMsg: Message = {
+      id: optimisticId,
+      tenant_id: currentTenant.id,
+      contact_id: contactId,
+      direcao: 'out',
+      remetente: 'humano',
+      tipo: 'texto',
+      conteudo: texto,
+      media_url: null,
+      origem_evento: null,
+      external_id: null,
+      metadata: null,
+      enviada_em: nowIso,
+      criado_em: nowIso,
+      ack_status: 'pending',
+    } as unknown as Message
+
     setDraft('')
+    setMessages((prev) => [...prev, optimisticMsg])
+    setContacts((prev) =>
+      prev
+        .map((c) =>
+          c.id === contactId
+            ? {
+                ...c,
+                ultima_msg_em: nowIso,
+                ultima_msg_preview: texto.slice(0, 120),
+                ia_pausada:
+                  channelMeta.key === 'whatsapp' ? true : c.ia_pausada,
+              }
+            : c
+        )
+        .sort((a, b) => (b.ultima_msg_em || '').localeCompare(a.ultima_msg_em || ''))
+    )
+    scrollToBottom()
 
     try {
-      const channelMeta = getChannelMeta(selectedContact.canal)
       if (channelMeta.key === 'instagram' || channelMeta.key === 'facebook' || channelMeta.key === 'tiktok') {
         const res = await fetch('/api/inbox/send-social', {
           method: 'POST',
@@ -848,7 +930,7 @@ export function InboxPage() {
           },
           body: JSON.stringify({
             tenant_id: currentTenant.id,
-            contact_id: selectedContact.id,
+            contact_id: contactId,
             text: texto,
           }),
         })
@@ -860,47 +942,84 @@ export function InboxPage() {
         if (!res.ok || !json.ok) {
           throw new Error(json.error || `Erro ao enviar mensagem pelo ${channelMeta.label}.`)
         }
-        if (json.message) {
-          setMessages((prev) =>
-            prev.some((m) => m.id === json.message!.id) ? prev : [...prev, json.message!]
+        setMessages((prev) => {
+          if (json.message) {
+            if (prev.some((m) => m.id === json.message!.id)) {
+              return prev.filter((m) => m.id !== optimisticId)
+            }
+            return prev.map((m) => (m.id === optimisticId ? json.message! : m))
+          }
+          return prev.map((m) =>
+            m.id === optimisticId ? { ...m, ack_status: 'sent' } : m
           )
-        }
-        scrollToBottom()
+        })
         return
       }
 
-      const { error: fnError } = await supabase.functions.invoke('waha-send', {
+      const { data: fnData, error: fnError } = await supabase.functions.invoke('waha-send', {
         body: {
           tenant_id: currentTenant.id,
-          contact_id: selectedContact.id,
+          contact_id: contactId,
           text: texto,
         },
       })
 
       if (fnError) {
-        const { error: dbErr } = await supabase.from('messages').insert({
-          tenant_id: currentTenant.id,
-          contact_id: selectedContact.id,
-          direcao: 'out',
-          remetente: 'humano',
-          tipo: 'texto',
-          conteudo: texto,
-          enviada_em: new Date().toISOString(),
-        })
+        const { data: inserted, error: dbErr } = await supabase
+          .from('messages')
+          .insert({
+            tenant_id: currentTenant.id,
+            contact_id: contactId,
+            direcao: 'out',
+            remetente: 'humano',
+            tipo: 'texto',
+            conteudo: texto,
+            enviada_em: nowIso,
+          })
+          .select('*')
+          .single()
         if (dbErr) throw dbErr
         await supabase
           .from('contacts')
           .update({ ia_pausada: true })
-          .eq('id', selectedContact.id)
+          .eq('id', contactId)
           .eq('tenant_id', currentTenant.id)
+        setMessages((prev) => {
+          const saved = inserted as Message | null
+          if (saved && prev.some((m) => m.id === saved.id)) {
+            return prev.filter((m) => m.id !== optimisticId)
+          }
+          return prev.map((m) =>
+            m.id === optimisticId
+              ? saved
+                ? { ...saved, ack_status: saved.ack_status || 'sent' }
+                : { ...m, ack_status: 'sent' }
+              : m
+          )
+        })
         toast.info('Mensagem salva no CRM (função de envio WhatsApp pendente).')
+        return
       }
-      scrollToBottom()
-    } catch {
-      toast.error('Erro ao enviar mensagem.')
-      setDraft(texto)
-    } finally {
-      setSending(false)
+
+      const serverMsg = (fnData as { message?: Message } | null)?.message ?? null
+      setMessages((prev) => {
+        if (serverMsg) {
+          if (prev.some((m) => m.id === serverMsg.id)) {
+            return prev.filter((m) => m.id !== optimisticId)
+          }
+          return prev.map((m) => (m.id === optimisticId ? serverMsg : m))
+        }
+        return prev.map((m) =>
+          m.id === optimisticId ? { ...m, ack_status: 'sent' } : m
+        )
+      })
+    } catch (err) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === optimisticId ? { ...m, ack_status: 'failed' } : m
+        )
+      )
+      toast.error(err instanceof Error ? err.message : 'Erro ao enviar mensagem.')
     }
   }
 
@@ -1587,44 +1706,77 @@ export function InboxPage() {
 
               {attachMenuOpen && (
                 <div
-                  className="absolute bottom-full left-4 mb-2 w-56 rounded-xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] shadow-xl overflow-hidden z-30 p-1.5 space-y-0.5"
-                  onMouseLeave={() => setAttachMenuOpen(false)}
+                  ref={attachMenuRef}
+                  role="menu"
+                  aria-label="Opções de anexo"
+                  className="absolute bottom-full left-4 mb-2 w-64 rounded-xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] shadow-xl overflow-hidden z-30 p-1.5 space-y-0.5"
                 >
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       setAttachMenuOpen(false)
                       fileInputRef.current?.click()
                     }}
-                    className="w-full px-3 py-2 rounded-lg hover:bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] flex items-center gap-2.5 cursor-pointer"
+                    className="w-full px-3 py-2 rounded-lg hover:bg-[var(--crm-surface-2)] text-left flex items-center gap-3 cursor-pointer transition-colors"
                   >
-                    <ImageIcon className="w-4 h-4 text-emerald-500" />
-                    <span>Imagem / Foto</span>
+                    <span className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+                      <ImageIcon className="w-4 h-4 text-emerald-500" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-medium text-[var(--crm-text)] leading-tight whitespace-nowrap">
+                        Imagem / Foto
+                      </span>
+                      <span className="block text-[11px] text-[var(--crm-text-subtle)] leading-tight">
+                        JPG, PNG, WEBP
+                      </span>
+                    </span>
                   </button>
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       setAttachMenuOpen(false)
                       docInputRef.current?.click()
                     }}
-                    className="w-full px-3 py-2 rounded-lg hover:bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] flex items-center gap-2.5 cursor-pointer"
+                    className="w-full px-3 py-2 rounded-lg hover:bg-[var(--crm-surface-2)] text-left flex items-center gap-3 cursor-pointer transition-colors"
                   >
-                    <FileText className="w-4 h-4 text-blue-500" />
-                    <span>Documento (PDF, DOC, XLS)</span>
+                    <span className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
+                      <FileText className="w-4 h-4 text-blue-500" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-medium text-[var(--crm-text)] leading-tight whitespace-nowrap">
+                        Documento
+                      </span>
+                      <span className="block text-[11px] text-[var(--crm-text-subtle)] leading-tight whitespace-nowrap">
+                        PDF, DOC, XLS, CSV, ZIP
+                      </span>
+                    </span>
                   </button>
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       setAttachMenuOpen(false)
                       audioFileInputRef.current?.click()
                     }}
-                    className="w-full px-3 py-2 rounded-lg hover:bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] flex items-center gap-2.5 cursor-pointer"
+                    className="w-full px-3 py-2 rounded-lg hover:bg-[var(--crm-surface-2)] text-left flex items-center gap-3 cursor-pointer transition-colors"
                   >
-                    <Mic className="w-4 h-4 text-purple-500" />
-                    <span>Arquivo de áudio</span>
+                    <span className="w-8 h-8 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
+                      <Mic className="w-4 h-4 text-purple-500" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-medium text-[var(--crm-text)] leading-tight whitespace-nowrap">
+                        Arquivo de áudio
+                      </span>
+                      <span className="block text-[11px] text-[var(--crm-text-subtle)] leading-tight">
+                        MP3, OGG, M4A, WAV
+                      </span>
+                    </span>
                   </button>
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       setAttachMenuOpen(false)
                       const commercial = (currentTenant?.commercial_info || {}) as Record<string, unknown>
@@ -1632,10 +1784,19 @@ export function InboxPage() {
                       setLocationLabelDraft(String(commercial.endereco || commercial.address || currentTenant?.nome || ''))
                       setLocationModalOpen(true)
                     }}
-                    className="w-full px-3 py-2 rounded-lg hover:bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] flex items-center gap-2.5 cursor-pointer"
+                    className="w-full px-3 py-2 rounded-lg hover:bg-[var(--crm-surface-2)] text-left flex items-center gap-3 cursor-pointer transition-colors"
                   >
-                    <MapPin className="w-4 h-4 text-rose-500" />
-                    <span>Localização</span>
+                    <span className="w-8 h-8 rounded-lg bg-rose-500/10 flex items-center justify-center shrink-0">
+                      <MapPin className="w-4 h-4 text-rose-500" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-medium text-[var(--crm-text)] leading-tight whitespace-nowrap">
+                        Localização
+                      </span>
+                      <span className="block text-[11px] text-[var(--crm-text-subtle)] leading-tight whitespace-nowrap">
+                        Link do Google Maps
+                      </span>
+                    </span>
                   </button>
                 </div>
               )}
@@ -1674,7 +1835,7 @@ export function InboxPage() {
                     <button
                       type="button"
                       onClick={() => setAttachMenuOpen((v) => !v)}
-                      disabled={sendingMedia || sending}
+                      disabled={sendingMedia}
                       aria-label="Anexar arquivo ou localização"
                       title="Anexar imagem, documento, áudio ou localização"
                       className="w-10 h-10 shrink-0 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] disabled:opacity-50 inline-flex items-center justify-center cursor-pointer transition-colors"
@@ -1684,7 +1845,7 @@ export function InboxPage() {
                     <button
                       type="button"
                       onClick={() => void handleStartRecording()}
-                      disabled={sendingMedia || sending}
+                      disabled={sendingMedia}
                       aria-label="Gravar áudio"
                       title="Gravar áudio"
                       className="w-10 h-10 shrink-0 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] disabled:opacity-50 inline-flex items-center justify-center cursor-pointer transition-colors"
@@ -1705,8 +1866,8 @@ export function InboxPage() {
                     <FintechButton
                       type="submit"
                       variant="contrast"
-                      disabled={!draft.trim() || sending || sendingMedia}
-                      loading={sending || sendingMedia}
+                      disabled={!draft.trim() || sendingMedia}
+                      loading={sendingMedia}
                       className="h-10"
                     >
                       <Send className="w-4 h-4" />
