@@ -9,6 +9,7 @@ import {
   OTP_LENGTH,
   verifyOtpHash,
 } from "@/lib/auth/email-otp";
+import { sendWelcomeEmail } from "@/lib/email/welcome";
 
 const verifySchema = z.object({
   email: z.string().trim().email("Informe um e-mail válido.").max(254),
@@ -192,7 +193,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { error: confirmError } = await admin.auth.admin.updateUserById(row.user_id, {
+  const { data: confirmedUser, error: confirmError } = await admin.auth.admin.updateUserById(row.user_id, {
     email_confirm: true,
   });
 
@@ -205,6 +206,16 @@ export async function POST(request: NextRequest) {
       { status: 500, headers: NO_STORE_HEADERS }
     );
   }
+
+  // Send white welcome email + free demo invite via Resend (non-blocking)
+  const fullNameMeta =
+    typeof confirmedUser?.user?.user_metadata?.full_name === "string"
+      ? confirmedUser.user.user_metadata.full_name
+      : null;
+  await sendWelcomeEmail({
+    to: normalizedEmail,
+    fullName: fullNameMeta,
+  }).catch(() => undefined);
 
   // Idempotently provision an isolated workspace for newly verified accounts
   try {

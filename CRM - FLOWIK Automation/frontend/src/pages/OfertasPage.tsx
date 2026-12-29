@@ -2944,6 +2944,41 @@ window.flowikIdentify({
                       {pixelSnippet}
                     </pre>
 
+                    {/* AI IDE Ready-to-copy prompt */}
+                    <div className="rounded-xl border border-[var(--crm-accent)]/30 bg-[var(--crm-accent)]/5 p-4 space-y-2.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[13px] font-semibold text-[var(--crm-text)] flex items-center gap-1.5">
+                            <Sparkles className="w-4 h-4 text-[var(--crm-accent)]" />
+                            Prompt pronto para IDE de IA (Cursor, Antigravity, Lovable, Bolt, Windsurf)
+                          </p>
+                          <p className="text-[11.5px] text-[var(--crm-text-muted)]">
+                            Copie e cole na sua IDE de IA para conectar automaticamente o pixel, os eventos do funil e o envio de formulário ao Flowik CRM.
+                          </p>
+                        </div>
+                        <FintechButton
+                          variant="contrast"
+                          size="sm"
+                          onClick={() =>
+                            void handleCopy(
+                              'ide-prompt',
+                              `Integre esta landing page ao meu funil "${selectedOffer.nome}" no Flowik CRM seguindo exatamente estes passos:\n\n1. Adicione este script dentro da tag <head> de todas as páginas da landing page (home, VSL, formulário, checkout e obrigado):\n${pixelSnippet}\n\n2. Capture os parâmetros UTM da URL (utm_source, utm_medium, utm_campaign, utm_content, utm_term, fbclid, ad_id, adset_id, campaign_id) e mantenha-os no envio dos formulários.\n\n3. Dispare os eventos de funil conforme as ações do usuário via POST para ${baseOrigin}/api/offers/events com os headers Content-Type: application/json e x-offer-key: ${selectedOffer.tracking_key}:\n   - Ao enviar qualquer formulário de lead (captura de nome, WhatsApp/telefone e e-mail): event_name = "lead_form", enviando lead_nome, lead_telefone, lead_email, page_url e visitor_id.\n   - Ao clicar em botão de compra / checkout: event_name = "initiate_checkout".\n   - Ao carregar página de obrigado / compra confirmada: event_name = "purchase".\n\n4. Preserve o design atual da landing page, não bloqueie a renderização se a rede estiver lenta e respeite o consentimento de cookies do usuário antes de disparar o pixel.\n\n5. Ao terminar, liste os arquivos modificados e como testar o disparo do evento.`
+                            )
+                          }
+                        >
+                          {copiedId === 'ide-prompt' ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          Copiar prompt para IDE
+                        </FintechButton>
+                      </div>
+                      <pre className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] p-3 text-[11px] font-mono text-[var(--crm-text-muted)] overflow-x-auto whitespace-pre-wrap max-h-44 overflow-y-auto">
+                        {`Integre esta landing page ao meu funil "${selectedOffer.nome}" no Flowik CRM...\n\n• Script <head>: ${pixelSnippet}\n• Endpoint POST: ${baseOrigin}/api/offers/events\n• Header x-offer-key: ${selectedOffer.tracking_key}\n• Eventos: lead_form (com lead_nome, lead_telefone, lead_email), initiate_checkout e purchase`}
+                      </pre>
+                    </div>
+
                     <details className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/50 px-4 py-3 text-[12px]">
                       <summary className="cursor-pointer font-medium text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] select-none">
                         Opcional: disparar eventos personalizados via JavaScript (VSL, formulário e checkout)
@@ -2968,6 +3003,95 @@ window.flowikIdentify({
                         </pre>
                       </div>
                     </details>
+                  </FintechCard>
+
+                  {/* Card 3: Connect Site Form directly to AI Agent */}
+                  <FintechCard className="space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)] flex items-center gap-2">
+                          <MessageCircle className="w-4 h-4 text-[var(--crm-accent)]" />
+                          3. Conectar Formulário do Site ao Agente de IA
+                        </h2>
+                        <p className="text-[12px] text-[var(--crm-text-muted)] mt-0.5">
+                          Quando um lead preencher o formulário do seu site, ele é salvo automaticamente na sua base de leads e o Agente de IA já envia uma mensagem personalizada no WhatsApp.
+                        </p>
+                      </div>
+                      <ToggleSwitch
+                        checked={autoOutreachEnabled}
+                        onChange={setAutoOutreachEnabled}
+                        label="Ativar contato automático por IA ao preencher formulário"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                          Etapa gatilho do formulário
+                        </label>
+                        <select
+                          value={autoOutreachStageId}
+                          onChange={(e) => setAutoOutreachStageId(e.target.value)}
+                          className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
+                        >
+                          <option value="">Qualquer formulário com WhatsApp</option>
+                          {stages.map((st) => (
+                            <option key={st.id} value={st.id}>
+                              {st.nome} ({st.event_name})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                          Instrução da primeira mensagem da IA
+                        </label>
+                        <input
+                          value={autoOutreachPrompt}
+                          onChange={(e) => setAutoOutreachPrompt(e.target.value)}
+                          placeholder="Ex.: Agradeça pelo interesse e pergunte o melhor horário para conversarmos."
+                          className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <FintechButton
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            void handleCopy(
+                              'install-form-snippet',
+                              `<form id="flowik-lead-form" style="max-width:380px;display:grid;gap:10px;font-family:system-ui,sans-serif">\n  <input name="nome" placeholder="Seu nome" required style="padding:10px 12px;border:1px solid #d4d4d8;border-radius:8px" />\n  <input name="telefone" type="tel" placeholder="Seu WhatsApp com DDD" required style="padding:10px 12px;border:1px solid #d4d4d8;border-radius:8px" />\n  <input name="email" type="email" placeholder="Seu e-mail (opcional)" style="padding:10px 12px;border:1px solid #d4d4d8;border-radius:8px" />\n  <button type="submit" style="padding:11px 16px;border:0;border-radius:8px;background:#111827;color:#fff;font-weight:600;cursor:pointer">Receber atendimento no WhatsApp</button>\n</form>\n<script>\ndocument.getElementById('flowik-lead-form').addEventListener('submit',function(e){\n  e.preventDefault();\n  var f=e.target;\n  fetch('${baseOrigin}/api/offers/events',{\n    method:'POST',\n    headers:{'Content-Type':'application/json','x-offer-key':'${selectedOffer.tracking_key}'},\n    body:JSON.stringify({\n      visitor_id:'form_'+Date.now().toString(36),\n      event_name:'lead_form',\n      page_url:window.location.href,\n      lead_nome:f.nome.value,\n      lead_telefone:f.telefone.value,\n      lead_email:f.email.value\n    })\n  }).then(function(){f.innerHTML='<p style="font-weight:600;color:#059669">Recebemos seus dados! Nossa IA vai te chamar no WhatsApp agora.</p>';});\n});\n</script>`
+                            )
+                          }
+                        >
+                          {copiedId === 'install-form-snippet' ? (
+                            <Check className="w-3.5 h-3.5 text-[var(--crm-success)]" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          Copiar formulário HTML
+                        </FintechButton>
+                        <Link
+                          to="/integracoes"
+                          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12px] font-medium text-[var(--crm-text)] hover:border-[var(--crm-border-strong)]"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          Criar formulário editável (/f/)
+                        </Link>
+                      </div>
+                      <FintechButton
+                        variant="contrast"
+                        size="sm"
+                        loading={savingOutreach}
+                        onClick={() => void handleSaveOutreachSettings()}
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        Salvar automação do formulário
+                      </FintechButton>
+                    </div>
                   </FintechCard>
 
                   {/* Card 2: Server / Payment Gateway Webhook */}

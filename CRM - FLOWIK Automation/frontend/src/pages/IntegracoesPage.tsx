@@ -10,6 +10,7 @@ import { ExtensionsSection } from '@/components/integrations/ExtensionsSection'
 import { GoogleBusinessPanel } from '@/components/integrations/GoogleBusinessPanel'
 import { CustomEmailPanel } from '@/components/integrations/CustomEmailPanel'
 import { GoogleSheetsPreviewModal } from '@/components/integrations/GoogleSheetsPreviewModal'
+import { CustomFormBuilderModal } from '@/components/integrations/CustomFormBuilderModal'
 import { IntegrationBrandLogo } from '@/components/integrations/IntegrationBrandLogo'
 import {
   FintechButton,
@@ -34,6 +35,7 @@ import {
   Mail,
   MessageCircle,
   MessagesSquare,
+  PhoneCall,
   Plus,
   RefreshCw,
   Search,
@@ -63,6 +65,8 @@ type ChannelKey =
   | 'telegram'
   | 'olx'
   | 'webmotors'
+  | 'custom_form'
+  | 'ai_phone_calls'
 
 type CatalogId =
   | 'google_calendar'
@@ -70,6 +74,8 @@ type CatalogId =
   | 'google_business'
   | 'custom_email'
   | 'whatsapp'
+  | 'custom_form'
+  | 'ai_phone_calls'
   | 'notion'
   | 'webhooks'
   | 'telegram'
@@ -121,6 +127,7 @@ interface ServerChannelDTO {
 
 const TRIAL_ALLOWED_APPS = new Set<CatalogId>([
   'whatsapp',
+  'custom_form',
   'google_calendar',
   'google_sheets',
   'google_business',
@@ -288,12 +295,38 @@ const CATALOG_APPS: CatalogApp[] = [
     description: 'Capture Lead Ads em tempo real e responda DMs automaticamente com IA usando a API oficial do TikTok Business.',
     category: 'canais',
     minimumPlan: 'professional',
-    availability: 'active',
+    availability: 'coming_soon',
     docsUrl: 'https://business-api.tiktok.com/portal/docs',
     tileBg: '#09090B',
     tileFg: '#FFFFFF',
     icon: Send,
     scopes: 'lead_ads, business_messaging',
+  },
+  {
+    id: 'custom_form',
+    channels: ['custom_form'],
+    name: 'Formulário',
+    description: 'Crie formulários editáveis com título, cores, cards, rota /f/ personalizada e contato automático pelo Agente de IA.',
+    category: 'canais',
+    minimumPlan: 'start',
+    availability: 'active',
+    docsUrl: 'https://flowik.online',
+    tileBg: '#4F46E5',
+    tileFg: '#FFFFFF',
+    icon: FileText,
+  },
+  {
+    id: 'ai_phone_calls',
+    channels: ['ai_phone_calls'],
+    name: 'Chamadas Telefônicas com IA',
+    description: 'Agente de voz autônomo para ligar, confirmar reuniões e qualificar leads automaticamente por telefone.',
+    category: 'canais',
+    minimumPlan: 'professional',
+    availability: 'coming_soon',
+    docsUrl: 'https://flowik.online',
+    tileBg: '#0F172A',
+    tileFg: '#FFFFFF',
+    icon: PhoneCall,
   },
   {
     id: 'olx',
@@ -607,6 +640,7 @@ export function IntegracoesPage() {
   const [disconnecting, setDisconnecting] = useState(false)
   const [gbpPanelOpen, setGbpPanelOpen] = useState(false)
   const [emailPanelOpen, setEmailPanelOpen] = useState(false)
+  const [formBuilderOpen, setFormBuilderOpen] = useState(false)
   const [sheetsPreviewOpen, setSheetsPreviewOpen] = useState(false)
 
   // Auto-open WhatsApp Connections modal when redirected from legacy /conexoes or deep link
@@ -974,6 +1008,10 @@ export function IntegracoesPage() {
     }
     if (app.id === 'custom_email') {
       setEmailPanelOpen(true)
+      return
+    }
+    if (app.id === 'custom_form') {
+      setFormBuilderOpen(true)
       return
     }
     const initialChannel =
@@ -1560,9 +1598,11 @@ export function IntegracoesPage() {
                             ? state.connected
                               ? 'Gerenciar perfil e avaliações'
                               : 'Conectar'
-                            : state.connected
-                              ? 'Conectado'
-                              : 'Conectar'}
+                            : app.id === 'custom_form'
+                              ? 'Configurar formulários'
+                              : state.connected
+                                ? 'Conectado'
+                                : 'Conectar'}
                         </span>
                       </button>
 
@@ -2055,6 +2095,9 @@ export function IntegracoesPage() {
       {/* Custom Email Domain Panel */}
       {emailPanelOpen && (
         <CustomEmailPanel onClose={() => setEmailPanelOpen(false)} />
+      )}
+      {formBuilderOpen && (
+        <CustomFormBuilderModal onClose={() => setFormBuilderOpen(false)} />
       )}
 
       {/* Google Sheets Preview & AI Read/Write Modal */}

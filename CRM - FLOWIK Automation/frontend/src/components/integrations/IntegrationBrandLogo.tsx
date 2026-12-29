@@ -293,6 +293,38 @@ export function IntegrationBrandLogo({
         </div>
       )
 
+    case 'custom_form':
+      return (
+        <div
+          className={`${boxClass} bg-[#4F46E5] flex items-center justify-center shrink-0 shadow-xs`}
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 32 32" className={iconClass} fill="none">
+            <rect x="6" y="4" width="20" height="24" rx="4" fill="#FFFFFF" />
+            <rect x="10" y="9" width="12" height="2.4" rx="1.2" fill="#4F46E5" />
+            <rect x="10" y="14" width="12" height="3.2" rx="1" fill="#E0E7FF" />
+            <rect x="10" y="19.2" width="12" height="3.2" rx="1" fill="#E0E7FF" />
+            <rect x="10" y="24" width="7" height="2" rx="1" fill="#6366F1" />
+          </svg>
+        </div>
+      )
+
+    case 'ai_phone_calls':
+      return (
+        <div
+          className={`${boxClass} bg-[#0F172A] flex items-center justify-center shrink-0 shadow-xs`}
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 32 32" className={iconClass} fill="none">
+            <path
+              d="M11.6 7.5c.8-.5 1.8-.3 2.3.5l1.6 2.6c.4.7.3 1.6-.3 2.1l-1.3 1.1c.9 1.8 2.4 3.3 4.2 4.2l1.1-1.3c.5-.6 1.4-.7 2.1-.3l2.6 1.6c.8.5 1 1.5.5 2.3l-1.1 1.8c-.6 1-1.8 1.5-2.9 1.3-5.7-.9-10.3-5.5-11.2-11.2-.2-1.1.3-2.3 1.3-2.9l1.1-.8Z"
+              fill="#FFFFFF"
+            />
+            <path d="M21 6.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8Z" fill="#38BDF8" />
+          </svg>
+        </div>
+      )
+
     default:
       return (
         <div
