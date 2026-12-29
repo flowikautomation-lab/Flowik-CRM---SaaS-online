@@ -52,8 +52,24 @@ function classifyMedia(mime: string, fileName: string): {
     return { tipo: "audio", ext, normalizedMime: cleanMime };
   }
 
-  if (cleanMime === "application/pdf" || rawExt === "pdf") {
-    return { tipo: "pdf", ext: "pdf", normalizedMime: "application/pdf" };
+  const DOC_MIMES: Record<string, string> = {
+    pdf: "application/pdf",
+    doc: "application/msword",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xls: "application/vnd.ms-excel",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    csv: "text/csv",
+    txt: "text/plain",
+    zip: "application/zip",
+  };
+
+  if (cleanMime === "application/pdf" || rawExt in DOC_MIMES || Object.values(DOC_MIMES).includes(cleanMime)) {
+    const ext = rawExt && DOC_MIMES[rawExt] ? rawExt : "pdf";
+    return {
+      tipo: "pdf",
+      ext,
+      normalizedMime: DOC_MIMES[ext] || cleanMime || "application/pdf",
+    };
   }
 
   return null;
@@ -146,7 +162,7 @@ export async function POST(req: NextRequest) {
   const classified = classifyMedia(file.type, file.name);
   if (!classified) {
     return NextResponse.json(
-      { error: "Formato não suportado. Envie imagem (JPG/PNG/WEBP/GIF), áudio ou PDF." },
+      { error: "Formato não suportado. Envie imagem (JPG/PNG/WEBP/GIF), áudio ou documento (PDF/DOC/XLS/CSV/TXT/ZIP)." },
       { status: 400 }
     );
   }
@@ -216,18 +232,67 @@ export async function POST(req: NextRequest) {
       .maybeSingle(),
   ]);
 
-  // Fallback: if DB row is stuck in STARTING/connecting while WAHA is live, try it instead of failing 409
+  // Fallback: probe the tenant's most recent WAHA session live in case DB status is stale
   let session = primarySession;
+  let lastLiveWahaStatus: string | null = null;
   if (!session) {
-    const { data: fallbackSession } = await admin
+    const { data: recentSessions } = await admin
       .from("whatsapp_sessions")
       .select("id, waha_session_name, session_name, status, connection_status")
       .eq("tenant_id", tenantId)
-      .or("connection_status.eq.connecting,status.eq.STARTING")
-      .order("criado_em", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    session = fallbackSession;
+      .order("atualizado_em", { ascending: false })
+      .limit(3);
+
+    const candidateList = recentSessions || [];
+    try {
+      const probeCfg = getWahaRuntimeConfig();
+      const probeHeaders: Record<string, string> = { ...buildCfAccessHeaders(probeCfg) };
+      if (probeCfg.apiKey) probeHeaders["X-Api-Key"] = probeCfg.apiKey;
+      for (const cand of candidateList) {
+        const sName = cand.waha_session_name || cand.session_name;
+        if (!sName) continue;
+        try {
+          const checkUrl = assertPinnedWahaUrl(
+            `${probeCfg.baseUrl}/api/sessions/${encodeURIComponent(sName)}`,
+            probeCfg.baseUrl
+          );
+          const checkRes = await fetch(checkUrl.toString(), {
+            headers: probeHeaders,
+            cache: "no-store",
+            signal: AbortSignal.timeout(5000),
+          });
+          if (checkRes.ok) {
+            const sj = (await checkRes.json().catch(() => null)) as { status?: string } | null;
+            const liveSt = String(sj?.status || "").toUpperCase();
+            lastLiveWahaStatus = liveSt || null;
+            if (liveSt === "WORKING" || liveSt === "CONNECTED") {
+              session = cand;
+              // Auto-heal stale DB status
+              void admin
+                .from("whatsapp_sessions")
+                .update({
+                  status: "WORKING",
+                  connection_status: "connected",
+                  connected_at: new Date().toISOString(),
+                })
+                .eq("id", cand.id);
+              break;
+            }
+          }
+        } catch {
+          // continue checking next candidate
+        }
+      }
+    } catch {
+      // fallback to DB connecting check below
+    }
+
+    if (!session) {
+      const connecting = candidateList.find(
+        (c) => c.connection_status === "connecting" || c.status === "STARTING"
+      );
+      if (connecting) session = connecting;
+    }
   }
 
   if (!contact) {
@@ -235,7 +300,11 @@ export async function POST(req: NextRequest) {
   }
   if (!session) {
     return NextResponse.json(
-      { error: "Nenhuma sessão de WhatsApp conectada neste workspace." },
+      {
+        error: lastLiveWahaStatus
+          ? `Sua sessão do WhatsApp está em estado "${lastLiveWahaStatus}". Reconecte em Integrações → WhatsApp para enviar arquivos.`
+          : "Nenhuma sessão de WhatsApp conectada neste workspace. Conecte em Integrações → WhatsApp.",
+      },
       { status: 409 }
     );
   }

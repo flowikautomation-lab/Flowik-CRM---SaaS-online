@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import { QuickFunnelsSection } from '@/components/funnel/QuickFunnelsSection'
 import { useTenant } from '@/contexts/TenantContext'
 import type { Tables } from '@/types/database'
 import { formatBrl } from '@/lib/dashboard-helpers'
@@ -647,6 +648,8 @@ export function FunilPage() {
           </div>
         </>
       )}
+
+      <QuickFunnelsSection tenantId={currentTenant?.id} />
     </div>
   )
 }

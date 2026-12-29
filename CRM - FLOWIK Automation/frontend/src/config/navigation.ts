@@ -61,14 +61,6 @@ const LEADS_SUBITEMS: NavigationItem[] = [
     group: 'PRINCIPAL',
   },
   {
-    slug: 'pipeline',
-    label: 'Pipeline',
-    crmPath: '/pipeline',
-    nextPath: '/crm/pipeline',
-    icon: 'Kanban',
-    group: 'PRINCIPAL',
-  },
-  {
     slug: 'funil',
     label: 'Funil',
     crmPath: '/funil',
@@ -131,6 +123,14 @@ export const NAVIGATION_TREE: NavigationItem[] = [
     icon: 'Users',
     group: 'PRINCIPAL',
     children: LEADS_SUBITEMS,
+  },
+  {
+    slug: 'pipeline',
+    label: 'Pipeline',
+    crmPath: '/pipeline',
+    nextPath: '/crm/pipeline',
+    icon: 'Kanban',
+    group: 'PRINCIPAL',
   },
   {
     slug: 'agenda',

@@ -25,6 +25,7 @@ import {
   FileText,
   Image as ImageIcon,
   Loader2,
+  MapPin,
   MessageSquare,
   Mic,
   PanelRightClose,
@@ -339,12 +340,22 @@ export function InboxPage() {
   const [sending, setSending] = useState(false)
   const [sendingMedia, setSendingMedia] = useState(false)
   const [generatingSummary, setGeneratingSummary] = useState(false)
+  const [generatingLostReport, setGeneratingLostReport] = useState(false)
+  const [lostReportsMap, setLostReportsMap] = useState<Record<string, string>>({})
+  const [quickFunnels, setQuickFunnels] = useState<Array<{ id: string; nome: string; emoji: string; cor: string; descricao: string | null }>>([])
+  const [firingFunnelId, setFiringFunnelId] = useState<string | null>(null)
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false)
+  const [locationModalOpen, setLocationModalOpen] = useState(false)
+  const [locationUrlDraft, setLocationUrlDraft] = useState('')
+  const [locationLabelDraft, setLocationLabelDraft] = useState('')
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
   const [brokenMediaIds, setBrokenMediaIds] = useState<Record<string, boolean>>({})
   const [isRecording, setIsRecording] = useState(false)
   const [recordingSeconds, setRecordingSeconds] = useState(0)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const docInputRef = useRef<HTMLInputElement>(null)
+  const audioFileInputRef = useRef<HTMLInputElement>(null)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const audioChunksRef = useRef<Blob[]>([])
   const recordingTimerRef = useRef<number | null>(null)
@@ -422,7 +433,7 @@ export function InboxPage() {
     const [cRes, sRes, aRes, rRes] = await Promise.all([
       supabase
         .from('contacts')
-        .select('id, tenant_id, nome, telefone, chat_id, empresa, canal, stage_id, valor_estimado, custo, lead_temperature, comprou, tags, notas, nao_lidas, ia_pausada, ultima_msg_em, ultima_msg_preview, avatar_url, intent_summary, criado_em, atualizado_em')
+        .select('id, tenant_id, nome, telefone, chat_id, empresa, canal, stage_id, valor_estimado, custo, lead_temperature, comprou, tags, notas, nao_lidas, ia_pausada, ultima_msg_em, ultima_msg_preview, avatar_url, intent_summary, relatorio_perda, criado_em, atualizado_em')
         .eq('tenant_id', currentTenant.id)
         .order('ultima_msg_em', { ascending: false, nullsFirst: false }),
       supabase
@@ -442,7 +453,24 @@ export function InboxPage() {
         .eq('tenant_id', currentTenant.id)
         .order('ordem', { ascending: true }),
     ])
-    if (cRes.data) setContacts(cRes.data as Contact[])
+    if (cRes.data) {
+      const cRows = cRes.data as unknown as Array<Contact & { relatorio_perda?: string | null }>
+      setContacts(cRows)
+      const reports: Record<string, string> = {}
+      for (const r of cRows) {
+        if (r.relatorio_perda) reports[r.id] = r.relatorio_perda
+      }
+      if (Object.keys(reports).length > 0) setLostReportsMap((prev) => ({ ...prev, ...reports }))
+    }
+    void (supabase as unknown as { from: (t: string) => any })
+      .from('quick_funnels')
+      .select('id, nome, emoji, cor, descricao')
+      .eq('tenant_id', currentTenant.id)
+      .order('ordem', { ascending: true })
+      .then((res: { data?: Array<{ id: string; nome: string; emoji: string; cor: string; descricao: string | null }> | null }) => {
+        if (Array.isArray(res?.data)) setQuickFunnels(res.data)
+      })
+      .catch(() => undefined)
     if (sRes.data) setStages(sRes.data as Stage[])
     if (aRes.data) setActiveAgents(aRes.data as Array<{ id: string; nome: string; tipo: string }>)
     if (rRes.data) {
@@ -1185,11 +1213,19 @@ export function InboxPage() {
                         </span>
                       )}
                     </div>
-                    {contact.ia_pausada && (
-                      <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                        <StatusBadge tone="warning">IA pausada</StatusBadge>
-                      </div>
-                    )}
+                    <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                      {contact.comprou ? (
+                        <StatusBadge tone="success">Cliente</StatusBadge>
+                      ) : contact.lead_temperature === 'quente' ? (
+                        <StatusBadge tone="danger">Quente</StatusBadge>
+                      ) : contact.lead_temperature === 'morno' ? (
+                        <StatusBadge tone="warning">Morno</StatusBadge>
+                      ) : contact.lead_temperature === 'frio' ? (
+                        <StatusBadge tone="info">Frio</StatusBadge>
+                      ) : (
+                        <StatusBadge tone="neutral">{scoreInfo.tier === 'quente' ? 'Quente' : scoreInfo.tier === 'morno' ? 'Morno' : 'Frio'}</StatusBadge>
+                      )}
+                    </div>
                   </div>
                 </button>
               )
@@ -1530,10 +1566,79 @@ export function InboxPage() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*,audio/*,application/pdf"
+                accept="image/*"
                 className="hidden"
                 onChange={handleFileChange}
               />
+              <input
+                ref={docInputRef}
+                type="file"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip,application/pdf"
+                className="hidden"
+                onChange={handleFileChange}
+              />
+              <input
+                ref={audioFileInputRef}
+                type="file"
+                accept="audio/*"
+                className="hidden"
+                onChange={handleFileChange}
+              />
+
+              {attachMenuOpen && (
+                <div
+                  className="absolute bottom-full left-4 mb-2 w-56 rounded-xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)] shadow-xl overflow-hidden z-30 p-1.5 space-y-0.5"
+                  onMouseLeave={() => setAttachMenuOpen(false)}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachMenuOpen(false)
+                      fileInputRef.current?.click()
+                    }}
+                    className="w-full px-3 py-2 rounded-lg hover:bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <ImageIcon className="w-4 h-4 text-emerald-500" />
+                    <span>Imagem / Foto</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachMenuOpen(false)
+                      docInputRef.current?.click()
+                    }}
+                    className="w-full px-3 py-2 rounded-lg hover:bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4 text-blue-500" />
+                    <span>Documento (PDF, DOC, XLS)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachMenuOpen(false)
+                      audioFileInputRef.current?.click()
+                    }}
+                    className="w-full px-3 py-2 rounded-lg hover:bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <Mic className="w-4 h-4 text-purple-500" />
+                    <span>Arquivo de áudio</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachMenuOpen(false)
+                      const commercial = (currentTenant?.commercial_info || {}) as Record<string, unknown>
+                      setLocationUrlDraft(String(commercial.maps_url || commercial.google_maps_url || ''))
+                      setLocationLabelDraft(String(commercial.endereco || commercial.address || currentTenant?.nome || ''))
+                      setLocationModalOpen(true)
+                    }}
+                    className="w-full px-3 py-2 rounded-lg hover:bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <MapPin className="w-4 h-4 text-rose-500" />
+                    <span>Localização</span>
+                  </button>
+                </div>
+              )}
 
               <div className="flex items-center gap-2">
                 {isRecording ? (
@@ -1568,10 +1673,10 @@ export function InboxPage() {
                   <>
                     <button
                       type="button"
-                      onClick={() => fileInputRef.current?.click()}
+                      onClick={() => setAttachMenuOpen((v) => !v)}
                       disabled={sendingMedia || sending}
-                      aria-label="Anexar imagem, áudio ou PDF"
-                      title="Anexar imagem, áudio ou PDF"
+                      aria-label="Anexar arquivo ou localização"
+                      title="Anexar imagem, documento, áudio ou localização"
                       className="w-10 h-10 shrink-0 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] disabled:opacity-50 inline-flex items-center justify-center cursor-pointer transition-colors"
                     >
                       <Paperclip className="w-4 h-4" />
@@ -1658,6 +1763,86 @@ export function InboxPage() {
                 className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
               />
             </div>
+          </div>
+
+          <div className="p-5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[13px] font-semibold text-[var(--crm-text)]">Funil</h3>
+              <a
+                href="/crm/funil"
+                className="text-[11px] font-medium text-[var(--crm-accent)] hover:underline"
+              >
+                Configurar
+              </a>
+            </div>
+            {quickFunnels.length === 0 ? (
+              <p className="text-[12px] text-[var(--crm-text-subtle)]">
+                Configure sequências prontas (texto, imagem e áudio) na página{' '}
+                <a href="/crm/funil" className="text-[var(--crm-accent)] hover:underline">
+                  Funil
+                </a>{' '}
+                para disparar aqui em 1 clique.
+              </p>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                {quickFunnels.map((fn) => (
+                  <button
+                    key={fn.id}
+                    type="button"
+                    disabled={firingFunnelId === fn.id}
+                    onClick={async () => {
+                      if (!currentTenant || !selectedContact) return
+                      setFiringFunnelId(fn.id)
+                      try {
+                        const res = await fetch('/api/funnels/dispatch', {
+                          method: 'POST',
+                          credentials: 'same-origin',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            tenant_id: currentTenant.id,
+                            contact_id: selectedContact.id,
+                            funnel_id: fn.id,
+                          }),
+                        })
+                        const json = (await res.json().catch(() => ({}))) as {
+                          ok?: boolean
+                          error?: string
+                          sentCount?: number
+                          totalItems?: number
+                        }
+                        if (!res.ok || !json.ok) {
+                          toast.error(json.error || 'Erro ao disparar funil.')
+                          return
+                        }
+                        toast.success(
+                          `Funil "${fn.nome}" disparado (${json.sentCount}/${json.totalItems})!`
+                        )
+                      } catch {
+                        toast.error('Erro de conexão ao disparar funil.')
+                      } finally {
+                        setFiringFunnelId(null)
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/70 hover:bg-[var(--crm-surface-3)] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: fn.cor || '#2563EB' }}
+                      />
+                      <span className="text-[12.5px] font-medium text-[var(--crm-text)] truncate">
+                        {fn.emoji} {fn.nome}
+                      </span>
+                    </span>
+                    {firingFunnelId === fn.id ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--crm-text-muted)] shrink-0" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5 text-[var(--crm-accent)] shrink-0" />
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="p-5 space-y-3">
@@ -1833,6 +2018,63 @@ export function InboxPage() {
             </div>
           </div>
 
+          <div className="p-5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[13px] font-semibold text-[var(--crm-text)]">
+                Relatório de perda (IA)
+              </h3>
+              <button
+                type="button"
+                disabled={generatingLostReport}
+                onClick={async () => {
+                  if (!currentTenant || !selectedContact) return
+                  setGeneratingLostReport(true)
+                  try {
+                    const res = await fetch('/api/inbox/lost-report', {
+                      method: 'POST',
+                      credentials: 'same-origin',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        tenantId: currentTenant.id,
+                        contactId: selectedContact.id,
+                      }),
+                    })
+                    const json = (await res.json().catch(() => ({}))) as {
+                      ok?: boolean
+                      report?: string
+                      error?: string
+                    }
+                    if (!res.ok || !json.report) {
+                      toast.error(json.error || 'Erro ao gerar relatório de perda.')
+                      return
+                    }
+                    setLostReportsMap((prev) => ({ ...prev, [selectedContact.id]: json.report! }))
+                    toast.success('Relatório de perda gerado pela IA!')
+                  } catch {
+                    toast.error('Erro de conexão ao gerar relatório.')
+                  } finally {
+                    setGeneratingLostReport(false)
+                  }
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--crm-danger-text)] hover:underline cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3 h-3 ${generatingLostReport ? 'animate-spin' : ''}`} />
+                <span>{lostReportsMap[selectedContact.id] ? 'Regerar' : 'Analisar perda'}</span>
+              </button>
+            </div>
+            {lostReportsMap[selectedContact.id] ? (
+              <div className="rounded-xl border border-[var(--crm-danger-text)]/25 bg-[var(--crm-danger-soft)]/40 p-3">
+                <p className="text-[12px] leading-relaxed text-[var(--crm-text)] whitespace-pre-wrap">
+                  {lostReportsMap[selectedContact.id]}
+                </p>
+              </div>
+            ) : (
+              <p className="text-[12px] text-[var(--crm-text-subtle)] leading-relaxed">
+                Quando um lead for perdido, clique em <strong>Analisar perda</strong> para a IA explicar o motivo e sugerir melhorias.
+              </p>
+            )}
+          </div>
+
           <div className="p-5 space-y-2">
             <h3 className="text-[13px] font-semibold text-[var(--crm-text)]">Notas</h3>
             <textarea
@@ -1875,6 +2117,53 @@ export function InboxPage() {
             )}
           </div>
         </aside>
+      )}
+
+      {locationModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          onClick={() => setLocationModalOpen(false)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault()
+              const parts = [locationLabelDraft.trim(), locationUrlDraft.trim()].filter(Boolean)
+              if (parts.length === 0) return
+              setDraft((prev) => `${prev ? `${prev}\n` : ''}📍 ${parts.join('\n')}`)
+              setLocationModalOpen(false)
+              toast.success('Localização adicionada à mensagem. Clique em Enviar!')
+            }}
+            className="w-full max-w-md rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3.5 shadow-2xl"
+          >
+            <h3 className="text-[15px] font-semibold text-[var(--crm-text)] flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-rose-500" />
+              <span>Enviar localização</span>
+            </h3>
+            <input
+              type="text"
+              placeholder="Endereço ou nome do local"
+              value={locationLabelDraft}
+              onChange={(e) => setLocationLabelDraft(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+            />
+            <input
+              type="url"
+              placeholder="Link do Google Maps (https://maps.google.com/...)"
+              value={locationUrlDraft}
+              onChange={(e) => setLocationUrlDraft(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              <FintechButton type="button" variant="secondary" size="sm" onClick={() => setLocationModalOpen(false)}>
+                Cancelar
+              </FintechButton>
+              <FintechButton type="submit" size="sm">
+                Inserir na mensagem
+              </FintechButton>
+            </div>
+          </form>
+        </div>
       )}
 
       {lightboxUrl && (

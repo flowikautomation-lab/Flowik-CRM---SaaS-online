@@ -284,6 +284,12 @@ export function useMessageNotifications({
           if (!row?.id || row.direction !== 'inbound') return
           const dedupeKey = `email:${row.id}`
           if (seenIdsRef.current.has(dedupeKey)) return
+          try {
+            if (window.sessionStorage.getItem(`flowik:notif-seen:${dedupeKey}`) === '1') return
+            window.sessionStorage.setItem(`flowik:notif-seen:${dedupeKey}`, '1')
+          } catch {
+            // ignore storage errors
+          }
           seenIdsRef.current.add(dedupeKey)
 
           const prefs = prefsRef.current

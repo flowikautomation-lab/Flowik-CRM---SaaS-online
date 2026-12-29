@@ -463,36 +463,6 @@ export function EmailsPage() {
           synced?: { importedReceived: number; importedSent: number }
         }
         const incomingThreads = json.threads || []
-        const prevSeen = seenThreadIdsRef.current
-        if (prevSeen !== null) {
-          const brandNew = incomingThreads.filter(
-            (t) => !prevSeen.has(t.id) && Boolean(t.is_unread)
-          )
-          const importedCount = json.synced?.importedReceived || 0
-          if (brandNew.length > 0 && !forceSync) {
-            const first = brandNew[0]
-            toast.info(
-              brandNew.length === 1
-                ? `Novo e-mail de ${first.participant_name || first.participant_email || 'remetente desconhecido'}`
-                : `${brandNew.length} novos e-mails recebidos`,
-              { description: first.subject || undefined }
-            )
-            if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-              try {
-                new Notification(
-                  brandNew.length === 1
-                    ? `Novo e-mail: ${first.participant_name || first.participant_email || ''}`
-                    : `${brandNew.length} novos e-mails`,
-                  { body: first.subject || 'Abra o CRM para visualizar.' }
-                )
-              } catch {
-                // ignore
-              }
-            }
-          } else if (importedCount > 0 && !forceSync) {
-            toast.info(`${importedCount} novo(s) e-mail(s) recebido(s)!`)
-          }
-        }
         seenThreadIdsRef.current = new Set(incomingThreads.map((t) => t.id))
 
         setThreads(incomingThreads)
