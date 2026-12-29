@@ -27,6 +27,7 @@ export type ResourceKey =
   | "route:/integracoes"
   | "route:/billing"
   | "api:notifications:read"
+  | "api:offers:outreach:update"
   | "api:leads:read"
   | "api:leads:write"
   | "api:pipelines:create"
@@ -248,6 +249,15 @@ export const ACCESS_MATRIX: Record<ResourceKey, ResourceRule> = {
     isMutation: false,
     requiresMfaForAdmins: false,
     allowDuringReadOnly: true,
+  },
+  "api:offers:outreach:update": {
+    resource: "api:offers:outreach:update",
+    minimumPlan: "start",
+    requiredFeature: "shared_inbox",
+    allowedRoles: WRITE_OPS_ROLES,
+    isMutation: true,
+    requiresMfaForAdmins: false,
+    allowDuringReadOnly: false,
   },
   "api:leads:read": {
     resource: "api:leads:read",

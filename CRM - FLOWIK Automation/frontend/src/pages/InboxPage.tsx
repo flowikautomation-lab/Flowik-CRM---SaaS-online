@@ -582,7 +582,7 @@ export function InboxPage() {
       if (document.visibilityState === 'visible') {
         void syncActiveConversation()
       }
-    }, 15_000)
+    }, 45_000)
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibility)

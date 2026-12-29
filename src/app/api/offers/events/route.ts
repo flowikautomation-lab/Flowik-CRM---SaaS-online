@@ -224,6 +224,7 @@ export async function POST(request: NextRequest) {
 
   let sessionId: string;
   let existingAutoOutreachSentAt: string | null = null;
+  let resolvedLeadTelefone: string | null = leadTelefone;
 
   if (!existingSession) {
     const reachedIds = matchedStage ? [matchedStage.id] : [];
@@ -336,6 +337,8 @@ export async function POST(request: NextRequest) {
     sessionId = existingSession.id;
     existingAutoOutreachSentAt =
       (existingSession.auto_outreach_sent_at as string | null) || null;
+    resolvedLeadTelefone =
+      leadTelefone || (existingSession.lead_telefone as string | null) || null;
   }
 
   const outreachResult = await triggerOfferAiOutreach({
@@ -353,7 +356,7 @@ export async function POST(request: NextRequest) {
     matchedStageId: matchedStage?.id || null,
     leadNome,
     leadEmail,
-    leadTelefone,
+    leadTelefone: resolvedLeadTelefone,
     campaign: campaignId || utmCampaign,
     adId,
   }).catch(() => ({ triggered: false, status: "error" }));

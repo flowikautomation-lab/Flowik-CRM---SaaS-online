@@ -877,7 +877,18 @@ function AgentConfigModal({
           {tab === 'empresa' && (
             <AgentEmpresaSection
               value={empresaInfo}
-              onChange={(next) => update({ empresa_info: next as unknown as NonNullable<Json> })}
+              onChange={(next) => {
+                const prevRaw =
+                  agent.empresa_info && typeof agent.empresa_info === 'object'
+                    ? (agent.empresa_info as Record<string, unknown>)
+                    : {}
+                update({
+                  empresa_info: {
+                    ...prevRaw,
+                    ...(next as Record<string, unknown>),
+                  } as unknown as NonNullable<Json>,
+                })
+              }}
             />
           )}
 

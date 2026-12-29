@@ -589,7 +589,14 @@ export function OfertasPage() {
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [offers, setOffers] = useState<OfferRow[]>([])
-  const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null)
+  const [selectedOfferId, setSelectedOfferId] = useState<string | null>(() => {
+    try {
+      const fromUrl = new URLSearchParams(window.location.search).get('offer')
+      return fromUrl || null
+    } catch {
+      return null
+    }
+  })
   const [stages, setStages] = useState<OfferStageRow[]>([])
   const [editableStages, setEditableStages] = useState<EditableStage[]>([])
   const [sessions, setSessions] = useState<OfferSessionRow[]>([])
@@ -597,7 +604,31 @@ export function OfertasPage() {
   const [loadingDetails, setLoadingDetails] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  const [activeTab, setActiveTab] = useState<TabId>('funil')
+  const [activeTab, setActiveTabState] = useState<TabId>(() => {
+    try {
+      const raw = new URLSearchParams(window.location.search).get('tab')
+      if (raw === 'funil' || raw === 'anuncios' || raw === 'editor' || raw === 'instalacao') {
+        return raw
+      }
+    } catch {
+      // ignore
+    }
+    return 'funil'
+  })
+  const setActiveTab = useCallback(
+    (next: TabId) => {
+      setActiveTabState(next)
+      setSearchParams(
+        (prev) => {
+          const updated = new URLSearchParams(prev)
+          updated.set('tab', next)
+          return updated
+        },
+        { replace: true }
+      )
+    },
+    [setSearchParams]
+  )
   const [period, setPeriod] = useState<PeriodFilter>('30d')
   const [stageFilterId, setStageFilterId] = useState<string | null>(null)
   const [adFilterKey, setAdFilterKey] = useState<string | null>(null)
@@ -657,9 +688,14 @@ export function OfertasPage() {
   }
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 15_000)
+    if (activeTab !== 'funil') return
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setNowMs(Date.now())
+      }
+    }, 15_000)
     return () => window.clearInterval(id)
-  }, [])
+  }, [activeTab])
 
   const [offerModalOpen, setOfferModalOpen] = useState(false)
   const [editingOffer, setEditingOffer] = useState<OfferRow | null>(null)
@@ -699,6 +735,12 @@ export function OfertasPage() {
       setOffers(rows)
       setSelectedOfferId((prev) => {
         if (prev && rows.some((r) => r.id === prev)) return prev
+        try {
+          const saved = window.localStorage.getItem(`flowik:selected-offer:${tenantId}`)
+          if (saved && rows.some((r) => r.id === saved)) return saved
+        } catch {
+          // ignore
+        }
         return rows[0]?.id || null
       })
     } catch (err) {
@@ -1007,6 +1049,24 @@ export function OfertasPage() {
       active = false
     }
   }, [currentTenant?.organization_id])
+
+  useEffect(() => {
+    if (!tenantId || !selectedOfferId) return
+    try {
+      window.localStorage.setItem(`flowik:selected-offer:${tenantId}`, selectedOfferId)
+    } catch {
+      // ignore
+    }
+    setSearchParams(
+      (prev) => {
+        if (prev.get('offer') === selectedOfferId) return prev
+        const updated = new URLSearchParams(prev)
+        updated.set('offer', selectedOfferId)
+        return updated
+      },
+      { replace: true }
+    )
+  }, [tenantId, selectedOfferId, setSearchParams])
 
   useEffect(() => {
     if (!selectedOfferId) {
@@ -1587,27 +1647,46 @@ export function OfertasPage() {
   }, [selectedOffer])
 
   const handleSaveOutreachSettings = async () => {
-    if (!tenantId || !selectedOffer) return
+    if (!tenantId || !selectedOffer || !currentTenant?.organization_id) return
     setSavingOutreach(true)
     try {
-      const { error } = await offersDb()
-        .from('offers')
-        .update({
+      const res = await fetch(`/api/offers/${encodeURIComponent(selectedOffer.id)}/outreach`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-organization-id': currentTenant.organization_id,
+        },
+        body: JSON.stringify({
           auto_ai_outreach_enabled: autoOutreachEnabled,
           auto_ai_outreach_stage_id: autoOutreachStageId || null,
           auto_ai_outreach_prompt: autoOutreachPrompt.trim() || null,
-        })
-        .eq('id', selectedOffer.id)
-        .eq('tenant_id', tenantId)
-      if (error) throw error
+        }),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string
+        offer?: {
+          id: string
+          auto_ai_outreach_enabled: boolean
+          auto_ai_outreach_stage_id: string | null
+          auto_ai_outreach_prompt: string | null
+        }
+      }
+      if (!res.ok || !json.offer) {
+        throw new Error(json.error || `HTTP ${res.status}`)
+      }
+      const saved = json.offer
+      setAutoOutreachEnabled(Boolean(saved.auto_ai_outreach_enabled))
+      setAutoOutreachStageId(saved.auto_ai_outreach_stage_id || '')
+      setAutoOutreachPrompt(saved.auto_ai_outreach_prompt || '')
       setOffers((prev) =>
         prev.map((o) =>
-          o.id === selectedOffer.id
+          o.id === saved.id
             ? {
                 ...o,
-                auto_ai_outreach_enabled: autoOutreachEnabled,
-                auto_ai_outreach_stage_id: autoOutreachStageId || null,
-                auto_ai_outreach_prompt: autoOutreachPrompt.trim() || null,
+                auto_ai_outreach_enabled: Boolean(saved.auto_ai_outreach_enabled),
+                auto_ai_outreach_stage_id: saved.auto_ai_outreach_stage_id,
+                auto_ai_outreach_prompt: saved.auto_ai_outreach_prompt,
               }
             : o
         )
@@ -1761,24 +1840,41 @@ window.flowikIdentify({
     : ''
 
   const handleToggleAutoOutreachQuick = async (next: boolean) => {
-    if (!tenantId || !selectedOffer) return
+    if (!tenantId || !selectedOffer || !currentTenant?.organization_id || savingOutreach) return
+    const targetOfferId = selectedOffer.id
+    const prevValue = Boolean(selectedOffer.auto_ai_outreach_enabled)
+    setSavingOutreach(true)
     setAutoOutreachEnabled(next)
     try {
-      const { error } = await offersDb()
-        .from('offers')
-        .update({ auto_ai_outreach_enabled: next })
-        .eq('id', selectedOffer.id)
-        .eq('tenant_id', tenantId)
-      if (error) throw error
+      const res = await fetch(`/api/offers/${encodeURIComponent(targetOfferId)}/outreach`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-organization-id': currentTenant.organization_id,
+        },
+        body: JSON.stringify({ auto_ai_outreach_enabled: next }),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string
+        offer?: { id: string; auto_ai_outreach_enabled: boolean }
+      }
+      if (!res.ok || !json.offer) {
+        throw new Error(json.error || `HTTP ${res.status}`)
+      }
+      const persisted = Boolean(json.offer.auto_ai_outreach_enabled)
+      setAutoOutreachEnabled(persisted)
       setOffers((prev) =>
-        prev.map((o) => (o.id === selectedOffer.id ? { ...o, auto_ai_outreach_enabled: next } : o))
+        prev.map((o) => (o.id === targetOfferId ? { ...o, auto_ai_outreach_enabled: persisted } : o))
       )
       toast.success(
-        next ? 'Contato automático por IA ativado!' : 'Contato automático por IA desativado.'
+        persisted ? 'Contato automático por IA ativado!' : 'Contato automático por IA desativado.'
       )
     } catch (err) {
-      setAutoOutreachEnabled(!next)
+      setAutoOutreachEnabled(prevValue)
       toast.error(err instanceof Error ? err.message : 'Erro ao atualizar configuração.')
+    } finally {
+      setSavingOutreach(false)
     }
   }
 
@@ -3202,8 +3298,20 @@ window.flowikIdentify({
                       </div>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
+                      <span
+                        className={`text-[11.5px] font-medium ${
+                          savingOutreach
+                            ? 'text-[var(--crm-text-muted)]'
+                            : autoOutreachEnabled
+                              ? 'text-[var(--crm-success-text)]'
+                              : 'text-[var(--crm-text-subtle)]'
+                        }`}
+                      >
+                        {savingOutreach ? 'Salvando...' : autoOutreachEnabled ? 'Ativo' : 'Desativado'}
+                      </span>
                       <ToggleSwitch
                         checked={autoOutreachEnabled}
+                        disabled={savingOutreach}
                         onChange={(next) => void handleToggleAutoOutreachQuick(next)}
                         label="Ligar ou desligar contato automático por IA"
                       />

@@ -132,95 +132,6 @@ export function useMessageNotifications({
     [tenantId]
   )
 
-  useEffect(() => {
-    if (!tenantId || !enableRealtime) return
-
-    const channel = supabase
-      .channel(`global-msg-notif-${tenantId}-${instanceIdRef.current}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages',
-          filter: `tenant_id=eq.${tenantId}`,
-        },
-        (payload) => {
-          const msg = payload.new as MessageRow
-          if (!msg || msg.direcao !== 'in') return
-          if (seenIdsRef.current.has(msg.id)) return
-          seenIdsRef.current.add(msg.id)
-
-          void (async () => {
-            const prefs = prefsRef.current
-            if (!prefs.general || !prefs.conversationAlerts) return
-
-            const senderName = await resolveSenderName(msg.contact_id)
-            const preview = formatMessagePreview(msg)
-            const createdAt = msg.criado_em || new Date().toISOString()
-
-            setItems((prev) => [
-              {
-                id: msg.id,
-                kind: 'message',
-                contactId: msg.contact_id,
-                senderName,
-                preview,
-                createdAt,
-                read: false,
-              },
-              ...prev.slice(0, 29),
-            ])
-
-            // Audible chime honoring sound enabled & volume settings
-            if (prefs.soundEnabled && prefs.soundVolume > 0 && !isNotificationSoundMuted()) {
-              playNotificationSound(false, prefs.soundVolume)
-            }
-
-            // In-app toast in top-right corner
-            toast(senderName, {
-              description: preview,
-              duration: 6000,
-              action: {
-                label: 'Abrir',
-                onClick: () => onOpenContactRef.current(msg.contact_id),
-              },
-            })
-
-            // Native desktop / background tab notification when enabled and permission granted
-            if (
-              prefs.methods.push &&
-              typeof window !== 'undefined' &&
-              'Notification' in window &&
-              Notification.permission === 'granted' &&
-              (document.hidden || !document.hasFocus())
-            ) {
-              try {
-                const n = new Notification(`Nova mensagem · ${senderName}`, {
-                  body: preview,
-                  icon: '/icon.png',
-                  badge: '/icon.png',
-                  tag: `flowik-msg-${msg.contact_id}`,
-                })
-                n.onclick = () => {
-                  window.focus()
-                  onOpenContactRef.current(msg.contact_id)
-                  n.close()
-                }
-              } catch {
-                // ignore notification constructor errors in restricted environments
-              }
-            }
-          })()
-        }
-      )
-      .subscribe()
-
-    return () => {
-      void supabase.removeChannel(channel)
-    }
-  }, [enableRealtime, resolveSenderName, tenantId])
-
   const refreshPendingActivitiesCount = useCallback(async () => {
     if (!tenantId) {
       setPendingActivitiesCount(0)
@@ -266,6 +177,8 @@ export function useMessageNotifications({
     }
   }, [refreshPendingActivitiesCount])
 
+  // Single multiplexed Realtime channel for messages, inbound emails and activities
+  // (3x fewer WebSocket subscriptions per user tab compared to separate channels).
   useEffect(() => {
     if (!tenantId) {
       setPendingActivitiesCount(0)
@@ -276,8 +189,82 @@ export function useMessageNotifications({
 
     if (!enableRealtime) return
 
-    const emailChannel = supabase
-      .channel(`global-email-notif-${tenantId}-${instanceIdRef.current}`)
+    const channel = supabase
+      .channel(`global-notifs-${tenantId}-${instanceIdRef.current}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'messages',
+          filter: `tenant_id=eq.${tenantId}`,
+        },
+        (payload) => {
+          const msg = payload.new as MessageRow
+          if (!msg || msg.direcao !== 'in') return
+          if (seenIdsRef.current.has(msg.id)) return
+          seenIdsRef.current.add(msg.id)
+
+          void (async () => {
+            const prefs = prefsRef.current
+            if (!prefs.general || !prefs.conversationAlerts) return
+
+            const senderName = await resolveSenderName(msg.contact_id)
+            const preview = formatMessagePreview(msg)
+            const createdAt = msg.criado_em || new Date().toISOString()
+
+            setItems((prev) => [
+              {
+                id: msg.id,
+                kind: 'message',
+                contactId: msg.contact_id,
+                senderName,
+                preview,
+                createdAt,
+                read: false,
+              },
+              ...prev.slice(0, 29),
+            ])
+
+            if (prefs.soundEnabled && prefs.soundVolume > 0 && !isNotificationSoundMuted()) {
+              playNotificationSound(false, prefs.soundVolume)
+            }
+
+            toast(senderName, {
+              description: preview,
+              duration: 6000,
+              action: {
+                label: 'Abrir',
+                onClick: () => onOpenContactRef.current(msg.contact_id),
+              },
+            })
+
+            if (
+              prefs.methods.push &&
+              typeof window !== 'undefined' &&
+              'Notification' in window &&
+              Notification.permission === 'granted' &&
+              (document.hidden || !document.hasFocus())
+            ) {
+              try {
+                const n = new Notification(`Nova mensagem · ${senderName}`, {
+                  body: preview,
+                  icon: '/icon.png',
+                  badge: '/icon.png',
+                  tag: `flowik-msg-${msg.contact_id}`,
+                })
+                n.onclick = () => {
+                  window.focus()
+                  onOpenContactRef.current(msg.contact_id)
+                  n.close()
+                }
+              } catch {
+                // ignore
+              }
+            }
+          })()
+        }
+      )
       .on(
         'postgres_changes',
         {
@@ -337,10 +324,6 @@ export function useMessageNotifications({
           }
         }
       )
-      .subscribe()
-
-    const channel = supabase
-      .channel(`global-activities-notif-${tenantId}-${instanceIdRef.current}`)
       .on(
         'postgres_changes',
         {
@@ -444,7 +427,6 @@ export function useMessageNotifications({
 
     return () => {
       void supabase.removeChannel(channel)
-      void supabase.removeChannel(emailChannel)
     }
   }, [enableRealtime, refreshPendingActivitiesCount, resolveSenderName, tenantId])
 

@@ -243,7 +243,7 @@ export async function triggerOfferAiOutreach(
     .from("whatsapp_sessions")
     .select("session_name, waha_session_name, status")
     .eq("tenant_id", tenantId)
-    .in("status", ["WORKING", "connected", "ONLINE"])
+    .in("status", ["WORKING", "connected", "CONNECTED", "ONLINE"])
     .order("atualizado_em", { ascending: false })
     .limit(1)
     .maybeSingle();
