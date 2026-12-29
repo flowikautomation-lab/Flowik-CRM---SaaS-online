@@ -289,8 +289,32 @@ export function GoogleMeuNegocioPage() {
         },
         body: JSON.stringify({ action: 'sync' }),
       })
-      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        quotaPending?: boolean
+        error?: string
+      }
       if (!res.ok || !json.ok) {
+        if (json.quotaPending) {
+          toast.warning(
+            json.error ||
+              'Cota da API Google Business Profile zerada. Solicite liberação no Google Cloud para sincronizar automaticamente.',
+            {
+              duration: 9000,
+              action: {
+                label: 'Solicitar no Google',
+                onClick: () =>
+                  window.open(
+                    'https://support.google.com/business/contact/api_default',
+                    '_blank',
+                    'noopener,noreferrer'
+                  ),
+              },
+            }
+          )
+          await loadData()
+          return
+        }
         toast.error(json.error || 'Não foi possível sincronizar agora.')
         return
       }

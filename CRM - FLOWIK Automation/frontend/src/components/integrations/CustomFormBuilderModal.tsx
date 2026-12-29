@@ -124,7 +124,7 @@ export function CustomFormBuilderModal({ onClose }: { onClose: () => void }) {
           .from('offers')
           .select('id, nome')
           .eq('tenant_id', currentTenant.id)
-          .order('criado_em', { ascending: false })
+          .order('created_at', { ascending: false })
         setOffers(data || [])
       }
     } catch {

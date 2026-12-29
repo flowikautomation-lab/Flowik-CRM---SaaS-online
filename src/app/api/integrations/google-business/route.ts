@@ -381,7 +381,7 @@ Retorne APENAS JSON válido (sem travessões):
         let rawText = "";
         if (geminiKey) {
           const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey.trim())}`,
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(geminiKey.trim())}`,
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -484,12 +484,18 @@ Retorne APENAS JSON válido (sem travessões):
   });
 
   if (!result.ok) {
+    const errText = result.error || "Falha ao sincronizar Google Meu Negócio.";
+    const isQuotaPending =
+      /429|cota|quota|api access|libera[cç][aã]o/i.test(errText);
     await admin
       .from("channel_integrations")
-      .update({ last_error: result.error || "Falha ao sincronizar Google Meu Negócio." })
+      .update({ last_error: errText })
       .eq("organization_id", auth.ctx.organizationId)
       .eq("channel", "google_business");
-    return NextResponse.json({ ok: false, error: result.error }, { status: 400 });
+    return NextResponse.json(
+      { ok: false, quotaPending: isQuotaPending, error: errText },
+      { status: isQuotaPending ? 200 : 400 }
+    );
   }
 
   await admin
