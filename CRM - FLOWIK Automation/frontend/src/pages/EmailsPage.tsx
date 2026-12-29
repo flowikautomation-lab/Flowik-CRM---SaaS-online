@@ -583,14 +583,14 @@ export function EmailsPage() {
     ]).finally(() => setLoading(false))
   }, [tenantId, orgId, loadDomainAndSettings, loadThreads, loadCampaigns, loadDigests])
 
-  // Auto-sync silently every 45s while tab is visible so incoming emails appear automatically
+  // Auto-sync silently every 2 min while tab is visible (reduces external Gmail API load at scale)
   useEffect(() => {
     if (!tenantId) return
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void loadThreads(false, { silentSync: true })
       }
-    }, 45_000)
+    }, 120_000)
     return () => window.clearInterval(timer)
   }, [tenantId, loadThreads])
 

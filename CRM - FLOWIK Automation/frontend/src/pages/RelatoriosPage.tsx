@@ -151,25 +151,28 @@ export function RelatoriosPage() {
       const [cRes, sRes, mRes, aRes, pRes] = await Promise.all([
         supabase
           .from('contacts')
-          .select('*')
+          .select('id, tenant_id, nome, telefone, empresa, canal, stage_id, valor_estimado, custo, lead_temperature, comprou, tags, ultima_msg_em, assigned_user_id, criado_em')
           .eq('tenant_id', currentTenant.id)
           .order('criado_em', { ascending: false }),
         supabase
           .from('pipeline_stages')
-          .select('*')
+          .select('id, tenant_id, nome, cor, ordem')
           .eq('tenant_id', currentTenant.id)
           .order('ordem', { ascending: true }),
         supabase
           .from('messages')
-          .select('*')
+          .select('id, contact_id, direcao, remetente, tipo, criado_em, enviada_em')
           .eq('tenant_id', currentTenant.id)
           .gte('criado_em', since),
         supabase
           .from('appointments')
-          .select('*')
+          .select('id, contact_id, titulo, inicio, fim, status, origem')
           .eq('tenant_id', currentTenant.id)
           .gte('inicio', since),
-        supabase.from('products').select('*').eq('tenant_id', currentTenant.id),
+        supabase
+          .from('products')
+          .select('id, nome, preco, ativo')
+          .eq('tenant_id', currentTenant.id),
       ])
 
       if (cRes.error) throw cRes.error
@@ -178,11 +181,11 @@ export function RelatoriosPage() {
       if (aRes.error) throw aRes.error
       if (pRes.error) throw pRes.error
 
-      setContacts(cRes.data || [])
-      setStages(sRes.data || [])
-      setMessages(mRes.data || [])
-      setAppointments(aRes.data || [])
-      setProducts(pRes.data || [])
+      setContacts((cRes.data || []) as unknown as Contact[])
+      setStages((sRes.data || []) as unknown as Stage[])
+      setMessages((mRes.data || []) as unknown as Message[])
+      setAppointments((aRes.data || []) as unknown as Appointment[])
+      setProducts((pRes.data || []) as unknown as Product[])
 
       // Fetch real workspace members for the Team Performance section
       try {

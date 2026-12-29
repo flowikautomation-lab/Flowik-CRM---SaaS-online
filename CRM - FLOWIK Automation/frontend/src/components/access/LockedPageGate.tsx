@@ -298,7 +298,7 @@ export function LockedPageGate({
       {/* Translucent frosted glass cloud veil letting the real page glow through */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 backdrop-blur-[8px]"
+        className="pointer-events-none absolute inset-0 backdrop-blur-[6px]"
         style={{
           background:
             'radial-gradient(ellipse 65% 50% at 50% 35%, rgba(255,255,255,0.08) 0%, rgba(11,12,16,0.42) 55%, rgba(11,12,16,0.68) 100%)',
@@ -317,7 +317,7 @@ export function LockedPageGate({
         initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: reduceMotion ? 0.15 : 0.34, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 w-full max-w-[540px] rounded-3xl border border-white/15 bg-[var(--crm-surface)]/85 backdrop-blur-2xl p-7 sm:p-8 space-y-6 text-center shadow-[0_28px_80px_rgba(0,0,0,0.52)]"
+        className="relative z-10 w-full max-w-[540px] rounded-3xl border border-white/15 bg-[var(--crm-surface)]/95 p-7 sm:p-8 space-y-6 text-center shadow-[0_28px_80px_rgba(0,0,0,0.52)]"
       >
         <AnimatedLockedPageIcon slug={slug} />
 
@@ -333,7 +333,7 @@ export function LockedPageGate({
           </p>
         </div>
 
-        <ul className="text-left rounded-2xl border border-white/10 bg-[var(--crm-bg)]/65 backdrop-blur-md divide-y divide-white/10">
+        <ul className="text-left rounded-2xl border border-white/10 bg-[var(--crm-bg)]/80 divide-y divide-white/10">
           {benefits.map((item) => (
             <li
               key={item}

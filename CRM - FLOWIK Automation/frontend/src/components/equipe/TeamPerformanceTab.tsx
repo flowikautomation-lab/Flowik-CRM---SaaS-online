@@ -87,6 +87,15 @@ export function TeamPerformanceTab({
   const [activities, setActivities] = useState<ActivityRow[]>([])
   const [loading, setLoading] = useState(true)
   const [inspectMember, setInspectMember] = useState<PerfMemberInput | null>(null)
+  const [monthlyGoal, setMonthlyGoal] = useState<number>(() => {
+    try {
+      const raw = Number(window.localStorage.getItem(`flowik:team-goal:${tenantId || 'default'}`) || '20')
+      return Number.isFinite(raw) && raw > 0 ? raw : 20
+    } catch {
+      return 20
+    }
+  })
+  const [editingGoal, setEditingGoal] = useState(false)
 
   useEffect(() => {
     if (!tenantId) return
@@ -295,6 +304,104 @@ export function TeamPerformanceTab({
 
   return (
     <div className="space-y-5">
+      {/* Monthly Team Goal & Gamification Ranking */}
+      <FintechCard className="p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="w-9 h-9 rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <Award className="w-4.5 h-4.5" />
+            </span>
+            <div>
+              <h3 className="text-[14.5px] font-semibold text-[var(--crm-text)]">
+                Meta mensal do time e ranking
+              </h3>
+              <p className="text-[12px] text-[var(--crm-text-muted)]">
+                {metrics.totalConverted} de {monthlyGoal} conversões atingidas ({Math.min(100, Math.round((metrics.totalConverted / Math.max(1, monthlyGoal)) * 100))}%)
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {editingGoal ? (
+              <>
+                <input
+                  type="number"
+                  min={1}
+                  max={10000}
+                  value={monthlyGoal}
+                  onChange={(e) => setMonthlyGoal(Math.max(1, Number(e.target.value) || 1))}
+                  className="w-20 h-8 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-2 text-[12.5px] text-[var(--crm-text)]"
+                />
+                <FintechButton
+                  size="sm"
+                  onClick={() => {
+                    try {
+                      window.localStorage.setItem(
+                        `flowik:team-goal:${tenantId || 'default'}`,
+                        String(monthlyGoal)
+                      )
+                    } catch {
+                      // ignore
+                    }
+                    setEditingGoal(false)
+                  }}
+                >
+                  Salvar
+                </FintechButton>
+              </>
+            ) : (
+              <FintechButton variant="secondary" size="sm" onClick={() => setEditingGoal(true)}>
+                Editar meta
+              </FintechButton>
+            )}
+          </div>
+        </div>
+        <div className="w-full h-2.5 rounded-full bg-[var(--crm-surface-3)] overflow-hidden">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-[#2563EB] to-[#10B981] transition-all duration-500"
+            style={{
+              width: `${Math.min(100, Math.round((metrics.totalConverted / Math.max(1, monthlyGoal)) * 100))}%`,
+            }}
+          />
+        </div>
+        {metrics.rows.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+            {metrics.rows.slice(0, 3).map((r, idx) => {
+              const medal = idx === 0 ? 'Ouro' : idx === 1 ? 'Prata' : 'Bronze'
+              const badgeTone =
+                idx === 0
+                  ? 'border-amber-400/50 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                  : idx === 1
+                    ? 'border-slate-400/50 bg-slate-500/10 text-slate-700 dark:text-slate-300'
+                    : 'border-orange-400/50 bg-orange-500/10 text-orange-700 dark:text-orange-300'
+              const award =
+                r.member.user_id === metrics.topConverterId
+                  ? 'Líder de conversão'
+                  : r.member.user_id === metrics.topActiveId
+                    ? 'Velocidade máxima'
+                    : 'Destaque do mês'
+              return (
+                <div
+                  key={r.member.user_id}
+                  className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-3 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-semibold text-[var(--crm-text)] truncate">
+                      {idx + 1}º · {r.nomeCurto}
+                    </p>
+                    <p className="text-[11px] text-[var(--crm-text-muted)]">
+                      {r.convertidos} venda(s) · {r.reunioesMes} reunião(ões)
+                    </p>
+                  </div>
+                  <span className={`text-[10.5px] font-semibold rounded-md border px-2 py-0.5 shrink-0 ${badgeTone}`}>
+                    {medal} · {award}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </FintechCard>
+
       {/* KPI Summary Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <FintechCard className="p-4 flex items-start justify-between gap-3">

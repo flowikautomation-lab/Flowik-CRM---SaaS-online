@@ -324,19 +324,19 @@ export function ContatosPage() {
       const [cRes, sRes] = await Promise.all([
         supabase
           .from('contacts')
-          .select('*')
+          .select('id, tenant_id, nome, telefone, empresa, canal, stage_id, valor_estimado, custo, lead_temperature, comprou, tags, notas, nao_lidas, ia_pausada, ultima_msg_em, ultima_msg_preview, avatar_url, data_nascimento, assigned_user_id, assigned_team_id, criado_em, atualizado_em')
           .eq('tenant_id', currentTenant.id)
           .order('criado_em', { ascending: false }),
         supabase
           .from('pipeline_stages')
-          .select('*')
+          .select('id, tenant_id, nome, cor, ordem, tipo, temperatura_padrao, is_inicial, dias_esfriar, objetivo, criterio_avanco, regras_ia')
           .eq('tenant_id', currentTenant.id)
           .order('ordem', { ascending: true }),
       ])
       if (cRes.error) throw cRes.error
       if (sRes.error) throw sRes.error
-      setContacts(cRes.data || [])
-      setStages(sRes.data || [])
+      setContacts((cRes.data || []) as unknown as Contact[])
+      setStages((sRes.data || []) as Stage[])
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Erro ao carregar contatos.')
     } finally {

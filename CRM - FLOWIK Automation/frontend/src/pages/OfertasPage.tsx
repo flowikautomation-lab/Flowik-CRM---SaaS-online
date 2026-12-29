@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   DndContext,
@@ -71,9 +71,13 @@ import {
   UnderlineTabs,
 } from '@/components/ui/fintech'
 import { MetaAdsReturnModal } from '@/components/offers/MetaAdsReturnModal'
-import { AdEnrichmentDrawer } from '@/components/offers/AdEnrichmentDrawer'
 import { OffersGuidedWalkthrough } from '@/components/offers/OffersGuidedWalkthrough'
-import { MetaAdsManagerTab } from '@/components/offers/MetaAdsManagerTab'
+const AdEnrichmentDrawer = lazy(() =>
+  import('@/components/offers/AdEnrichmentDrawer').then((m) => ({ default: m.AdEnrichmentDrawer }))
+)
+const MetaAdsManagerTab = lazy(() =>
+  import('@/components/offers/MetaAdsManagerTab').then((m) => ({ default: m.MetaAdsManagerTab }))
+)
 import {
   NeuralFunnelCanvas,
   type NeuralTransitionEvent,
@@ -648,6 +652,25 @@ export function OfertasPage() {
   const [autoOutreachStageId, setAutoOutreachStageId] = useState('')
   const [autoOutreachPrompt, setAutoOutreachPrompt] = useState('')
   const [savingOutreach, setSavingOutreach] = useState(false)
+  const [testOutreachOpen, setTestOutreachOpen] = useState(false)
+  const [testOutreachPhone, setTestOutreachPhone] = useState('')
+  const [testOutreachSending, setTestOutreachSending] = useState(false)
+  const [roiMaxSpendNoLead, setRoiMaxSpendNoLead] = useState<number>(() => {
+    try {
+      const v = Number(window.localStorage.getItem('flowik:roi-max-spend') || '100')
+      return Number.isFinite(v) && v > 0 ? v : 100
+    } catch {
+      return 100
+    }
+  })
+  const [roiMaxDropoffPct, setRoiMaxDropoffPct] = useState<number>(() => {
+    try {
+      const v = Number(window.localStorage.getItem('flowik:roi-max-dropoff') || '70')
+      return Number.isFinite(v) && v > 0 ? v : 70
+    } catch {
+      return 70
+    }
+  })
   const [waConnected, setWaConnected] = useState(false)
   const [emailConnected, setEmailConnected] = useState(false)
   const [metaConnected, setMetaConnected] = useState(false)
@@ -1839,6 +1862,41 @@ window.flowikIdentify({
         )
     : ''
 
+  const handleRunTestOutreach = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedOffer || !currentTenant?.organization_id || !testOutreachPhone.trim()) return
+    setTestOutreachSending(true)
+    try {
+      const res = await fetch(`/api/offers/${encodeURIComponent(selectedOffer.id)}/test-outreach`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-organization-id': currentTenant.organization_id,
+        },
+        body: JSON.stringify({ phone: testOutreachPhone.trim(), lead_nome: 'Teste' }),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+        sentCount?: number
+        totalBubbles?: number
+      }
+      if (!res.ok || !json.ok) {
+        toast.error(json.error || 'Falha ao enviar disparo de teste.')
+        return
+      }
+      toast.success(
+        `Disparo enviado! ${json.sentCount}/${json.totalBubbles} mensagem(ns) entregue(s) no WhatsApp.`
+      )
+      setTestOutreachOpen(false)
+    } catch {
+      toast.error('Erro de conexão ao testar disparo.')
+    } finally {
+      setTestOutreachSending(false)
+    }
+  }
+
   const handleToggleAutoOutreachQuick = async (next: boolean) => {
     if (!tenantId || !selectedOffer || !currentTenant?.organization_id || savingOutreach) return
     const targetOfferId = selectedOffer.id
@@ -2253,22 +2311,99 @@ window.flowikIdentify({
               />
 
               {activeTab === 'anuncios' && (
-                <MetaAdsManagerTab
-                  orgId={currentTenant?.organization_id || ''}
-                  connected={Boolean(metaAds?.connected)}
-                  tokenExpired={Boolean(metaAds?.tokenExpired)}
-                  catalogAds={catalogAds}
-                  offers={offers.map((o) => ({ id: o.id, nome: o.nome, dominio: o.dominio }))}
-                  sessions={sessions}
-                  syncingAds={syncingAds}
-                  onSyncAds={() => void handleSyncMetaAds()}
-                  onRefreshAds={() => void loadMetaAdsInsights()}
-                  onConnectMeta={startMetaAdsOAuth}
-                />
+                <Suspense fallback={<SkeletonBlock className="h-64 w-full rounded-2xl" />}>
+                  <MetaAdsManagerTab
+                    orgId={currentTenant?.organization_id || ''}
+                    connected={Boolean(metaAds?.connected)}
+                    tokenExpired={Boolean(metaAds?.tokenExpired)}
+                    catalogAds={catalogAds}
+                    offers={offers.map((o) => ({ id: o.id, nome: o.nome, dominio: o.dominio }))}
+                    sessions={sessions}
+                    syncingAds={syncingAds}
+                    onSyncAds={() => void handleSyncMetaAds()}
+                    onRefreshAds={() => void loadMetaAdsInsights()}
+                    onConnectMeta={startMetaAdsOAuth}
+                  />
+                </Suspense>
               )}
 
               {activeTab === 'funil' && (
                 <div className="space-y-6">
+                  {/* Low-ROI Alerts (Meta Ads + Funnel Drop-off) */}
+                  {(() => {
+                    const leadsByAd = new Map<string, number>()
+                    for (const s of sessions) {
+                      if (s.ad_id && (s.lead_telefone || s.lead_email || s.converted_at)) {
+                        leadsByAd.set(s.ad_id, (leadsByAd.get(s.ad_id) || 0) + 1)
+                      }
+                    }
+                    const lowRoiAds = catalogAds.filter(
+                      (ad) =>
+                        Number(ad.insights?.spend || 0) >= roiMaxSpendNoLead &&
+                        (leadsByAd.get(ad.ad_id) || 0) === 0
+                    )
+                    const highDropStages = metrics.stageMetrics.filter(
+                      (sm) => sm.reachedCount >= 3 && sm.dropoffRate >= roiMaxDropoffPct
+                    )
+                    if (lowRoiAds.length === 0 && highDropStages.length === 0) return null
+                    return (
+                      <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-[13px] font-semibold text-amber-800 dark:text-amber-300">
+                            <Flame className="w-4 h-4" />
+                            <span>Alertas de performance / ROI baixo</span>
+                          </div>
+                          <div className="flex items-center gap-3 text-[11px] text-[var(--crm-text-muted)]">
+                            <label className="inline-flex items-center gap-1">
+                              Gasto s/ lead: R$
+                              <input
+                                type="number"
+                                min={10}
+                                value={roiMaxSpendNoLead}
+                                onChange={(e) => {
+                                  const v = Math.max(10, Number(e.target.value) || 100)
+                                  setRoiMaxSpendNoLead(v)
+                                  try { window.localStorage.setItem('flowik:roi-max-spend', String(v)) } catch {}
+                                }}
+                                className="w-16 h-6 rounded border border-[var(--crm-border)] bg-[var(--crm-surface)] px-1.5 text-[11px] text-[var(--crm-text)]"
+                              />
+                            </label>
+                            <label className="inline-flex items-center gap-1">
+                              Drop-off &ge;
+                              <input
+                                type="number"
+                                min={20}
+                                max={99}
+                                value={roiMaxDropoffPct}
+                                onChange={(e) => {
+                                  const v = Math.min(99, Math.max(20, Number(e.target.value) || 70))
+                                  setRoiMaxDropoffPct(v)
+                                  try { window.localStorage.setItem('flowik:roi-max-dropoff', String(v)) } catch {}
+                                }}
+                                className="w-12 h-6 rounded border border-[var(--crm-border)] bg-[var(--crm-surface)] px-1.5 text-[11px] text-[var(--crm-text)]"
+                              />
+                              %
+                            </label>
+                          </div>
+                        </div>
+                        <ul className="space-y-1 text-[12px] text-[var(--crm-text)]">
+                          {lowRoiAds.slice(0, 3).map((ad) => (
+                            <li key={ad.ad_id}>
+                              • Anúncio <strong>{ad.ad_name || ad.ad_id}</strong> gastou{' '}
+                              <strong>R$ {Number(ad.insights?.spend || 0).toFixed(2)}</strong> sem gerar leads.
+                            </li>
+                          ))}
+                          {highDropStages.slice(0, 3).map((sm) => (
+                            <li key={sm.stage.id}>
+                              • Etapa <strong>{sm.stage.nome}</strong> teve abandono de{' '}
+                              <strong>{Math.round(sm.dropoffRate)}%</strong> ({sm.dropoffCount} de {sm.reachedCount} visitantes).
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )
+                  })()}
+
                   {/* Real-Time Meta Ads Live Strip */}
                   {!metaAds?.connected ? (
                     <FintechCard padding="p-4" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -3315,6 +3450,14 @@ window.flowikIdentify({
                         onChange={(next) => void handleToggleAutoOutreachQuick(next)}
                         label="Ligar ou desligar contato automático por IA"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setTestOutreachOpen(true)}
+                        className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[var(--crm-border-strong)] bg-[var(--crm-surface-2)] text-[var(--crm-text)] text-[12.5px] font-medium hover:bg-[var(--crm-surface-3)] transition-colors cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        Testar disparo real
+                      </button>
                       <Link
                         to="/roteadores?open=atendimento&tab=formulario"
                         className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] text-[12.5px] font-semibold hover:opacity-90 transition-opacity"
@@ -3329,6 +3472,56 @@ window.flowikIdentify({
             </>
           )}
         </>
+      )}
+
+      {/* Test Real Outreach Simulator Modal */}
+      {testOutreachOpen && selectedOffer && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setTestOutreachOpen(false)}
+        >
+          <form
+            onSubmit={handleRunTestOutreach}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-4 shadow-2xl"
+          >
+            <div>
+              <h3 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                Simulador de Disparo Real
+              </h3>
+              <p className="text-[12.5px] text-[var(--crm-text-muted)] mt-1">
+                Envia a sequência configurada em <strong>Atendimento Comercial → Formulário do Site</strong> direto para o seu WhatsApp para validar o fluxo antes de subir tráfego pago.
+              </p>
+            </div>
+            <div>
+              <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
+                Seu número de WhatsApp (com DDD)
+              </label>
+              <input
+                type="tel"
+                required
+                placeholder="Ex.: 41987850821"
+                value={testOutreachPhone}
+                onChange={(e) => setTestOutreachPhone(e.target.value)}
+                className="w-full h-10 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 text-[13.5px] text-[var(--crm-text)]"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <FintechButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setTestOutreachOpen(false)}
+              >
+                Cancelar
+              </FintechButton>
+              <FintechButton type="submit" size="sm" disabled={testOutreachSending}>
+                <Send className="w-3.5 h-3.5" />
+                {testOutreachSending ? 'Enviando...' : 'Enviar teste agora'}
+              </FintechButton>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Create / Edit Offer Modal */}
@@ -3433,7 +3626,8 @@ window.flowikIdentify({
         onJumpToTab={setActiveTab}
       />
 
-      <AdEnrichmentDrawer
+      <Suspense fallback={null}>
+        <AdEnrichmentDrawer
         ad={selectedCatalogAd}
         currency={metaAds?.selectedAccount?.currency}
         funnelStats={(() => {
@@ -3454,6 +3648,7 @@ window.flowikIdentify({
         })()}
         onClose={() => setSelectedCatalogAd(null)}
       />
+      </Suspense>
     </div>
   )
 }

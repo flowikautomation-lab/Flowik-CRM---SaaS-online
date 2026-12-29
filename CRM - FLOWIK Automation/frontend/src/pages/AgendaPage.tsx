@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   addMonths,
@@ -35,12 +35,17 @@ import {
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
+  Link2,
   MessageSquare,
   Plus,
   RefreshCw,
   SlidersHorizontal,
   X,
 } from 'lucide-react'
+
+const BookingLinksModal = lazy(() =>
+  import('@/components/agenda/BookingLinksModal').then((m) => ({ default: m.BookingLinksModal }))
+)
 
 type Appointment = Tables<'appointments'>
 type Contact = Tables<'contacts'>
@@ -117,6 +122,7 @@ export function AgendaPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
   const [loading, setLoading] = useState(true)
+  const [bookingModalOpen, setBookingModalOpen] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [origemFilter, setOrigemFilter] = useState<'all' | 'ia' | 'humano'>('all')
   const [statusFilter, setStatusFilter] = useState<string>('all')
@@ -165,19 +171,19 @@ export function AgendaPage() {
       const [aRes, cRes] = await Promise.all([
         supabase
           .from('appointments')
-          .select('*')
+          .select('id, tenant_id, contact_id, titulo, descricao, inicio, fim, status, origem, google_event_id, criado_em, atualizado_em')
           .eq('tenant_id', currentTenant.id)
           .order('inicio', { ascending: true }),
         supabase
           .from('contacts')
-          .select('*')
+          .select('id, nome, telefone')
           .eq('tenant_id', currentTenant.id)
           .order('nome', { ascending: true }),
       ])
       if (aRes.error) throw aRes.error
       if (cRes.error) throw cRes.error
-      setAppointments(aRes.data || [])
-      setContacts(cRes.data || [])
+      setAppointments((aRes.data || []) as Appointment[])
+      setContacts((cRes.data || []) as Contact[])
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Erro ao carregar agenda.')
     } finally {
@@ -442,6 +448,10 @@ export function AgendaPage() {
                 Conectar Google Calendar
               </FintechButton>
             ) : null}
+            <FintechButton variant="secondary" size="sm" onClick={() => setBookingModalOpen(true)}>
+              <Link2 className="w-3.5 h-3.5" />
+              <span>Link público (/a/)</span>
+            </FintechButton>
             <FintechButton variant="contrast" onClick={() => openNewModal()}>
               <Plus className="w-4 h-4" />
               <span>Novo agendamento</span>
@@ -855,6 +865,14 @@ export function AgendaPage() {
             </div>
           </form>
         </div>
+      )}
+      {bookingModalOpen && (
+        <Suspense fallback={null}>
+          <BookingLinksModal
+            orgId={currentTenant?.organization_id}
+            onClose={() => setBookingModalOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   )

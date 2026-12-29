@@ -13,6 +13,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core'
 import { supabase } from '@/lib/supabase'
+import { computeLeadScore } from '@/lib/leadScoring'
 import { useTenant } from '@/contexts/TenantContext'
 import type { Tables } from '@/types/database'
 import { classifyLeadQualification, formatBrl, type LeadTemperature } from '@/lib/dashboard-helpers'
@@ -54,6 +55,16 @@ function PipelineCardContent({
   floating?: boolean
 }) {
   const meta = TEMP_META[temperature]
+  const scoreInfo = computeLeadScore({
+    lead_temperature: contact.lead_temperature,
+    comprou: contact.comprou,
+    valor_estimado: contact.valor_estimado,
+    ultima_msg_em: contact.ultima_msg_em,
+    nao_lidas: contact.nao_lidas,
+    empresa: contact.empresa,
+    canal: contact.canal,
+    tags: contact.tags,
+  })
   return (
     <div
       className={`rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-3.5 space-y-2.5 transition-colors ${
@@ -78,7 +89,15 @@ function PipelineCardContent({
       </div>
 
       <div className="flex items-center justify-between gap-2">
-        <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
+          <span
+            title={scoreInfo.reasons.join(' · ') || 'Lead score automático'}
+            className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums ${scoreInfo.badgeClass}`}
+          >
+            {scoreInfo.score}
+          </span>
+        </div>
         <span className="text-[12px] font-semibold text-[var(--crm-text)] tabular-nums">
           {formatBrl(Number(contact.valor_estimado) || 0)}
         </span>
@@ -253,19 +272,19 @@ export function PipelinePage() {
       const [sRes, cRes] = await Promise.all([
         supabase
           .from('pipeline_stages')
-          .select('*')
+          .select('id, tenant_id, nome, cor, ordem, tipo, temperatura_padrao, is_inicial, dias_esfriar, objetivo, criterio_avanco, regras_ia')
           .eq('tenant_id', currentTenant.id)
           .order('ordem', { ascending: true }),
         supabase
           .from('contacts')
-          .select('*')
+          .select('id, tenant_id, nome, telefone, empresa, canal, stage_id, valor_estimado, lead_temperature, comprou, ultima_msg_em, nao_lidas, tags, criado_em')
           .eq('tenant_id', currentTenant.id)
           .order('criado_em', { ascending: false }),
       ])
       if (sRes.error) throw sRes.error
       if (cRes.error) throw cRes.error
-      setStages(sRes.data || [])
-      setContacts(cRes.data || [])
+      setStages((sRes.data || []) as Stage[])
+      setContacts((cRes.data || []) as Contact[])
       if (sRes.data && sRes.data.length > 0 && !newLeadStageId) {
         setNewLeadStageId(sRes.data[0].id)
       }

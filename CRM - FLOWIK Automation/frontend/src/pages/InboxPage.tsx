@@ -4,6 +4,7 @@ import { format, isToday, isYesterday } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { supabase } from '@/lib/supabase'
 import { splitAiMessageBubbles } from '@/lib/inboxSplit'
+import { computeLeadScore } from '@/lib/leadScoring'
 import { useTenant } from '@/contexts/TenantContext'
 import { useAuth } from '@/contexts/AuthContext'
 import type { Tables } from '@/types/database'
@@ -23,6 +24,7 @@ import {
   Clock,
   FileText,
   Image as ImageIcon,
+  Loader2,
   MessageSquare,
   Mic,
   PanelRightClose,
@@ -326,7 +328,12 @@ export function InboxPage() {
   const [filterMode, setFilterMode] = useState<FilterMode>('todas')
   const [stageFilter, setStageFilter] = useState<string>('all')
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>('all')
+  const [sortMode, setSortMode] = useState<'recentes' | 'score'>('recentes')
   const [showPanel, setShowPanel] = useState(true)
+  const [transcribingIds, setTranscribingIds] = useState<Record<string, boolean>>({})
+  const [audioTranscripts, setAudioTranscripts] = useState<
+    Record<string, { transcricao: string; resumo_audio?: string | null }>
+  >({})
 
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
@@ -415,12 +422,12 @@ export function InboxPage() {
     const [cRes, sRes, aRes, rRes] = await Promise.all([
       supabase
         .from('contacts')
-        .select('*')
+        .select('id, tenant_id, nome, telefone, chat_id, empresa, canal, stage_id, valor_estimado, custo, lead_temperature, comprou, tags, notas, nao_lidas, ia_pausada, ultima_msg_em, ultima_msg_preview, avatar_url, intent_summary, criado_em, atualizado_em')
         .eq('tenant_id', currentTenant.id)
         .order('ultima_msg_em', { ascending: false, nullsFirst: false }),
       supabase
         .from('pipeline_stages')
-        .select('*')
+        .select('id, tenant_id, nome, cor, ordem')
         .eq('tenant_id', currentTenant.id)
         .order('ordem', { ascending: true }),
       supabase
@@ -435,8 +442,8 @@ export function InboxPage() {
         .eq('tenant_id', currentTenant.id)
         .order('ordem', { ascending: true }),
     ])
-    if (cRes.data) setContacts(cRes.data)
-    if (sRes.data) setStages(sRes.data)
+    if (cRes.data) setContacts(cRes.data as Contact[])
+    if (sRes.data) setStages(sRes.data as Stage[])
     if (aRes.data) setActiveAgents(aRes.data as Array<{ id: string; nome: string; tipo: string }>)
     if (rRes.data) {
       setRoutingRules(
@@ -603,24 +610,36 @@ export function InboxPage() {
       const [mRes, aRes] = await Promise.all([
         supabase
           .from('messages')
-          .select('*')
+          .select('id, tenant_id, contact_id, direcao, remetente, tipo, conteudo, media_url, media_mimetype, external_id, enviada_em, criado_em, canal, origem_evento, ack_status, transcricao, resumo_audio')
           .eq('tenant_id', currentTenant!.id)
           .eq('contact_id', selectedContactId!)
           .order('criado_em', { ascending: true }),
         supabase
           .from('appointments')
-          .select('*')
+          .select('id, tenant_id, contact_id, titulo, inicio, fim, status, origem')
           .eq('tenant_id', currentTenant!.id)
           .eq('contact_id', selectedContactId!)
           .order('inicio', { ascending: true }),
       ])
 
       if (mRes.data) {
-        setMessages(mRes.data)
+        const rows = mRes.data as unknown as Array<
+          Message & { transcricao?: string | null; resumo_audio?: string | null }
+        >
+        setMessages(rows)
+        const cached: Record<string, { transcricao: string; resumo_audio?: string | null }> = {}
+        for (const r of rows) {
+          if (r.transcricao) {
+            cached[r.id] = { transcricao: r.transcricao, resumo_audio: r.resumo_audio || null }
+          }
+        }
+        if (Object.keys(cached).length > 0) {
+          setAudioTranscripts((prev) => ({ ...prev, ...cached }))
+        }
         scrollToBottom()
       }
       if (aRes.data) {
-        setAppointments(aRes.data)
+        setAppointments(aRes.data as Appointment[])
       }
       setLoadingMessages(false)
 
@@ -657,8 +676,40 @@ export function InboxPage() {
     selectedContact?.empresa,
   ])
 
+  const handleTranscribeAudio = async (messageId: string) => {
+    if (transcribingIds[messageId]) return
+    setTranscribingIds((prev) => ({ ...prev, [messageId]: true }))
+    try {
+      const res = await fetch(`/api/messages/${encodeURIComponent(messageId)}/transcribe`, {
+        method: 'POST',
+        credentials: 'same-origin',
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+        transcricao?: string
+        resumo_audio?: string | null
+      }
+      if (!res.ok || !json.transcricao) {
+        toast.error(json.error || 'Não foi possível transcrever o áudio.')
+        return
+      }
+      setAudioTranscripts((prev) => ({
+        ...prev,
+        [messageId]: {
+          transcricao: json.transcricao!,
+          resumo_audio: json.resumo_audio || null,
+        },
+      }))
+    } catch {
+      toast.error('Erro de conexão ao transcrever o áudio.')
+    } finally {
+      setTranscribingIds((prev) => ({ ...prev, [messageId]: false }))
+    }
+  }
+
   const filteredContacts = useMemo(() => {
-    return contacts.filter((c) => {
+    const list = contacts.filter((c) => {
       if (filterMode === 'nao_lidas' && c.nao_lidas <= 0) return false
       if (filterMode === 'ia_pausada' && !c.ia_pausada) return false
       if (stageFilter !== 'all' && c.stage_id !== stageFilter) return false
@@ -675,7 +726,33 @@ export function InboxPage() {
       }
       return true
     })
-  }, [contacts, filterMode, stageFilter, channelFilter, search])
+    if (sortMode === 'score') {
+      return [...list].sort(
+        (a, b) =>
+          computeLeadScore({
+            lead_temperature: b.lead_temperature,
+            comprou: b.comprou,
+            valor_estimado: b.valor_estimado,
+            ultima_msg_em: b.ultima_msg_em,
+            nao_lidas: b.nao_lidas,
+            empresa: b.empresa,
+            canal: b.canal,
+            tags: b.tags,
+          }).score -
+          computeLeadScore({
+            lead_temperature: a.lead_temperature,
+            comprou: a.comprou,
+            valor_estimado: a.valor_estimado,
+            ultima_msg_em: a.ultima_msg_em,
+            nao_lidas: a.nao_lidas,
+            empresa: a.empresa,
+            canal: a.canal,
+            tags: a.tags,
+          }).score
+      )
+    }
+    return list
+  }, [contacts, filterMode, stageFilter, channelFilter, search, sortMode])
 
   const groupedMessages = useMemo(() => {
     const groups: { label: string; items: Message[] }[] = []
@@ -1031,6 +1108,16 @@ export function InboxPage() {
               <option value="tiktok">TikTok</option>
             </select>
           </div>
+          <div className="flex items-center justify-between text-[11.5px]">
+            <span className="text-[var(--crm-text-subtle)]">Ordenar por</span>
+            <button
+              type="button"
+              onClick={() => setSortMode((m) => (m === 'recentes' ? 'score' : 'recentes'))}
+              className="font-semibold text-[var(--crm-accent)] hover:underline cursor-pointer"
+            >
+              {sortMode === 'score' ? 'Maior Lead Score' : 'Mais recentes'}
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto crm-elastic-scroll divide-y divide-[var(--crm-border)]">
@@ -1047,6 +1134,16 @@ export function InboxPage() {
           ) : (
             filteredContacts.map((contact) => {
               const active = contact.id === selectedContactId
+              const scoreInfo = computeLeadScore({
+                lead_temperature: contact.lead_temperature,
+                comprou: contact.comprou,
+                valor_estimado: contact.valor_estimado,
+                ultima_msg_em: contact.ultima_msg_em,
+                nao_lidas: contact.nao_lidas,
+                empresa: contact.empresa,
+                canal: contact.canal,
+                tags: contact.tags,
+              })
               return (
                 <button
                   key={contact.id}
@@ -1064,11 +1161,19 @@ export function InboxPage() {
                       <span className="text-[14px] font-semibold text-[var(--crm-text)] truncate">
                         {contact.nome || contact.telefone || contact.chat_id}
                       </span>
-                      {contact.ultima_msg_em && (
-                        <span className="text-[12px] text-[var(--crm-text-subtle)] shrink-0 tabular-nums">
-                          {format(new Date(contact.ultima_msg_em), 'HH:mm')}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          title={scoreInfo.reasons.join(' · ') || 'Lead score automático'}
+                          className={`inline-flex items-center rounded border px-1 py-0 text-[10px] font-semibold tabular-nums ${scoreInfo.badgeClass}`}
+                        >
+                          {scoreInfo.score}
                         </span>
-                      )}
+                        {contact.ultima_msg_em && (
+                          <span className="text-[11px] text-[var(--crm-text-subtle)] tabular-nums">
+                            {format(new Date(contact.ultima_msg_em), 'HH:mm')}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div className="flex items-center justify-between gap-2 mt-0.5">
                       <p className="text-[13px] text-[var(--crm-text-muted)] truncate">
@@ -1290,15 +1395,48 @@ export function InboxPage() {
                                       Não foi possível reproduzir o áudio.
                                     </div>
                                   ) : (
-                                    <audio
-                                      controls
-                                      preload="metadata"
-                                      src={`/api/inbox/media/${msg.id}`}
-                                      onError={() =>
-                                        setBrokenMediaIds((prev) => ({ ...prev, [msg.id]: true }))
-                                      }
-                                      className="w-[240px] sm:w-[270px] h-10"
-                                    />
+                                    <div className="space-y-1.5">
+                                      <audio
+                                        controls
+                                        preload="metadata"
+                                        src={`/api/inbox/media/${msg.id}`}
+                                        onError={() =>
+                                          setBrokenMediaIds((prev) => ({ ...prev, [msg.id]: true }))
+                                        }
+                                        className="w-[240px] sm:w-[270px] h-10"
+                                      />
+                                      {audioTranscripts[msg.id] ? (
+                                        <div className="max-w-[270px] rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)]/80 px-2.5 py-2 text-left space-y-1">
+                                          {audioTranscripts[msg.id].resumo_audio && (
+                                            <p className="text-[11px] font-semibold text-[var(--crm-accent)] leading-snug">
+                                              Resumo: {audioTranscripts[msg.id].resumo_audio}
+                                            </p>
+                                          )}
+                                          <p className="text-[12px] text-[var(--crm-text)] leading-relaxed whitespace-pre-wrap break-words">
+                                            {audioTranscripts[msg.id].transcricao}
+                                          </p>
+                                        </div>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => void handleTranscribeAudio(msg.id)}
+                                          disabled={Boolean(transcribingIds[msg.id])}
+                                          className="inline-flex items-center gap-1 text-[11.5px] font-medium opacity-85 hover:opacity-100 underline-offset-2 hover:underline cursor-pointer disabled:opacity-50"
+                                        >
+                                          {transcribingIds[msg.id] ? (
+                                            <>
+                                              <Loader2 className="w-3 h-3 animate-spin" />
+                                              <span>Transcrevendo...</span>
+                                            </>
+                                          ) : (
+                                            <>
+                                              <Mic className="w-3 h-3" />
+                                              <span>Transcrever</span>
+                                            </>
+                                          )}
+                                        </button>
+                                      )}
+                                    </div>
                                   )
                                 )}
                                 {msg.tipo === 'pdf' && msg.media_url && (
