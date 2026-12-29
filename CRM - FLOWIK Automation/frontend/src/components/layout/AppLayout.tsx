@@ -1534,6 +1534,8 @@ export function AppLayout() {
                         setNotificationsOpen(false)
                         if (item.kind === 'activity') {
                           navigate('/activities')
+                        } else if (item.kind === 'email') {
+                          navigate('/emails')
                         } else if (item.contactId) {
                           navigate(`/inbox?contato=${item.contactId}`)
                         }
@@ -1551,7 +1553,9 @@ export function AppLayout() {
                                   ? item.transbordoTipo === 'nao_soube_responder'
                                     ? 'bg-[var(--crm-purple)]'
                                     : 'bg-[var(--crm-warning)]'
-                                  : 'bg-[var(--crm-accent)]'
+                                  : item.kind === 'email'
+                                    ? 'bg-[#7C3AED]'
+                                    : 'bg-[var(--crm-accent)]'
                               }`}
                             />
                           )}

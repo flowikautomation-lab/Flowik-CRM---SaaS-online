@@ -446,11 +446,14 @@ export function EmailsPage() {
     }
   }, [orgId, orgHeaders])
 
+  const seenThreadIdsRef = useRef<Set<string> | null>(null)
+
   const loadThreads = useCallback(
-    async (forceSync = false) => {
+    async (forceSync = false, opts?: { silentSync?: boolean }) => {
       if (!tenantId) return
+      const shouldSync = forceSync || Boolean(opts?.silentSync)
       const res = await fetch(
-        `/api/email/inbox?tenant_id=${encodeURIComponent(tenantId)}&filter=${encodeURIComponent(inboxFilter)}${forceSync ? '&sync=1' : ''}`,
+        `/api/email/inbox?tenant_id=${encodeURIComponent(tenantId)}&filter=${encodeURIComponent(inboxFilter)}${shouldSync ? '&sync=1' : ''}`,
         { credentials: 'same-origin' }
       )
       if (res.ok) {
@@ -459,7 +462,40 @@ export function EmailsPage() {
           sentMessages?: EmailMessage[]
           synced?: { importedReceived: number; importedSent: number }
         }
-        setThreads(json.threads || [])
+        const incomingThreads = json.threads || []
+        const prevSeen = seenThreadIdsRef.current
+        if (prevSeen !== null) {
+          const brandNew = incomingThreads.filter(
+            (t) => !prevSeen.has(t.id) && Boolean(t.is_unread)
+          )
+          const importedCount = json.synced?.importedReceived || 0
+          if (brandNew.length > 0 && !forceSync) {
+            const first = brandNew[0]
+            toast.info(
+              brandNew.length === 1
+                ? `Novo e-mail de ${first.participant_name || first.participant_email || 'remetente desconhecido'}`
+                : `${brandNew.length} novos e-mails recebidos`,
+              { description: first.subject || undefined }
+            )
+            if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+              try {
+                new Notification(
+                  brandNew.length === 1
+                    ? `Novo e-mail: ${first.participant_name || first.participant_email || ''}`
+                    : `${brandNew.length} novos e-mails`,
+                  { body: first.subject || 'Abra o CRM para visualizar.' }
+                )
+              } catch {
+                // ignore
+              }
+            }
+          } else if (importedCount > 0 && !forceSync) {
+            toast.info(`${importedCount} novo(s) e-mail(s) recebido(s)!`)
+          }
+        }
+        seenThreadIdsRef.current = new Set(incomingThreads.map((t) => t.id))
+
+        setThreads(incomingThreads)
         if (Array.isArray(json.sentMessages)) {
           setSentMessages(json.sentMessages)
         }
@@ -539,12 +575,31 @@ export function EmailsPage() {
       return
     }
     setLoading(true)
-    void Promise.all([loadDomainAndSettings(), loadThreads(), loadCampaigns(), loadDigests()]).finally(() =>
-      setLoading(false)
-    )
+    void Promise.all([
+      loadDomainAndSettings(),
+      loadThreads(false, { silentSync: true }),
+      loadCampaigns(),
+      loadDigests(),
+    ]).finally(() => setLoading(false))
   }, [tenantId, orgId, loadDomainAndSettings, loadThreads, loadCampaigns, loadDigests])
 
+  // Auto-sync silently every 45s while tab is visible so incoming emails appear automatically
   useEffect(() => {
+    if (!tenantId) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadThreads(false, { silentSync: true })
+      }
+    }, 45_000)
+    return () => window.clearInterval(timer)
+  }, [tenantId, loadThreads])
+
+  const filterMountedRef = useRef(false)
+  useEffect(() => {
+    if (!filterMountedRef.current) {
+      filterMountedRef.current = true
+      return
+    }
     void loadThreads()
   }, [inboxFilter, loadThreads])
 
@@ -561,7 +616,11 @@ export function EmailsPage() {
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'email_messages', filter: `tenant_id=eq.${tenantId}` },
-        () => {
+        (payload) => {
+          const row = payload.new as { direction?: string } | undefined
+          if (row?.direction === 'inbound') {
+            void loadThreads()
+          }
           if (selectedThreadId) void loadMessages(selectedThreadId)
         }
       )

@@ -65,28 +65,6 @@ export function IntegrationBrandLogo({
         </div>
       )
 
-    case 'google_business':
-      return (
-        <div
-          className={`${boxClass} bg-white border border-[var(--crm-border)] flex items-center justify-center shrink-0 shadow-xs`}
-          aria-hidden="true"
-        >
-          <svg viewBox="0 0 32 32" className={iconClass} fill="none">
-            <path d="M6.5 13h19v11.5a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V13Z" fill="#4285F4" />
-            <path
-              d="M8.2 5.5h15.6l3 5.7a2.6 2.6 0 0 1-2.3 3.8 2.7 2.7 0 0 1-2.6-2 2.7 2.7 0 0 1-2.7 2 2.7 2.7 0 0 1-2.7-2 2.7 2.7 0 0 1-2.7 2 2.7 2.7 0 0 1-2.6-2 2.7 2.7 0 0 1-2.6 2 2.6 2.6 0 0 1-2.3-3.8l2.9-5.7Z"
-              fill="#70A7FA"
-            />
-            <path d="M11.8 13v-1.9l1.1-5.6h3v7.5h-4.1Zm7.2 0V5.5h3l1.1 5.6V13H19Z" fill="#2A6EDB" />
-            <path
-              d="M16 19.6h4.2c-.18 1.02-1.15 2.9-4.2 2.9-2.53 0-4.6-2.05-4.6-4.58s2.07-4.58 4.6-4.58c1.45 0 2.42.6 2.98 1.12l1.62-1.56A6.5 6.5 0 0 0 16 11.1c-3.7 0-6.7 3-6.7 6.82s3 6.82 6.7 6.82c3.87 0 6.44-2.72 6.44-6.55 0-.44-.05-.77-.1-1.1H16v2.51Z"
-              fill="#FFFFFF"
-              transform="translate(3.4 5.4) scale(0.78)"
-            />
-          </svg>
-        </div>
-      )
-
     case 'custom_email':
       return (
         <div

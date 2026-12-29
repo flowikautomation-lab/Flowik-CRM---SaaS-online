@@ -13,7 +13,6 @@ import {
   Lightbulb,
   Link2,
   Mail,
-  MapPin,
   MessageSquare,
   Plug,
   Radio,
@@ -223,21 +222,6 @@ export const CRM_TOUR_STEPS: TourStep[] = [
     accent: '#06B6D4',
   },
   {
-    id: 'google-meu-negocio',
-    target: 'google-meu-negocio',
-    focusTarget: 'gmb-hub',
-    route: '/google-meu-negocio',
-    routeLabel: 'Google Meu Negócio',
-    title: 'Gerencie seu Google Meu Negócio com IA',
-    description:
-      'Conecte sua ficha do Google Meu Negócio (ou crie uma do zero com nosso passo a passo), acompanhe sua nota média e deixe a IA responder avaliações.',
-    tip: 'Use o botão Diagnóstico IA para receber recomendações de SEO local baseadas nas suas avaliações reais.',
-    mascot: '/images/flowy/flowy-ai-glasses.png',
-    mascotAlt: 'Flowy AI analisando reputação no Google Meu Negócio',
-    icon: MapPin,
-    accent: '#4285F4',
-  },
-  {
     id: 'integracoes',
     target: 'integracoes',
     focusTarget: 'integracoes-hub',
@@ -245,7 +229,7 @@ export const CRM_TOUR_STEPS: TourStep[] = [
     routeLabel: 'Integrações',
     title: 'Conecte seus Aplicativos',
     description:
-      'Integre Google Calendar, Google Sheets, Google Meu Negócio, Instagram, Facebook, E-mail e Webhooks em um só painel.',
+      'Integre Google Calendar, Google Sheets, Instagram, Facebook, E-mail e Webhooks em um só painel.',
     tip: 'Reabra este tour quando quiser pelo menu da sua conta, em “Tour guiado”.',
     mascot: '/images/flowy/flowy-integrations.png',
     mascotAlt: 'Flowy AI conectando aplicativos',

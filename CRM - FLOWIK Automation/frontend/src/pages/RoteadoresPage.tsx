@@ -915,7 +915,6 @@ function AgentConfigModal({
               ? (rawInfo.site_form_config as {
                   splitMessages?: boolean
                   messages?: string[]
-                  aiFollowupPrompt?: string
                 })
               : {})
             const splitMessages = formCfg.splitMessages !== false
@@ -926,12 +925,10 @@ function AgentConfigModal({
                     'Olá, {nome}! Recebi seu contato pelo nosso site.',
                     'Me conta rapidinho como posso te ajudar hoje?',
                   ]
-            const aiFollowupPrompt = formCfg.aiFollowupPrompt || ''
 
             const patchFormCfg = (patch: {
               splitMessages?: boolean
               messages?: string[]
-              aiFollowupPrompt?: string
             }) => {
               update({
                 empresa_info: {
@@ -939,7 +936,6 @@ function AgentConfigModal({
                   site_form_config: {
                     splitMessages,
                     messages: messagesList,
-                    aiFollowupPrompt,
                     ...patch,
                   },
                 } as unknown as NonNullable<Json>,
@@ -1037,18 +1033,9 @@ function AgentConfigModal({
                   ))}
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-[12.5px] font-semibold text-[var(--crm-text)]">
-                    Instrução para o agente continuar a conversa
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={aiFollowupPrompt}
-                    onChange={(e) => patchFormCfg({ aiFollowupPrompt: e.target.value })}
-                    placeholder="Ex.: Depois que o lead responder, entenda a necessidade dele, qualifique o perfil e sugira um horário para conversar."
-                    className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)] resize-none"
-                  />
-                </div>
+                <p className="text-[12px] text-[var(--crm-text-muted)] rounded-xl border border-dashed border-[var(--crm-border)] bg-[var(--crm-surface-2)]/30 px-3.5 py-2.5">
+                  Após o envio das mensagens iniciais acima, o agente segue a conversa naturalmente usando o prompt de identidade configurado na aba <strong>Identidade</strong>.
+                </p>
               </div>
             )
           })()}
@@ -1506,19 +1493,13 @@ export function RoteadoresPage() {
   return (
     <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
       <PageHeader
-        title="Agentes"
+        title="Agentes de IA"
         subtitle="Configure agentes de atendimento, regras de roteamento e transferência humana"
         actions={
-          <>
-            <FintechButton variant="secondary" onClick={() => void handleSave()} loading={saving}>
-              <Save className="w-4 h-4" />
-              <span>Salvar regras</span>
-            </FintechButton>
-            <FintechButton variant="contrast" onClick={() => void addAgent('atendimento')}>
-              <Plus className="w-4 h-4" />
-              <span>Novo agente</span>
-            </FintechButton>
-          </>
+          <FintechButton variant="contrast" onClick={() => void addAgent('atendimento')}>
+            <Plus className="w-4 h-4" />
+            <span>Novo agente</span>
+          </FintechButton>
         }
       />
 
@@ -1782,6 +1763,10 @@ export function RoteadoresPage() {
                 <FintechButton variant="secondary" size="sm" onClick={() => addRuleWithCondition('horario')}>
                   <Plus className="w-3.5 h-3.5" />
                   <span>Fora do horário</span>
+                </FintechButton>
+                <FintechButton variant="contrast" size="sm" onClick={() => void handleSave()} loading={saving}>
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Salvar regras</span>
                 </FintechButton>
               </div>
             </div>

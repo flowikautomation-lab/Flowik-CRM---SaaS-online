@@ -21,7 +21,7 @@ export type BrowserNotifPermission = 'default' | 'granted' | 'denied' | 'unsuppo
 
 export interface MessageNotificationItem {
   id: string
-  kind: 'message' | 'activity'
+  kind: 'message' | 'activity' | 'email'
   contactId: string | null
   activityId?: string
   transbordoTipo?: 'ajuda' | 'nao_soube_responder' | null
@@ -276,6 +276,69 @@ export function useMessageNotifications({
 
     if (!enableRealtime) return
 
+    const emailChannel = supabase
+      .channel(`global-email-notif-${tenantId}-${instanceIdRef.current}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'email_messages',
+          filter: `tenant_id=eq.${tenantId}`,
+        },
+        (payload) => {
+          const row = payload.new as {
+            id?: string
+            direction?: string
+            from_email?: string
+            subject?: string
+            created_at?: string
+          } | undefined
+          if (!row?.id || row.direction !== 'inbound') return
+          const dedupeKey = `email:${row.id}`
+          if (seenIdsRef.current.has(dedupeKey)) return
+          seenIdsRef.current.add(dedupeKey)
+
+          const prefs = prefsRef.current
+          if (!prefs.general) return
+
+          const senderName = row.from_email || 'Novo e-mail'
+          const preview = (row.subject || 'Novo e-mail recebido').trim()
+          const createdAt = row.created_at || new Date().toISOString()
+
+          setItems((prev) => [
+            {
+              id: dedupeKey,
+              kind: 'email',
+              contactId: null,
+              senderName,
+              preview,
+              createdAt,
+              read: false,
+            },
+            ...prev.slice(0, 29),
+          ])
+
+          if (prefs.soundEnabled && prefs.soundVolume > 0 && !isNotificationSoundMuted()) {
+            playNotificationSound(false, prefs.soundVolume)
+          }
+
+          toast.info(`Novo e-mail de ${senderName}`, {
+            description: preview,
+            duration: 7000,
+          })
+
+          if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+            try {
+              new Notification(`Novo e-mail: ${senderName}`, { body: preview })
+            } catch {
+              // ignore
+            }
+          }
+        }
+      )
+      .subscribe()
+
     const channel = supabase
       .channel(`global-activities-notif-${tenantId}-${instanceIdRef.current}`)
       .on(
@@ -381,6 +444,7 @@ export function useMessageNotifications({
 
     return () => {
       void supabase.removeChannel(channel)
+      void supabase.removeChannel(emailChannel)
     }
   }, [enableRealtime, refreshPendingActivitiesCount, resolveSenderName, tenantId])
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { format, isToday, isYesterday } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -348,16 +348,33 @@ export function InboxPage() {
   const [custoDraft, setCustoDraft] = useState('')
   const [empresaDraft, setEmpresaDraft] = useState('')
   const [tagInput, setTagInput] = useState('')
+  const pendingSnapBottomRef = useRef(false)
 
-  // Scroll do chat sempre via scrollTop em viewportRef
+  // Scroll instantâneo para o final da conversa (sem animação varrendo do topo)
   const viewportRef = useRef<HTMLDivElement>(null)
-  const scrollToBottom = () => {
-    setTimeout(() => {
-      if (viewportRef.current) {
-        viewportRef.current.scrollTop = viewportRef.current.scrollHeight
-      }
-    }, 120)
+  const snapToBottom = () => {
+    const el = viewportRef.current
+    if (!el) return
+    const prev = el.style.scrollBehavior
+    el.style.scrollBehavior = 'auto'
+    el.scrollTop = el.scrollHeight
+    el.style.scrollBehavior = prev
   }
+  const scrollToBottom = () => {
+    pendingSnapBottomRef.current = true
+    snapToBottom()
+    requestAnimationFrame(() => {
+      snapToBottom()
+    })
+  }
+
+  useLayoutEffect(() => {
+    if (!loadingMessages && pendingSnapBottomRef.current) {
+      pendingSnapBottomRef.current = false
+      snapToBottom()
+      requestAnimationFrame(() => snapToBottom())
+    }
+  }, [loadingMessages, messages, selectedContactId])
 
   const selectedContact = useMemo(
     () => contacts.find((c) => c.id === selectedContactId) || null,
@@ -382,14 +399,14 @@ export function InboxPage() {
       if (hit) {
         if (r.destino === 'humano') return 'Humano'
         const matched = r.agente_id ? activeAgents.find((a) => a.id === r.agente_id) : null
-        if (matched) return `IA: ${matched.nome}`
+        if (matched) return `IA ativa: ${matched.nome}`
       }
     }
     const preferred =
       activeAgents.find((a) => a.nome.toLowerCase().includes('atendimento comercial')) ||
       activeAgents.find((a) => a.tipo === 'atendimento') ||
       activeAgents[0]
-    return preferred ? `IA: ${preferred.nome}` : 'IA ativa'
+    return preferred ? `IA ativa: ${preferred.nome}` : 'IA ativa'
   }, [activeAgents, messages, routingRules, selectedContact])
 
   const loadContactsAndStages = async (opts?: { silent?: boolean }) => {

@@ -295,7 +295,6 @@ export async function triggerOfferAiOutreach(
       ? ((agentRow.empresa_info as Record<string, unknown>).site_form_config as {
           splitMessages?: boolean;
           messages?: string[];
-          aiFollowupPrompt?: string;
         })
       : null;
 
@@ -319,7 +318,7 @@ export async function triggerOfferAiOutreach(
       agentName: agentRow?.nome || "nosso assistente",
       agentPrompt: agentRow?.prompt || tenantRow?.ia_prompt || "",
       offerName: offer.nome,
-      offerPrompt: siteFormCfg?.aiFollowupPrompt || offer.auto_ai_outreach_prompt || "",
+      offerPrompt: offer.auto_ai_outreach_prompt || "",
       leadNome: input.leadNome,
       campaign: input.campaign,
     });

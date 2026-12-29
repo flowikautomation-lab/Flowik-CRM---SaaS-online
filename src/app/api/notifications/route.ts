@@ -5,6 +5,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export type NotificationCategory =
   | "inbox"
+  | "emails"
   | "agenda"
   | "activities"
   | "followup"
@@ -80,6 +81,7 @@ export async function GET(req: NextRequest) {
 
   const [
     inboxRes,
+    emailsRes,
     agendaRes,
     activitiesRes,
     followUpRes,
@@ -97,6 +99,15 @@ export async function GET(req: NextRequest) {
       .eq("direcao", "in")
       .gte("criado_em", sevenDaysAgoIso)
       .order("criado_em", { ascending: false })
+      .limit(15),
+    // 1b. Inbound emails
+    admin
+      .from("email_messages")
+      .select("id, thread_id, from_email, subject, created_at")
+      .eq("tenant_id", tenantId)
+      .eq("direction", "inbound")
+      .gte("created_at", sevenDaysAgoIso)
+      .order("created_at", { ascending: false })
       .limit(15),
     // 2. Agenda upcoming meetings
     admin
@@ -350,12 +361,30 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  for (const em of (emailsRes.data || []) as Array<Record<string, unknown>>) {
+    const id = `emails:${String(em.id)}`;
+    const createdAt = String(em.created_at || nowIso);
+    const fromEmail = String(em.from_email || "Remetente");
+    const subject = String(em.subject || "Novo e-mail recebido").trim();
+    notifications.push({
+      id,
+      category: "emails",
+      title: `Novo e-mail de ${fromEmail}`,
+      description: subject.slice(0, 140),
+      href: "/emails",
+      severity: "info",
+      createdAt,
+      read: isItemRead(id, createdAt),
+    });
+  }
+
   notifications.sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
 
   const countsByCategory: Record<NotificationCategory, number> = {
     inbox: 0,
+    emails: 0,
     agenda: 0,
     activities: 0,
     followup: 0,

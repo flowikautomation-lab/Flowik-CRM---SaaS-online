@@ -7,7 +7,6 @@ import { useAccess } from '@/contexts/AccessContext'
 import { supabase } from '@/lib/supabase'
 import { WhatsAppConnectionsModal } from '@/components/integrations/WhatsAppConnectionsModal'
 import { ExtensionsSection } from '@/components/integrations/ExtensionsSection'
-import { GoogleBusinessPanel } from '@/components/integrations/GoogleBusinessPanel'
 import { CustomEmailPanel } from '@/components/integrations/CustomEmailPanel'
 import { GoogleSheetsPreviewModal } from '@/components/integrations/GoogleSheetsPreviewModal'
 import { CustomFormBuilderModal } from '@/components/integrations/CustomFormBuilderModal'
@@ -42,7 +41,6 @@ import {
   Send,
   ShoppingBag,
   SlidersHorizontal,
-  Store,
   Table2,
   Webhook,
   X,
@@ -58,7 +56,6 @@ type ChannelKey =
   | 'tiktok_business'
   | 'google_calendar'
   | 'google_sheets'
-  | 'google_business'
   | 'custom_email'
   | 'notion'
   | 'webhooks'
@@ -71,7 +68,6 @@ type ChannelKey =
 type CatalogId =
   | 'google_calendar'
   | 'google_sheets'
-  | 'google_business'
   | 'custom_email'
   | 'whatsapp'
   | 'custom_form'
@@ -130,7 +126,6 @@ const TRIAL_ALLOWED_APPS = new Set<CatalogId>([
   'custom_form',
   'google_calendar',
   'google_sheets',
-  'google_business',
   'custom_email',
   'meta_ads',
   'webhooks',
@@ -164,20 +159,6 @@ const CATALOG_APPS: CatalogApp[] = [
     tileFg: '#FFFFFF',
     icon: Table2,
     scopes: 'spreadsheets',
-  },
-  {
-    id: 'google_business',
-    channels: ['google_business'],
-    name: 'Google Meu Negócio',
-    description: 'Gerencie perfil da empresa, veja avaliações reais e responda clientes automaticamente com IA.',
-    category: 'produtividade',
-    minimumPlan: 'start',
-    availability: 'active',
-    docsUrl: 'https://developers.google.com/my-business',
-    tileBg: '#1A73E8',
-    tileFg: '#FFFFFF',
-    icon: Store,
-    scopes: 'business.manage',
   },
   {
     id: 'custom_email',
@@ -638,7 +619,6 @@ export function IntegracoesPage() {
     channel: ChannelKey
   } | null>(null)
   const [disconnecting, setDisconnecting] = useState(false)
-  const [gbpPanelOpen, setGbpPanelOpen] = useState(false)
   const [emailPanelOpen, setEmailPanelOpen] = useState(false)
   const [formBuilderOpen, setFormBuilderOpen] = useState(false)
   const [sheetsPreviewOpen, setSheetsPreviewOpen] = useState(false)
@@ -1000,10 +980,6 @@ export function IntegracoesPage() {
   const openAppModal = (app: CatalogApp) => {
     if (app.id === 'whatsapp') {
       setWhatsappModalOpen(true)
-      return
-    }
-    if (app.id === 'google_business') {
-      setGbpPanelOpen(true)
       return
     }
     if (app.id === 'custom_email') {
@@ -1594,15 +1570,11 @@ export function IntegracoesPage() {
                       >
                         {state.connected && <Check className="w-3.5 h-3.5 shrink-0" />}
                         <span>
-                          {app.id === 'google_business'
-                            ? state.connected
-                              ? 'Gerenciar perfil e avaliações'
-                              : 'Conectar'
-                            : app.id === 'custom_form'
-                              ? 'Configurar formulários'
-                              : state.connected
-                                ? 'Conectado'
-                                : 'Conectar'}
+                          {app.id === 'custom_form'
+                            ? 'Configurar formulários'
+                            : state.connected
+                              ? 'Conectado'
+                              : 'Conectar'}
                         </span>
                       </button>
 
@@ -2086,11 +2058,6 @@ export function IntegracoesPage() {
           void loadIntegrations({ silent: true })
         }}
       />
-
-      {/* Google Business Profile Panel */}
-      {gbpPanelOpen && (
-        <GoogleBusinessPanel onClose={() => setGbpPanelOpen(false)} />
-      )}
 
       {/* Custom Email Domain Panel */}
       {emailPanelOpen && (

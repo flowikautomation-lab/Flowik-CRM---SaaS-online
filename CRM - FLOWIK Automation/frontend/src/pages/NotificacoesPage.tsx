@@ -8,6 +8,7 @@ import {
   Calendar,
   CheckCheck,
   Handshake,
+  Mail,
   MessageSquare,
   RefreshCw,
   Repeat,
@@ -28,6 +29,7 @@ import {
 
 type NotificationCategory =
   | 'inbox'
+  | 'emails'
   | 'agenda'
   | 'activities'
   | 'followup'
@@ -54,6 +56,11 @@ const CATEGORY_META: Record<
     label: 'Inbox',
     icon: MessageSquare,
     tone: 'text-[#2563EB] bg-[#2563EB]/10 border-[#2563EB]/25',
+  },
+  emails: {
+    label: 'E-mails',
+    icon: Mail,
+    tone: 'text-[#7C3AED] bg-[#7C3AED]/10 border-[#7C3AED]/25',
   },
   agenda: {
     label: 'Agenda',
@@ -89,6 +96,7 @@ const CATEGORY_META: Record<
 
 const CATEGORY_ORDER: NotificationCategory[] = [
   'inbox',
+  'emails',
   'agenda',
   'activities',
   'followup',
@@ -123,6 +131,7 @@ export function NotificacoesPage() {
   const [items, setItems] = useState<UnifiedNotification[]>([])
   const [counts, setCounts] = useState<Record<NotificationCategory, number>>({
     inbox: 0,
+    emails: 0,
     agenda: 0,
     activities: 0,
     followup: 0,

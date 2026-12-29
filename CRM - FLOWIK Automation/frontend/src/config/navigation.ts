@@ -145,7 +145,7 @@ export const NAVIGATION_TREE: NavigationItem[] = [
   // IA & AUTOMAÇÃO
   {
     slug: 'agentes',
-    label: 'Agentes',
+    label: 'Agentes de IA',
     crmPath: '/roteadores',
     nextPath: '/crm/roteadores',
     icon: 'GitMerge',
@@ -199,14 +199,6 @@ export const NAVIGATION_TREE: NavigationItem[] = [
     crmPath: '/integracoes',
     nextPath: '/crm/integracoes',
     icon: 'Plug',
-    group: 'GESTÃO',
-  },
-  {
-    slug: 'google-meu-negocio',
-    label: 'Google Meu Negócio',
-    crmPath: '/google-meu-negocio',
-    nextPath: '/crm/google-meu-negocio',
-    icon: 'MapPin',
     group: 'GESTÃO',
   },
   {
