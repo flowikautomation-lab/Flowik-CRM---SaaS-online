@@ -29,9 +29,13 @@ import {
   UnderlineTabs,
 } from '@/components/ui/fintech'
 import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
   Bot,
   ChevronRight,
   Clock,
+  ExternalLink,
   MessageSquare,
   Pencil,
   Plus,
@@ -42,6 +46,7 @@ import {
   X,
   Zap,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 
 type AgentRow = Tables<'ai_agents'>
@@ -159,6 +164,7 @@ type AgentModalTab =
   | 'skills'
   | 'produtos'
   | 'integracoes'
+  | 'formulario'
 
 function AgentConfigModal({
   agent,
@@ -393,6 +399,7 @@ function AgentConfigModal({
               { id: 'skills' as const, label: 'Skills', count: agent.skills.length },
               { id: 'produtos' as const, label: 'Produtos' },
               { id: 'integracoes' as const, label: 'Integrações' },
+              { id: 'formulario' as const, label: 'Formulário do Site' },
             ]}
             activeId={tab}
             onChange={setTab}
@@ -899,6 +906,152 @@ function AgentConfigModal({
               }
             />
           )}
+
+          {tab === 'formulario' && (() => {
+            const rawInfo = (agent.empresa_info && typeof agent.empresa_info === 'object'
+              ? (agent.empresa_info as Record<string, unknown>)
+              : {})
+            const formCfg = (rawInfo.site_form_config && typeof rawInfo.site_form_config === 'object'
+              ? (rawInfo.site_form_config as {
+                  splitMessages?: boolean
+                  messages?: string[]
+                  aiFollowupPrompt?: string
+                })
+              : {})
+            const splitMessages = formCfg.splitMessages !== false
+            const messagesList =
+              Array.isArray(formCfg.messages) && formCfg.messages.length > 0
+                ? formCfg.messages
+                : [
+                    'Olá, {nome}! Recebi seu contato pelo nosso site.',
+                    'Me conta rapidinho como posso te ajudar hoje?',
+                  ]
+            const aiFollowupPrompt = formCfg.aiFollowupPrompt || ''
+
+            const patchFormCfg = (patch: {
+              splitMessages?: boolean
+              messages?: string[]
+              aiFollowupPrompt?: string
+            }) => {
+              update({
+                empresa_info: {
+                  ...rawInfo,
+                  site_form_config: {
+                    splitMessages,
+                    messages: messagesList,
+                    aiFollowupPrompt,
+                    ...patch,
+                  },
+                } as unknown as NonNullable<Json>,
+              })
+            }
+
+            return (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-[14px] font-semibold text-[var(--crm-text)]">
+                      Abordagem automática de Formulário do Site
+                    </h3>
+                    <p className="text-[12px] text-[var(--crm-text-muted)] mt-0.5">
+                      Quando um lead preencher um formulário do site (ou <code className="font-mono">/f/</code>), este agente envia as mensagens iniciais configuradas abaixo e depois continua conversando naturalmente.
+                    </p>
+                  </div>
+                  <Link
+                    to="/integracoes"
+                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] text-[12px] font-medium text-[var(--crm-text)] hover:border-[var(--crm-border-strong)] shrink-0"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Editar formulário (/f/)
+                  </Link>
+                </div>
+
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-4 py-3 cursor-pointer">
+                  <div>
+                    <p className="text-[13px] font-semibold text-[var(--crm-text)]">
+                      Enviar mensagens picadas
+                    </p>
+                    <p className="text-[12px] text-[var(--crm-text-muted)]">
+                      Divide o primeiro contato em balões separados no WhatsApp (1ª mensagem, 2ª mensagem...).
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={splitMessages}
+                    onChange={(e) => patchFormCfg({ splitMessages: e.target.checked })}
+                    className="w-4 h-4 accent-[var(--crm-accent)]"
+                  />
+                </label>
+
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-semibold text-[var(--crm-text)]">
+                      Sequência inicial ({messagesList.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchFormCfg({ messages: [...messagesList, ''] })
+                      }
+                      className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--crm-accent)] hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Adicionar mensagem
+                    </button>
+                  </div>
+                  <p className="text-[11.5px] text-[var(--crm-text-muted)]">
+                    Dica: use <code className="font-mono">{'{nome}'}</code> para o primeiro nome do lead e <code className="font-mono">{'{oferta}'}</code> para o nome da oferta/formulário.
+                  </p>
+                  {messagesList.map((msg, i) => (
+                    <div
+                      key={i}
+                      className="flex items-start gap-2 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/40 p-3"
+                    >
+                      <span className="w-6 h-6 mt-1 rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border)] text-[11px] font-semibold text-[var(--crm-text-muted)] inline-flex items-center justify-center shrink-0">
+                        {i + 1}
+                      </span>
+                      <textarea
+                        rows={2}
+                        value={msg}
+                        onChange={(e) => {
+                          const next = [...messagesList]
+                          next[i] = e.target.value
+                          patchFormCfg({ messages: next })
+                        }}
+                        placeholder={`${i + 1}ª mensagem enviada ao lead...`}
+                        className="flex-1 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] px-3 py-2 text-[13px] text-[var(--crm-text)] resize-none"
+                      />
+                      {messagesList.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            patchFormCfg({ messages: messagesList.filter((_, idx) => idx !== i) })
+                          }
+                          className="p-1.5 mt-1 text-[var(--crm-text-subtle)] hover:text-[var(--crm-danger-text)] cursor-pointer"
+                          title="Remover mensagem"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[12.5px] font-semibold text-[var(--crm-text)]">
+                    Instrução para o agente continuar a conversa
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={aiFollowupPrompt}
+                    onChange={(e) => patchFormCfg({ aiFollowupPrompt: e.target.value })}
+                    placeholder="Ex.: Depois que o lead responder, entenda a necessidade dele, qualifique o perfil e sugira um horário para conversar."
+                    className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)] resize-none"
+                  />
+                </div>
+              </div>
+            )
+          })()}
         </div>
 
         <div className="px-6 py-4 border-t border-[var(--crm-border)] flex justify-end gap-2 shrink-0">
@@ -982,6 +1135,7 @@ export function RoteadoresPage() {
   useEffect(() => {
     if (autoOpenedRef.current || loading || agents.length === 0) return
     const tabParam = searchParams.get('tab')
+    const openParam = (searchParams.get('open') || '').toLowerCase()
     const allowedTabs: AgentModalTab[] = [
       'identidade',
       'empresa',
@@ -992,13 +1146,21 @@ export function RoteadoresPage() {
       'skills',
       'produtos',
       'integracoes',
+      'formulario',
     ]
     if (tabParam && allowedTabs.includes(tabParam as AgentModalTab)) {
       autoOpenedRef.current = true
+      const targetAgent =
+        openParam === 'atendimento'
+          ? agents.find((a) => a.nome.toLowerCase().includes('atendimento comercial')) ||
+            agents.find((a) => a.tipo === 'atendimento') ||
+            agents[0]
+          : agents[0]
       setEditingTab(tabParam as AgentModalTab)
-      setEditingAgent({ ...agents[0] })
+      setEditingAgent({ ...targetAgent })
       const next = new URLSearchParams(searchParams)
       next.delete('tab')
+      next.delete('open')
       setSearchParams(next, { replace: true })
     }
   }, [agents, loading, searchParams, setSearchParams])
@@ -1288,15 +1450,16 @@ export function RoteadoresPage() {
     }
   }
 
-  const addRule = () => {
+  const addRuleWithCondition = (condicao: RuleRow['condicao'] = 'palavra_chave') => {
     if (!currentTenant) return
-    const defaultAgent = agents[0]
+    const defaultAgent =
+      agents.find((a) => a.nome.toLowerCase().includes('atendimento comercial')) || agents[0]
     setRules((prev) => [
       ...prev,
       {
         id: crypto.randomUUID(),
         tenant_id: currentTenant.id,
-        condicao: 'palavra_chave',
+        condicao,
         valor: '',
         destino: defaultAgent?.tipo === 'suporte' ? 'suporte' : 'atendimento',
         agente_id: defaultAgent?.id || null,
@@ -1304,6 +1467,17 @@ export function RoteadoresPage() {
         criado_em: new Date().toISOString(),
       },
     ])
+  }
+
+  const moveRule = (idx: number, dir: -1 | 1) => {
+    setRules((prev) => {
+      const target = idx + dir
+      if (target < 0 || target >= prev.length) return prev
+      const copy = [...prev]
+      const [moved] = copy.splice(idx, 1)
+      copy.splice(target, 0, moved)
+      return copy.map((r, i) => ({ ...r, ordem: i + 1 }))
+    })
   }
 
   const updateRule = (id: string, patch: Partial<RuleRow>) =>
@@ -1315,7 +1489,14 @@ export function RoteadoresPage() {
     palavra_chave: 'Palavras-chave na mensagem',
     primeiro_contato: 'Primeiro contato do cliente',
     horario: 'Fora do horário de atendimento',
-    sempre: 'Sempre (padrão)',
+    sempre: 'Sempre (fallback padrão)',
+  }
+
+  const condHints: Record<RuleRow['condicao'], string> = {
+    palavra_chave: 'Separe palavras por vírgula. Ex.: suporte, erro, boleto',
+    primeiro_contato: 'Dispara automaticamente para novos contatos sem histórico',
+    horario: 'Dispara quando a mensagem chegar fora do expediente do agente',
+    sempre: 'Captura qualquer mensagem que não bateu nas regras acima',
   }
 
   if (loading) {
@@ -1363,17 +1544,13 @@ export function RoteadoresPage() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <FintechButton variant="contrast" onClick={() => void addAgent('atendimento', 'vendas')}>
+                <FintechButton variant="contrast" onClick={() => void addAgent('atendimento', 'atendimento')}>
                   <Plus className="w-4 h-4" />
-                  <span>Vendas</span>
+                  <span>Atendimento Comercial</span>
                 </FintechButton>
                 <FintechButton variant="secondary" onClick={() => void addAgent('atendimento', 'pos_vendas')}>
                   <Plus className="w-4 h-4" />
                   <span>Pós-vendas</span>
-                </FintechButton>
-                <FintechButton variant="secondary" onClick={() => void addAgent('atendimento', 'atendimento')}>
-                  <Plus className="w-4 h-4" />
-                  <span>Atendimento</span>
                 </FintechButton>
                 <FintechButton variant="secondary" onClick={() => void addAgent('suporte', 'suporte')}>
                   <Plus className="w-4 h-4" />
@@ -1584,60 +1761,118 @@ export function RoteadoresPage() {
 
           {/* Regras de roteamento */}
           <section className="space-y-3 pt-2">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
-                Regras de roteamento
-              </h2>
-              <FintechButton variant="secondary" size="sm" onClick={addRule}>
-                <Plus className="w-3.5 h-3.5" />
-                <span>Nova regra</span>
-              </FintechButton>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                  Regras de roteamento
+                </h2>
+                <p className="text-[12px] text-[var(--crm-text-muted)] mt-0.5">
+                  As regras são avaliadas de cima para baixo (a regra 1 tem prioridade máxima). Deixe &quot;Sempre (fallback padrão)&quot; por último.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <FintechButton variant="secondary" size="sm" onClick={() => addRuleWithCondition('palavra_chave')}>
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Palavra-chave</span>
+                </FintechButton>
+                <FintechButton variant="secondary" size="sm" onClick={() => addRuleWithCondition('primeiro_contato')}>
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>1º contato</span>
+                </FintechButton>
+                <FintechButton variant="secondary" size="sm" onClick={() => addRuleWithCondition('horario')}>
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Fora do horário</span>
+                </FintechButton>
+              </div>
             </div>
 
             {rules.length === 0 ? (
-              <FintechCard className="py-8 text-center">
-                <p className="text-[13px] text-[var(--crm-text-muted)]">
-                  Nenhuma regra configurada. Adicione regras para definir qual agente recebe cada
-                  conversa.
+              <FintechCard className="py-8 text-center space-y-2">
+                <p className="text-[13px] font-medium text-[var(--crm-text)]">
+                  Nenhuma regra configurada
+                </p>
+                <p className="text-[12px] text-[var(--crm-text-muted)]">
+                  Sem regras, todas as mensagens vão automaticamente para o primeiro agente ativo. Use os botões acima para direcionar conversas específicas.
                 </p>
               </FintechCard>
             ) : (
               <FintechCard padding="p-0 overflow-hidden">
                 <div className="divide-y divide-[var(--crm-border)]">
                   {rules.map((rule, idx) => (
-                    <div key={rule.id} className="p-4 flex flex-wrap items-center gap-3">
-                      <span className="w-7 h-7 rounded-full bg-[var(--crm-surface-2)] border border-[var(--crm-border)] text-[12px] font-semibold text-[var(--crm-text-muted)] inline-flex items-center justify-center shrink-0 tabular-nums">
-                        {idx + 1}
-                      </span>
+                    <div key={rule.id} className="p-4 flex flex-col lg:flex-row lg:items-end gap-3">
+                      <div className="flex items-center gap-2 shrink-0 lg:mb-1">
+                        <span
+                          className="w-7 h-7 rounded-full bg-[var(--crm-surface-2)] border border-[var(--crm-border)] text-[12px] font-semibold text-[var(--crm-text)] inline-flex items-center justify-center shrink-0 tabular-nums"
+                          title={`Prioridade ${idx + 1}`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <div className="flex flex-col">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveRule(idx, -1)}
+                            className="p-0.5 text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] disabled:opacity-30 cursor-pointer"
+                            title="Subir prioridade"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === rules.length - 1}
+                            onClick={() => moveRule(idx, 1)}
+                            className="p-0.5 text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] disabled:opacity-30 cursor-pointer"
+                            title="Descer prioridade"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
 
-                      <select
-                        aria-label={`Condição da regra ${idx + 1}`}
-                        value={rule.condicao}
-                        onChange={(e) =>
-                          updateRule(rule.id, { condicao: e.target.value as RuleRow['condicao'] })
-                        }
-                        className="flex-1 min-w-[200px] h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
-                      >
-                        {Object.entries(condLabels).map(([k, v]) => (
-                          <option key={k} value={k}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="flex-1 min-w-[200px] space-y-1">
+                        <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--crm-text-subtle)]">
+                          Quando
+                        </span>
+                        <select
+                          aria-label={`Condição da regra ${idx + 1}`}
+                          value={rule.condicao}
+                          onChange={(e) =>
+                            updateRule(rule.id, { condicao: e.target.value as RuleRow['condicao'] })
+                          }
+                          className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                        >
+                          {Object.entries(condLabels).map(([k, v]) => (
+                            <option key={k} value={k}>
+                              {v}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                      {rule.condicao === 'palavra_chave' && (
-                        <input
-                          type="text"
-                          value={rule.valor || ''}
-                          onChange={(e) => updateRule(rule.id, { valor: e.target.value })}
-                          placeholder="Ex: erro, suporte, orçamento..."
-                          className="flex-1 min-w-[170px] h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
-                        />
-                      )}
+                      <div className="flex-1 min-w-[200px] space-y-1">
+                        <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--crm-text-subtle)]">
+                          {rule.condicao === 'palavra_chave' ? 'Contiver estas palavras' : 'Critério'}
+                        </span>
+                        {rule.condicao === 'palavra_chave' ? (
+                          <input
+                            type="text"
+                            value={rule.valor || ''}
+                            onChange={(e) => updateRule(rule.id, { valor: e.target.value })}
+                            placeholder="Ex.: suporte, erro, garantia, boleto"
+                            className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                          />
+                        ) : (
+                          <div className="h-9 px-3 rounded-lg border border-dashed border-[var(--crm-border)] bg-[var(--crm-surface-2)]/40 text-[12px] text-[var(--crm-text-muted)] flex items-center">
+                            {condHints[rule.condicao]}
+                          </div>
+                        )}
+                      </div>
 
-                      <div className="flex items-center gap-2">
-                        <span className="text-[13px] text-[var(--crm-text-muted)] shrink-0">
-                          Destino
+                      <ArrowRight className="w-4 h-4 text-[var(--crm-text-subtle)] hidden lg:block lg:mb-2.5 shrink-0" />
+
+                      <div className="min-w-[210px] space-y-1">
+                        <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--crm-text-subtle)]">
+                          Encaminhar para
                         </span>
                         <select
                           aria-label={`Destino da regra ${idx + 1}`}
@@ -1653,7 +1888,7 @@ export function RoteadoresPage() {
                               })
                             }
                           }}
-                          className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                          className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
                         >
                           {agents.map((a) => (
                             <option key={a.id} value={a.id}>
@@ -1668,7 +1903,7 @@ export function RoteadoresPage() {
                         type="button"
                         onClick={() => removeRule(rule.id)}
                         aria-label="Remover regra"
-                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--crm-text-muted)] hover:text-[var(--crm-danger-text)] hover:bg-[var(--crm-danger-soft)] cursor-pointer shrink-0"
+                        className="w-9 h-9 lg:mb-0 rounded-lg inline-flex items-center justify-center text-[var(--crm-text-muted)] hover:text-[var(--crm-danger-text)] hover:bg-[var(--crm-danger-soft)] cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

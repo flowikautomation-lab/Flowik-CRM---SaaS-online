@@ -306,6 +306,10 @@ export function InboxPage() {
 
   const [contacts, setContacts] = useState<Contact[]>([])
   const [stages, setStages] = useState<Stage[]>([])
+  const [activeAgents, setActiveAgents] = useState<Array<{ id: string; nome: string; tipo: string }>>([])
+  const [routingRules, setRoutingRules] = useState<
+    Array<{ condicao: string; valor: string | null; destino: string; agente_id: string | null }>
+  >([])
   const [selectedContactId, setSelectedContactId] = useState<string | null>(
     searchParams.get('contato') || searchParams.get('contact')
   )
@@ -360,10 +364,38 @@ export function InboxPage() {
     [contacts, selectedContactId]
   )
 
+  const activeAgentLabel = useMemo(() => {
+    if (!selectedContact || selectedContact.ia_pausada) return null
+    if (activeAgents.length === 0) return 'IA ativa'
+    const lastIn = [...messages].reverse().find((m) => m.direcao === 'in')
+    const lowerText = String(lastIn?.conteudo || selectedContact.ultima_msg_preview || '').toLowerCase()
+    for (const r of routingRules) {
+      const val = String(r.valor || '').toLowerCase().trim()
+      const hit =
+        r.condicao === 'sempre' ||
+        (r.condicao === 'palavra_chave' &&
+          val &&
+          val
+            .split(',')
+            .map((k) => k.trim())
+            .some((k) => k && lowerText.includes(k)))
+      if (hit) {
+        if (r.destino === 'humano') return 'Humano'
+        const matched = r.agente_id ? activeAgents.find((a) => a.id === r.agente_id) : null
+        if (matched) return `IA: ${matched.nome}`
+      }
+    }
+    const preferred =
+      activeAgents.find((a) => a.nome.toLowerCase().includes('atendimento comercial')) ||
+      activeAgents.find((a) => a.tipo === 'atendimento') ||
+      activeAgents[0]
+    return preferred ? `IA: ${preferred.nome}` : 'IA ativa'
+  }, [activeAgents, messages, routingRules, selectedContact])
+
   const loadContactsAndStages = async (opts?: { silent?: boolean }) => {
     if (!currentTenant) return
     if (!opts?.silent) setLoadingContacts(true)
-    const [cRes, sRes] = await Promise.all([
+    const [cRes, sRes, aRes, rRes] = await Promise.all([
       supabase
         .from('contacts')
         .select('*')
@@ -374,9 +406,31 @@ export function InboxPage() {
         .select('*')
         .eq('tenant_id', currentTenant.id)
         .order('ordem', { ascending: true }),
+      supabase
+        .from('ai_agents')
+        .select('id, nome, tipo')
+        .eq('tenant_id', currentTenant.id)
+        .eq('ativo', true)
+        .order('criado_em', { ascending: true }),
+      supabase
+        .from('routing_rules')
+        .select('condicao, valor, destino, agente_id')
+        .eq('tenant_id', currentTenant.id)
+        .order('ordem', { ascending: true }),
     ])
     if (cRes.data) setContacts(cRes.data)
     if (sRes.data) setStages(sRes.data)
+    if (aRes.data) setActiveAgents(aRes.data as Array<{ id: string; nome: string; tipo: string }>)
+    if (rRes.data) {
+      setRoutingRules(
+        rRes.data as Array<{
+          condicao: string
+          valor: string | null
+          destino: string
+          agente_id: string | null
+        }>
+      )
+    }
     if (!opts?.silent) setLoadingContacts(false)
   }
 
@@ -1035,7 +1089,7 @@ export function InboxPage() {
                       {selectedContact.nome || selectedContact.telefone}
                     </h2>
                     <StatusBadge tone={selectedContact.ia_pausada ? 'warning' : 'success'}>
-                      {selectedContact.ia_pausada ? 'Humano' : 'IA ativa'}
+                      {selectedContact.ia_pausada ? 'Humano' : activeAgentLabel || 'IA ativa'}
                     </StatusBadge>
                   </div>
                   <p className="text-[12px] text-[var(--crm-text-muted)] truncate tabular-nums">

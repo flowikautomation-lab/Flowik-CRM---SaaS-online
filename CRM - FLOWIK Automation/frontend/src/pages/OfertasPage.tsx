@@ -32,6 +32,7 @@ import {
   DollarSign,
   ExternalLink,
   Eye,
+  EyeOff,
   FileText,
   Filter,
   Flame,
@@ -46,6 +47,7 @@ import {
   RefreshCw,
   Save,
   Send,
+  Settings,
   ShieldCheck,
   ShoppingCart,
   Sparkles,
@@ -609,6 +611,8 @@ export function OfertasPage() {
   const [sendingTest, setSendingTest] = useState(false)
   const [rotatingKey, setRotatingKey] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [showWebhookUrl, setShowWebhookUrl] = useState(false)
+  const [showOfferKey, setShowOfferKey] = useState(false)
   const [autoOutreachEnabled, setAutoOutreachEnabled] = useState(false)
   const [autoOutreachStageId, setAutoOutreachStageId] = useState('')
   const [autoOutreachPrompt, setAutoOutreachPrompt] = useState('')
@@ -1743,6 +1747,40 @@ window.flowikIdentify({
     "lead_telefone": "5511988887777"
   }'`
     : ''
+
+  const webhookSnippetDisplay = selectedOffer
+    ? webhookSnippet
+        .replace(
+          selectedOffer.tracking_key,
+          showOfferKey ? selectedOffer.tracking_key : '••••••••••••••••••••••••'
+        )
+        .replace(
+          `${baseOrigin}/api/offers/events`,
+          showWebhookUrl ? `${baseOrigin}/api/offers/events` : 'https://••••••••••••••••••••'
+        )
+    : ''
+
+  const handleToggleAutoOutreachQuick = async (next: boolean) => {
+    if (!tenantId || !selectedOffer) return
+    setAutoOutreachEnabled(next)
+    try {
+      const { error } = await offersDb()
+        .from('offers')
+        .update({ auto_ai_outreach_enabled: next })
+        .eq('id', selectedOffer.id)
+        .eq('tenant_id', tenantId)
+      if (error) throw error
+      setOffers((prev) =>
+        prev.map((o) => (o.id === selectedOffer.id ? { ...o, auto_ai_outreach_enabled: next } : o))
+      )
+      toast.success(
+        next ? 'Contato automático por IA ativado!' : 'Contato automático por IA desativado.'
+      )
+    } catch (err) {
+      setAutoOutreachEnabled(!next)
+      toast.error(err instanceof Error ? err.message : 'Erro ao atualizar configuração.')
+    }
+  }
 
   const metaUtmTemplate =
     'utm_source=meta&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_content={{ad.name}}&campaign_id={{campaign.id}}&adset_id={{adset.id}}&ad_id={{ad.id}}'
@@ -3005,95 +3043,6 @@ window.flowikIdentify({
                     </details>
                   </FintechCard>
 
-                  {/* Card 3: Connect Site Form directly to AI Agent */}
-                  <FintechCard className="space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div>
-                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)] flex items-center gap-2">
-                          <MessageCircle className="w-4 h-4 text-[var(--crm-accent)]" />
-                          3. Conectar Formulário do Site ao Agente de IA
-                        </h2>
-                        <p className="text-[12px] text-[var(--crm-text-muted)] mt-0.5">
-                          Quando um lead preencher o formulário do seu site, ele é salvo automaticamente na sua base de leads e o Agente de IA já envia uma mensagem personalizada no WhatsApp.
-                        </p>
-                      </div>
-                      <ToggleSwitch
-                        checked={autoOutreachEnabled}
-                        onChange={setAutoOutreachEnabled}
-                        label="Ativar contato automático por IA ao preencher formulário"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
-                          Etapa gatilho do formulário
-                        </label>
-                        <select
-                          value={autoOutreachStageId}
-                          onChange={(e) => setAutoOutreachStageId(e.target.value)}
-                          className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
-                        >
-                          <option value="">Qualquer formulário com WhatsApp</option>
-                          {stages.map((st) => (
-                            <option key={st.id} value={st.id}>
-                              {st.nome} ({st.event_name})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[12px] font-medium text-[var(--crm-text-muted)] mb-1">
-                          Instrução da primeira mensagem da IA
-                        </label>
-                        <input
-                          value={autoOutreachPrompt}
-                          onChange={(e) => setAutoOutreachPrompt(e.target.value)}
-                          placeholder="Ex.: Agradeça pelo interesse e pergunte o melhor horário para conversarmos."
-                          className="w-full rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)]"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <FintechButton
-                          variant="secondary"
-                          size="sm"
-                          onClick={() =>
-                            void handleCopy(
-                              'install-form-snippet',
-                              `<form id="flowik-lead-form" style="max-width:380px;display:grid;gap:10px;font-family:system-ui,sans-serif">\n  <input name="nome" placeholder="Seu nome" required style="padding:10px 12px;border:1px solid #d4d4d8;border-radius:8px" />\n  <input name="telefone" type="tel" placeholder="Seu WhatsApp com DDD" required style="padding:10px 12px;border:1px solid #d4d4d8;border-radius:8px" />\n  <input name="email" type="email" placeholder="Seu e-mail (opcional)" style="padding:10px 12px;border:1px solid #d4d4d8;border-radius:8px" />\n  <button type="submit" style="padding:11px 16px;border:0;border-radius:8px;background:#111827;color:#fff;font-weight:600;cursor:pointer">Receber atendimento no WhatsApp</button>\n</form>\n<script>\ndocument.getElementById('flowik-lead-form').addEventListener('submit',function(e){\n  e.preventDefault();\n  var f=e.target;\n  fetch('${baseOrigin}/api/offers/events',{\n    method:'POST',\n    headers:{'Content-Type':'application/json','x-offer-key':'${selectedOffer.tracking_key}'},\n    body:JSON.stringify({\n      visitor_id:'form_'+Date.now().toString(36),\n      event_name:'lead_form',\n      page_url:window.location.href,\n      lead_nome:f.nome.value,\n      lead_telefone:f.telefone.value,\n      lead_email:f.email.value\n    })\n  }).then(function(){f.innerHTML='<p style="font-weight:600;color:#059669">Recebemos seus dados! Nossa IA vai te chamar no WhatsApp agora.</p>';});\n});\n</script>`
-                            )
-                          }
-                        >
-                          {copiedId === 'install-form-snippet' ? (
-                            <Check className="w-3.5 h-3.5 text-[var(--crm-success)]" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                          Copiar formulário HTML
-                        </FintechButton>
-                        <Link
-                          to="/integracoes"
-                          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12px] font-medium text-[var(--crm-text)] hover:border-[var(--crm-border-strong)]"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                          Criar formulário editável (/f/)
-                        </Link>
-                      </div>
-                      <FintechButton
-                        variant="contrast"
-                        size="sm"
-                        loading={savingOutreach}
-                        onClick={() => void handleSaveOutreachSettings()}
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        Salvar automação do formulário
-                      </FintechButton>
-                    </div>
-                  </FintechCard>
-
                   {/* Card 2: Server / Payment Gateway Webhook */}
                   <FintechCard className="space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -3126,17 +3075,40 @@ window.flowikIdentify({
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--crm-text-subtle)]">
                             Endpoint Webhook (POST)
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => void handleCopy('webhook-url', `${baseOrigin}/api/offers/events`)}
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--crm-accent)] hover:underline cursor-pointer"
-                          >
-                            {copiedId === 'webhook-url' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                            Copiar
-                          </button>
+                          <div className="flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => setShowWebhookUrl((v) => !v)}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] cursor-pointer"
+                              title={showWebhookUrl ? 'Ocultar endpoint' : 'Mostrar endpoint'}
+                              aria-label={showWebhookUrl ? 'Ocultar endpoint' : 'Mostrar endpoint'}
+                            >
+                              {showWebhookUrl ? (
+                                <EyeOff className="w-3.5 h-3.5" />
+                              ) : (
+                                <Eye className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopy('webhook-url', `${baseOrigin}/api/offers/events`)
+                              }
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--crm-accent)] hover:underline cursor-pointer"
+                            >
+                              {copiedId === 'webhook-url' ? (
+                                <Check className="w-3 h-3" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                              Copiar
+                            </button>
+                          </div>
                         </div>
-                        <p className="font-mono text-[12px] text-[var(--crm-text)] break-all">
-                          {`${baseOrigin}/api/offers/events`}
+                        <p className="font-mono text-[12px] text-[var(--crm-text)] break-all select-all">
+                          {showWebhookUrl
+                            ? `${baseOrigin}/api/offers/events`
+                            : 'https://••••••••••••••••••••••••••••'}
                         </p>
                       </div>
 
@@ -3145,23 +3117,46 @@ window.flowikIdentify({
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--crm-text-subtle)]">
                             Header x-offer-key
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => void handleCopy('offer-key', selectedOffer.tracking_key)}
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--crm-accent)] hover:underline cursor-pointer"
-                          >
-                            {copiedId === 'offer-key' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                            Copiar
-                          </button>
+                          <div className="flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => setShowOfferKey((v) => !v)}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] cursor-pointer"
+                              title={showOfferKey ? 'Ocultar chave' : 'Mostrar chave'}
+                              aria-label={showOfferKey ? 'Ocultar chave' : 'Mostrar chave'}
+                            >
+                              {showOfferKey ? (
+                                <EyeOff className="w-3.5 h-3.5" />
+                              ) : (
+                                <Eye className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopy('offer-key', selectedOffer.tracking_key)
+                              }
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--crm-accent)] hover:underline cursor-pointer"
+                            >
+                              {copiedId === 'offer-key' ? (
+                                <Check className="w-3 h-3" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                              Copiar
+                            </button>
+                          </div>
                         </div>
-                        <p className="font-mono text-[12px] text-[var(--crm-text)] break-all">
-                          {selectedOffer.tracking_key}
+                        <p className="font-mono text-[12px] text-[var(--crm-text)] break-all select-all">
+                          {showOfferKey
+                            ? selectedOffer.tracking_key
+                            : '••••••••••••••••••••••••••••••••'}
                         </p>
                       </div>
                     </div>
 
                     <pre className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-4 text-[12px] font-mono text-[var(--crm-text)] overflow-x-auto">
-                      {webhookSnippet}
+                      {webhookSnippetDisplay}
                     </pre>
 
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[var(--crm-border)]">
@@ -3188,6 +3183,37 @@ window.flowikIdentify({
                           Rotacionar chave
                         </FintechButton>
                       </div>
+                    </div>
+                  </FintechCard>
+
+                  {/* Card 3: Connect Site Form directly to AI Agent (toggle + link to Agent settings) */}
+                  <FintechCard className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <span className="w-9 h-9 rounded-xl bg-[var(--crm-surface-2)] border border-[var(--crm-border)] text-[var(--crm-accent)] flex items-center justify-center shrink-0">
+                        <MessageCircle className="w-4.5 h-4.5" />
+                      </span>
+                      <div>
+                        <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                          3. Conectar Formulário do Site ao Agente de IA
+                        </h2>
+                        <p className="text-[12px] text-[var(--crm-text-muted)] mt-0.5">
+                          Ative para que leads capturados no formulário sejam abordados automaticamente no WhatsApp. Configure mensagens picadas e sequência dentro de Atendimento Comercial.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <ToggleSwitch
+                        checked={autoOutreachEnabled}
+                        onChange={(next) => void handleToggleAutoOutreachQuick(next)}
+                        label="Ligar ou desligar contato automático por IA"
+                      />
+                      <Link
+                        to="/agentes?open=atendimento&tab=formulario"
+                        className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] text-[12.5px] font-semibold hover:opacity-90 transition-opacity"
+                      >
+                        <Settings className="w-3.5 h-3.5" />
+                        Configurar
+                      </Link>
                     </div>
                   </FintechCard>
                 </div>

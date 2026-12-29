@@ -264,27 +264,67 @@ export async function triggerOfferAiOutreach(
     return { triggered: false, status: "no_whatsapp_session", contactId };
   }
 
-  const [{ data: tenantRow }, { data: agentRow }] = await Promise.all([
+  const [{ data: tenantRow }, { data: agentRows }] = await Promise.all([
     admin.from("tenants").select("nome, ia_prompt").eq("id", tenantId).maybeSingle(),
     admin
       .from("ai_agents")
-      .select("nome, prompt")
+      .select("id, nome, tipo, prompt, empresa_info")
       .eq("tenant_id", tenantId)
       .eq("ativo", true)
-      .order("criado_em", { ascending: true })
-      .limit(1)
-      .maybeSingle(),
+      .order("criado_em", { ascending: true }),
   ]);
 
-  const replyText = await generateOutreachMessage({
-    tenantName: tenantRow?.nome || "nossa equipe",
-    agentName: agentRow?.nome || "nosso assistente",
-    agentPrompt: agentRow?.prompt || tenantRow?.ia_prompt || "",
-    offerName: offer.nome,
-    offerPrompt: offer.auto_ai_outreach_prompt || "",
-    leadNome: input.leadNome,
-    campaign: input.campaign,
-  });
+  const activeAgents = (agentRows || []) as Array<{
+    id: string;
+    nome?: string | null;
+    tipo?: string | null;
+    prompt?: string | null;
+    empresa_info?: Record<string, unknown> | null;
+  }>;
+  const agentRow =
+    activeAgents.find((a) => String(a.nome || "").toLowerCase().includes("atendimento comercial")) ||
+    activeAgents.find((a) => a.tipo === "atendimento") ||
+    activeAgents[0] ||
+    null;
+
+  const siteFormCfg =
+    agentRow?.empresa_info &&
+    typeof agentRow.empresa_info === "object" &&
+    (agentRow.empresa_info as Record<string, unknown>).site_form_config &&
+    typeof (agentRow.empresa_info as Record<string, unknown>).site_form_config === "object"
+      ? ((agentRow.empresa_info as Record<string, unknown>).site_form_config as {
+          splitMessages?: boolean;
+          messages?: string[];
+          aiFollowupPrompt?: string;
+        })
+      : null;
+
+  const firstName = input.leadNome ? input.leadNome.trim().split(/\s+/)[0] : "";
+  const interpolate = (tpl: string) =>
+    tpl
+      .replace(/\{nome\}/gi, firstName || "tudo bem")
+      .replace(/\{oferta\}/gi, offer.nome)
+      .trim();
+
+  const customBubbles = Array.isArray(siteFormCfg?.messages)
+    ? siteFormCfg.messages.map((m) => interpolate(String(m || ""))).filter(Boolean)
+    : [];
+
+  let bubblesToSend: string[] = [];
+  if (customBubbles.length > 0) {
+    bubblesToSend = siteFormCfg?.splitMessages === false ? [customBubbles.join("\n\n")] : customBubbles;
+  } else {
+    const replyText = await generateOutreachMessage({
+      tenantName: tenantRow?.nome || "nossa equipe",
+      agentName: agentRow?.nome || "nosso assistente",
+      agentPrompt: agentRow?.prompt || tenantRow?.ia_prompt || "",
+      offerName: offer.nome,
+      offerPrompt: siteFormCfg?.aiFollowupPrompt || offer.auto_ai_outreach_prompt || "",
+      leadNome: input.leadNome,
+      campaign: input.campaign,
+    });
+    bubblesToSend = [replyText];
+  }
 
   if (process.env.NODE_ENV === "test") {
     await admin
@@ -295,58 +335,75 @@ export async function triggerOfferAiOutreach(
     return { triggered: true, status: "sent", contactId };
   }
 
-  let sent = false;
-  let sentExternalId: string | null = null;
-  try {
-    const config = getWahaRuntimeConfig();
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      ...buildCfAccessHeaders(config),
-    };
-    if (config.apiKey) headers["X-Api-Key"] = config.apiKey;
+  let sentCount = 0;
+  let lastSentExternalId: string | null = null;
+  const config = getWahaRuntimeConfig();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...buildCfAccessHeaders(config),
+  };
+  if (config.apiKey) headers["X-Api-Key"] = config.apiKey;
 
-    const normalizedDigits =
-      digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
-    const chatId = resolveWahaOutboundChatId(null, normalizedDigits);
+  const normalizedDigits =
+    digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+  const chatId = resolveWahaOutboundChatId(null, normalizedDigits);
 
-    const res = await fetch(`${config.baseUrl}/api/sendText`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        session: resolvedSessionName,
-        chatId,
-        text: replyText,
-      }),
-      signal: AbortSignal.timeout(10000),
-    });
-    sent = res.ok;
-    if (res.ok) {
-      const json = (await res.json().catch(() => null)) as { id?: string | { _serialized?: string } } | null;
-      if (typeof json?.id === "string") sentExternalId = json.id;
-      else if (json?.id && typeof json.id === "object" && typeof json.id._serialized === "string") {
-        sentExternalId = json.id._serialized;
-      }
+  for (let i = 0; i < bubblesToSend.length; i++) {
+    const bubble = bubblesToSend[i];
+    if (!bubble) continue;
+    if (i > 0) {
+      await new Promise((r) => setTimeout(r, 900));
     }
-  } catch {
-    sent = false;
+    let bubbleSent = false;
+    let bubbleExtId: string | null = null;
+    try {
+      const res = await fetch(`${config.baseUrl}/api/sendText`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          session: resolvedSessionName,
+          chatId,
+          text: bubble,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      bubbleSent = res.ok;
+      if (res.ok) {
+        const json = (await res.json().catch(() => null)) as { id?: string | { _serialized?: string } } | null;
+        if (typeof json?.id === "string") bubbleExtId = json.id;
+        else if (json?.id && typeof json.id === "object" && typeof json.id._serialized === "string") {
+          bubbleExtId = json.id._serialized;
+        }
+        sentCount += 1;
+        lastSentExternalId = bubbleExtId;
+      }
+    } catch {
+      bubbleSent = false;
+    }
+
+    if (contactId) {
+      await admin.from("messages").insert({
+        tenant_id: tenantId,
+        contact_id: contactId,
+        direcao: "out",
+        remetente: "ia",
+        tipo: "texto",
+        conteudo: bubble,
+        external_id: bubbleExtId,
+        ack_status: bubbleSent ? "sent" : "failed",
+      });
+    }
   }
 
+  const sent = sentCount > 0;
   const finalStatus = sent ? "sent" : "failed";
+  const previewText = bubblesToSend[bubblesToSend.length - 1] || bubblesToSend[0] || "";
+  void lastSentExternalId;
 
-  if (contactId) {
-    await admin.from("messages").insert({
-      tenant_id: tenantId,
-      contact_id: contactId,
-      direcao: "out",
-      remetente: "ia",
-      tipo: "texto",
-      conteudo: replyText,
-      external_id: sentExternalId,
-      ack_status: sent ? "sent" : "failed",
-    });
+  if (contactId && previewText) {
     await admin
       .from("contacts")
-      .update({ ultima_msg_em: nowIso, ultima_msg_preview: replyText.slice(0, 120) })
+      .update({ ultima_msg_em: nowIso, ultima_msg_preview: previewText.slice(0, 120) })
       .eq("id", contactId)
       .eq("tenant_id", tenantId);
   }
