@@ -254,3 +254,22 @@ describe("Follow-up refinements: Associados copy, AI formatting, loose mascot, m
     }
   });
 });
+
+describe("Inbox clean header and contact archiving", () => {
+  it("adds arquivado/arquivado_em migration and updates InboxPage cleanly", () => {
+    const sql = read("supabase/migrations/202612300005_contacts_archive_support.sql");
+    expect(sql).toContain("ADD COLUMN IF NOT EXISTS arquivado boolean NOT NULL DEFAULT false");
+    expect(sql).toContain("ADD COLUMN IF NOT EXISTS arquivado_em timestamptz");
+
+    const inbox = read("CRM - FLOWIK Automation/frontend/src/pages/InboxPage.tsx");
+    expect(inbox).not.toContain("{selectedContact.empresa ? <span>{selectedContact.empresa} ·</span> : null}");
+    expect(inbox).toContain("filterMode === 'arquivadas'");
+    expect(inbox).toContain("handleToggleArchive");
+    expect(inbox).toContain("ArchiveRestore");
+    expect(inbox).toContain("Vendo arquivadas");
+    expect(inbox).toContain("Nenhuma conversa arquivada");
+    expect(inbox).toContain("CnpjEnrichRow");
+    // SensitiveValue stays inside "Dados do contato" right panel
+    expect(inbox).toContain("<SensitiveValue value={selectedContact.telefone || selectedContact.chat_id} />");
+  });
+});

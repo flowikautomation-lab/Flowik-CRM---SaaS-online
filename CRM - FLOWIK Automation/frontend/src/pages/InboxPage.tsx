@@ -20,6 +20,8 @@ import {
   StatusBadge,
 } from '@/components/ui/fintech'
 import {
+  Archive,
+  ArchiveRestore,
   Bot,
   Calendar,
   Check,
@@ -90,7 +92,7 @@ function renderMessageAck(ackStatus?: string | null) {
   )
 }
 
-type FilterMode = 'todas' | 'nao_lidas' | 'ia_pausada'
+type FilterMode = 'todas' | 'nao_lidas' | 'ia_pausada' | 'arquivadas'
 type ChannelFilter = 'all' | 'whatsapp' | 'instagram' | 'facebook' | 'tiktok'
 
 function getChannelMeta(canal?: string | null): {
@@ -684,7 +686,7 @@ export function InboxPage() {
     const [cRes, sRes, aRes, rRes] = await Promise.all([
       supabase
         .from('contacts')
-        .select('id, tenant_id, nome, telefone, chat_id, empresa, canal, stage_id, valor_estimado, custo, lead_temperature, comprou, tags, notas, nao_lidas, ia_pausada, ultima_msg_em, ultima_msg_preview, avatar_url, intent_summary, relatorio_perda, criado_em, atualizado_em')
+        .select('id, tenant_id, nome, telefone, chat_id, empresa, canal, stage_id, valor_estimado, custo, lead_temperature, comprou, tags, notas, nao_lidas, ia_pausada, arquivado, arquivado_em, ultima_msg_em, ultima_msg_preview, avatar_url, intent_summary, relatorio_perda, criado_em, atualizado_em')
         .eq('tenant_id', currentTenant.id)
         .order('ultima_msg_em', { ascending: false, nullsFirst: false }),
       supabase
@@ -1047,8 +1049,19 @@ export function InboxPage() {
     }
   }
 
+  const archivedCount = useMemo(
+    () => contacts.filter((c) => Boolean(c.arquivado)).length,
+    [contacts]
+  )
+
   const filteredContacts = useMemo(() => {
     const list = contacts.filter((c) => {
+      const isArchived = Boolean(c.arquivado)
+      if (filterMode === 'arquivadas') {
+        if (!isArchived) return false
+      } else {
+        if (isArchived) return false
+      }
       if (filterMode === 'nao_lidas' && c.nao_lidas <= 0) return false
       if (filterMode === 'ia_pausada' && !c.ia_pausada) return false
       if (stageFilter !== 'all' && c.stage_id !== stageFilter) return false
@@ -1135,6 +1148,64 @@ export function InboxPage() {
       prev.map((c) => (c.id === selectedContact.id ? { ...c, ia_pausada: nextValue } : c))
     )
     toast.success(nextValue ? 'Conversa assumida. IA pausada.' : 'IA retomada para este contato.')
+  }
+
+  const handleToggleArchive = async (contact: Contact, e?: React.MouseEvent) => {
+    e?.stopPropagation()
+    if (!currentTenant) return
+    const nextArchived = !Boolean(contact.arquivado)
+    const archivedAt = nextArchived ? new Date().toISOString() : null
+    const { error } = await supabase
+      .from('contacts')
+      .update({ arquivado: nextArchived, arquivado_em: archivedAt })
+      .eq('id', contact.id)
+      .eq('tenant_id', currentTenant.id)
+
+    if (error) {
+      toast.error(
+        error.message
+          ? `Erro ao ${nextArchived ? 'arquivar' : 'desarquivar'} contato: ${error.message}`
+          : 'Erro ao atualizar arquivo do contato.'
+      )
+      return
+    }
+
+    const updated = contacts.map((c) =>
+      c.id === contact.id ? { ...c, arquivado: nextArchived, arquivado_em: archivedAt } : c
+    )
+    setContacts(updated)
+
+    if (
+      selectedContactId === contact.id &&
+      nextArchived &&
+      filterMode !== 'arquivadas'
+    ) {
+      const nextActive = updated.find((c) => !c.arquivado && c.id !== contact.id)
+      if (nextActive) {
+        setSelectedContactId(nextActive.id)
+        setSearchParams({ contato: nextActive.id })
+      } else {
+        setSelectedContactId(null)
+        setSearchParams({})
+      }
+    } else if (
+      selectedContactId === contact.id &&
+      !nextArchived &&
+      filterMode === 'arquivadas'
+    ) {
+      const nextArchivedContact = updated.find((c) => Boolean(c.arquivado) && c.id !== contact.id)
+      if (nextArchivedContact) {
+        setSelectedContactId(nextArchivedContact.id)
+        setSearchParams({ contato: nextArchivedContact.id })
+      } else {
+        setSelectedContactId(null)
+        setSearchParams({})
+      }
+    }
+
+    toast.success(
+      nextArchived ? 'Contato arquivado.' : 'Contato restaurado para o Inbox.'
+    )
   }
 
   const handleSendMessage = async (e: React.FormEvent) => {
@@ -1649,6 +1720,37 @@ export function InboxPage() {
               {sortMode === 'score' ? 'Maior Lead Score' : 'Mais recentes'}
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              setFilterMode((prev) => (prev === 'arquivadas' ? 'todas' : 'arquivadas'))
+            }
+            className={`w-full h-9 px-3 rounded-lg border text-[12.5px] font-medium inline-flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+              filterMode === 'arquivadas'
+                ? 'border-[var(--crm-accent)] bg-[var(--crm-accent)]/10 text-[var(--crm-accent)]'
+                : 'border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] hover:border-[var(--crm-border-strong)]'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2 min-w-0 truncate">
+              {filterMode === 'arquivadas' ? (
+                <>
+                  <ArchiveRestore className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Vendo arquivadas ({archivedCount}) · Voltar</span>
+                </>
+              ) : (
+                <>
+                  <Archive className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Arquivadas</span>
+                </>
+              )}
+            </span>
+            {filterMode !== 'arquivadas' && (
+              <span className="px-1.5 py-0.5 rounded-md bg-[var(--crm-surface)] border border-[var(--crm-border)] text-[11px] font-semibold tabular-nums shrink-0">
+                {archivedCount}
+              </span>
+            )}
+          </button>
         </div>
 
         <div className="flex-1 overflow-y-auto crm-elastic-scroll divide-y divide-[var(--crm-border)]">
@@ -1656,11 +1758,25 @@ export function InboxPage() {
             <InboxListSkeleton />
           ) : filteredContacts.length === 0 ? (
             <div className="p-8 text-center space-y-2">
-              <MessageSquare className="w-7 h-7 text-[var(--crm-text-subtle)] mx-auto" />
-              <p className="text-[13px] font-medium text-[var(--crm-text)]">Nenhuma conversa</p>
-              <p className="text-[12px] text-[var(--crm-text-muted)]">
-                Ajuste os filtros ou aguarde novas mensagens no WhatsApp.
-              </p>
+              {filterMode === 'arquivadas' ? (
+                <>
+                  <Archive className="w-7 h-7 text-[var(--crm-text-subtle)] mx-auto" />
+                  <p className="text-[13px] font-medium text-[var(--crm-text)]">
+                    Nenhuma conversa arquivada
+                  </p>
+                  <p className="text-[12px] text-[var(--crm-text-muted)]">
+                    Quando você arquivar um contato no Inbox, ele aparecerá aqui.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <MessageSquare className="w-7 h-7 text-[var(--crm-text-subtle)] mx-auto" />
+                  <p className="text-[13px] font-medium text-[var(--crm-text)]">Nenhuma conversa</p>
+                  <p className="text-[12px] text-[var(--crm-text-muted)]">
+                    Ajuste os filtros ou aguarde novas mensagens no WhatsApp.
+                  </p>
+                </>
+              )}
             </div>
           ) : (
             filteredContacts.map((contact) => {
@@ -1676,11 +1792,18 @@ export function InboxPage() {
                 tags: contact.tags,
               })
               return (
-                <button
+                <div
                   key={contact.id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => handleSelectContact(contact.id)}
-                  className={`w-full p-3.5 flex items-start gap-3 text-left transition-colors cursor-pointer ${
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      handleSelectContact(contact.id)
+                    }
+                  }}
+                  className={`group w-full p-3.5 flex items-start gap-3 text-left transition-colors cursor-pointer ${
                     active
                       ? 'bg-[var(--crm-surface-2)]'
                       : 'hover:bg-[var(--crm-surface-2)]/55'
@@ -1692,12 +1815,25 @@ export function InboxPage() {
                       <span className="text-[14px] font-semibold text-[var(--crm-text)] truncate">
                         {contact.nome || contact.telefone || contact.chat_id}
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         {contact.ultima_msg_em && (
                           <span className="text-[11px] text-[var(--crm-text-subtle)] tabular-nums whitespace-nowrap">
                             {formatConversationListDate(contact.ultima_msg_em)}
                           </span>
                         )}
+                        <button
+                          type="button"
+                          onClick={(e) => void handleToggleArchive(contact, e)}
+                          title={contact.arquivado ? 'Desarquivar contato' : 'Arquivar contato'}
+                          aria-label={contact.arquivado ? 'Desarquivar contato' : 'Arquivar contato'}
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 w-6 h-6 rounded-md inline-flex items-center justify-center text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface)] transition-opacity cursor-pointer"
+                        >
+                          {contact.arquivado ? (
+                            <ArchiveRestore className="w-3.5 h-3.5" />
+                          ) : (
+                            <Archive className="w-3.5 h-3.5" />
+                          )}
+                        </button>
                       </div>
                     </div>
                     <div className="flex items-center justify-between gap-2 mt-0.5">
@@ -1738,7 +1874,7 @@ export function InboxPage() {
                       })()}
                     </div>
                   </div>
-                </button>
+                </div>
               )
             })
           )}
@@ -1763,47 +1899,55 @@ export function InboxPage() {
       <section className="flex-1 flex flex-col min-w-0 min-h-0 bg-[var(--crm-bg)]">
         {selectedContact ? (
           <>
-            <header className="shrink-0 h-16 px-5 border-b border-[var(--crm-border)] bg-[var(--crm-surface)] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
+            <header className="shrink-0 min-h-[60px] py-2.5 px-4 sm:px-5 border-b border-[var(--crm-border)] bg-[var(--crm-surface)] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <ContactAvatar contact={selectedContact} surface="surface-2" showChannelBadge />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-[14px] font-semibold text-[var(--crm-text)] truncate">
-                      {selectedContact.nome || selectedContact.telefone}
-                    </h2>
-                    <StatusBadge
-                      tone={
-                        selectedContact.ia_pausada || currentTenant?.ia_ativa === false
-                          ? 'warning'
-                          : 'success'
-                      }
-                    >
-                      {selectedContact.ia_pausada
-                        ? 'Humano'
-                        : currentTenant?.ia_ativa === false
-                          ? 'IA geral desligada'
-                          : activeAgentLabel || 'IA ativa'}
-                    </StatusBadge>
-                    {(() => {
-                      const headerScore = computeLeadScore(selectedContact)
-                      return (
-                        <span
-                          title={headerScore.reasons.join(' · ') || 'Nota automática do lead'}
-                          className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${headerScore.badgeClass}`}
-                        >
-                          {headerScore.score}
-                        </span>
-                      )
-                    })()}
-                  </div>
-                  <p className="text-[12px] text-[var(--crm-text-muted)] truncate tabular-nums flex items-center gap-1">
-                    {selectedContact.empresa ? <span>{selectedContact.empresa} ·</span> : null}
-                    <SensitiveValue value={selectedContact.telefone || selectedContact.chat_id} />
-                  </p>
+                <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                  <h2 className="text-[14px] font-semibold text-[var(--crm-text)] truncate max-w-[260px]">
+                    {selectedContact.nome || selectedContact.telefone}
+                  </h2>
+                  <StatusBadge
+                    tone={
+                      selectedContact.ia_pausada || currentTenant?.ia_ativa === false
+                        ? 'warning'
+                        : 'success'
+                    }
+                  >
+                    {selectedContact.ia_pausada
+                      ? 'Humano'
+                      : currentTenant?.ia_ativa === false
+                        ? 'IA geral desligada'
+                        : activeAgentLabel || 'IA ativa'}
+                  </StatusBadge>
+                  {(() => {
+                    const headerScore = computeLeadScore(selectedContact)
+                    return (
+                      <span
+                        title={headerScore.reasons.join(' · ') || 'Nota automática do lead'}
+                        className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums shrink-0 ${headerScore.badgeClass}`}
+                      >
+                        {headerScore.score}
+                      </span>
+                    )
+                  })()}
                 </div>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleToggleArchive(selectedContact)}
+                  aria-label={selectedContact.arquivado ? 'Desarquivar contato' : 'Arquivar contato'}
+                  title={selectedContact.arquivado ? 'Desarquivar contato' : 'Arquivar contato'}
+                  className="w-9 h-9 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] inline-flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  {selectedContact.arquivado ? (
+                    <ArchiveRestore className="w-4 h-4" />
+                  ) : (
+                    <Archive className="w-4 h-4" />
+                  )}
+                </button>
+
                 <FintechButton
                   variant={selectedContact.ia_pausada ? 'contrast' : 'secondary'}
                   size="sm"

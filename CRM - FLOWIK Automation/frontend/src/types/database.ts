@@ -973,6 +973,8 @@ export type Database = {
       }
       contacts: {
         Row: {
+          arquivado: boolean
+          arquivado_em: string | null
           assigned_team_id: string | null
           assigned_user_id: string | null
           atualizado_em: string
@@ -1001,6 +1003,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          arquivado?: boolean
+          arquivado_em?: string | null
           assigned_team_id?: string | null
           assigned_user_id?: string | null
           atualizado_em?: string
@@ -1028,6 +1032,8 @@ export type Database = {
           valor_estimado?: number | null
         }
         Update: {
+          arquivado?: boolean
+          arquivado_em?: string | null
           assigned_team_id?: string | null
           assigned_user_id?: string | null
           atualizado_em?: string
