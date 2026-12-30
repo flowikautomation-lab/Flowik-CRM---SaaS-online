@@ -357,6 +357,52 @@ export function InboxPage() {
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>('all')
   const [sortMode, setSortMode] = useState<'recentes' | 'score'>('recentes')
   const [showPanel, setShowPanel] = useState(true)
+  const [leftPanelWidth, setLeftPanelWidth] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('flowik:inbox-left-width') || 0)
+      if (saved >= 240 && saved <= 520) return saved
+    } catch {
+      // ignore
+    }
+    return 310
+  })
+  const [rightPanelWidth, setRightPanelWidth] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('flowik:inbox-right-width') || 0)
+      if (saved >= 260 && saved <= 540) return saved
+    } catch {
+      // ignore
+    }
+    return 310
+  })
+  const startResize = (side: 'left' | 'right', e: React.MouseEvent) => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startWidth = side === 'left' ? leftPanelWidth : rightPanelWidth
+    const onMove = (ev: MouseEvent) => {
+      const delta = ev.clientX - startX
+      const next = side === 'left'
+        ? Math.max(240, Math.min(520, startWidth + delta))
+        : Math.max(260, Math.min(540, startWidth - delta))
+      if (side === 'left') {
+        setLeftPanelWidth(next)
+        try { localStorage.setItem('flowik:inbox-left-width', String(next)) } catch { /* ignore */ }
+      } else {
+        setRightPanelWidth(next)
+        try { localStorage.setItem('flowik:inbox-right-width', String(next)) } catch { /* ignore */ }
+      }
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+    }
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
   const [transcribingIds, setTranscribingIds] = useState<Record<string, boolean>>({})
   const [audioTranscripts, setAudioTranscripts] = useState<
     Record<string, { transcricao: string; resumo_audio?: string | null }>
@@ -1308,6 +1354,58 @@ export function InboxPage() {
     }
   }, [])
 
+  const isLostStage = (stage?: Stage | null) => {
+    if (!stage) return false
+    const t = String(stage.tipo || '').toLowerCase()
+    if (t === 'perdido') return true
+    const n = String(stage.nome || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+    return n.includes('perdido')
+  }
+
+  const autoLostReportTriggeredRef = useRef<Set<string>>(new Set())
+
+  const runAutoLostReport = async (contact: Contact) => {
+    if (!currentTenant) return
+    if (autoLostReportTriggeredRef.current.has(contact.id)) return
+    const saved = (contact as unknown as { relatorio_perda?: string | null }).relatorio_perda
+    if (saved || lostReportsMap[contact.id]) return
+    autoLostReportTriggeredRef.current.add(contact.id)
+    setGeneratingLostReport(true)
+    try {
+      const res = await fetch('/api/inbox/lost-report', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenantId: currentTenant.id, contactId: contact.id }),
+      })
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; report?: string }
+      if (res.ok && json.report) {
+        setLostReportsMap((prev) => ({ ...prev, [contact.id]: json.report! }))
+        const label = contact.nome || contact.telefone || 'lead'
+        toast.info(`Relatório de perda criado pela IA para ${label}!`, {
+          description: 'Abra Dados do contato para ver o diagnóstico completo.',
+          duration: 7000,
+        })
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification(`Relatório de perda (IA) · ${label}`, {
+              body: 'A IA gerou automaticamente a análise do motivo da perda.',
+            })
+          } catch {
+            // ignore
+          }
+        }
+      }
+    } catch {
+      // ignore transient errors
+    } finally {
+      setGeneratingLostReport(false)
+    }
+  }
+
   const handleUpdateContactField = async (patch: Partial<Contact>) => {
     if (!currentTenant || !selectedContact) return
     const { error } = await supabase
@@ -1319,7 +1417,14 @@ export function InboxPage() {
     if (error) {
       toast.error('Erro ao atualizar contato.')
     } else {
+      setContacts((prev) => prev.map((c) => (c.id === selectedContact.id ? { ...c, ...patch } : c)))
       toast.success('Contato atualizado.')
+      if (patch.stage_id) {
+        const nextStage = stages.find((s) => s.id === patch.stage_id)
+        if (isLostStage(nextStage)) {
+          void runAutoLostReport({ ...selectedContact, ...patch })
+        }
+      }
     }
   }
 
@@ -1358,7 +1463,8 @@ export function InboxPage() {
       {/* Coluna esquerda: lista de conversas */}
       <aside
         data-tour-focus="inbox-workspace"
-        className="h-full w-[310px] shrink-0 border-r border-[var(--crm-border)] bg-[var(--crm-surface)] flex flex-col"
+        style={{ width: leftPanelWidth }}
+        className="h-full shrink-0 border-r border-[var(--crm-border)] bg-[var(--crm-surface)] flex flex-col"
       >
         <div className="p-4 pl-6 border-b border-[var(--crm-border)] space-y-3 shrink-0">
           <div className="flex items-center justify-between gap-2">
@@ -1522,6 +1628,20 @@ export function InboxPage() {
           )}
         </div>
       </aside>
+
+      {/* Handle de redimensionamento da coluna de conversas */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Redimensionar lista de conversas"
+        title="Arraste para ajustar a largura (duplo clique restaura)"
+        onMouseDown={(e) => startResize('left', e)}
+        onDoubleClick={() => {
+          setLeftPanelWidth(310)
+          try { localStorage.setItem('flowik:inbox-left-width', '310') } catch { /* ignore */ }
+        }}
+        className="w-1.5 -mx-[3px] z-20 cursor-col-resize hover:bg-[var(--crm-accent)]/50 active:bg-[var(--crm-accent)] transition-colors shrink-0"
+      />
 
       {/* Coluna central: conversa */}
       <section className="flex-1 flex flex-col min-w-0 min-h-0 bg-[var(--crm-bg)]">
@@ -2089,7 +2209,24 @@ export function InboxPage() {
 
       {/* Coluna direita: painel do contato */}
       {showPanel && selectedContact && (
-        <aside className="hidden xl:block h-full w-[310px] shrink-0 border-l border-[var(--crm-border)] bg-[var(--crm-surface)] overflow-y-auto divide-y divide-[var(--crm-border)]">
+        <>
+        {/* Handle de redimensionamento da coluna de dados do contato */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Redimensionar dados do contato"
+          title="Arraste para ajustar a largura (duplo clique restaura)"
+          onMouseDown={(e) => startResize('right', e)}
+          onDoubleClick={() => {
+            setRightPanelWidth(310)
+            try { localStorage.setItem('flowik:inbox-right-width', '310') } catch { /* ignore */ }
+          }}
+          className="hidden xl:block w-1.5 -mx-[3px] z-20 cursor-col-resize hover:bg-[var(--crm-accent)]/50 active:bg-[var(--crm-accent)] transition-colors shrink-0"
+        />
+        <aside
+          style={{ width: rightPanelWidth }}
+          className="hidden xl:block h-full shrink-0 border-l border-[var(--crm-border)] bg-[var(--crm-surface)] overflow-y-auto divide-y divide-[var(--crm-border)]"
+        >
           <div className="p-5 space-y-3">
             <h3 className="text-[13px] font-semibold text-[var(--crm-text)]">Dados do contato</h3>
             <div className="flex items-center gap-3">
@@ -2395,62 +2532,72 @@ export function InboxPage() {
             </div>
           </div>
 
-          <div className="p-5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[13px] font-semibold text-[var(--crm-text)]">
-                Relatório de perda (IA)
-              </h3>
-              <button
-                type="button"
-                disabled={generatingLostReport}
-                onClick={async () => {
-                  if (!currentTenant || !selectedContact) return
-                  setGeneratingLostReport(true)
-                  try {
-                    const res = await fetch('/api/inbox/lost-report', {
-                      method: 'POST',
-                      credentials: 'same-origin',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({
-                        tenantId: currentTenant.id,
-                        contactId: selectedContact.id,
-                      }),
-                    })
-                    const json = (await res.json().catch(() => ({}))) as {
-                      ok?: boolean
-                      report?: string
-                      error?: string
-                    }
-                    if (!res.ok || !json.report) {
-                      toast.error(json.error || 'Erro ao gerar relatório de perda.')
-                      return
-                    }
-                    setLostReportsMap((prev) => ({ ...prev, [selectedContact.id]: json.report! }))
-                    toast.success('Relatório de perda gerado pela IA!')
-                  } catch {
-                    toast.error('Erro de conexão ao gerar relatório.')
-                  } finally {
-                    setGeneratingLostReport(false)
-                  }
-                }}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--crm-danger-text)] hover:underline cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3 h-3 ${generatingLostReport ? 'animate-spin' : ''}`} />
-                <span>{lostReportsMap[selectedContact.id] ? 'Regerar' : 'Analisar perda'}</span>
-              </button>
-            </div>
-            {lostReportsMap[selectedContact.id] ? (
-              <div className="rounded-xl border border-[var(--crm-danger-text)]/25 bg-[var(--crm-danger-soft)]/40 p-3">
-                <p className="text-[12px] leading-relaxed text-[var(--crm-text)] whitespace-pre-wrap">
-                  {lostReportsMap[selectedContact.id]}
-                </p>
+          {isLostStage(stages.find((s) => s.id === selectedContact.stage_id)) && (() => {
+            const reportText =
+              lostReportsMap[selectedContact.id] ||
+              (selectedContact as unknown as { relatorio_perda?: string | null }).relatorio_perda ||
+              ''
+            return (
+              <div className="p-5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[13px] font-semibold text-[var(--crm-text)]">
+                    Relatório de perda (IA)
+                  </h3>
+                  <button
+                    type="button"
+                    disabled={generatingLostReport}
+                    onClick={async () => {
+                      if (!currentTenant || !selectedContact) return
+                      setGeneratingLostReport(true)
+                      try {
+                        const res = await fetch('/api/inbox/lost-report', {
+                          method: 'POST',
+                          credentials: 'same-origin',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            tenantId: currentTenant.id,
+                            contactId: selectedContact.id,
+                          }),
+                        })
+                        const json = (await res.json().catch(() => ({}))) as {
+                          ok?: boolean
+                          report?: string
+                          error?: string
+                        }
+                        if (!res.ok || !json.report) {
+                          toast.error(json.error || 'Erro ao gerar relatório de perda.')
+                          return
+                        }
+                        setLostReportsMap((prev) => ({ ...prev, [selectedContact.id]: json.report! }))
+                        toast.success('Relatório de perda atualizado pela IA!')
+                      } catch {
+                        toast.error('Erro de conexão ao gerar relatório.')
+                      } finally {
+                        setGeneratingLostReport(false)
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--crm-danger-text)] hover:underline cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${generatingLostReport ? 'animate-spin' : ''}`} />
+                    <span>{reportText ? 'Regerar' : 'Gerar agora'}</span>
+                  </button>
+                </div>
+                {reportText ? (
+                  <div className="rounded-xl border border-[var(--crm-danger-text)]/25 bg-[var(--crm-danger-soft)]/40 p-3">
+                    <p className="text-[12px] leading-relaxed text-[var(--crm-text)] whitespace-pre-wrap">
+                      {reportText}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-[12px] text-[var(--crm-text-subtle)] leading-relaxed">
+                    {generatingLostReport
+                      ? 'Gerando relatório de perda automaticamente...'
+                      : 'A IA gera automaticamente o diagnóstico quando o lead entra em Perdido.'}
+                  </p>
+                )}
               </div>
-            ) : (
-              <p className="text-[12px] text-[var(--crm-text-subtle)] leading-relaxed">
-                Quando um lead for perdido, clique em <strong>Analisar perda</strong> para a IA explicar o motivo e sugerir melhorias.
-              </p>
-            )}
-          </div>
+            )
+          })()}
 
           <div className="p-5 space-y-2">
             <h3 className="text-[13px] font-semibold text-[var(--crm-text)]">Notas</h3>
@@ -2494,6 +2641,7 @@ export function InboxPage() {
             )}
           </div>
         </aside>
+        </>
       )}
 
       {funnelModalOpen && currentTenant && (

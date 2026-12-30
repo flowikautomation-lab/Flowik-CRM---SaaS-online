@@ -19,6 +19,16 @@ import {
 } from '@/components/agents/AgentSubsections'
 import { PixAndProposalSettingsCard } from '@/components/agents/PixAndProposalSettingsCard'
 import {
+  InheritedComercialBanner,
+  PosVendasNpsTab,
+  PosVendasOnboardingTab,
+  PosVendasRetencaoTab,
+  SuporteSlaTab,
+  parsePosVendasConfig,
+  parseSuporteConfig,
+  patchEmpresaNested,
+} from '@/components/agents/SpecializedAgentTabs'
+import {
   EmptyStateCard,
   ErrorStateCard,
   FintechButton,
@@ -71,6 +81,7 @@ interface Agent extends AgentRow {
   especialidade?: string | null
   palavras_chave_roteamento?: string[] | null
   aceita_relotacao?: boolean
+  pilar?: string | null
 }
 
 const DIAS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
@@ -164,6 +175,22 @@ type AgentModalTab =
   | 'produtos'
   | 'integracoes'
   | 'formulario'
+  | 'sla'
+  | 'onboarding'
+  | 'nps'
+  | 'retencao'
+
+type AgentRoleKind = 'atendimento' | 'suporte' | 'pos_vendas'
+
+function resolveAgentRole(agent: Pick<Agent, 'tipo' | 'pilar' | 'nome'>): AgentRoleKind {
+  const pilar = String(agent.pilar || '').toLowerCase()
+  const nome = String(agent.nome || '').toLowerCase()
+  if (pilar === 'suporte' || agent.tipo === 'suporte') return 'suporte'
+  if (pilar === 'pos_vendas' || pilar === 'pos_venda' || nome.includes('pós-venda') || nome.includes('pos-venda')) {
+    return 'pos_vendas'
+  }
+  return 'atendimento'
+}
 
 function AgentConfigModal({
   agent,
@@ -362,7 +389,51 @@ function AgentConfigModal({
     update({ horarios: h as unknown as NonNullable<import('@/types/database').Json> })
   }
 
-  const isSuporte = agent.tipo === 'suporte'
+  const agentRole = resolveAgentRole(agent)
+  const isSuporte = agentRole === 'suporte'
+  const isPosVendas = agentRole === 'pos_vendas'
+  const suporteCfg = useMemo(() => parseSuporteConfig(agent.empresa_info), [agent.empresa_info])
+  const posVendasCfg = useMemo(() => parsePosVendasConfig(agent.empresa_info), [agent.empresa_info])
+
+  const modalTabs = useMemo(() => {
+    if (isSuporte) {
+      return [
+        { id: 'identidade' as const, label: 'Identidade Técnica' },
+        { id: 'rag' as const, label: 'Soluções', count: agent.conhecimentos.length },
+        { id: 'faq' as const, label: 'Erros e Diagnósticos', count: faqList.length },
+        { id: 'sla' as const, label: 'SLA e Chamados' },
+        { id: 'skills' as const, label: 'Skills e API', count: agent.skills.length },
+        { id: 'integracoes' as const, label: 'Integrações' },
+      ]
+    }
+    if (isPosVendas) {
+      return [
+        { id: 'identidade' as const, label: 'Identidade Pós-venda' },
+        { id: 'onboarding' as const, label: 'Onboarding' },
+        { id: 'nps' as const, label: 'NPS e Satisfação' },
+        { id: 'retencao' as const, label: 'Retenção e Upsell' },
+        { id: 'integracoes' as const, label: 'Integrações' },
+      ]
+    }
+    return [
+      { id: 'identidade' as const, label: 'Identidade' },
+      { id: 'empresa' as const, label: 'Empresa' },
+      { id: 'horarios' as const, label: 'Horários' },
+      { id: 'rag' as const, label: 'Conhecimento', count: agent.conhecimentos.length },
+      { id: 'faq' as const, label: 'FAQ', count: faqList.length },
+      { id: 'objecoes' as const, label: 'Objeções', count: objecoesList.length },
+      { id: 'skills' as const, label: 'Skills', count: agent.skills.length },
+      { id: 'produtos' as const, label: 'Produtos' },
+      { id: 'integracoes' as const, label: 'Integrações' },
+      { id: 'formulario' as const, label: 'Formulário do Site' },
+    ]
+  }, [agent.conhecimentos.length, agent.skills.length, faqList.length, isPosVendas, isSuporte, objecoesList.length])
+
+  useEffect(() => {
+    if (!modalTabs.some((t) => t.id === tab)) {
+      setTab(modalTabs[0].id)
+    }
+  }, [modalTabs, tab])
 
   return (
     <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
@@ -382,7 +453,11 @@ function AgentConfigModal({
                 {agent.nome}
               </h2>
               <p className="text-[13px] text-[var(--crm-text-muted)]">
-                {isSuporte ? 'Agente de suporte técnico' : 'Agente de atendimento comercial'}
+                {isSuporte
+                  ? 'Agente especialista em suporte técnico'
+                  : isPosVendas
+                    ? 'Agente especialista em pós-vendas e retenção'
+                    : 'Agente de atendimento comercial'}
               </p>
             </div>
           </div>
@@ -398,18 +473,7 @@ function AgentConfigModal({
 
         <div ref={tabsScrollRef} className="px-6 pt-3 shrink-0 overflow-x-auto">
           <UnderlineTabs
-            tabs={[
-              { id: 'identidade' as const, label: 'Identidade' },
-              { id: 'empresa' as const, label: 'Empresa' },
-              { id: 'horarios' as const, label: 'Horários' },
-              { id: 'rag' as const, label: 'Conhecimento', count: agent.conhecimentos.length },
-              { id: 'faq' as const, label: 'FAQ', count: faqList.length },
-              { id: 'objecoes' as const, label: 'Objeções', count: objecoesList.length },
-              { id: 'skills' as const, label: 'Skills', count: agent.skills.length },
-              { id: 'produtos' as const, label: 'Produtos' },
-              { id: 'integracoes' as const, label: 'Integrações' },
-              { id: 'formulario' as const, label: 'Formulário do Site' },
-            ]}
+            tabs={modalTabs}
             activeId={tab}
             onChange={setTab}
           />
@@ -418,6 +482,9 @@ function AgentConfigModal({
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {tab === 'identidade' && (
             <>
+              {(isSuporte || isPosVendas) && (
+                <InheritedComercialBanner role={isSuporte ? 'suporte' : 'pos_vendas'} />
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-[12px] font-medium text-[var(--crm-text-muted)]">
@@ -927,6 +994,42 @@ function AgentConfigModal({
             />
           )}
 
+          {tab === 'sla' && (
+            <SuporteSlaTab
+              config={suporteCfg}
+              onChange={(next) =>
+                update({ empresa_info: patchEmpresaNested(agent.empresa_info, 'suporte', next) as unknown as NonNullable<Json> })
+              }
+            />
+          )}
+
+          {tab === 'onboarding' && (
+            <PosVendasOnboardingTab
+              config={posVendasCfg}
+              onChange={(next) =>
+                update({ empresa_info: patchEmpresaNested(agent.empresa_info, 'pos_vendas', next) as unknown as NonNullable<Json> })
+              }
+            />
+          )}
+
+          {tab === 'nps' && (
+            <PosVendasNpsTab
+              config={posVendasCfg}
+              onChange={(next) =>
+                update({ empresa_info: patchEmpresaNested(agent.empresa_info, 'pos_vendas', next) as unknown as NonNullable<Json> })
+              }
+            />
+          )}
+
+          {tab === 'retencao' && (
+            <PosVendasRetencaoTab
+              config={posVendasCfg}
+              onChange={(next) =>
+                update({ empresa_info: patchEmpresaNested(agent.empresa_info, 'pos_vendas', next) as unknown as NonNullable<Json> })
+              }
+            />
+          )}
+
           {tab === 'formulario' && (() => {
             const rawInfo = (agent.empresa_info && typeof agent.empresa_info === 'object'
               ? (agent.empresa_info as Record<string, unknown>)
@@ -1073,6 +1176,8 @@ export function RoteadoresPage() {
   const [savingAgent, setSavingAgent] = useState(false)
   const [editingAgent, setEditingAgent] = useState<Agent | null>(null)
   const [editingTab, setEditingTab] = useState<AgentModalTab>('identidade')
+  const [deletingAgent, setDeletingAgent] = useState<Agent | null>(null)
+  const [deletingBusy, setDeletingBusy] = useState(false)
 
   const [statusFilter, setStatusFilter] = useState<'all' | 'ativo' | 'pausa'>('all')
   const [typeFilter, setTypeFilter] = useState<'all' | AgentType>('all')
@@ -1639,13 +1744,17 @@ export function RoteadoresPage() {
             ) : (
               <div className="space-y-3">
                 {filteredAgents.map((agent) => {
-                  const isSuporte = agent.tipo === 'suporte'
+                  const role = resolveAgentRole(agent)
+                  const isSuporte = role === 'suporte'
+                  const isPosVendas = role === 'pos_vendas'
                   const horarios = (agent.horarios as unknown as Horario[]) || []
                   const activeDays = horarios.filter((h) => h.ativo)
                   const scheduleSummary =
-                    activeDays.length > 0
-                      ? `${activeDays[0].dia}–${activeDays[activeDays.length - 1].dia} ${activeDays[0].inicio}–${activeDays[0].fim}`
-                      : 'Sem horário definido'
+                    isSuporte || isPosVendas
+                      ? 'Herda horários do Comercial'
+                      : activeDays.length > 0
+                        ? `${activeDays[0].dia}–${activeDays[activeDays.length - 1].dia} ${activeDays[0].inicio}–${activeDays[0].fim}`
+                        : 'Sem horário definido'
 
                   return (
                     <FintechCard
@@ -1665,7 +1774,7 @@ export function RoteadoresPage() {
                             {agent.nome}
                           </p>
                           <p className="text-[13px] text-[var(--crm-text-muted)] truncate tabular-nums">
-                            {isSuporte ? 'Suporte' : 'Atendimento'} · {scheduleSummary} ·{' '}
+                            {isSuporte ? 'Suporte Técnico' : isPosVendas ? 'Pós-vendas' : 'Atendimento Comercial'} · {scheduleSummary} ·{' '}
                             {agent.conhecimentos.length}{' '}
                             {agent.conhecimentos.length === 1 ? 'doc' : 'docs'} ·{' '}
                             {agent.skills.length} {agent.skills.length === 1 ? 'skill' : 'skills'} ·{' '}
@@ -1687,18 +1796,46 @@ export function RoteadoresPage() {
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0 ml-auto">
-                        <FintechButton
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            setEditingTab('horarios')
-                            setEditingAgent({ ...agent })
-                          }}
-                          title="Configurar horários deste agente"
-                        >
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>Horários</span>
-                        </FintechButton>
+                        {isSuporte ? (
+                          <FintechButton
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setEditingTab('sla')
+                              setEditingAgent({ ...agent })
+                            }}
+                            title="Configurar SLA e chamados técnicos"
+                          >
+                            <Wrench className="w-3.5 h-3.5" />
+                            <span>SLA</span>
+                          </FintechButton>
+                        ) : isPosVendas ? (
+                          <FintechButton
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setEditingTab('nps')
+                              setEditingAgent({ ...agent })
+                            }}
+                            title="Configurar NPS e satisfação"
+                          >
+                            <Zap className="w-3.5 h-3.5" />
+                            <span>NPS</span>
+                          </FintechButton>
+                        ) : (
+                          <FintechButton
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setEditingTab('horarios')
+                              setEditingAgent({ ...agent })
+                            }}
+                            title="Configurar horários deste agente"
+                          >
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>Horários</span>
+                          </FintechButton>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
@@ -1714,7 +1851,7 @@ export function RoteadoresPage() {
                         {agents.length > 1 && (
                           <button
                             type="button"
-                            onClick={() => void removeAgent(agent)}
+                            onClick={() => setDeletingAgent(agent)}
                             aria-label={`Excluir ${agent.nome}`}
                             title="Excluir agente"
                             className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[var(--crm-text-muted)] hover:text-[var(--crm-danger-text)] hover:bg-[var(--crm-danger-soft)] cursor-pointer transition-colors"
@@ -1923,6 +2060,71 @@ export function RoteadoresPage() {
             </FintechCard>
           </section>
         </>
+      )}
+
+      {deletingAgent && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => {
+            if (!deletingBusy) setDeletingAgent(null)
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirmar exclusão do agente"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-[var(--crm-danger-text)]">
+                <Trash2 className="w-5 h-5 shrink-0" />
+                <h3 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                  Excluir agente de IA?
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={deletingBusy}
+                onClick={() => setDeletingAgent(null)}
+                className="p-1 rounded hover:bg-[var(--crm-surface-2)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[13px] leading-relaxed text-[var(--crm-text-muted)]">
+              Você tem certeza que deseja excluir o agente <strong className="text-[var(--crm-text)]">{deletingAgent.nome}</strong>? Os documentos e skills vinculados a ele também serão removidos e esta ação não poderá ser desfeita.
+            </p>
+            <div className="flex justify-end gap-2 pt-1">
+              <FintechButton
+                variant="secondary"
+                size="sm"
+                disabled={deletingBusy}
+                onClick={() => setDeletingAgent(null)}
+              >
+                Cancelar
+              </FintechButton>
+              <FintechButton
+                variant="dangerOutline"
+                size="sm"
+                loading={deletingBusy}
+                onClick={async () => {
+                  const target = deletingAgent
+                  setDeletingBusy(true)
+                  try {
+                    await removeAgent(target)
+                    setDeletingAgent(null)
+                  } finally {
+                    setDeletingBusy(false)
+                  }
+                }}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Sim, excluir</span>
+              </FintechButton>
+            </div>
+          </div>
+        </div>
       )}
 
       {editingAgent && (

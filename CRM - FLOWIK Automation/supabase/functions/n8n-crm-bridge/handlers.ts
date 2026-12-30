@@ -368,7 +368,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
       admin
         .from("ai_agents")
         .select(
-          "id, nome, personalidade, prompt, horarios, transferir_apos_minutos, delay_resposta_segundos, mensagens_picadas, empresa_info, faq, objecoes, integracoes_config, planilhas_conhecimento, atualizado_em"
+          "id, tipo, pilar, nome, personalidade, prompt, horarios, transferir_apos_minutos, delay_resposta_segundos, mensagens_picadas, empresa_info, faq, objecoes, integracoes_config, planilhas_conhecimento, atualizado_em"
         )
         .eq("tenant_id", sess.tenant_id)
         .eq("ativo", true)
@@ -527,6 +527,25 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   const agent =
     (selectedAgentId ? (activeAgents || []).find((a) => a.id === selectedAgentId) : null) ||
     defaultAgent;
+  const agentPilar = String((agent as Record<string, unknown> | null)?.pilar || "").toLowerCase();
+  const agentNameLow = String(agent?.nome || "").toLowerCase();
+  const isSuporteAgent = agent?.tipo === "suporte" || agentPilar === "suporte";
+  const isPosVendasAgent =
+    !isSuporteAgent &&
+    (agentPilar === "pos_vendas" ||
+      agentPilar === "pos_venda" ||
+      agentNameLow.includes("pós-venda") ||
+      agentNameLow.includes("pos-venda"));
+  const comercialAgent =
+    (activeAgents || []).find((a) => {
+      const p = String((a as Record<string, unknown>).pilar || "").toLowerCase();
+      const n = String(a.nome || "").toLowerCase();
+      return a.id !== agent?.id && a.tipo === "atendimento" && p !== "pos_vendas" && p !== "pos_venda" && !n.includes("pós-venda");
+    }) || null;
+  const effectiveHorarios =
+    (isSuporteAgent || isPosVendasAgent) && comercialAgent?.horarios
+      ? comercialAgent.horarios
+      : agent?.horarios;
   const mensagensPicadas = agent?.mensagens_picadas !== false;
   const debounceSeconds = mensagensPicadas ? 5 : 0;
 
@@ -577,7 +596,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     }
   }
 
-  const hoursEval = evaluateAgentHours(agent?.horarios, tz);
+  const hoursEval = evaluateAgentHours(effectiveHorarios, tz);
   const replyDelaySeconds = Math.max(
     0,
     Math.min(120, Number(agent?.delay_resposta_segundos ?? 2))
@@ -592,7 +611,11 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     .select("nome, descricao, webhook_url")
     .eq("tenant_id", tenant.id);
   if (agent?.id) {
-    kq = kq.eq("agent_id", agent.id);
+    if ((isSuporteAgent || isPosVendasAgent) && comercialAgent?.id) {
+      kq = kq.in("agent_id", [agent.id, comercialAgent.id]);
+    } else {
+      kq = kq.eq("agent_id", agent.id);
+    }
     sq = sq.eq("agent_id", agent.id);
   }
 
@@ -765,10 +788,16 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     );
   }
 
-  // [SOBRE A EMPRESA]
-  const emp = (agent?.empresa_info && typeof agent.empresa_info === "object"
-    ? agent.empresa_info
-    : {}) as EmpresaInfo;
+  // [SOBRE A EMPRESA] — Suporte & Pós-vendas inherit commercial business info automatically
+  const rawAgentEmp = (agent?.empresa_info && typeof agent.empresa_info === "object"
+    ? (agent.empresa_info as Record<string, unknown>)
+    : {});
+  const rawComercialEmp = (comercialAgent?.empresa_info && typeof comercialAgent.empresa_info === "object"
+    ? (comercialAgent.empresa_info as Record<string, unknown>)
+    : {});
+  const emp = ((isSuporteAgent || isPosVendasAgent)
+    ? { ...rawComercialEmp, ...rawAgentEmp }
+    : rawAgentEmp) as EmpresaInfo;
   const empLines: string[] = [];
   if (emp.localizacao?.trim()) empLines.push(`- Localização / Endereço: ${str(emp.localizacao, 400)}`);
   if (emp.historia?.trim()) empLines.push(`- História resumida: ${str(emp.historia, 1000)}`);
@@ -820,12 +849,57 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     ].join("\n")
   );
 
+  // [PLAYBOOK ESPECIALIZADO: SUPORTE TÉCNICO OU PÓS-VENDAS]
+  if (isSuporteAgent) {
+    const sup = (rawAgentEmp.suporte && typeof rawAgentEmp.suporte === "object"
+      ? (rawAgentEmp.suporte as Record<string, unknown>)
+      : {});
+    const triagem = [
+      sup.pedir_print !== false ? "solicitar print ou vídeo do problema" : "",
+      sup.pedir_dispositivo !== false ? "perguntar navegador/dispositivo" : "",
+      sup.pedir_mensagem_erro !== false ? "pedir código ou texto exato do erro" : "",
+      sup.checklist_extra ? String(sup.checklist_extra) : "",
+    ].filter(Boolean);
+    parts.push(
+      [
+        "[PLAYBOOK TÉCNICO — AGENTE ESPECIALISTA EM SUPORTE TÉCNICO]",
+        `Meta de 1ª resposta: ${Number(sup.sla_primeira_resposta_min || 5)} min | SLA de resolução: ${Number(sup.sla_resolucao_horas || 24)} horas.`,
+        triagem.length > 0 ? `Triagem obrigatória antes de escalar: ${triagem.join("; ")}.` : "",
+        "Consulte primeiro os Erros e Diagnósticos e as Soluções técnicas. Só transfira para humano (shouldHandoffHuman=true) se o problema for bug crítico ou não estiver nas soluções.",
+        sup.mensagem_abertura_chamado ? `Mensagem ao abrir chamado: "${str(sup.mensagem_abertura_chamado, 300)}"` : "",
+      ].filter(Boolean).join("\n")
+    );
+  } else if (isPosVendasAgent) {
+    const pv = (rawAgentEmp.pos_vendas && typeof rawAgentEmp.pos_vendas === "object"
+      ? (rawAgentEmp.pos_vendas as Record<string, unknown>)
+      : {});
+    parts.push(
+      [
+        "[PLAYBOOK ESPECIALISTA — PÓS-VENDAS, ONBOARDING E RETENÇÃO]",
+        pv.mensagem_boas_vindas ? `Acolhimento pós-compra: "${str(pv.mensagem_boas_vindas, 300)}"` : "",
+        pv.link_guia_inicio ? `Guia/tutorial inicial para enviar quando o cliente precisar: ${str(pv.link_guia_inicio, 300)}` : "",
+        pv.checklist_onboarding ? `Checklist de onboarding:\n${str(pv.checklist_onboarding, 500)}` : "",
+        pv.nps_ativo !== false
+          ? `NPS ativo: peça nota de 0 a 10 quando oportuno. Se a nota for <= ${Number(pv.nps_nota_alerta ?? 6)}, acione transbordo humano imediato (shouldHandoffHuman=true) para reverter a experiência. Se nota 9 ou 10${pv.link_avaliacao_promotores ? `, convide a avaliar em ${str(pv.link_avaliacao_promotores, 300)}` : ", agradeça e reforce o relacionamento"}.`
+          : "",
+        pv.upsell_ativo && pv.upsell_oferta
+          ? `Retenção/Upsell: apenas se o cliente estiver satisfeito, mencione sutilmente: ${str(pv.upsell_oferta, 300)}`
+          : "",
+        pv.incentivo_indicacao ? `Incentivo de indicação: ${str(pv.incentivo_indicacao, 250)}` : "",
+      ].filter(Boolean).join("\n")
+    );
+  }
+
   // [FAQ OFICIAL]
-  const faqList = Array.isArray(agent?.faq) ? (agent.faq as FaqItem[]) : [];
+  const ownFaq = Array.isArray(agent?.faq) ? (agent.faq as FaqItem[]) : [];
+  const inhFaq = (isSuporteAgent || isPosVendasAgent) && Array.isArray(comercialAgent?.faq)
+    ? (comercialAgent.faq as FaqItem[])
+    : [];
+  const faqList = [...ownFaq, ...inhFaq];
   const validFaq = faqList.filter((f) => f?.pergunta?.trim() && f?.resposta?.trim());
   if (validFaq.length > 0) {
     parts.push(
-      "[FAQ OFICIAL]\n" +
+      `[${isSuporteAgent ? "ERROS, DIAGNÓSTICOS E FAQ" : "FAQ OFICIAL"}]\n` +
         validFaq
           .slice(0, 30)
           .map((f) => `P: ${str(f.pergunta, 300)}\nR: ${str(f.resposta, 700)}`)
@@ -833,8 +907,12 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     );
   }
 
-  // [OBJEÇÕES COMUNS E CONTORNOS]
-  const objList = Array.isArray(agent?.objecoes) ? (agent.objecoes as ObjecaoItem[]) : [];
+  // [OBJEÇÕES COMUNS E CONTORNOS] — inherit from commercial agent automatically
+  const ownObj = Array.isArray(agent?.objecoes) ? (agent.objecoes as ObjecaoItem[]) : [];
+  const inhObj = (isSuporteAgent || isPosVendasAgent) && Array.isArray(comercialAgent?.objecoes)
+    ? (comercialAgent.objecoes as ObjecaoItem[])
+    : [];
+  const objList = ownObj.length > 0 ? ownObj : inhObj;
   const validObj = objList.filter((o) => o?.objecao?.trim() && o?.resposta?.trim());
   if (validObj.length > 0) {
     parts.push(
