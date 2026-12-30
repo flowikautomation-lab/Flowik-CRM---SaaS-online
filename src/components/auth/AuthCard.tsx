@@ -822,7 +822,7 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#808897] hover:text-[#F8F9FB] cursor-pointer"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-md text-[#808897] hover:text-[#F8F9FB] cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -847,7 +847,7 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
                 <button
                   type="button"
                   onClick={() => setAuthView("forgot")}
-                  className="text-[#F8F9FB] hover:text-[#A4ABB8] font-medium cursor-pointer"
+                  className="min-h-[24px] inline-flex items-center text-[#F8F9FB] hover:text-[#A4ABB8] font-medium cursor-pointer"
                 >
                   Esqueceu a senha?
                 </button>
@@ -1025,19 +1025,23 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5 pb-1 shrink-0" aria-label="Galeria">
+              <div className="flex items-center gap-1 pb-1 shrink-0" aria-label="Galeria">
                 {backdropSlides.map((slide, idx) => (
                   <button
                     key={slide.src}
                     type="button"
                     onClick={() => setBackdropIdx(idx)}
                     aria-label={`Imagem ${idx + 1}`}
-                    className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
-                      idx === backdropIdx
-                        ? "w-6 bg-white"
-                        : "w-1.5 bg-white/40 hover:bg-white/70"
-                    }`}
-                  />
+                    className="min-w-[24px] min-h-[24px] inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <span
+                      className={`h-1.5 rounded-full transition-all duration-300 ${
+                        idx === backdropIdx
+                          ? "w-6 bg-white"
+                          : "w-1.5 bg-white/40 hover:bg-white/70"
+                      }`}
+                    />
+                  </button>
                 ))}
               </div>
             </div>

@@ -354,7 +354,7 @@ export function FlowyLandingAssistant() {
   const containerClasses = fullscreen
     ? "fixed inset-3 sm:inset-6 z-[70] rounded-3xl border border-white/[0.14] bg-[#0B0B12] text-white shadow-[0_32px_100px_rgba(0,0,0,0.9)] flex flex-col overflow-hidden"
     : expanded
-      ? "fixed right-3 sm:right-5 bottom-4 z-[70] w-[calc(100vw-1.5rem)] sm:w-[min(680px,52vw)] h-[min(720px,84vh)] rounded-3xl border border-white/[0.14] bg-[#0B0B12]/98 backdrop-blur-2xl text-white shadow-[0_28px_90px_rgba(0,0,0,0.88)] flex flex-col overflow-hidden"
+      ? "fixed right-3 sm:right-5 bottom-4 z-[70] w-[calc(100vw-1.5rem)] sm:w-[min(640px,calc(100vw-2.5rem))] h-[min(720px,84vh)] rounded-3xl border border-white/[0.14] bg-[#0B0B12]/98 backdrop-blur-2xl text-white shadow-[0_28px_90px_rgba(0,0,0,0.88)] flex flex-col overflow-hidden"
       : "fixed right-3 sm:right-5 bottom-4 z-[70] w-[calc(100vw-1.5rem)] sm:w-[400px] h-[min(580px,82vh)] rounded-2xl border border-white/[0.14] bg-[#0B0B12]/95 backdrop-blur-2xl text-white shadow-[0_24px_70px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden";
 
   return (
@@ -758,7 +758,7 @@ export function FlowyLandingAssistant() {
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                         1 · Seus dados de contato
                       </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
                         <label className="block space-y-1">
                           <span className="text-[11px] font-medium text-zinc-300">Seu nome *</span>
                           <input
@@ -875,6 +875,8 @@ export function FlowyLandingAssistant() {
                         <textarea
                           required
                           rows={2}
+                          aria-label="Descreva o principal desafio que quer resolver"
+                          placeholder="Descreva brevemente seu principal desafio comercial ou de atendimento..."
                           value={painPoint}
                           onChange={(e) => setPainPoint(e.target.value)}
                           className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#8B5CF6]"

@@ -1178,12 +1178,13 @@ export function AiCrmPageView() {
                 <input
                   id="leads-range"
                   type="range"
+                  aria-label={copy.leadsSliderLabel}
                   min={100}
                   max={4000}
                   step={50}
                   value={monthlyLeads}
                   onChange={(e) => setMonthlyLeads(Number(e.target.value))}
-                  className="w-full accent-[#8B5CF6] cursor-pointer"
+                  className="w-full min-h-[24px] py-2 accent-[#8B5CF6] cursor-pointer"
                 />
               </div>
 
@@ -1199,12 +1200,13 @@ export function AiCrmPageView() {
                 <input
                   id="ticket-range"
                   type="range"
+                  aria-label={copy.ticketSliderLabel}
                   min={minTicket}
                   max={maxTicket}
                   step={ticketStep}
                   value={effectiveTicket}
                   onChange={(e) => setAvgTicket(Number(e.target.value))}
-                  className="w-full accent-[#8B5CF6] cursor-pointer"
+                  className="w-full min-h-[24px] py-2 accent-[#8B5CF6] cursor-pointer"
                 />
               </div>
 

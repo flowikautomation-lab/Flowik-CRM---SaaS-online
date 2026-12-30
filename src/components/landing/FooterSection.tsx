@@ -122,53 +122,53 @@ export function FooterSection({ showCta = true }: { showCta?: boolean }) {
       <footer className="border-t border-white/[0.08] bg-[#060609] py-12">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 flex flex-col items-center text-center gap-7">
           {/* Row 1: 4 Monochrome Social Icons */}
-          <div className="flex items-center gap-7 text-white/85">
-            <Link href="/blog" aria-label={labels.blog} title={labels.blog} className="p-1.5 hover:text-white transition-colors">
+          <div className="flex items-center gap-4 text-white/85">
+            <Link href="/blog" aria-label={labels.blog} title={labels.blog} className="min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-md hover:text-white transition-colors">
               <XTwitterIcon className="w-4 h-4" />
             </Link>
-            <Link href="/integrations" aria-label={labels.integrations} title={labels.integrations} className="p-1.5 hover:text-white transition-colors">
+            <Link href="/integrations" aria-label={labels.integrations} title={labels.integrations} className="min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-md hover:text-white transition-colors">
               <GithubIcon className="w-4 h-4" />
             </Link>
             <a
               href="mailto:support@flowik.online"
               aria-label="Enviar e-mail para suporte Flowik"
               title="support@flowik.online"
-              className="p-1.5 hover:text-white transition-colors"
+              className="min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-md hover:text-white transition-colors"
             >
               <LinkedinIcon className="w-4 h-4" />
             </a>
-            <Link href="/ai" aria-label={labels.aiCrm} title={labels.aiCrm} className="p-1.5 hover:text-white transition-colors">
+            <Link href="/ai" aria-label={labels.aiCrm} title={labels.aiCrm} className="min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-md hover:text-white transition-colors">
               <DiscordIcon className="w-4 h-4" />
             </Link>
           </div>
 
           {/* Row 2: Single-row Footer Nav Links */}
-          <nav className="flex flex-wrap items-center justify-center gap-x-7 gap-y-2 text-xs text-zinc-400">
-            <Link href="/" className="hover:text-white transition-colors">
+          <nav className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-zinc-400">
+            <Link href="/" className="min-h-[24px] inline-flex items-center hover:text-white transition-colors">
               {labels.home}
             </Link>
-            <Link href="/features" className="hover:text-white transition-colors">
+            <Link href="/features" className="min-h-[24px] inline-flex items-center hover:text-white transition-colors">
               {dict.nav.features}
             </Link>
-            <Link href="/about" className="hover:text-white transition-colors">
+            <Link href="/about" className="min-h-[24px] inline-flex items-center hover:text-white transition-colors">
               {labels.about}
             </Link>
-            <Link href="/careers" className="hover:text-white transition-colors">
+            <Link href="/careers" className="min-h-[24px] inline-flex items-center hover:text-white transition-colors">
               {labels.careers}
             </Link>
-            <Link href="/blog" className="hover:text-white transition-colors">
+            <Link href="/blog" className="min-h-[24px] inline-flex items-center hover:text-white transition-colors">
               {labels.blog}
             </Link>
-            <Link href="/pricing" className="hover:text-white transition-colors">
+            <Link href="/pricing" className="min-h-[24px] inline-flex items-center hover:text-white transition-colors">
               {dict.nav.pricing}
             </Link>
-            <Link href="/integrations" className="hover:text-white transition-colors">
+            <Link href="/integrations" className="min-h-[24px] inline-flex items-center hover:text-white transition-colors">
               {labels.integrations}
             </Link>
-            <Link href="/ai" className="hover:text-white transition-colors">
+            <Link href="/ai" className="min-h-[24px] inline-flex items-center hover:text-white transition-colors">
               {labels.aiCrm}
             </Link>
-            <Link href="/associados" className="hover:text-white transition-colors">
+            <Link href="/associados" className="min-h-[24px] inline-flex items-center hover:text-white transition-colors">
               {locale === "pt-BR" ? "Associados" : locale === "es" ? "Asociados" : "Associates"}
             </Link>
           </nav>
