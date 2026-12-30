@@ -8,6 +8,7 @@ import { computeLeadScore } from '@/lib/leadScoring'
 import { useTenant } from '@/contexts/TenantContext'
 import { useAuth } from '@/contexts/AuthContext'
 import type { Tables } from '@/types/database'
+import { QuickFunnelsSection } from '@/components/funnel/QuickFunnelsSection'
 import { toast } from 'sonner'
 import {
   EmptyStateCard,
@@ -343,6 +344,7 @@ export function InboxPage() {
   const [lostReportsMap, setLostReportsMap] = useState<Record<string, string>>({})
   const [quickFunnels, setQuickFunnels] = useState<Array<{ id: string; nome: string; emoji: string; cor: string; descricao: string | null }>>([])
   const [firingFunnelId, setFiringFunnelId] = useState<string | null>(null)
+  const [funnelModalOpen, setFunnelModalOpen] = useState(false)
   const [attachMenuOpen, setAttachMenuOpen] = useState(false)
   const [locationModalOpen, setLocationModalOpen] = useState(false)
   const [locationUrlDraft, setLocationUrlDraft] = useState('')
@@ -462,15 +464,18 @@ export function InboxPage() {
       }
       if (Object.keys(reports).length > 0) setLostReportsMap((prev) => ({ ...prev, ...reports }))
     }
-    void (supabase as unknown as { from: (t: string) => any })
-      .from('quick_funnels')
-      .select('id, nome, emoji, cor, descricao')
-      .eq('tenant_id', currentTenant.id)
-      .order('ordem', { ascending: true })
-      .then((res: { data?: Array<{ id: string; nome: string; emoji: string; cor: string; descricao: string | null }> | null }) => {
-        if (Array.isArray(res?.data)) setQuickFunnels(res.data)
-      })
-      .catch(() => undefined)
+    const refreshQuickFunnelsLocal = () => {
+      void (supabase as unknown as { from: (t: string) => any })
+        .from('quick_funnels')
+        .select('id, nome, emoji, cor, descricao')
+        .eq('tenant_id', currentTenant.id)
+        .order('ordem', { ascending: true })
+        .then((res: { data?: Array<{ id: string; nome: string; emoji: string; cor: string; descricao: string | null }> | null }) => {
+          if (Array.isArray(res?.data)) setQuickFunnels(res.data)
+        })
+        .catch(() => undefined)
+    }
+    refreshQuickFunnelsLocal()
     if (sRes.data) setStages(sRes.data as Stage[])
     if (aRes.data) setActiveAgents(aRes.data as Array<{ id: string; nome: string; tipo: string }>)
     if (rRes.data) {
@@ -956,6 +961,57 @@ export function InboxPage() {
         return
       }
 
+      // Primary: Next.js route with live WAHA probe, auto-heal & external_id persistence
+      let apiRes: Response | null = null
+      let apiJson: { ok?: boolean; message?: Message; error?: string; code?: string } | null = null
+      try {
+        apiRes = await fetch('/api/inbox/send-text', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(currentTenant.organization_id
+              ? { 'x-organization-id': currentTenant.organization_id }
+              : {}),
+          },
+          body: JSON.stringify({
+            tenant_id: currentTenant.id,
+            contact_id: contactId,
+            text: texto,
+          }),
+        })
+        apiJson = (await apiRes.json().catch(() => null)) as {
+          ok?: boolean
+          message?: Message
+          error?: string
+          code?: string
+        } | null
+      } catch {
+        apiRes = null
+      }
+
+      if (apiRes?.ok && apiJson?.ok) {
+        const serverMsg = apiJson.message ?? null
+        setMessages((prev) => {
+          if (serverMsg) {
+            if (prev.some((m) => m.id === serverMsg.id)) {
+              return prev.filter((m) => m.id !== optimisticId)
+            }
+            return prev.map((m) => (m.id === optimisticId ? serverMsg : m))
+          }
+          return prev.map((m) =>
+            m.id === optimisticId ? { ...m, ack_status: 'sent' } : m
+          )
+        })
+        return
+      }
+
+      // If primary returned a deterministic client/policy/quota error, surface it honestly
+      if (apiRes && [400, 401, 402, 403, 404, 409].includes(apiRes.status)) {
+        throw new Error(apiJson?.error || 'Não foi possível enviar a mensagem pelo WhatsApp.')
+      }
+
+      // Fallback: Supabase Edge Function `waha-send` if the Next.js sender hit a transient outage
       const { data: fnData, error: fnError } = await supabase.functions.invoke('waha-send', {
         body: {
           tenant_id: currentTenant.id,
@@ -965,40 +1021,10 @@ export function InboxPage() {
       })
 
       if (fnError) {
-        const { data: inserted, error: dbErr } = await supabase
-          .from('messages')
-          .insert({
-            tenant_id: currentTenant.id,
-            contact_id: contactId,
-            direcao: 'out',
-            remetente: 'humano',
-            tipo: 'texto',
-            conteudo: texto,
-            enviada_em: nowIso,
-          })
-          .select('*')
-          .single()
-        if (dbErr) throw dbErr
-        await supabase
-          .from('contacts')
-          .update({ ia_pausada: true })
-          .eq('id', contactId)
-          .eq('tenant_id', currentTenant.id)
-        setMessages((prev) => {
-          const saved = inserted as Message | null
-          if (saved && prev.some((m) => m.id === saved.id)) {
-            return prev.filter((m) => m.id !== optimisticId)
-          }
-          return prev.map((m) =>
-            m.id === optimisticId
-              ? saved
-                ? { ...saved, ack_status: saved.ack_status || 'sent' }
-                : { ...m, ack_status: 'sent' }
-              : m
-          )
-        })
-        toast.info('Mensagem salva no CRM (função de envio WhatsApp pendente).')
-        return
+        throw new Error(
+          apiJson?.error ||
+            'Falha ao entregar mensagem no WhatsApp. Verifique se o aparelho está conectado.'
+        )
       }
 
       const serverMsg = (fnData as { message?: Message } | null)?.message ?? null
@@ -1527,9 +1553,11 @@ export function InboxPage() {
                                   <span className="capitalize">{msg.tipo}</span>
                                 </div>
                                 {msg.tipo === 'imagem' && msg.media_url && (
-                                  brokenMediaIds[msg.id] ? (
+                                  msg.media_mimetype === 'application/x-flowik-expired' || brokenMediaIds[msg.id] ? (
                                     <div className="px-3 py-2 rounded-xl bg-black/20 text-[12px] opacity-80">
-                                      Não foi possível carregar a imagem.
+                                      {msg.media_mimetype === 'application/x-flowik-expired'
+                                        ? 'Imagem antiga expirada no WhatsApp.'
+                                        : 'Não foi possível carregar a imagem.'}
                                     </div>
                                   ) : (
                                     <img
@@ -1545,9 +1573,11 @@ export function InboxPage() {
                                   )
                                 )}
                                 {msg.tipo === 'audio' && msg.media_url && (
-                                  brokenMediaIds[msg.id] ? (
+                                  msg.media_mimetype === 'application/x-flowik-expired' || brokenMediaIds[msg.id] ? (
                                     <div className="px-3 py-2 rounded-xl bg-black/20 text-[12px] opacity-80">
-                                      Não foi possível reproduzir o áudio.
+                                      {msg.media_mimetype === 'application/x-flowik-expired'
+                                        ? 'Áudio antigo expirado no WhatsApp.'
+                                        : 'Não foi possível reproduzir o áudio.'}
                                     </div>
                                   ) : (
                                     <div className="space-y-1.5">
@@ -1594,16 +1624,22 @@ export function InboxPage() {
                                     </div>
                                   )
                                 )}
-                                {msg.tipo === 'pdf' && msg.media_url && (
-                                  <a
-                                    href={`/api/inbox/media/${msg.id}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-black/20 hover:bg-black/30 text-[13px] font-medium underline underline-offset-2"
-                                  >
-                                    <FileText className="w-4 h-4 shrink-0" />
-                                    <span>Abrir PDF</span>
-                                  </a>
+                                {(msg.tipo === 'pdf' || msg.tipo === 'outro') && msg.media_url && (
+                                  msg.media_mimetype === 'application/x-flowik-expired' ? (
+                                    <div className="px-3 py-2 rounded-xl bg-black/20 text-[12px] opacity-80">
+                                      Documento antigo expirado no WhatsApp.
+                                    </div>
+                                  ) : (
+                                    <a
+                                      href={`/api/inbox/media/${msg.id}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-black/20 hover:bg-black/30 text-[13px] font-medium underline underline-offset-2"
+                                    >
+                                      <FileText className="w-4 h-4 shrink-0" />
+                                      <span>{msg.tipo === 'pdf' ? 'Abrir PDF' : 'Abrir documento'}</span>
+                                    </a>
+                                  )
                                 )}
                               </div>
                             )}
@@ -1929,19 +1965,24 @@ export function InboxPage() {
           <div className="p-5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-[13px] font-semibold text-[var(--crm-text)]">Funil</h3>
-              <a
-                href="/crm/funil"
-                className="text-[11px] font-medium text-[var(--crm-accent)] hover:underline"
+              <button
+                type="button"
+                onClick={() => setFunnelModalOpen(true)}
+                className="text-[11px] font-medium text-[var(--crm-accent)] hover:underline cursor-pointer"
               >
                 Configurar
-              </a>
+              </button>
             </div>
             {quickFunnels.length === 0 ? (
               <p className="text-[12px] text-[var(--crm-text-subtle)]">
-                Configure sequências prontas (texto, imagem e áudio) na página{' '}
-                <a href="/crm/funil" className="text-[var(--crm-accent)] hover:underline">
-                  Funil
-                </a>{' '}
+                Configure sequências prontas (texto, imagem, PDF e áudio) clicando em{' '}
+                <button
+                  type="button"
+                  onClick={() => setFunnelModalOpen(true)}
+                  className="text-[var(--crm-accent)] hover:underline cursor-pointer"
+                >
+                  Configurar
+                </button>{' '}
                 para disparar aqui em 1 clique.
               </p>
             ) : (
@@ -2280,12 +2321,86 @@ export function InboxPage() {
         </aside>
       )}
 
+      {funnelModalOpen && currentTenant && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+          onClick={() => {
+            setFunnelModalOpen(false)
+            void (supabase as unknown as { from: (t: string) => any })
+              .from('quick_funnels')
+              .select('id, nome, emoji, cor, descricao')
+              .eq('tenant_id', currentTenant.id)
+              .order('ordem', { ascending: true })
+              .then((res: { data?: Array<{ id: string; nome: string; emoji: string; cor: string; descricao: string | null }> | null }) => {
+                if (Array.isArray(res?.data)) setQuickFunnels(res.data)
+              })
+              .catch(() => undefined)
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Configurar funis de disparo rápido"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-bg)] shadow-2xl overflow-hidden"
+          >
+            <div className="shrink-0 flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--crm-border)] bg-[var(--crm-surface)]">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                  Configurar Funis de Disparo Rápido
+                </h2>
+                <p className="text-[12px] text-[var(--crm-text-muted)]">
+                  Crie sequências como Oferta ou Apresentação com texto, imagem, PDF/documento e áudio pré-gravado.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setFunnelModalOpen(false)
+                  void (supabase as unknown as { from: (t: string) => any })
+                    .from('quick_funnels')
+                    .select('id, nome, emoji, cor, descricao')
+                    .eq('tenant_id', currentTenant.id)
+                    .order('ordem', { ascending: true })
+                    .then((res: { data?: Array<{ id: string; nome: string; emoji: string; cor: string; descricao: string | null }> | null }) => {
+                      if (Array.isArray(res?.data)) setQuickFunnels(res.data)
+                    })
+                    .catch(() => undefined)
+                }}
+                className="w-9 h-9 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] inline-flex items-center justify-center cursor-pointer"
+                aria-label="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto p-5">
+              <QuickFunnelsSection
+                tenantId={currentTenant.id}
+                compact
+                onChanged={() => {
+                  void (supabase as unknown as { from: (t: string) => any })
+                    .from('quick_funnels')
+                    .select('id, nome, emoji, cor, descricao')
+                    .eq('tenant_id', currentTenant.id)
+                    .order('ordem', { ascending: true })
+                    .then((res: { data?: Array<{ id: string; nome: string; emoji: string; cor: string; descricao: string | null }> | null }) => {
+                      if (Array.isArray(res?.data)) setQuickFunnels(res.data)
+                    })
+                    .catch(() => undefined)
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       {locationModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
           onClick={() => setLocationModalOpen(false)}
         >
           <form
+            autoComplete="off"
             onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => {
               e.preventDefault()
@@ -2303,6 +2418,8 @@ export function InboxPage() {
             </h3>
             <input
               type="text"
+              autoComplete="off"
+              name="location-label"
               placeholder="Endereço ou nome do local"
               value={locationLabelDraft}
               onChange={(e) => setLocationLabelDraft(e.target.value)}
@@ -2310,6 +2427,8 @@ export function InboxPage() {
             />
             <input
               type="url"
+              autoComplete="off"
+              name="location-maps-url"
               placeholder="Link do Google Maps (https://maps.google.com/...)"
               value={locationUrlDraft}
               onChange={(e) => setLocationUrlDraft(e.target.value)}

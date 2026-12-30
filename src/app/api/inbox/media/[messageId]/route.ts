@@ -174,6 +174,14 @@ export async function GET(
     }
 
     if (!upstream.ok) {
+      if (upstream.status === 404) {
+        // Persist expired marker so Inbox stops repeating 404 requests on old WAHA files
+        await admin
+          .from("messages")
+          .update({ media_mimetype: "application/x-flowik-expired" })
+          .eq("id", msg.id)
+          .eq("tenant_id", msg.tenant_id);
+      }
       return NextResponse.json(
         { error: "Não foi possível obter a mídia no WhatsApp." },
         { status: upstream.status === 404 ? 404 : 502 }

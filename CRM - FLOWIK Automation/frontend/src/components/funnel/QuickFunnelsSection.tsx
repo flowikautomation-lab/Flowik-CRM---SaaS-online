@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Image as ImageIcon, Loader2, Mic, Plus, Square, Trash2, Type } from 'lucide-react'
+import { FileText, Image as ImageIcon, Loader2, Mic, Plus, Square, Trash2, Type } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { FintechButton, FintechCard, ToggleSwitch } from '@/components/ui/fintech'
@@ -7,7 +7,7 @@ import { FintechButton, FintechCard, ToggleSwitch } from '@/components/ui/fintec
 export interface QuickFunnelItem {
   id: string
   funnel_id: string
-  tipo: 'texto' | 'imagem' | 'audio'
+  tipo: 'texto' | 'imagem' | 'audio' | 'pdf' | 'documento'
   conteudo: string | null
   media_url: string | null
   media_mimetype: string | null
@@ -31,7 +31,15 @@ export interface QuickFunnel {
 
 const dbAny = () => supabase as unknown as { from: (t: string) => any }
 
-export function QuickFunnelsSection({ tenantId }: { tenantId: string | null | undefined }) {
+export function QuickFunnelsSection({
+  tenantId,
+  compact = false,
+  onChanged,
+}: {
+  tenantId: string | null | undefined
+  compact?: boolean
+  onChanged?: () => void
+}) {
   const [funnels, setFunnels] = useState<QuickFunnel[]>([])
   const [loading, setLoading] = useState(true)
   const [savingId, setSavingId] = useState<string | null>(null)
@@ -102,6 +110,7 @@ export function QuickFunnelsSection({ tenantId }: { tenantId: string | null | un
       setNewName('')
       toast.success('Funil criado!')
       await loadFunnels()
+      onChanged?.()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Erro ao criar funil.')
     } finally {
@@ -122,6 +131,7 @@ export function QuickFunnelsSection({ tenantId }: { tenantId: string | null | un
         .eq('id', id)
         .eq('tenant_id', tenantId)
       if (error) throw error
+      onChanged?.()
     } catch {
       toast.error('Erro ao salvar alterações do funil.')
       await loadFunnels()
@@ -136,6 +146,7 @@ export function QuickFunnelsSection({ tenantId }: { tenantId: string | null | un
     if (!error) {
       setFunnels((prev) => prev.filter((f) => f.id !== id))
       toast.success('Funil excluído.')
+      onChanged?.()
     }
   }
 
@@ -179,7 +190,7 @@ export function QuickFunnelsSection({ tenantId }: { tenantId: string | null | un
         media_url?: string
         media_mimetype?: string
         file_name?: string
-        tipo?: 'imagem' | 'audio'
+        tipo?: 'imagem' | 'audio' | 'pdf' | 'documento'
       }
       if (!res.ok || !json.ok || !json.media_url) {
         toast.error(json.error || 'Erro ao enviar arquivo.')
@@ -190,7 +201,7 @@ export function QuickFunnelsSection({ tenantId }: { tenantId: string | null | un
         .insert({
           tenant_id: tenantId,
           funnel_id: funnel.id,
-          tipo: json.tipo || (file.type.startsWith('audio/') ? 'audio' : 'imagem'),
+          tipo: json.tipo || (file.type.startsWith('audio/') ? 'audio' : file.type === 'application/pdf' ? 'pdf' : file.type.startsWith('image/') ? 'imagem' : 'documento'),
           conteudo: json.file_name || null,
           media_url: json.media_url,
           media_mimetype: json.media_mimetype || file.type,
@@ -199,7 +210,13 @@ export function QuickFunnelsSection({ tenantId }: { tenantId: string | null | un
           ordem: funnel.items.length,
         })
       if (error) throw error
-      toast.success(json.tipo === 'audio' ? 'Áudio gravado adicionado ao funil!' : 'Imagem adicionada ao funil!')
+      toast.success(
+        json.tipo === 'audio'
+          ? 'Áudio gravado adicionado ao funil!'
+          : json.tipo === 'pdf' || json.tipo === 'documento'
+            ? 'Documento adicionado ao funil!'
+            : 'Imagem adicionada ao funil!'
+      )
       await loadFunnels()
     } catch {
       toast.error('Erro ao anexar mídia ao funil.')
@@ -245,15 +262,17 @@ export function QuickFunnelsSection({ tenantId }: { tenantId: string | null | un
   }
 
   return (
-    <div className="space-y-4 pt-6 border-t border-[var(--crm-border)]">
-      <div>
-        <h2 className="text-[18px] font-semibold text-[var(--crm-text)]">
-          Funis de Disparo Rápido (Texto, Imagem e Áudio)
-        </h2>
-        <p className="text-[13px] text-[var(--crm-text-muted)]">
-          Monte sequências prontas com emoji, cor, descrição, imagens e áudios pré-gravados (enviados como gravados na hora). Dispare em 1 clique no Inbox ou deixe a IA usar durante a qualificação.
-        </p>
-      </div>
+    <div className={compact ? 'space-y-4' : 'space-y-4 pt-6 border-t border-[var(--crm-border)]'}>
+      {!compact && (
+        <div>
+          <h2 className="text-[18px] font-semibold text-[var(--crm-text)]">
+            Funis de Disparo Rápido (Texto, Imagem, PDF e Áudio)
+          </h2>
+          <p className="text-[13px] text-[var(--crm-text-muted)]">
+            Monte sequências prontas com emoji, cor, descrição, imagens, PDFs/documentos e áudios pré-gravados (enviados como gravados na hora). Dispare em 1 clique no Inbox ou deixe a IA usar durante a qualificação.
+          </p>
+        </div>
+      )}
 
       <form
         onSubmit={handleCreateFunnel}
@@ -379,12 +398,15 @@ export function QuickFunnelsSection({ tenantId }: { tenantId: string | null | un
                       {it.tipo === 'texto' && <Type className="w-3.5 h-3.5 text-blue-500 shrink-0" />}
                       {it.tipo === 'imagem' && <ImageIcon className="w-3.5 h-3.5 text-emerald-500 shrink-0" />}
                       {it.tipo === 'audio' && <Mic className="w-3.5 h-3.5 text-purple-500 shrink-0" />}
+                      {(it.tipo === 'pdf' || it.tipo === 'documento') && <FileText className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
                       <span className="truncate text-[var(--crm-text)]">
                         {it.tipo === 'texto'
                           ? it.conteudo
                           : it.tipo === 'audio'
                             ? `Áudio pré-gravado (${it.file_name || 'PTT'})`
-                            : `Imagem (${it.file_name || 'foto'})`}
+                            : it.tipo === 'pdf' || it.tipo === 'documento'
+                              ? `Documento (${it.file_name || it.tipo.toUpperCase()})`
+                              : `Imagem (${it.file_name || 'foto'})`}
                       </span>
                     </div>
                     <button
@@ -422,6 +444,20 @@ export function QuickFunnelsSection({ tenantId }: { tenantId: string | null | un
                   <input
                     type="file"
                     accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      if (f) void uploadAndAttachMedia(funnel, f)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+                <label className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12px] font-medium text-[var(--crm-text)] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[var(--crm-surface-3)]">
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>PDF / Doc</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip,application/pdf"
                     className="hidden"
                     onChange={(e) => {
                       const f = e.target.files?.[0]

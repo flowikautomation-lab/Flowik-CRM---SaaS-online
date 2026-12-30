@@ -41,14 +41,29 @@ export async function POST(req: NextRequest) {
   }
 
   const mime = (file.type || "application/octet-stream").split(";")[0].trim().toLowerCase();
+  const extMatch = (file.name || "").match(/\.([a-z0-9]+)$/i);
+  const rawExt = extMatch ? extMatch[1].toLowerCase() : "";
   const isImage = mime.startsWith("image/");
   const isAudio = mime.startsWith("audio/");
-  if (!isImage && !isAudio) {
-    return NextResponse.json({ error: "Envie apenas imagem ou áudio para o funil." }, { status: 400 });
+  const isPdf = mime === "application/pdf" || rawExt === "pdf";
+  const isDoc =
+    isPdf ||
+    ["doc", "docx", "xls", "xlsx", "csv", "txt", "zip"].includes(rawExt) ||
+    mime.includes("word") ||
+    mime.includes("excel") ||
+    mime.includes("spreadsheet") ||
+    mime === "text/csv" ||
+    mime === "text/plain" ||
+    mime === "application/zip";
+
+  if (!isImage && !isAudio && !isDoc) {
+    return NextResponse.json(
+      { error: "Envie imagem, áudio, PDF ou documento (DOC, XLS, CSV, TXT, ZIP)." },
+      { status: 400 }
+    );
   }
 
-  const extMatch = (file.name || "").match(/\.([a-z0-9]+)$/i);
-  const ext = extMatch ? extMatch[1].toLowerCase() : isAudio ? "ogg" : "jpg";
+  const ext = rawExt || (isAudio ? "ogg" : isImage ? "jpg" : isPdf ? "pdf" : "bin");
   const objectPath = `${tenantId}/funnels/${crypto.randomUUID()}.${ext}`;
   const buffer = Buffer.from(await file.arrayBuffer());
 
@@ -60,11 +75,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Erro ao salvar arquivo." }, { status: 500 });
   }
 
+  const itemTipo = isAudio ? "audio" : isImage ? "imagem" : isPdf ? "pdf" : "documento";
+
   return NextResponse.json({
     ok: true,
     media_url: `storage://inbox-media/${objectPath}`,
     media_mimetype: mime,
     file_name: file.name || `funil.${ext}`,
-    tipo: isAudio ? "audio" : "imagem",
+    tipo: itemTipo,
   });
 }

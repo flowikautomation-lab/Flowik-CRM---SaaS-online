@@ -188,17 +188,48 @@ export async function POST(req: NextRequest) {
         }
       }
       lastPreview = "[audio]";
+    } else if ((item.tipo === "pdf" || item.tipo === "documento") && item.media_url) {
+      const fallbackMime = item.tipo === "pdf" ? "application/pdf" : "application/octet-stream";
+      const media = await loadMediaAsBase64(admin, tenantId, String(item.media_url), String(item.media_mimetype || fallbackMime));
+      if (media) {
+        const res = await fetch(
+          assertPinnedWahaUrl(`${cfg.baseUrl}/api/sendFile`, cfg.baseUrl).toString(),
+          {
+            method: "POST",
+            headers: wahaHeaders,
+            body: JSON.stringify({
+              session: sessionName,
+              chatId,
+              file: {
+                mimetype: media.mimetype,
+                filename: item.file_name || (item.tipo === "pdf" ? "documento.pdf" : "arquivo"),
+                data: media.data,
+              },
+              ...(text ? { caption: text } : {}),
+            }),
+            signal: AbortSignal.timeout(18_000),
+          }
+        ).catch(() => null);
+        ok = Boolean(res?.ok);
+        if (res?.ok) {
+          const j = (await res.json().catch(() => null)) as { id?: string | { _serialized?: string } } | null;
+          extId = typeof j?.id === "string" ? j.id : j?.id?._serialized || null;
+        }
+      }
+      lastPreview = item.file_name || (item.tipo === "pdf" ? "[pdf]" : "[documento]");
     }
 
     if (ok) sentCount += 1;
+
+    const msgTipo = item.tipo === "documento" ? "outro" : item.tipo;
 
     await admin.from("messages").insert({
       tenant_id: tenantId,
       contact_id: contactId,
       direcao: "out",
       remetente: "humano",
-      tipo: item.tipo,
-      conteudo: item.tipo === "texto" ? text : text || `[${item.tipo}]`,
+      tipo: msgTipo,
+      conteudo: item.tipo === "texto" ? text : text || item.file_name || `[${item.tipo}]`,
       media_url: item.media_url || null,
       media_mimetype: item.media_mimetype || null,
       external_id: extId,
