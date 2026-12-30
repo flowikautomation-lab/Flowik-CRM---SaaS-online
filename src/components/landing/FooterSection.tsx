@@ -123,20 +123,21 @@ export function FooterSection({ showCta = true }: { showCta?: boolean }) {
         <div className="mx-auto max-w-5xl px-4 sm:px-6 flex flex-col items-center text-center gap-7">
           {/* Row 1: 4 Monochrome Social Icons */}
           <div className="flex items-center gap-7 text-white/85">
-            <Link href="/blog" aria-label="X" className="hover:text-white transition-colors">
+            <Link href="/blog" aria-label={labels.blog} title={labels.blog} className="p-1.5 hover:text-white transition-colors">
               <XTwitterIcon className="w-4 h-4" />
             </Link>
-            <Link href="/integrations" aria-label="GitHub" className="hover:text-white transition-colors">
+            <Link href="/integrations" aria-label={labels.integrations} title={labels.integrations} className="p-1.5 hover:text-white transition-colors">
               <GithubIcon className="w-4 h-4" />
             </Link>
             <a
-              href="mailto:contact@flowik.com"
-              aria-label="LinkedIn"
-              className="hover:text-white transition-colors"
+              href="mailto:support@flowik.online"
+              aria-label="Enviar e-mail para suporte Flowik"
+              title="support@flowik.online"
+              className="p-1.5 hover:text-white transition-colors"
             >
               <LinkedinIcon className="w-4 h-4" />
             </a>
-            <Link href="/ai" aria-label="AI CRM" className="hover:text-white transition-colors">
+            <Link href="/ai" aria-label={labels.aiCrm} title={labels.aiCrm} className="p-1.5 hover:text-white transition-colors">
               <DiscordIcon className="w-4 h-4" />
             </Link>
           </div>

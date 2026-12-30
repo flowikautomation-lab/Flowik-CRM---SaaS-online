@@ -197,7 +197,7 @@ export function Navbar() {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className="mt-2 xl:hidden overflow-hidden rounded-2xl border border-white/[0.14] bg-[#0B0B12]/75 backdrop-blur-2xl shadow-[0_16px_48px_rgba(0,0,0,0.65)]"
+              className="mt-2 xl:hidden max-h-[calc(100dvh-5.5rem)] overflow-y-auto rounded-2xl border border-white/[0.16] bg-[#0B0B12]/98 backdrop-blur-2xl shadow-[0_20px_60px_rgba(0,0,0,0.85)]"
             >
               <div className="px-4 py-4 space-y-2">
                 {navLinks.map((item) => {

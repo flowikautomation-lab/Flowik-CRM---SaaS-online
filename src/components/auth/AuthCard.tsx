@@ -771,10 +771,11 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
           <form onSubmit={handleEmailAuth} className="space-y-4">
             {mode === "register" && authView === "default" && (
               <div className="space-y-1.5">
-                <label className="text-[12px] font-medium text-[#A4ABB8]">Nome completo</label>
+                <label htmlFor="auth-fullname" className="text-[12px] font-medium text-[#A4ABB8]">Nome completo</label>
                 <div className="relative">
                   <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#808897]" />
                   <input
+                    id="auth-fullname"
                     type="text"
                     required
                     value={fullName}
@@ -787,10 +788,11 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
             )}
 
             <div className="space-y-1.5">
-              <label className="text-[12px] font-medium text-[#A4ABB8]">Email</label>
+              <label htmlFor="auth-email" className="text-[12px] font-medium text-[#A4ABB8]">Email</label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#808897]" />
                 <input
+                  id="auth-email"
                   type="email"
                   required
                   value={email}
@@ -803,10 +805,11 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
 
             {authView === "default" && (
               <div className="space-y-1.5">
-                <label className="text-[12px] font-medium text-[#A4ABB8]">Senha</label>
+                <label htmlFor="auth-password" className="text-[12px] font-medium text-[#A4ABB8]">Senha</label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#808897]" />
                   <input
+                    id="auth-password"
                     type={showPassword ? "text" : "password"}
                     required
                     minLength={mode === "register" ? 12 : 6}
@@ -832,10 +835,12 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
               <div className="flex items-center justify-between text-[12px]">
                 <label className="inline-flex items-center gap-2 text-[#A4ABB8] cursor-pointer select-none">
                   <input
+                    id="auth-remember"
                     type="checkbox"
+                    aria-label="Manter conectado"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded accent-[#2563EB] cursor-pointer"
+                    className="w-4 h-4 rounded accent-[#2563EB] cursor-pointer"
                   />
                   <span>Manter conectado</span>
                 </label>
@@ -852,11 +857,13 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
             {mode === "register" && authView === "default" && (
               <label className="flex items-start gap-2.5 text-[11.5px] leading-[17px] text-[#A4ABB8] cursor-pointer select-none pt-0.5">
                 <input
+                  id="auth-accept-terms"
                   type="checkbox"
+                  aria-label="Aceitar Termos de Uso, Política de Privacidade e confirmar maioridade"
                   required
                   checked={acceptedTerms}
                   onChange={(e) => setAcceptedTerms(e.target.checked)}
-                  className="mt-0.5 w-3.5 h-3.5 rounded accent-[#2563EB] cursor-pointer shrink-0"
+                  className="mt-0.5 w-4 h-4 rounded accent-[#2563EB] cursor-pointer shrink-0"
                 />
                 <span>
                   Declaro ter 18 anos ou mais e concordo com os{" "}
@@ -924,7 +931,7 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
 
               <button
                 type="button"
-                disabled={loading}
+                disabled={loading || (mode === "register" && authView === "default" && !acceptedTerms)}
                 onClick={handleGoogleAuth}
                 className="w-full inline-flex items-center justify-center gap-2.5 rounded-lg border border-[#272835] bg-[#1A1B25] hover:bg-[#272835] hover:border-[#353849] disabled:opacity-60 py-2.5 px-4 text-[13px] font-medium text-[#F8F9FB] transition-colors cursor-pointer"
               >

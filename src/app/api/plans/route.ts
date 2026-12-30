@@ -8,11 +8,18 @@ import {
 } from "@/lib/billing/plan-catalog";
 import type { Plan } from "@/types/saas";
 
+const PLANS_CACHE_HEADERS = {
+  "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+};
+
 export async function GET() {
   try {
     const admin = createSupabaseAdminClient();
     if (!admin) {
-      return NextResponse.json({ plans: DEFAULT_CONFIGURABLE_PLANS, source: "fallback" });
+      return NextResponse.json(
+        { plans: DEFAULT_CONFIGURABLE_PLANS, source: "fallback" },
+        { headers: PLANS_CACHE_HEADERS }
+      );
     }
 
     const { data, error } = await admin
@@ -23,7 +30,10 @@ export async function GET() {
       .eq("is_active", true);
 
     if (error || !data || data.length === 0) {
-      return NextResponse.json({ plans: DEFAULT_CONFIGURABLE_PLANS, source: "fallback" });
+      return NextResponse.json(
+        { plans: DEFAULT_CONFIGURABLE_PLANS, source: "fallback" },
+        { headers: PLANS_CACHE_HEADERS }
+      );
     }
 
     const hydrated = (data as Plan[])
@@ -34,8 +44,14 @@ export async function GET() {
         return orderA - orderB;
       });
 
-    return NextResponse.json({ plans: hydrated, source: "supabase" });
+    return NextResponse.json(
+      { plans: hydrated, source: "supabase" },
+      { headers: PLANS_CACHE_HEADERS }
+    );
   } catch {
-    return NextResponse.json({ plans: DEFAULT_CONFIGURABLE_PLANS, source: "fallback" });
+    return NextResponse.json(
+      { plans: DEFAULT_CONFIGURABLE_PLANS, source: "fallback" },
+      { headers: PLANS_CACHE_HEADERS }
+    );
   }
 }

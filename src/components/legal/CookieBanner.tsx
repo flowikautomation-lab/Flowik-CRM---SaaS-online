@@ -160,7 +160,7 @@ export function CookieBanner() {
       role="dialog"
       aria-modal="false"
       aria-label="Preferências de cookies e privacidade"
-      className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-lg z-50 rounded-2xl border border-white/15 bg-[#0D0E14]/98 backdrop-blur-xl p-5 shadow-2xl"
+      className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-lg z-[70] rounded-2xl border border-white/15 bg-[#0D0E14]/98 backdrop-blur-xl p-5 shadow-2xl"
     >
       <div className="flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-violet-400 shrink-0 mt-0.5" />

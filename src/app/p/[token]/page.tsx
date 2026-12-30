@@ -169,7 +169,7 @@ export default async function PublicProposalPage({
               )}
               <div className="min-w-0">
                 <p className="text-xs uppercase tracking-widest opacity-70">Proposta Comercial · Exemplo</p>
-                <h1 className="text-2xl font-bold mt-0.5 truncate">{proposalTitle}</h1>
+                <h1 className="text-xl sm:text-2xl font-bold mt-0.5 break-words leading-tight">{proposalTitle}</h1>
                 <p className="text-sm opacity-85 mt-0.5">
                   {companyName}{companyCnpj ? ` | CNPJ/CPF: ${companyCnpj}` : ""} | Consultor: {sellerName}
                 </p>
