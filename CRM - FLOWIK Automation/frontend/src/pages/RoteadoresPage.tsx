@@ -37,6 +37,7 @@ import {
   SegmentedControl,
   SkeletonBlock,
   StatusBadge,
+  ToggleSwitch,
   UnderlineTabs,
 } from '@/components/ui/fintech'
 import {
@@ -1170,6 +1171,8 @@ export function RoteadoresPage() {
   const [humanTakeoverMsg, setHumanTakeoverMsg] = useState(
     'Estou transferindo você para um atendente humano. Aguarde um momento.'
   )
+  const [humanTakeoverEnabled, setHumanTakeoverEnabled] = useState(true)
+  const [savingTakeover, setSavingTakeover] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -1215,6 +1218,8 @@ export function RoteadoresPage() {
       )
       setRules(ruRes.data || [])
       if (htRes.data?.mensagem) setHumanTakeoverMsg(htRes.data.mensagem)
+      const htAtivo = (htRes.data as { ativo?: boolean | null } | null)?.ativo
+      if (typeof htAtivo === 'boolean') setHumanTakeoverEnabled(htAtivo)
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Erro ao carregar agentes.')
     } finally {
@@ -1529,7 +1534,8 @@ export function RoteadoresPage() {
           {
             tenant_id: currentTenant.id,
             mensagem: humanTakeoverMsg,
-          },
+            ativo: humanTakeoverEnabled,
+          } as unknown as TablesInsert<'human_takeover_config'>,
           { onConflict: 'tenant_id' }
         )
       if (htErr) throw htErr
@@ -2043,20 +2049,90 @@ export function RoteadoresPage() {
 
           {/* Transferência para humano */}
           <section className="space-y-3">
-            <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
-              Transferência para humano
-            </h2>
-            <FintechCard className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                Transferência para humano
+              </h2>
+              <div className="flex items-center gap-3">
+                <span className="text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  {humanTakeoverEnabled ? 'Ativado' : 'Desativado'}
+                </span>
+                <ToggleSwitch
+                  checked={humanTakeoverEnabled}
+                  label="Ativar mensagem automática de transferência para humano"
+                  onChange={async (next) => {
+                    setHumanTakeoverEnabled(next)
+                    if (!currentTenant) return
+                    const { error } = await supabase
+                      .from('human_takeover_config')
+                      .upsert(
+                        {
+                          tenant_id: currentTenant.id,
+                          mensagem: humanTakeoverMsg,
+                          ativo: next,
+                        } as unknown as TablesInsert<'human_takeover_config'>,
+                        { onConflict: 'tenant_id' }
+                      )
+                    if (error) {
+                      toast.error('Erro ao atualizar status da transferência.')
+                      setHumanTakeoverEnabled(!next)
+                    } else {
+                      toast.success(
+                        next
+                          ? 'Mensagem automática de transferência ativada!'
+                          : 'Mensagem automática de transferência desativada.'
+                      )
+                    }
+                  }}
+                />
+              </div>
+            </div>
+            <FintechCard className="space-y-3">
               <p className="text-[13px] text-[var(--crm-text-muted)]">
-                Mensagem enviada ao cliente quando a conversa é encaminhada para um atendente.
+                {humanTakeoverEnabled
+                  ? 'Enviada automaticamente no WhatsApp quando o lead é encaminhado para Activities / atendente humano.'
+                  : 'Desativado: o lead continua sendo enviado para Activities, mas sem disparo automático desta mensagem.'}
               </p>
               <textarea
                 aria-label="Mensagem de transferência para humano"
                 rows={3}
+                disabled={!humanTakeoverEnabled}
                 value={humanTakeoverMsg}
                 onChange={(e) => setHumanTakeoverMsg(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] resize-none"
+                className="w-full px-3 py-2.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] resize-none disabled:opacity-50"
               />
+              <div className="flex justify-end">
+                <FintechButton
+                  variant="contrast"
+                  size="sm"
+                  loading={savingTakeover}
+                  onClick={async () => {
+                    if (!currentTenant) return
+                    setSavingTakeover(true)
+                    try {
+                      const { error } = await supabase
+                        .from('human_takeover_config')
+                        .upsert(
+                          {
+                            tenant_id: currentTenant.id,
+                            mensagem: humanTakeoverMsg,
+                            ativo: humanTakeoverEnabled,
+                          } as unknown as TablesInsert<'human_takeover_config'>,
+                          { onConflict: 'tenant_id' }
+                        )
+                      if (error) throw error
+                      toast.success('Configuração de transferência salva!')
+                    } catch {
+                      toast.error('Erro ao salvar mensagem de transferência.')
+                    } finally {
+                      setSavingTakeover(false)
+                    }
+                  }}
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Salvar transferência</span>
+                </FintechButton>
+              </div>
             </FintechCard>
           </section>
         </>

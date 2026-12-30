@@ -357,7 +357,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
         .single(),
       admin
         .from("human_takeover_config")
-        .select("mensagem")
+        .select("mensagem, ativo")
         .eq("tenant_id", sess.tenant_id)
         .maybeSingle(),
       admin
@@ -490,7 +490,9 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   if (!tenant.ia_ativa || ing.ia_pausada) return await skip("ai_paused");
 
   const handoverMsg =
-    hc?.mensagem || "Estou transferindo você para um atendente humano. Aguarde um momento.";
+    hc && (hc as { ativo?: boolean }).ativo === false
+      ? ""
+      : hc?.mensagem || "Estou transferindo você para um atendente humano. Aguarde um momento.";
 
   const defaultAgent = activeAgents?.[0] ?? null;
   const tz = tenant.timezone || "America/Sao_Paulo";
@@ -1607,6 +1609,26 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
       motivo_ia: handoffReason || null,
       completed: false,
     });
+  }
+
+  // Send configured human takeover message via WhatsApp when handing off to Activities
+  if ((handoff || proposalAccepted) && orgId) {
+    const bridgeSecret = getBridgeSecret();
+    if (bridgeSecret) {
+      try {
+        await fetch(`${getAppBaseUrl()}/api/inbox/send-takeover`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-flowik-bridge-secret": bridgeSecret,
+          },
+          body: JSON.stringify({ tenantId, contactId }),
+          signal: AbortSignal.timeout(10_000),
+        });
+      } catch (err) {
+        console.warn("[human-takeover] dispatch error:", err instanceof Error ? err.name : "error");
+      }
+    }
   }
 
   // Create appointment inside public.appointments if confirmed by the lead

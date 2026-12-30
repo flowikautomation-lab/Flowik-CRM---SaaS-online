@@ -80,6 +80,10 @@ import {
   StepSandbox,
   type SandboxMessageItem,
 } from "./steps/StepLaunchStages";
+import {
+  StepCommercialConfig,
+  type CommercialSetupDraft,
+} from "./steps/StepCommercialConfig";
 import { playRewardSound } from "./sound-fx";
 
 const REDUCE_MOTION_STORAGE_KEY = "flowik_reduce_motion";
@@ -121,6 +125,30 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
     initialSnapshot.currentStepKey
   );
   const [welcomeSubStep, setWelcomeSubStep] = useState<"locale" | "revenue">("locale");
+  const [qualificationSubStep, setQualificationSubStep] = useState<"questions" | "commercial">("questions");
+  const [commercialDraft, setCommercialDraft] = useState<CommercialSetupDraft>({
+    tenantId: null,
+    rules: [
+      { condicao: "primeiro_contato", valor: "", destino: "atendimento" },
+      { condicao: "palavra_chave", valor: "suporte", destino: "suporte" },
+    ],
+    pix_key_type: "aleatoria",
+    pix_key: "",
+    pix_holder_name: "",
+    pix_link: "",
+    accepted_methods: ["Pix", "Cartão de crédito"],
+    payment_notes: "",
+    company_name: "",
+    seller_name: "",
+    logo_url: "",
+    custom_route_prefix: "",
+    validity_days: 7,
+    allow_discount: true,
+    ai_enabled: false,
+    ai_consent_accepted: false,
+    primary_color: "#0D0D12",
+    accent_color: "#2563EB",
+  });
   const [loading, setLoading] = useState(false);
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -341,11 +369,16 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
       setWelcomeSubStep("locale");
       return;
     }
+    if (currentStepKey === "qualification" && qualificationSubStep === "commercial") {
+      setQualificationSubStep("questions");
+      return;
+    }
     const idx = orderedStepKeys.indexOf(currentStepKey);
     if (idx > 0) {
       const prevKey = orderedStepKeys[idx - 1];
       setCurrentStepKey(prevKey);
       if (prevKey === "welcome") setWelcomeSubStep("revenue");
+      if (prevKey === "qualification") setQualificationSubStep("commercial");
     }
   };
 
@@ -695,13 +728,49 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           break;
         }
         case "qualification": {
-          const res = await saveQualificationStepAction({ questions: selectedQuestions });
-          if (!res.ok) return setErrorBanner(res.error || "Error");
-          syncAfterServerUpdate(
-            res.snapshot,
-            (res.snapshot?.totalXp ?? prevXp) - prevXp,
-            res.unlockedBadge ?? null
-          );
+          if (qualificationSubStep === "questions") {
+            const res = await saveQualificationStepAction({ questions: selectedQuestions });
+            if (!res.ok) return setErrorBanner(res.error || "Error");
+            if (res.snapshot) setSnapshot(res.snapshot);
+            setQualificationSubStep("commercial");
+            break;
+          }
+          if (!snapshot.workspaceId.startsWith("e2e-")) {
+            const setupRes = await fetch("/api/onboarding/commercial-setup", {
+              method: "POST",
+              credentials: "include",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                workspaceId: snapshot.workspaceId,
+                rules: commercialDraft.rules,
+                payment_settings: {
+                  pix_key_type: commercialDraft.pix_key_type,
+                  pix_key: commercialDraft.pix_key,
+                  pix_holder_name: commercialDraft.pix_holder_name,
+                  pix_link: commercialDraft.pix_link,
+                  accepted_methods: commercialDraft.accepted_methods,
+                  payment_notes: commercialDraft.payment_notes,
+                },
+                proposal_settings: {
+                  company_name: commercialDraft.company_name,
+                  seller_name: commercialDraft.seller_name,
+                  logo_url: commercialDraft.logo_url,
+                  custom_route_prefix: commercialDraft.custom_route_prefix,
+                  validity_days: commercialDraft.validity_days,
+                  allow_discount: commercialDraft.allow_discount,
+                  ai_enabled: commercialDraft.ai_enabled,
+                  ai_consent_accepted: commercialDraft.ai_consent_accepted,
+                  primary_color: commercialDraft.primary_color,
+                  accent_color: commercialDraft.accent_color,
+                },
+              }),
+            });
+            const setupJson = (await setupRes.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+            if (!setupRes.ok) {
+              return setErrorBanner(setupJson.error || "Erro ao salvar roteamento, Pix ou proposta.");
+            }
+          }
+          setCurrentStepKey("team");
           break;
         }
         case "funnel": {
@@ -805,7 +874,8 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
     currentStepKey === "funnel" ||
     currentStepKey === "sandbox" ||
     currentStepKey === "whatsapp" ||
-    currentStepKey === "knowledge";
+    currentStepKey === "knowledge" ||
+    (currentStepKey === "qualification" && qualificationSubStep === "commercial");
   const cardWidthClass = completedCelebration
     ? "max-w-[580px]"
     : isWideCard
@@ -824,7 +894,11 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
   }, [snapshot.steps]);
 
   const medallionKey =
-    currentStepKey === "welcome" ? `welcome-${welcomeSubStep}` : currentStepKey;
+    currentStepKey === "welcome"
+      ? `welcome-${welcomeSubStep}`
+      : currentStepKey === "qualification"
+        ? `qualification-${qualificationSubStep}`
+        : currentStepKey;
 
   return (
     <OnboardingMotionProvider
@@ -1152,12 +1226,21 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                   />
                 )}
 
-                {currentStepKey === "qualification" && (
+                {currentStepKey === "qualification" && qualificationSubStep === "questions" && (
                   <StepQualification
                     segment={segment}
                     selectedQuestions={selectedQuestions}
                     setSelectedQuestions={setSelectedQuestions}
                     copy={copy}
+                    canMutate={snapshot.canMutate}
+                  />
+                )}
+
+                {currentStepKey === "qualification" && qualificationSubStep === "commercial" && (
+                  <StepCommercialConfig
+                    workspaceId={snapshot.workspaceId}
+                    value={commercialDraft}
+                    onChange={setCommercialDraft}
                     canMutate={snapshot.canMutate}
                   />
                 )}
