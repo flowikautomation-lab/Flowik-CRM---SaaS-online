@@ -373,7 +373,7 @@ export async function POST(req: NextRequest) {
           row.contact_id
             ? admin
                 .from("contacts")
-                .select("id, nome, telefone, lead_temperature")
+                .select("id, nome, telefone, chat_id, lead_temperature")
                 .eq("id", row.contact_id)
                 .eq("tenant_id", row.tenant_id)
                 .maybeSingle()
@@ -382,7 +382,7 @@ export async function POST(req: NextRequest) {
             .from("whatsapp_sessions")
             .select("session_name, waha_session_name, status, connection_status")
             .eq("tenant_id", row.tenant_id)
-            .or("connection_status.eq.connected,status.eq.WORKING")
+            .or("connection_status.eq.connected,status.eq.WORKING,status.eq.CONNECTED")
             .order("atualizado_em", { ascending: false })
             .limit(1)
             .maybeSingle(),
@@ -394,7 +394,7 @@ export async function POST(req: NextRequest) {
           .from("whatsapp_sessions")
           .select("session_name, waha_session_name, status, connection_status")
           .eq("workspace_id", tenant.organization_id)
-          .or("connection_status.eq.connected,status.eq.WORKING")
+          .or("connection_status.eq.connected,status.eq.WORKING,status.eq.CONNECTED")
           .order("atualizado_em", { ascending: false })
           .limit(1)
           .maybeSingle();
@@ -513,12 +513,16 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      const outboundChatId =
+        contact.chat_id && String(contact.chat_id).includes("@")
+          ? String(contact.chat_id)
+          : `${digits}@c.us`;
       const sendRes = await fetch(`${wahaBase}/api/sendText`, {
         method: "POST",
         headers,
         body: JSON.stringify({
           session: activeWahaSession,
-          chatId: `${digits}@c.us`,
+          chatId: outboundChatId,
           text,
         }),
       });

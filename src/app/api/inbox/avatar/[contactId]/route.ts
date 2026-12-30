@@ -22,9 +22,8 @@ function getInitials(name: string | null, phone: string | null): string {
   return raw.toUpperCase().replace(/[^A-Z0-9]/g, "") || "C";
 }
 
-function buildInitialsSvgResponse(initials: string): NextResponse {
-  const safe = initials.slice(0, 2);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="${safe}"><rect width="96" height="96" rx="48" fill="#1F2230"/><text x="50%" y="53%" dominant-baseline="middle" text-anchor="middle" fill="#E6E9F2" font-family="Inter,system-ui,-apple-system,sans-serif" font-size="34" font-weight="600">${safe}</text></svg>`;
+function buildInitialsSvgResponse(_initials: string): NextResponse {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="Avatar vazio"><rect width="96" height="96" rx="48" fill="#E5E7EB"/><circle cx="48" cy="36" r="16" fill="#9CA3AF"/><path d="M18 82c4-16 16-24 30-24s26 8 30 24" fill="#9CA3AF"/></svg>`;
   return new NextResponse(svg, {
     status: 200,
     headers: {

@@ -44,6 +44,7 @@ import {
   Sparkles,
   Square,
   Tag,
+  User,
   UserCheck,
   X,
 } from 'lucide-react'
@@ -149,13 +150,6 @@ function formatOriginBadge(origem?: string | null): string | null {
   if (o === 'novo_seguidor') return 'Novo Seguidor'
   if (o === 'aniversario') return 'Aniversário'
   return null
-}
-
-function getInitials(name: string | null, fallback: string | null): string {
-  const src = (name || fallback || 'C').trim()
-  const parts = src.split(/\s+/).filter(Boolean)
-  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-  return src.slice(0, 2).toUpperCase()
 }
 
 function formatConversationListDate(iso: string): string {
@@ -272,9 +266,10 @@ function ContactAvatar({
     />
   ) : (
     <div
-      className={`${dim} rounded-full ${bg} border border-[var(--crm-border)] flex items-center justify-center font-semibold text-[var(--crm-text)] shrink-0`}
+      className={`${dim} rounded-full ${bg} border border-[var(--crm-border)] flex items-center justify-center text-[var(--crm-text-subtle)] shrink-0`}
+      aria-label="Avatar vazio"
     >
-      {getInitials(contact.nome, contact.telefone)}
+      <User className={size === 'lg' ? 'w-6 h-6' : 'w-4 h-4'} />
     </div>
   )
 
@@ -573,6 +568,30 @@ export function InboxPage() {
       activeAgents[0]
     return preferred ? `IA ativa: ${preferred.nome}` : 'IA ativa'
   }, [activeAgents, messages, routingRules, selectedContact])
+
+  const aiSenderName = useMemo(() => {
+    if (!activeAgentLabel) return 'Agente IA'
+    const stripped = activeAgentLabel.replace(/^IA ativa:\s*/i, '').trim()
+    if (!stripped || stripped.toLowerCase() === 'ia ativa' || stripped.toLowerCase() === 'humano') {
+      return 'Agente IA'
+    }
+    return stripped
+  }, [activeAgentLabel])
+
+  const aiMascotSrc = useMemo(() => {
+    const low = aiSenderName.toLowerCase()
+    if (low.includes('suporte')) return '/images/flowy/agent-suporte-2.png'
+    if (low.includes('pós-venda') || low.includes('pos-venda')) return '/images/flowy/agent-posvenda-2.png'
+    return '/images/flowy/agent-atendimento-2.png'
+  }, [aiSenderName])
+
+  const isAiTyping = useMemo(() => {
+    if (!selectedContact || selectedContact.ia_pausada || messages.length === 0) return false
+    const lastMsg = messages[messages.length - 1]
+    if (lastMsg.remetente !== 'lead' || !lastMsg.enviada_em) return false
+    const ageMs = Date.now() - new Date(lastMsg.enviada_em).getTime()
+    return ageMs >= 0 && ageMs < 45_000
+  }, [messages, selectedContact])
 
   const loadContactsAndStages = async (opts?: { silent?: boolean }) => {
     if (!currentTenant) return
@@ -1759,8 +1778,12 @@ export function InboxPage() {
                                 >
                                   {idx === 0 && (
                                     <div className="flex items-center gap-1.5 flex-wrap text-[12px] font-medium opacity-85">
-                                      <Bot className="w-3.5 h-3.5" />
-                                      <span>Assistente IA</span>
+                                      <img
+                                        src={aiMascotSrc}
+                                        alt={aiSenderName}
+                                        className="w-4 h-4 object-contain shrink-0"
+                                      />
+                                      <span>{aiSenderName}</span>
                                       {originLabel && (
                                         <span className="inline-flex items-center rounded bg-[var(--crm-surface-3)] px-1.5 py-0 text-[10px] font-medium text-[var(--crm-text-muted)]">
                                           {originLabel}
@@ -1779,6 +1802,14 @@ export function InboxPage() {
                                   )}
                                 </div>
                               ))}
+                              <div className="flex items-center gap-1.5 pr-1 pt-0.5">
+                                <span className="text-[10.5px] text-[var(--crm-text-subtle)]">{aiSenderName}</span>
+                                <img
+                                  src={aiMascotSrc}
+                                  alt={aiSenderName}
+                                  className="w-7 h-7 rounded-full object-contain bg-[var(--crm-surface)] border border-[var(--crm-border)] p-0.5 shadow-xs"
+                                />
+                              </div>
                             </div>
                           </div>
                         )
@@ -1787,7 +1818,7 @@ export function InboxPage() {
                       return (
                         <div
                           key={msg.id}
-                          className={`flex ${isLead ? 'justify-start' : 'justify-end'}`}
+                          className={`flex flex-col ${isLead ? 'items-start' : 'items-end'} gap-1`}
                         >
                           <div
                             className={`max-w-[72%] rounded-2xl px-4 py-2.5 space-y-1 ${
@@ -1803,8 +1834,12 @@ export function InboxPage() {
                                 {!isLead && (
                                   isIA ? (
                                     <>
-                                      <Bot className="w-3.5 h-3.5" />
-                                      <span>Assistente IA</span>
+                                      <img
+                                        src={aiMascotSrc}
+                                        alt={aiSenderName}
+                                        className="w-4 h-4 object-contain shrink-0"
+                                      />
+                                      <span>{aiSenderName}</span>
                                     </>
                                   ) : (
                                     <>
@@ -1930,11 +1965,41 @@ export function InboxPage() {
                               {!isLead && renderMessageAck(msg.ack_status)}
                             </div>
                           </div>
+                          {isIA && (
+                            <div className="flex items-center gap-1.5 pr-1">
+                              <span className="text-[10.5px] text-[var(--crm-text-subtle)]">{aiSenderName}</span>
+                              <img
+                                src={aiMascotSrc}
+                                alt={aiSenderName}
+                                className="w-7 h-7 rounded-full object-contain bg-[var(--crm-surface)] border border-[var(--crm-border)] p-0.5 shadow-xs"
+                              />
+                            </div>
+                          )}
                         </div>
                       )
                     })}
                   </div>
                 ))
+              )}
+
+              {isAiTyping && (
+                <div className="flex justify-end">
+                  <div className="inline-flex items-center gap-2.5 rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface-2)] px-3.5 py-2.5 shadow-xs">
+                    <img
+                      src={aiMascotSrc}
+                      alt={aiSenderName}
+                      className="w-6 h-6 object-contain shrink-0"
+                    />
+                    <span className="text-[12.5px] font-medium text-[var(--crm-text-muted)]">
+                      Digitando...
+                    </span>
+                    <span className="inline-flex items-center gap-1" aria-hidden="true">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--crm-accent)] animate-bounce [animation-delay:0ms]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--crm-accent)] animate-bounce [animation-delay:150ms]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--crm-accent)] animate-bounce [animation-delay:300ms]" />
+                    </span>
+                  </div>
+                </div>
               )}
             </div>
 
