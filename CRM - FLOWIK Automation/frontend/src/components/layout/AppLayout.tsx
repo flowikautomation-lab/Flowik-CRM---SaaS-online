@@ -317,6 +317,39 @@ export function AppLayout() {
     tourStorageKey,
   ])
 
+  const advisoryPromoCheckedRef = useRef(false)
+  useEffect(() => {
+    if (authLoading || !user?.id || !profile || profile.is_super_admin || tourOpen) return
+    if (advisoryPromoCheckedRef.current) return
+    const onboardingDone = Boolean(
+      profile.onboarding_concluido_em || currentTenant?.onboarding_completed
+    )
+    const tourDone = Boolean(profile.crm_tour_completed_at)
+    if (!onboardingDone || !tourDone) return
+    advisoryPromoCheckedRef.current = true
+    const timer = window.setTimeout(() => {
+      fetch('/api/onboarding/advisory-promo', { credentials: 'include', cache: 'no-store' })
+        .then((res) => res.json())
+        .then((data: { shouldShow?: boolean }) => {
+          if (data?.shouldShow) {
+            setAdvisoryPromoOpen(true)
+            void fetch('/api/onboarding/advisory-promo', {
+              method: 'POST',
+              credentials: 'include',
+            }).catch(() => undefined)
+          }
+        })
+        .catch(() => undefined)
+    }, 900)
+    return () => window.clearTimeout(timer)
+  }, [
+    authLoading,
+    user?.id,
+    profile,
+    currentTenant?.onboarding_completed,
+    tourOpen,
+  ])
+
   useEffect(() => {
     try {
       const raw = localStorage.getItem(collapsedGroupsStorageKey)

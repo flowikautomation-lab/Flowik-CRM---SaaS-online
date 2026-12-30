@@ -101,21 +101,46 @@ async function loadSubscriptionRow(
   admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
   organizationId: string
 ): Promise<SubscriptionRow | null> {
-  const { data } = await admin
+  const { data, error } = await admin
     .from("subscriptions")
     .select(
-      "id, organization_id, tenant_id, plan_slug, status, stripe_customer_id, stripe_subscription_id, provider_subscription_id, current_period_start, current_period_end, created_at, metadata"
+      "id, organization_id, tenant_id, plan_id, status, stripe_customer_id, stripe_subscription_id, provider_subscription_id, current_period_start, current_period_end, created_at, metadata"
     )
     .eq("organization_id", organizationId)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  return (data as SubscriptionRow | null) || null;
+  if (error || !data) return null;
+
+  let planSlug: string | null = null;
+  if (data.plan_id) {
+    const { data: planRow } = await admin
+      .from("plans")
+      .select("slug")
+      .eq("id", data.plan_id)
+      .maybeSingle();
+    planSlug = typeof planRow?.slug === "string" ? planRow.slug : null;
+  }
+
+  return {
+    id: String(data.id),
+    organization_id: String(data.organization_id),
+    tenant_id: data.tenant_id ? String(data.tenant_id) : null,
+    plan_slug: planSlug,
+    status: data.status ? String(data.status) : null,
+    stripe_customer_id: data.stripe_customer_id ? String(data.stripe_customer_id) : null,
+    stripe_subscription_id: data.stripe_subscription_id ? String(data.stripe_subscription_id) : null,
+    provider_subscription_id: data.provider_subscription_id ? String(data.provider_subscription_id) : null,
+    current_period_start: data.current_period_start ? String(data.current_period_start) : null,
+    current_period_end: data.current_period_end ? String(data.current_period_end) : null,
+    created_at: data.created_at ? String(data.created_at) : null,
+    metadata: (data.metadata as Record<string, unknown> | null) || null,
+  };
 }
 
 async function computeEligibility(
-  stripe: Stripe,
+  stripe: Stripe | null,
   sub: SubscriptionRow | null
 ): Promise<{ eligibility: RefundEligibility; invoice: PaidInvoiceDetails | null }> {
   if (!sub) {
@@ -193,13 +218,21 @@ async function computeEligibility(
     };
   }
 
-  const invoice = await resolvePaidInvoiceDetails(stripe, sub);
+  let invoice: PaidInvoiceDetails | null = null;
+  if (stripe) {
+    try {
+      invoice = await resolvePaidInvoiceDetails(stripe, sub);
+    } catch {
+      invoice = null;
+    }
+  }
   const fallbackStartMs = sub.current_period_start
     ? new Date(sub.current_period_start).getTime()
     : sub.created_at
       ? new Date(sub.created_at).getTime()
       : NaN;
 
+  // Prefer Stripe paid invoice timestamp when present, otherwise real DB subscription start
   const paidAtMs = invoice?.paidAtMs ?? fallbackStartMs;
   if (!Number.isFinite(paidAtMs)) {
     return {
@@ -257,9 +290,9 @@ export async function GET(req: NextRequest) {
 
     const admin = createSupabaseAdminClient();
     const stripe = getStripeServerClient();
-    if (!admin || !stripe) {
+    if (!admin) {
       return NextResponse.json(
-        { error: "Supabase e Stripe precisam estar configurados." },
+        { error: "Banco de dados indisponível no momento." },
         { status: 503 }
       );
     }

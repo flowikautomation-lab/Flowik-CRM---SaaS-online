@@ -123,24 +123,26 @@ export function Refund7DaysCard({
               </h3>
               {data?.alreadyRefunded ? (
                 <StatusBadge tone="info">Reembolso realizado</StatusBadge>
-              ) : data?.eligible ? (
+              ) : data?.withinWindow ? (
                 <StatusBadge tone="success">
                   {data.daysRemaining === 1
                     ? '1 dia restante'
                     : `${data.daysRemaining} dias restantes`}
                 </StatusBadge>
-              ) : data && !data.withinWindow ? (
+              ) : data && data.purchasedAt && !data.withinWindow ? (
                 <StatusBadge tone="neutral">Prazo encerrado</StatusBadge>
               ) : null}
             </div>
             <p className="text-[12.5px] leading-relaxed text-[var(--crm-text-muted)]">
               {data?.alreadyRefunded
                 ? 'O estorno integral desta assinatura já foi processado junto à Stripe.'
-                : data?.eligible
-                  ? `Conforme o direito de arrependimento (7 dias corridos), você pode solicitar o estorno integral${amountLabel ? ` de ${amountLabel}` : ''} e o cancelamento imediato até ${data.refundDeadlineAt ? new Date(data.refundDeadlineAt).toLocaleDateString('pt-BR') : ''}.`
+                : data?.withinWindow
+                  ? data.eligible
+                    ? `Conforme o direito de arrependimento (7 dias corridos), você pode solicitar o estorno integral${amountLabel ? ` de ${amountLabel}` : ''} e o cancelamento imediato até ${data.refundDeadlineAt ? new Date(data.refundDeadlineAt).toLocaleDateString('pt-BR') : ''}.`
+                    : `Sua assinatura está dentro da garantia de 7 dias corridos (até ${data.refundDeadlineAt ? new Date(data.refundDeadlineAt).toLocaleDateString('pt-BR') : ''}). ${data.reason || ''}`.trim()
                   : data?.reason ||
                     (loading
-                      ? 'Verificando elegibilidade junto à Stripe...'
+                      ? 'Verificando elegibilidade no banco de dados...'
                       : 'Você tem direito ao reembolso integral em até 7 dias corridos após a primeira cobrança.')}
             </p>
           </div>
