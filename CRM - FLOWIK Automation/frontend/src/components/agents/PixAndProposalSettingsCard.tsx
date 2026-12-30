@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronDown, ChevronUp, CreditCard, FileText, Loader2, Pencil, Save, ShieldCheck, X } from 'lucide-react'
+import { CreditCard, ExternalLink, FileText, Loader2, Pencil, Save, ShieldCheck, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { FintechButton, FintechCard, ToggleSwitch } from '@/components/ui/fintech'
 import { SensitiveValue } from '@/components/ui/SensitiveValue'
@@ -61,7 +61,6 @@ export function PixAndProposalSettingsCard({ tenantId }: { tenantId: string | nu
   const [prop, setProp] = useState<ProposalSettings>(DEFAULT_PROP)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [designOpen, setDesignOpen] = useState(false)
   const [consentModalOpen, setConsentModalOpen] = useState(false)
   const [consentChecked, setConsentChecked] = useState(false)
 
@@ -93,6 +92,11 @@ export function PixAndProposalSettingsCard({ tenantId }: { tenantId: string | nu
 
   useEffect(() => {
     void load()
+    const onFocus = () => {
+      void load()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
   }, [load])
 
   const save = async (nextPay = pay, nextProp = prop) => {
@@ -265,15 +269,18 @@ export function PixAndProposalSettingsCard({ tenantId }: { tenantId: string | nu
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setDesignOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12px] font-medium text-[var(--crm-text)] hover:bg-[var(--crm-surface-3)] cursor-pointer shrink-0"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-            <span>Editar</span>
-            {designOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </button>
+          {tenantId && (
+            <a
+              href={`/propostas/editor?tenantId=${encodeURIComponent(tenantId)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12px] font-medium text-[var(--crm-text)] hover:bg-[var(--crm-surface-3)] cursor-pointer shrink-0"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Editar</span>
+              <ExternalLink className="w-3 h-3 opacity-70" />
+            </a>
+          )}
         </div>
 
         <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 p-3.5 flex items-center justify-between gap-3">
@@ -319,116 +326,9 @@ export function PixAndProposalSettingsCard({ tenantId }: { tenantId: string | nu
           </span>
         </div>
 
-        {designOpen && (
-          <div className="space-y-2.5 pt-2 border-t border-[var(--crm-border)]">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <input
-                type="text"
-                placeholder="Nome da empresa"
-                value={prop.company_name}
-                onChange={(e) => setProp((p) => ({ ...p, company_name: e.target.value }))}
-                className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12.5px] text-[var(--crm-text)]"
-              />
-              <input
-                type="text"
-                placeholder="Nome do vendedor / consultor"
-                value={prop.seller_name}
-                onChange={(e) => setProp((p) => ({ ...p, seller_name: e.target.value }))}
-                className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12.5px] text-[var(--crm-text)]"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <input
-                type="url"
-                placeholder="URL da logo da empresa (https://...)"
-                value={prop.logo_url}
-                onChange={(e) => setProp((p) => ({ ...p, logo_url: e.target.value }))}
-                className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12.5px] text-[var(--crm-text)]"
-              />
-              <input
-                type="text"
-                placeholder="Rota personalizada (ex.: minha-oferta)"
-                value={prop.custom_route_prefix}
-                onChange={(e) => setProp((p) => ({ ...p, custom_route_prefix: e.target.value }))}
-                className="h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12.5px] text-[var(--crm-text)]"
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-2.5">
-              <label className="space-y-1 text-[11px] text-[var(--crm-text-muted)]">
-                <span>Cor principal</span>
-                <input
-                  type="color"
-                  value={prop.primary_color}
-                  onChange={(e) => setProp((p) => ({ ...p, primary_color: e.target.value }))}
-                  className="w-full h-9 rounded-lg border border-[var(--crm-border)] cursor-pointer"
-                />
-              </label>
-              <label className="space-y-1 text-[11px] text-[var(--crm-text-muted)]">
-                <span>Cor destaque</span>
-                <input
-                  type="color"
-                  value={prop.accent_color}
-                  onChange={(e) => setProp((p) => ({ ...p, accent_color: e.target.value }))}
-                  className="w-full h-9 rounded-lg border border-[var(--crm-border)] cursor-pointer"
-                />
-              </label>
-              <label className="space-y-1 text-[11px] text-[var(--crm-text-muted)]">
-                <span>Cor de fundo</span>
-                <input
-                  type="color"
-                  value={prop.bg_color}
-                  onChange={(e) => setProp((p) => ({ ...p, bg_color: e.target.value }))}
-                  className="w-full h-9 rounded-lg border border-[var(--crm-border)] cursor-pointer"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 items-center">
-              <label className="flex items-center gap-2 text-[12.5px] text-[var(--crm-text)]">
-                <span>Validade (dias):</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={90}
-                  value={prop.validity_days}
-                  onChange={(e) => setProp((p) => ({ ...p, validity_days: Number(e.target.value) || 7 }))}
-                  className="w-20 h-9 px-2.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12.5px]"
-                />
-              </label>
-              <label className="flex items-center justify-end gap-2 text-[12.5px] text-[var(--crm-text)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={prop.allow_discount}
-                  onChange={(e) => setProp((p) => ({ ...p, allow_discount: e.target.checked }))}
-                />
-                <span>Permitir desconto</span>
-              </label>
-            </div>
-
-            <textarea
-              rows={2}
-              placeholder="Condições padrão, garantia e detalhes..."
-              value={prop.default_notes}
-              onChange={(e) => setProp((p) => ({ ...p, default_notes: e.target.value }))}
-              className="w-full p-2.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12.5px] text-[var(--crm-text)]"
-            />
-            <input
-              type="text"
-              placeholder="Texto do rodapé personalizado"
-              value={prop.footer_text}
-              onChange={(e) => setProp((p) => ({ ...p, footer_text: e.target.value }))}
-              className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12.5px] text-[var(--crm-text)]"
-            />
-            <div className="flex justify-end">
-              <FintechButton size="sm" variant="contrast" disabled={saving} onClick={() => void save()}>
-                {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                Salvar design da proposta
-              </FintechButton>
-            </div>
-          </div>
-        )}
+        <p className="text-[11.5px] text-[var(--crm-text-muted)]">
+          Clique em <strong>Editar</strong> acima para abrir o editor visual em uma nova aba e clicar em cada seção (logo, cores, URL personalizada, condições e rodapé).
+        </p>
       </FintechCard>
 
       {/* Consent Modal when enabling AI proposal generation */}

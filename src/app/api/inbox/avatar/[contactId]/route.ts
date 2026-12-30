@@ -29,21 +29,105 @@ function buildInitialsSvgResponse(initials: string): NextResponse {
     status: 200,
     headers: {
       "Content-Type": "image/svg+xml; charset=utf-8",
-      "Cache-Control": "private, max-age=300",
+      "Cache-Control": "private, max-age=30",
       "X-Content-Type-Options": "nosniff",
     },
   });
 }
 
+function buildWhatsappCandidates(telefone: string | null, chatId: string | null): string[] {
+  const list: string[] = [];
+  if (chatId && !chatId.endsWith("@g.us")) list.push(chatId.trim());
+  const digits = (telefone || "").replace(/\D/g, "");
+  if (digits) {
+    list.push(`${digits}@c.us`);
+    // Brazil 12-digit vs 13-digit (9th digit) fallback
+    if (digits.startsWith("55") && digits.length === 12) {
+      list.push(`${digits.slice(0, 4)}9${digits.slice(4)}@c.us`);
+    } else if (digits.startsWith("55") && digits.length === 13 && digits[4] === "9") {
+      list.push(`${digits.slice(0, 4)}${digits.slice(5)}@c.us`);
+    }
+  }
+  return Array.from(new Set(list));
+}
+
+async function fetchWahaProfilePictureUrl(
+  cfg: NonNullable<ReturnType<typeof getWahaRuntimeConfig>>,
+  sessionName: string,
+  candidates: string[]
+): Promise<string> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    ...(cfg.apiKey ? { "X-Api-Key": cfg.apiKey } : {}),
+    ...buildCfAccessHeaders(cfg),
+  };
+
+  for (const waId of candidates) {
+    const endpoints = [
+      () => {
+        const u = new URL("/api/contacts/profile-picture", cfg.baseUrl);
+        u.searchParams.set("contactId", waId);
+        u.searchParams.set("session", sessionName);
+        u.searchParams.set("refresh", "true");
+        return u;
+      },
+      () => {
+        const u = new URL("/api/contacts/profile-picture", cfg.baseUrl);
+        u.searchParams.set("contactId", waId);
+        u.searchParams.set("session", sessionName);
+        return u;
+      },
+      () => {
+        const u = new URL("/api/contacts", cfg.baseUrl);
+        u.searchParams.set("contactId", waId);
+        u.searchParams.set("session", sessionName);
+        return u;
+      },
+    ];
+
+    for (const makeUrl of endpoints) {
+      try {
+        const endpoint = makeUrl();
+        assertPinnedWahaUrl(endpoint.toString(), cfg.baseUrl);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), AVATAR_FETCH_TIMEOUT_MS);
+        const res = await fetch(endpoint.toString(), {
+          method: "GET",
+          redirect: "manual",
+          headers,
+          cache: "no-store",
+          signal: controller.signal,
+        }).finally(() => clearTimeout(timer));
+
+        if (!res.ok) continue;
+        const payload = (await res.json().catch(() => ({}))) as {
+          profilePictureURL?: string | null;
+          picture?: string | null;
+          imgUrl?: string | null;
+          url?: string | null;
+        };
+        const found =
+          payload.profilePictureURL || payload.picture || payload.imgUrl || payload.url || "";
+        if (found && isSafeExternalMediaUrl(found)) {
+          return found;
+        }
+      } catch {
+        // continue trying next endpoint/candidate
+      }
+    }
+  }
+  return "";
+}
+
 /**
  * GET /api/inbox/avatar/[contactId]
  * Authenticated multi-tenant proxy that resolves and streams a WhatsApp contact's
- * profile picture from WAHA (trying phone@c.us first, then chat_id for @lid contacts).
+ * profile picture from WAHA (trying chat_id, phone@c.us and BR 9th-digit variants).
  * Returns a clean initials SVG (200 OK) when no photo is available so browsers never
  * log noisy 404 errors in DevTools.
  */
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ contactId: string }> }
 ) {
   const { contactId } = await context.params;
@@ -90,115 +174,99 @@ export async function GET(
 
   const initials = getInitials(contact.nome, contact.telefone);
   let pictureUrl = contact.avatar_url || "";
+  const cfg = getWahaRuntimeConfig(req.nextUrl.origin);
 
-  if (!pictureUrl) {
-    const cfg = getWahaRuntimeConfig();
-    if (cfg) {
+  const resolveFreshPicture = async (): Promise<string> => {
+    if (!cfg) return "";
+    let sessionName = "";
+    if (contact.session_id) {
+      const { data: ownSess } = await admin
+        .from("whatsapp_sessions")
+        .select("waha_session_name, session_name, status, connection_status")
+        .eq("id", contact.session_id)
+        .eq("tenant_id", contact.tenant_id)
+        .maybeSingle();
+      if (
+        ownSess &&
+        (ownSess.connection_status === "connected" ||
+          String(ownSess.status || "").toUpperCase() === "WORKING")
+      ) {
+        sessionName = ownSess.waha_session_name || ownSess.session_name || "";
+      }
+    }
+    if (!sessionName) {
       const { data: sess } = await admin
         .from("whatsapp_sessions")
         .select("waha_session_name, session_name, status, connection_status")
         .eq("tenant_id", contact.tenant_id)
         .or("connection_status.eq.connected,status.eq.WORKING,status.eq.connected")
-        .order("connected_at", { ascending: false })
+        .order("atualizado_em", { ascending: false })
         .limit(1)
         .maybeSingle();
-
-      const sessionName = sess?.waha_session_name || sess?.session_name;
-      const digits = (contact.telefone || "").replace(/\D/g, "");
-      const candidates = Array.from(
-        new Set(
-          [digits ? `${digits}@c.us` : "", contact.chat_id || ""].filter(
-            (v) => v && !v.endsWith("@g.us")
-          )
-        )
-      );
-
-      if (sessionName && candidates.length > 0) {
-        for (const waId of candidates) {
-          try {
-            const endpoint = new URL("/api/contacts/profile-picture", cfg.baseUrl);
-            endpoint.searchParams.set("contactId", waId);
-            endpoint.searchParams.set("session", sessionName);
-            assertPinnedWahaUrl(endpoint.toString(), cfg.baseUrl);
-
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), AVATAR_FETCH_TIMEOUT_MS);
-            const res = await fetch(endpoint.toString(), {
-              method: "GET",
-              redirect: "manual",
-              headers: {
-                Accept: "application/json",
-                ...(cfg.apiKey ? { "X-Api-Key": cfg.apiKey } : {}),
-                ...buildCfAccessHeaders(cfg),
-              },
-              cache: "no-store",
-              signal: controller.signal,
-            }).finally(() => clearTimeout(timer));
-
-            if (res.ok) {
-              const payload = (await res.json().catch(() => ({}))) as {
-                profilePictureURL?: string | null;
-              };
-              if (payload.profilePictureURL && isSafeExternalMediaUrl(payload.profilePictureURL)) {
-                pictureUrl = payload.profilePictureURL;
-                await admin
-                  .from("contacts")
-                  .update({ avatar_url: pictureUrl })
-                  .eq("id", contact.id)
-                  .eq("tenant_id", contact.tenant_id);
-                break;
-              }
-            }
-          } catch {
-            // Try next candidate or fall back cleanly to initials SVG
-          }
-        }
-      }
+      sessionName = sess?.waha_session_name || sess?.session_name || "";
     }
+    const candidates = buildWhatsappCandidates(contact.telefone, contact.chat_id);
+    if (!sessionName || candidates.length === 0) return "";
+    const found = await fetchWahaProfilePictureUrl(cfg, sessionName, candidates);
+    if (found) {
+      await admin
+        .from("contacts")
+        .update({ avatar_url: found })
+        .eq("id", contact.id)
+        .eq("tenant_id", contact.tenant_id);
+    }
+    return found;
+  };
+
+  if (!pictureUrl || !isSafeExternalMediaUrl(pictureUrl)) {
+    pictureUrl = await resolveFreshPicture();
   }
 
   if (!pictureUrl || !isSafeExternalMediaUrl(pictureUrl)) {
     return buildInitialsSvgResponse(initials);
   }
 
-  const imgController = new AbortController();
-  const imgTimer = setTimeout(() => imgController.abort(), AVATAR_FETCH_TIMEOUT_MS);
-  try {
-    const imgRes = await fetch(pictureUrl, {
-      method: "GET",
-      redirect: "manual",
-      cache: "no-store",
-      signal: imgController.signal,
-    });
-    if (imgRes.status >= 300 && imgRes.status < 400) {
-      return buildInitialsSvgResponse(initials);
+  const streamImage = async (targetUrl: string): Promise<NextResponse | null> => {
+    const imgController = new AbortController();
+    const imgTimer = setTimeout(() => imgController.abort(), AVATAR_FETCH_TIMEOUT_MS);
+    try {
+      const imgRes = await fetch(targetUrl, {
+        method: "GET",
+        redirect: "manual",
+        cache: "no-store",
+        signal: imgController.signal,
+      });
+      if (!imgRes.ok) return null;
+      const contentLength = Number(imgRes.headers.get("content-length") || "0");
+      if (Number.isFinite(contentLength) && contentLength > MAX_AVATAR_BYTES) return null;
+      const contentType = imgRes.headers.get("content-type") || "image/jpeg";
+      if (!contentType.startsWith("image/")) return null;
+      const buf = await imgRes.arrayBuffer();
+      if (buf.byteLength > MAX_AVATAR_BYTES) return null;
+      return new NextResponse(buf, {
+        status: 200,
+        headers: {
+          "Content-Type": contentType,
+          "Cache-Control": "private, max-age=3600",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(imgTimer);
     }
-    if (!imgRes.ok) {
-      return buildInitialsSvgResponse(initials);
-    }
-    const contentLength = Number(imgRes.headers.get("content-length") || "0");
-    if (Number.isFinite(contentLength) && contentLength > MAX_AVATAR_BYTES) {
-      return buildInitialsSvgResponse(initials);
-    }
-    const contentType = imgRes.headers.get("content-type") || "image/jpeg";
-    if (!contentType.startsWith("image/")) {
-      return buildInitialsSvgResponse(initials);
-    }
-    const buf = await imgRes.arrayBuffer();
-    if (buf.byteLength > MAX_AVATAR_BYTES) {
-      return buildInitialsSvgResponse(initials);
-    }
-    return new NextResponse(buf, {
-      status: 200,
-      headers: {
-        "Content-Type": contentType,
-        "Cache-Control": "private, max-age=3600",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
-  } catch {
-    return buildInitialsSvgResponse(initials);
-  } finally {
-    clearTimeout(imgTimer);
+  };
+
+  const firstAttempt = await streamImage(pictureUrl);
+  if (firstAttempt) return firstAttempt;
+
+  // Cached WhatsApp URLs expire periodically; refresh once from WAHA
+  const refreshed = await resolveFreshPicture();
+  if (refreshed && refreshed !== pictureUrl && isSafeExternalMediaUrl(refreshed)) {
+    const secondAttempt = await streamImage(refreshed);
+    if (secondAttempt) return secondAttempt;
   }
+
+  return buildInitialsSvgResponse(initials);
 }

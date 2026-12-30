@@ -120,7 +120,7 @@ export async function POST(req: NextRequest) {
 
   const { data: tenant } = await admin
     .from("tenants")
-    .select("nome, business_address, payment_settings, proposal_settings")
+    .select("nome, organization_id, business_address, payment_settings, proposal_settings")
     .eq("id", d.tenantId)
     .maybeSingle();
 
@@ -198,6 +198,7 @@ export async function POST(req: NextRequest) {
   const publicUrl = `${appOrigin}/p/${routeKey}`;
 
   let whatsappSent = false;
+  let contactNameForActivity = "Lead";
   if (d.sendViaWhatsapp) {
     const [{ data: contact }, { data: sessions }] = await Promise.all([
       admin
@@ -213,16 +214,18 @@ export async function POST(req: NextRequest) {
         .order("atualizado_em", { ascending: false })
         .limit(3),
     ]);
+    if (contact?.nome) contactNameForActivity = String(contact.nome).trim();
+    else if (contact?.telefone) contactNameForActivity = String(contact.telefone).trim();
 
     const activeSess = (sessions || []).find(
       (s) => s.connection_status === "connected" || String(s.status || "").toUpperCase() === "WORKING"
     );
+    const totalFormatted = total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
     if (contact && activeSess) {
       const cfg = getWahaRuntimeConfig(req.nextUrl.origin);
       const headers: Record<string, string> = { "Content-Type": "application/json", ...buildCfAccessHeaders(cfg) };
       if (cfg.apiKey) headers["X-Api-Key"] = cfg.apiKey;
       const firstName = String(contact.nome || "").trim().split(/\s+/)[0] || "Olá";
-      const totalFormatted = total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
       const pixLine = pixSnapshot.pix_key
         ? `\n\nPix (${pixSnapshot.pix_key_type}): ${pixSnapshot.pix_key}`
         : pixSnapshot.pix_link
@@ -254,6 +257,34 @@ export async function POST(req: NextRequest) {
           ack_status: "sent",
           origem_evento: "proposta",
           enviada_em: nowIso,
+        });
+      }
+    }
+
+    // Create Activities card so a human tracks & confirms payment for every sent proposal
+    if (tenant?.organization_id) {
+      const activityTitle = `Confirmar pagamento da proposta - ${contactNameForActivity}`;
+      const { data: existingOpen } = await admin
+        .from("activities")
+        .select("id")
+        .eq("tenant_id", d.tenantId)
+        .eq("contact_id", d.contactId)
+        .eq("completed", false)
+        .eq("title", activityTitle)
+        .limit(1)
+        .maybeSingle();
+
+      if (!existingOpen) {
+        await admin.from("activities").insert({
+          organization_id: tenant.organization_id,
+          tenant_id: d.tenantId,
+          contact_id: d.contactId,
+          activity_type: "transbordo_ajuda",
+          transbordo_tipo: "ajuda",
+          title: activityTitle,
+          description: `Proposta "${d.titulo}" (${totalFormatted}) enviada ao lead.\nLink: ${publicUrl}\nConfirme o recebimento do pagamento quando o cliente concluir para retomar o atendimento da IA.`,
+          motivo_ia: "Proposta comercial enviada. Aguardando confirmação de pagamento.",
+          completed: false,
         });
       }
     }

@@ -158,6 +158,20 @@ function getInitials(name: string | null, fallback: string | null): string {
   return src.slice(0, 2).toUpperCase()
 }
 
+function formatConversationListDate(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  if (isToday(date)) return format(date, 'HH:mm')
+  if (isYesterday(date)) return 'Ontem'
+  const startToday = new Date()
+  startToday.setHours(0, 0, 0, 0)
+  const startTarget = new Date(date)
+  startTarget.setHours(0, 0, 0, 0)
+  const diffDays = Math.round((startToday.getTime() - startTarget.getTime()) / 86_400_000)
+  if (diffDays === 2) return 'Antes de ontem'
+  return format(date, 'dd/MM/yyyy')
+}
+
 function ChannelAvatarBadge({ canal }: { canal?: string | null }) {
   const c = (canal || 'whatsapp').toLowerCase()
   if (c.includes('insta')) {
@@ -214,10 +228,16 @@ function ChannelAvatarBadge({ canal }: { canal?: string | null }) {
   return (
     <span
       title="WhatsApp"
-      className="w-5 h-5 rounded-full bg-[#25D366] flex items-center justify-center ring-2 ring-[var(--crm-surface)] shadow-sm shrink-0"
+      className="w-5 h-5 rounded-full bg-[#16A34A] flex items-center justify-center ring-[1.5px] ring-white dark:ring-[var(--crm-surface)] shadow-md shrink-0"
     >
-      <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 text-white" fill="currentColor">
-        <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.1c-.2.6-1.2 1.1-1.7 1.2-.5.1-1 .1-1.6-.1-2.5-.8-4.4-2.7-5.5-4.7-.5-.9-.6-1.8 0-2.5.4-.4.9-.7 1.3-.7.3 0 .5 0 .7.4l.9 2c.1.2.1.5-.1.7l-.4.5c-.1.2-.2.3 0 .6.6 1 1.4 1.8 2.5 2.3.3.1.4.1.6-.1l.6-.7c.2-.2.4-.2.7-.1l1.8.8c.3.1.5.2.5.5 0 .3-.1.9-.3 1.1z" />
+      <svg
+        viewBox="0 0 24 24"
+        className="w-[13px] h-[13px] text-white"
+        fill="currentColor"
+        shapeRendering="geometricPrecision"
+        aria-hidden="true"
+      >
+        <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.86 9.86 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.5 2 12.04 2Zm0 18.18h-.01a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.22 8.22 0 0 1-1.26-4.41c0-4.54 3.7-8.24 8.25-8.24 2.2 0 4.27.86 5.82 2.42a8.2 8.2 0 0 1 2.42 5.83c0 4.54-3.7 8.24-8.24 8.24Zm4.52-6.17c-.25-.12-1.47-.72-1.7-.81-.23-.08-.39-.12-.56.13-.16.25-.64.81-.78.97-.14.16-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.38-1.72-.14-.25-.02-.38.11-.51.11-.11.25-.29.37-.43.12-.14.16-.25.25-.41.08-.17.04-.31-.02-.43-.06-.13-.56-1.35-.77-1.85-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.23.25-.87.85-.87 2.07 0 1.22.89 2.4 1.01 2.57.12.16 1.75 2.67 4.24 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.08.15-1.18-.06-.1-.23-.17-.48-.29Z" />
       </svg>
     </span>
   )
@@ -1451,15 +1471,9 @@ export function InboxPage() {
                         {contact.nome || contact.telefone || contact.chat_id}
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span
-                          title={scoreInfo.reasons.join(' · ') || 'Lead score automático'}
-                          className={`inline-flex items-center rounded border px-1 py-0 text-[10px] font-semibold tabular-nums ${scoreInfo.badgeClass}`}
-                        >
-                          {scoreInfo.score}
-                        </span>
                         {contact.ultima_msg_em && (
-                          <span className="text-[11px] text-[var(--crm-text-subtle)] tabular-nums">
-                            {format(new Date(contact.ultima_msg_em), 'HH:mm')}
+                          <span className="text-[11px] text-[var(--crm-text-subtle)] tabular-nums whitespace-nowrap">
+                            {formatConversationListDate(contact.ultima_msg_em)}
                           </span>
                         )}
                       </div>
@@ -1524,6 +1538,17 @@ export function InboxPage() {
                     <StatusBadge tone={selectedContact.ia_pausada ? 'warning' : 'success'}>
                       {selectedContact.ia_pausada ? 'Humano' : activeAgentLabel || 'IA ativa'}
                     </StatusBadge>
+                    {(() => {
+                      const headerScore = computeLeadScore(selectedContact)
+                      return (
+                        <span
+                          title={headerScore.reasons.join(' · ') || 'Nota automática do lead'}
+                          className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${headerScore.badgeClass}`}
+                        >
+                          {headerScore.score}
+                        </span>
+                      )
+                    })()}
                   </div>
                   <p className="text-[12px] text-[var(--crm-text-muted)] truncate tabular-nums flex items-center gap-1">
                     {selectedContact.empresa ? <span>{selectedContact.empresa} ·</span> : null}

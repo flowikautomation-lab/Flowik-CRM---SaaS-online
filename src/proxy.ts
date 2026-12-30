@@ -19,9 +19,10 @@ const PROTECTED_PREFIXES = [
   "/billing",
   "/crm",
   "/admin",
+  "/propostas",
 ];
 
-const NOINDEX_PREFIXES = ["/api/", "/crm", "/admin", "/dev", "/convite", "/checkout"];
+const NOINDEX_PREFIXES = ["/api/", "/crm", "/admin", "/dev", "/convite", "/checkout", "/propostas"];
 
 function getAllowedOrigins(request: NextRequest): string[] {
   const configured = (readServerEnv("ALLOWED_ORIGINS") || "")
