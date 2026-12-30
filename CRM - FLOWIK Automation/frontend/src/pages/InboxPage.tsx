@@ -1996,20 +1996,14 @@ export function InboxPage() {
 
               {isAiTyping && (
                 <div className="flex justify-end">
-                  <div className="inline-flex items-center gap-2.5 rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface-2)] px-3.5 py-2.5 shadow-xs">
-                    <img
-                      src={aiMascotSrc}
-                      alt={aiSenderName}
-                      className="w-6 h-6 object-contain shrink-0"
-                    />
-                    <span className="text-[12.5px] font-medium text-[var(--crm-text-muted)]">
-                      Digitando...
-                    </span>
-                    <span className="inline-flex items-center gap-1" aria-hidden="true">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--crm-accent)] animate-bounce [animation-delay:0ms]" />
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--crm-accent)] animate-bounce [animation-delay:150ms]" />
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--crm-accent)] animate-bounce [animation-delay:300ms]" />
-                    </span>
+                  <div
+                    className="inline-flex items-center gap-1.5 rounded-2xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface-2)] px-4 py-3 shadow-xs"
+                    role="status"
+                    aria-label="Digitando"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-[var(--crm-accent)] animate-bounce [animation-delay:0ms]" />
+                    <span className="w-2 h-2 rounded-full bg-[var(--crm-accent)] animate-bounce [animation-delay:150ms]" />
+                    <span className="w-2 h-2 rounded-full bg-[var(--crm-accent)] animate-bounce [animation-delay:300ms]" />
                   </div>
                 </div>
               )}

@@ -135,7 +135,7 @@ export function UsuarioSkeleton() {
   )
 }
 
-export function UsuarioPage() {
+export function UsuarioPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { user, profile, loading: authLoading, signOut, refreshProfile } = useAuth()
   const { subscription, currentTenant } = useTenant()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -568,11 +568,13 @@ export function UsuarioPage() {
   const planLabel = subscription?.plan_name || currentTenant?.plano || 'Start'
 
   return (
-    <div className="p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6">
-      <PageHeader
-        title="Meu perfil"
-        subtitle="Gerencie suas informações pessoais, status da conta e segurança"
-      />
+    <div className={embedded ? 'space-y-6' : 'p-5 sm:p-7 max-w-[1440px] mx-auto space-y-6'}>
+      {!embedded && (
+        <PageHeader
+          title="Meu perfil"
+          subtitle="Gerencie suas informações pessoais, status da conta e segurança"
+        />
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Informações do perfil (Settings > Account main card) */}

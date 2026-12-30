@@ -202,14 +202,6 @@ export const NAVIGATION_TREE: NavigationItem[] = [
     group: 'GESTÃO',
   },
   {
-    slug: 'associados',
-    label: 'Associados',
-    crmPath: '/associados',
-    nextPath: '/crm/associados',
-    icon: 'Handshake',
-    group: 'GESTÃO',
-  },
-  {
     slug: 'relatorios',
     label: 'Relatórios',
     crmPath: '/relatorios',
@@ -231,6 +223,14 @@ export const NAVIGATION_TREE: NavigationItem[] = [
     crmPath: '/consumo',
     nextPath: '/crm/consumo',
     icon: 'Gauge',
+    group: 'GESTÃO',
+  },
+  {
+    slug: 'associados',
+    label: 'Associados',
+    crmPath: '/associados',
+    nextPath: '/crm/associados',
+    icon: 'Handshake',
     group: 'GESTÃO',
   },
   {

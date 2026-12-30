@@ -69,17 +69,27 @@ export async function POST(req: NextRequest) {
   const parsed = bodySchema.safeParse(await req.json().catch(() => ({})));
   const requestedTenantId = parsed.success ? parsed.data.tenantId : undefined;
 
-  const cronHeader =
+  const authBearer = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  const cronHeader = (
     req.headers.get("x-cron-secret") ||
     req.headers.get("x-flowik-bridge-secret") ||
+    req.headers.get("x-n8n-secret") ||
     req.headers.get("senha") ||
-    "";
-  const expectedCron =
-    readServerEnv("CRON_SECRET") ||
-    readServerEnv("N8N_BRIDGE_SECRET") ||
-    readServerEnv("N8N_WEBHOOK_SECRET") ||
-    "";
-  const isCronAuth = Boolean(expectedCron && cronHeader && cronHeader === expectedCron);
+    authBearer ||
+    ""
+  ).trim();
+  const expectedSecrets = [
+    readServerEnv("CRON_SECRET"),
+    readServerEnv("N8N_BRIDGE_SECRET"),
+    readServerEnv("N8N_WEBHOOK_SECRET"),
+    readServerEnv("FLOWIK_BRIDGE_SECRET"),
+  ]
+    .map((v) => String(v || "").trim())
+    .filter(Boolean);
+  const isCronAuth = Boolean(
+    cronHeader &&
+      expectedSecrets.some((sec) => sec === cronHeader)
+  );
 
   let targetTenantIds: string[] = [];
 

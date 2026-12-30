@@ -7,6 +7,7 @@ import { useTenant } from '@/contexts/TenantContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { SegurancaSection } from '@/pages/SegurancaPage'
 import { AuditoriaSection } from '@/pages/AuditoriaPage'
+import { UsuarioPage } from '@/pages/UsuarioPage'
 import { InvoicesSection } from '@/components/settings/InvoicesSection'
 import { Refund7DaysCard } from '@/components/billing/Refund7DaysCard'
 import { playNotificationSound } from '@/lib/notificationSound'
@@ -35,7 +36,6 @@ import {
   CreditCard,
   ExternalLink,
   Eye,
-  MapPin,
   Play,
   Volume1,
   Volume2,
@@ -604,7 +604,7 @@ export function ConfiguracoesPage() {
         activeId={tab}
         onChange={handleChangeTab}
         tabs={[
-          { id: 'conta', label: 'Conta' },
+          { id: 'conta', label: 'Meu perfil' },
           { id: 'notificacoes', label: 'Notificações' },
           { id: 'seguranca', label: 'Privacidade e Segurança' },
           { id: 'auditoria', label: 'Auditoria' },
@@ -614,9 +614,11 @@ export function ConfiguracoesPage() {
         ]}
       />
 
-      {/* Tab 1: Conta (Workspace + Aparência) */}
+      {/* Tab 1: Meu perfil (+ Workspace + Aparência) */}
       {tab === 'conta' && (
-        <div className="space-y-5 max-w-4xl">
+        <div className="space-y-6">
+          <UsuarioPage embedded />
+          <div className="space-y-5 max-w-4xl">
           <FintechCard className="space-y-4">
             <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
               Dados do workspace
@@ -673,6 +675,7 @@ export function ConfiguracoesPage() {
               onChange={setTheme}
             />
           </FintechCard>
+          </div>
         </div>
       )}
 
@@ -1302,68 +1305,6 @@ export function ConfiguracoesPage() {
                   <option value="dd/MM/yyyy">DD/MM/AAAA</option>
                   <option value="MM/dd/yyyy">MM/DD/AAAA</option>
                 </select>
-              </div>
-            </div>
-          </FintechCard>
-
-          <FintechCard className="space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[var(--crm-accent-soft)] text-[var(--crm-accent)] flex items-center justify-center shrink-0">
-                  <MapPin className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
-                    Localização do negócio e Google Maps
-                  </h2>
-                  <p className="text-[12.5px] text-[var(--crm-text-muted)]">
-                    Quando um cliente perguntar o endereço ou como chegar, o agente de IA envia automaticamente este link do Google Maps.
-                  </p>
-                </div>
-              </div>
-              {googleMapsUrl.trim() && /^https?:\/\//i.test(googleMapsUrl.trim()) && (
-                <a
-                  href={googleMapsUrl.trim()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12px] font-medium text-[var(--crm-text)] hover:bg-[var(--crm-surface-3)] transition-colors"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Testar no Google Maps</span>
-                </a>
-              )}
-            </div>
-
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <label htmlFor="business-address-input" className="block text-[13px] font-medium text-[var(--crm-text)]">
-                  Endereço completo do negócio
-                </label>
-                <input
-                  id="business-address-input"
-                  type="text"
-                  value={businessAddress}
-                  onChange={(e) => setBusinessAddress(e.target.value)}
-                  placeholder="Ex.: Av. Paulista, 1000, Sala 42 - Bela Vista, São Paulo - SP"
-                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="google-maps-url-input" className="block text-[13px] font-medium text-[var(--crm-text)]">
-                  Link do Google Maps
-                </label>
-                <input
-                  id="google-maps-url-input"
-                  type="url"
-                  value={googleMapsUrl}
-                  onChange={(e) => setGoogleMapsUrl(e.target.value)}
-                  placeholder="https://maps.google.com/?q=..."
-                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
-                />
-                <p className="text-[11.5px] text-[var(--crm-text-subtle)]">
-                  Cole o link de compartilhamento do Google Maps (ex.: https://maps.app.goo.gl/... ou https://maps.google.com/...).
-                </p>
               </div>
             </div>
           </FintechCard>

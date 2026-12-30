@@ -70,8 +70,8 @@ export default async function PublicProposalPage({
     ).data;
 
   // Security: if URL matches a tenant's predictable custom_route_prefix directly, NEVER expose
-  // a customer's private proposal, PII, or Pix key, and never mutate view/reminder state.
-  // Render only the public branded institutional showcase.
+  // a customer's real proposal, PII, or real Pix key, and never mutate view/reminder state.
+  // Render a realistic DEMONSTRATIVO sample proposal using only fictional data + live tenant branding.
   if (!proposal) {
     const { data: ownerTenant } = await admin
       .from("tenants")
@@ -84,38 +84,170 @@ export default async function PublicProposalPage({
 
     const pSet = (ownerTenant.proposal_settings as Record<string, unknown>) || {};
     const primaryColor = String(pSet.primary_color || "#0D0D12");
+    const accentColor = String(pSet.accent_color || "#2563EB");
     const bgColor = String(pSet.bg_color || "#f4f6f8");
-    const companyName = String(pSet.company_name || ownerTenant.nome || "Empresa");
-    const sellerName = pSet.seller_name ? String(pSet.seller_name) : null;
+    const companyName = String(pSet.company_name || ownerTenant.nome || "Sua Empresa");
+    const sellerName = pSet.seller_name ? String(pSet.seller_name) : "Consultor Exemplo";
     const logoUrl = sanitizeSafeImgSrc(pSet.logo_url ? String(pSet.logo_url) : null);
     const footerText = pSet.footer_text ? String(pSet.footer_text) : "Gerado com Flowik CRM";
-    const defaultNotes = pSet.default_notes ? String(pSet.default_notes) : "";
+    const validityDays = Number(pSet.validity_days || 7);
+    const allowDiscount = pSet.allow_discount !== false;
+    const defaultNotes = pSet.default_notes
+      ? String(pSet.default_notes)
+      : "Condições ilustrativas: pagamento em até 3x ou à vista via Pix. Este documento é apenas uma demonstração visual da sua proposta.";
+
+    const demoItems: ProposalItem[] = [
+      {
+        nome: "Produto ou Serviço Exemplo 1",
+        descricao: "Descrição demonstrativa do escopo entregue ao cliente.",
+        quantidade: 1,
+        preco_unitario: 1200,
+      },
+      {
+        nome: "Produto ou Serviço Exemplo 2",
+        descricao: "Item adicional ilustrativo para visualizar a tabela completa.",
+        quantidade: 2,
+        preco_unitario: 450,
+      },
+    ];
+    const demoSubtotal = 2100;
+    const demoDiscount = allowDiscount ? 100 : 0;
+    const demoTotal = demoSubtotal - demoDiscount;
+    const fmtDemo = (v: number) =>
+      Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
     return (
-      <main className="min-h-screen py-10 px-4" style={{ backgroundColor: bgColor }}>
-        <div className="max-w-3xl mx-auto bg-white rounded-2xl shadow-sm border border-zinc-200 overflow-hidden">
-          <header className="px-8 py-7 text-white flex items-center gap-4" style={{ backgroundColor: primaryColor }}>
-            {logoUrl && (
-              <img src={logoUrl} alt={companyName} className="w-12 h-12 rounded-xl object-contain bg-white p-1 shrink-0" />
-            )}
-            <div>
-              <p className="text-xs uppercase tracking-widest opacity-70">Propostas Comerciais</p>
-              <h1 className="text-2xl font-bold mt-0.5">{companyName}</h1>
-              {sellerName && <p className="text-sm opacity-85">Consultor: {sellerName}</p>}
-            </div>
-          </header>
-          <section className="px-8 py-8 text-sm text-zinc-600 space-y-4">
-            <p>
-              Este é o endereço oficial de propostas comerciais de{" "}
-              <strong className="text-zinc-900">{companyName}</strong>. Por segurança e privacidade,
-              cada proposta individual é acessada exclusivamente pelo link único enviado ao cliente.
-            </p>
-            {defaultNotes && (
-              <div className="pt-3 border-t border-zinc-200 whitespace-pre-wrap text-xs text-zinc-600">
-                {defaultNotes}
+      <main className="relative min-h-screen py-10 px-4 overflow-hidden" style={{ backgroundColor: bgColor }}>
+        {/* Marcas d'água DEMONSTRATIVO em toda a tela */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none fixed inset-0 z-50 overflow-hidden"
+        >
+          <div className="absolute -inset-[40%] grid grid-cols-3 sm:grid-cols-4 gap-y-24 gap-x-10 -rotate-24 opacity-[0.11]">
+            {Array.from({ length: 32 }).map((_, i) => (
+              <span
+                key={i}
+                className="text-2xl sm:text-4xl font-black tracking-[0.22em] text-zinc-900 text-center whitespace-nowrap"
+              >
+                DEMONSTRATIVO
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="relative z-10 max-w-3xl mx-auto mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs font-semibold text-amber-800">
+          PROPOSTA DEMONSTRATIVA (dados fictícios) — links reais de clientes usam endereço único e privado.
+        </div>
+
+        <div className="relative z-10 max-w-3xl mx-auto bg-white rounded-2xl shadow-sm border border-zinc-200 overflow-hidden">
+          <header
+            className="px-8 py-7 text-white flex flex-wrap items-center justify-between gap-4"
+            style={{ backgroundColor: primaryColor }}
+          >
+            <div className="flex items-center gap-4 min-w-0">
+              {logoUrl && (
+                <img
+                  src={logoUrl}
+                  alt={companyName}
+                  className="w-12 h-12 rounded-xl object-contain bg-white p-1 shrink-0"
+                />
+              )}
+              <div className="min-w-0">
+                <p className="text-xs uppercase tracking-widest opacity-70">Proposta Comercial · Exemplo</p>
+                <h1 className="text-2xl font-bold mt-0.5 truncate">Proposta Demonstrativa</h1>
+                <p className="text-sm opacity-85 mt-0.5">
+                  {companyName} | Consultor: {sellerName}
+                </p>
               </div>
-            )}
+            </div>
+            <PrintButton />
+          </header>
+
+          <section className="px-8 py-6 border-b border-zinc-200 grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+            <div>
+              <p className="text-zinc-500 text-xs uppercase tracking-wide">Cliente</p>
+              <p className="font-semibold text-zinc-900 mt-0.5">Cliente Exemplo Ltda</p>
+              <p className="text-zinc-600 text-xs">Empresa demonstrativa</p>
+            </div>
+            <div>
+              <p className="text-zinc-500 text-xs uppercase tracking-wide">Emitida em</p>
+              <p className="font-semibold text-zinc-900 mt-0.5">
+                {new Date().toLocaleDateString("pt-BR")}
+              </p>
+            </div>
+            <div>
+              <p className="text-zinc-500 text-xs uppercase tracking-wide">Validade</p>
+              <p className="font-semibold text-zinc-900 mt-0.5">{validityDays} dias</p>
+            </div>
           </section>
+
+          <section className="px-8 py-6">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-zinc-200 text-left text-xs uppercase tracking-wide text-zinc-500">
+                  <th className="pb-2.5">Item</th>
+                  <th className="pb-2.5 text-center w-20">Qtd</th>
+                  <th className="pb-2.5 text-right w-32">Unitário</th>
+                  <th className="pb-2.5 text-right w-32">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {demoItems.map((it, idx) => (
+                  <tr key={idx}>
+                    <td className="py-3.5 pr-4">
+                      <p className="font-medium text-zinc-900">{it.nome}</p>
+                      {it.descricao && <p className="text-xs text-zinc-500 mt-0.5">{it.descricao}</p>}
+                    </td>
+                    <td className="py-3.5 text-center text-zinc-700 tabular-nums">{it.quantidade}</td>
+                    <td className="py-3.5 text-right text-zinc-700 tabular-nums">{fmtDemo(it.preco_unitario)}</td>
+                    <td className="py-3.5 text-right font-semibold text-zinc-900 tabular-nums">
+                      {fmtDemo(it.quantidade * it.preco_unitario)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="mt-6 pt-5 border-t border-zinc-200 flex flex-col items-end gap-1.5 text-sm">
+              <div className="flex justify-between w-64 text-zinc-600">
+                <span>Subtotal</span>
+                <span className="tabular-nums">{fmtDemo(demoSubtotal)}</span>
+              </div>
+              {allowDiscount && (
+                <div className="flex justify-between w-64 text-emerald-700">
+                  <span>Desconto (exemplo)</span>
+                  <span className="tabular-nums">- {fmtDemo(demoDiscount)}</span>
+                </div>
+              )}
+              <div
+                className="flex justify-between w-64 pt-2 border-t border-zinc-200 text-lg font-bold"
+                style={{ color: primaryColor }}
+              >
+                <span>Total</span>
+                <span className="tabular-nums">{fmtDemo(demoTotal)}</span>
+              </div>
+            </div>
+          </section>
+
+          <section className="mx-8 mb-6 p-5 rounded-xl border border-zinc-200 bg-zinc-50 space-y-2.5">
+            <p className="text-xs font-bold uppercase tracking-wide" style={{ color: accentColor }}>
+              Pagamento via Pix (Demonstrativo)
+            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-zinc-200 rounded-lg px-4 py-3">
+              <div>
+                <p className="text-[11px] text-zinc-500">Chave Pix de exemplo (oculta nesta vitrine pública)</p>
+                <p className="text-sm font-semibold text-zinc-900 font-mono">00000000-exemplo-pix</p>
+              </div>
+            </div>
+          </section>
+
+          <section className="px-8 py-5 bg-zinc-50 border-t border-zinc-200 text-sm text-zinc-700 whitespace-pre-wrap">
+            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 mb-1.5">
+              Condições e observações
+            </p>
+            {defaultNotes}
+          </section>
+
           <footer className="px-8 py-4 text-center text-xs text-zinc-400 border-t border-zinc-200">
             {footerText}{ownerTenant.business_address ? ` | ${ownerTenant.business_address}` : ""}
           </footer>

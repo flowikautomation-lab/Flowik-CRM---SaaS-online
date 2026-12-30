@@ -1645,11 +1645,9 @@ export function RoteadoresPage() {
             <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">Criar agente</h2>
             <FintechCard className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">
-                <img
-                  src="/images/flowy/agent-specialized-add.png"
-                  alt="Flowy criando agente especializado"
-                  className="w-20 h-20 sm:w-[88px] sm:h-[88px] object-contain shrink-0 drop-shadow-sm"
-                />
+                <span className="w-12 h-12 rounded-2xl bg-[var(--crm-surface-2)] border border-[var(--crm-border)] flex items-center justify-center shrink-0 text-[var(--crm-text)]">
+                  <Bot className="w-6 h-6" />
+                </span>
                 <div className="min-w-0">
                   <p className="text-[15px] font-semibold text-[var(--crm-text)]">
                     Adicione um agente especializado
