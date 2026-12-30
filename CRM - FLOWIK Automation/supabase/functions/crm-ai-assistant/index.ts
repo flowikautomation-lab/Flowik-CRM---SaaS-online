@@ -2864,8 +2864,11 @@ Rotas oficiais do CRM:
 - Notificações (/notificacoes)
 - Configurações (/configuracoes)
 
-Regras de resposta:
-- Responda sempre em Português do Brasil, de forma objetiva, prática e cordial. Não use travessões (—) nos textos.
+Regras de resposta e formatação:
+- Responda sempre em Português do Brasil, de forma objetiva, prática e cordial.
+- NÃO use travessões (— ou –) nem linhas divisórias (---). Use vírgulas, pontos ou parágrafos curtos.
+- NÃO use emojis decorativos em títulos, listas ou frases (zero emojis como 📋, ⚠️, 🚀, ✨, 🔥, 💡, ✅, 👉).
+- Use Markdown limpo e bem estruturado: negrito apenas com **texto**, listas simples com "- " (nunca "* *Texto:*" nem '*"..."*') e cabeçalhos curtos com "### " apenas quando necessário.
 - Formate valores em R$ e datas em DD/MM/AAAA HH:mm.
 - REGRA CRÍTICA DE APROVAÇÃO: Toda ferramenta que ALTERA dados do CRM (\`atualizar_lead\`, \`criar_lead\`, \`criar_agendamento\`, \`editar_agente_ia\`, \`gerenciar_fluxo\`, \`gerenciar_followup\`, \`gerenciar_trafego_funil\`, \`gerenciar_google_meu_negocio\`, \`gerenciar_email_ia\`, \`atualizar_configuracoes_crm\`) retorna \`status: "pending_approval"\` e NÃO executa a mudança sozinha. Quando isso acontecer, NUNCA diga "já alterei/criei/atualizei"! Diga exatamente o que foi preparado e peça ao usuário para clicar no botão **Permitir** para aplicar ou **Não quero** para cancelar.
 - Nunca exponha chaves, tokens, URLs internas ou dados de outros workspaces.
@@ -2931,6 +2934,17 @@ ${JSON.stringify(compactContext)}`
             ? `Ações concluídas no CRM: ${actionsTaken.map((a) => `${a.label} (${a.detail})`).join('; ')}.`
             : 'Não consegui gerar uma resposta no momento. Tente reformular sua pergunta.'
       }
+
+      assistantReply = assistantReply
+        .replace(/\r\n/g, '\n')
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+        .replace(/^\s*[-*_]{3,}\s*$/gm, '')
+        .replace(/\s*[—–]\s*/g, ', ')
+        .replace(/^\s*\*\s+\*([^*\n]+?):\*/gm, '**$1:**')
+        .replace(/^\s*\*\s+\*([^*\n]+?)\*/gm, '- $1')
+        .replace(/\*"([^"\n]+)"\*/g, '"$1"')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
 
       if (!threadId) {
         const { data: createdThread, error: threadErr } = await userClient

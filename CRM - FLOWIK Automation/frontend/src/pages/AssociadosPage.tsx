@@ -576,14 +576,14 @@ export function AssociadosPage() {
               Quanto você ganha por venda (20% de 4 mensalidades)
             </h2>
             <span className="text-[11px] text-[var(--crm-text-muted)]">
-              Calculado sobre 4 mensalidades, não sobre o valor inteiro da venda anual/bienal
+              Base limitada a 4 mensalidades (não incide sobre o valor inteiro de contratos anuais/bienais)
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {[
-              { plan: 'Start', monthly: 'R$ 825/mês', base: 'R$ 3.300', earn: 'R$ 660' },
-              { plan: 'Professional', monthly: 'R$ 2.745/mês', base: 'R$ 10.980', earn: 'R$ 2.196' },
-              { plan: 'Business', monthly: 'R$ 6.050/mês', base: 'R$ 24.200', earn: 'R$ 4.840' },
+              { plan: 'Start', monthly: 'R$ 825/mês', earn: 'R$ 660' },
+              { plan: 'Professional', monthly: 'R$ 2.745/mês', earn: 'R$ 2.196' },
+              { plan: 'Business', monthly: 'R$ 6.050/mês', earn: 'R$ 4.840' },
             ].map((item) => (
               <div
                 key={item.plan}
@@ -597,7 +597,7 @@ export function AssociadosPage() {
                   {item.earn}
                 </p>
                 <p className="text-[11px] text-[var(--crm-text-muted)]">
-                  20% de 4 mensalidades ({item.base})
+                  20% de 4 mensalidades
                 </p>
               </div>
             ))}
@@ -797,7 +797,7 @@ export function AssociadosPage() {
             </div>
 
             <p className="text-xs text-[var(--crm-text-muted)] max-w-xl">
-              Você recebe uma porcentagem sobre cada venda: <strong>{rate1Pct}% do valor de 4 mensalidades</strong> (não do valor total anual/bienal) e <strong>+{rate2Pct}%</strong> nas vendas da sua rede.
+              Você recebe uma porcentagem sobre cada venda: <strong>{rate1Pct}% do valor de 4 mensalidades</strong> e <strong>+{rate2Pct}%</strong> nas vendas da sua rede.
             </p>
 
             <p className="text-xs font-medium text-[var(--crm-text-muted)]">
@@ -904,14 +904,14 @@ export function AssociadosPage() {
                 Quanto você ganha por venda (20% de 4 mensalidades)
               </h2>
               <span className="text-[11px] text-[var(--crm-text-muted)]">
-                Base limitada a 4 mensalidades — não incide sobre o valor inteiro de contratos anuais/bienais
+                Base limitada a 4 mensalidades (não incide sobre o valor inteiro de contratos anuais/bienais)
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
-                { plan: 'Start', monthly: 'R$ 825/mês', base: 'R$ 3.300', earn: 'R$ 660' },
-                { plan: 'Professional', monthly: 'R$ 2.745/mês', base: 'R$ 10.980', earn: 'R$ 2.196' },
-                { plan: 'Business', monthly: 'R$ 6.050/mês', base: 'R$ 24.200', earn: 'R$ 4.840' },
+                { plan: 'Start', monthly: 'R$ 825/mês', earn: 'R$ 660' },
+                { plan: 'Professional', monthly: 'R$ 2.745/mês', earn: 'R$ 2.196' },
+                { plan: 'Business', monthly: 'R$ 6.050/mês', earn: 'R$ 4.840' },
               ].map((item) => (
                 <div
                   key={item.plan}
@@ -925,7 +925,7 @@ export function AssociadosPage() {
                     {item.earn}
                   </p>
                   <p className="text-[11px] text-[var(--crm-text-muted)]">
-                    20% de 4 mensalidades ({item.base})
+                    20% de 4 mensalidades
                   </p>
                 </div>
               ))}

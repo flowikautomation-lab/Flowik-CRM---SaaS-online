@@ -90,6 +90,110 @@ const phoneOf = (alt: string, chatId: string) => {
   return pick ? pick.split("@")[0].split(":")[0].replace(/\D/g, "") : "";
 };
 
+function expandBrazilianPhoneVariants(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  const digits = String(raw).split("@")[0].split(":")[0].replace(/\D/g, "");
+  if (digits.length < 10 || digits.length > 15) return [];
+  const out = new Set<string>([digits]);
+  if (digits.length === 10 || digits.length === 11) {
+    const withCc = `55${digits}`;
+    out.add(withCc);
+    if (withCc.length === 13 && withCc[4] === "9") {
+      out.add(`${withCc.slice(0, 4)}${withCc.slice(5)}`);
+    } else if (withCc.length === 12) {
+      out.add(`${withCc.slice(0, 4)}9${withCc.slice(4)}`);
+    }
+  } else if (digits.startsWith("55")) {
+    if (digits.length === 13 && digits[4] === "9") {
+      out.add(`${digits.slice(0, 4)}${digits.slice(5)}`);
+    } else if (digits.length === 12) {
+      out.add(`${digits.slice(0, 4)}9${digits.slice(4)}`);
+    }
+  }
+  return Array.from(out).filter((v) => v.length >= 10);
+}
+
+async function isSuperAdminWhatsAppSender(
+  admin: AdminClient,
+  candidates: Array<string | null | undefined>
+): Promise<boolean> {
+  const senderVariants = new Set<string>();
+  for (const c of candidates) {
+    for (const v of expandBrazilianPhoneVariants(c)) senderVariants.add(v);
+  }
+  if (senderVariants.size === 0) return false;
+
+  const superNumbers = new Set<string>();
+  const addRaw = (raw: unknown) => {
+    if (typeof raw !== "string") return;
+    for (const v of expandBrazilianPhoneVariants(raw)) superNumbers.add(v);
+  };
+
+  addRaw(Deno.env.get("FLOWIK_OWNER_WHATSAPP_CHAT_ID") || "5541987850821@c.us");
+  const extraCsv = Deno.env.get("FLOWIK_SUPER_ADMIN_WHATSAPP_NUMBERS") || "";
+  for (const part of extraCsv.split(",")) addRaw(part.trim());
+
+  try {
+    const { data: superProfiles } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("is_super_admin", true)
+      .limit(10);
+    const superIds = (superProfiles || [])
+      .map((p: { id?: string }) => String(p.id || ""))
+      .filter(Boolean);
+    if (superIds.length > 0) {
+      await Promise.all(
+        superIds.map(async (uid: string) => {
+          try {
+            const { data: authData } = await admin.auth.admin.getUserById(uid);
+            const u = authData?.user;
+            if (!u) return;
+            addRaw(u.phone);
+            const meta = (u.user_metadata || {}) as Record<string, unknown>;
+            addRaw(meta.whatsapp);
+            addRaw(meta.phone);
+            addRaw(meta.telefone);
+          } catch {
+            // Non-fatal
+          }
+        })
+      );
+      const { data: memberships } = await admin
+        .from("organization_members")
+        .select("organization_id")
+        .in("user_id", superIds)
+        .limit(20);
+      const orgIds = (memberships || [])
+        .map((m: { organization_id?: string }) => String(m.organization_id || ""))
+        .filter(Boolean);
+      if (orgIds.length > 0) {
+        const { data: tenants } = await admin
+          .from("tenants")
+          .select("business_phone, onboarding_qualification")
+          .in("organization_id", orgIds)
+          .limit(20);
+        for (const t of tenants || []) {
+          const row = t as {
+            business_phone?: string | null;
+            onboarding_qualification?: Record<string, unknown> | null;
+          };
+          addRaw(row.business_phone);
+          addRaw(row.onboarding_qualification?.whatsapp);
+          addRaw(row.onboarding_qualification?.phone);
+        }
+      }
+    }
+  } catch {
+    // Keep env defaults active
+  }
+
+  for (const v of senderVariants) {
+    if (superNumbers.has(v)) return true;
+  }
+  return false;
+}
+
 const normType = (v: unknown): "texto" | "audio" | "imagem" | "pdf" | "outro" => {
   const t = String(v || "texto").toLowerCase().trim();
   if (t === "texto" || t === "text") return "texto";
@@ -541,6 +645,10 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
       .eq("external_id", externalId)
       .maybeSingle();
     resolvedMessageId = existingMsg?.id ?? null;
+  }
+  // Only Super Admin: persist welcome/congrats message in Inbox, never auto-reply with customer's AI agent
+  if (await isSuperAdminWhatsAppSender(admin, [phone, chatId, senderAlt])) {
+    return await skip("super_admin_sender");
   }
   if (!tenant.ia_ativa || ing.ia_pausada) return await skip("ai_paused");
 

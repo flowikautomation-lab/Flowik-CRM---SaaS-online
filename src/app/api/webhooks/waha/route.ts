@@ -10,6 +10,7 @@ import { mapWahaStatusToManagedStatus } from "@/lib/whatsapp/types";
 import { forwardWahaMessageToN8nDetailed } from "@/lib/whatsapp/webhook-forwarder";
 import { ingestWahaInboundMessage } from "@/lib/whatsapp/inbound-ingest";
 import { runDirectAiReplyFallback } from "@/lib/whatsapp/ai-fallback";
+import { isSuperAdminWhatsAppSender } from "@/lib/whatsapp/super-admin-sender";
 import {
   computeTimeToConnectMs,
   recordWebhookFailureAndCheckAlert,
@@ -472,6 +473,36 @@ export async function POST(req: NextRequest) {
         }
       } catch {
         // Non-blocking
+      }
+
+      // Super Admin sender barrier: keep the welcome message visible in the customer's Inbox,
+      // but never trigger automatic AI replies to messages sent from the Super Admin's WhatsApp.
+      try {
+        const msgPayload = (parsed.data as { payload?: Record<string, unknown> }).payload;
+        if (supaAdmin && msgPayload && !msgPayload.fromMe) {
+          const dataObj = msgPayload._data as { key?: { remoteJidAlt?: string; participantAlt?: string } } | undefined;
+          const isSuperAdminSender = await isSuperAdminWhatsAppSender(supaAdmin, [
+            typeof msgPayload.from === "string" ? msgPayload.from : null,
+            typeof msgPayload.author === "string" ? msgPayload.author : null,
+            dataObj?.key?.remoteJidAlt ?? null,
+            dataObj?.key?.participantAlt ?? null,
+          ]);
+          if (isSuperAdminSender) {
+            await emitSecurityEvent({
+              organizationId: waSession.workspace_id,
+              requestId,
+              actorType: "webhook",
+              eventType: "waha_super_admin_sender_ai_skipped",
+              resource: "api:webhooks:waha",
+              severity: "info",
+              ipAddress,
+              metadata: { sessionId: waSession.id },
+            });
+            return;
+          }
+        }
+      } catch {
+        // Fail open to normal processing only if check errors unexpectedly
       }
 
       const [fwdSettled] = await Promise.allSettled([

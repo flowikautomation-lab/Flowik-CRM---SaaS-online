@@ -14,6 +14,31 @@ import {
 } from "@/lib/alerts/notify-owner";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import { extractClientIp } from "@/lib/auth/email-otp";
+import { readServerEnv } from "@/lib/env";
+
+function toGoogleCalendarUtcStamp(iso: string): string {
+  return new Date(iso)
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}Z$/, "Z");
+}
+
+function buildGoogleCalendarTemplateLink(params: {
+  title: string;
+  description: string;
+  startIso: string;
+  endIso: string;
+}): string {
+  const url = new URL("https://calendar.google.com/calendar/render");
+  url.searchParams.set("action", "TEMPLATE");
+  url.searchParams.set("text", params.title);
+  url.searchParams.set(
+    "dates",
+    `${toGoogleCalendarUtcStamp(params.startIso)}/${toGoogleCalendarUtcStamp(params.endIso)}`
+  );
+  url.searchParams.set("details", params.description);
+  return url.toString();
+}
 
 const OWNER_CALENDAR_ORG_FALLBACK = "7d7cac98-713a-45a3-a75f-b95f44f273dd";
 const OWNER_TENANT_FALLBACK = "6e5a06f2-c197-40f2-88e4-ce581033ac71";
@@ -614,6 +639,17 @@ export async function POST(request: NextRequest) {
   const googleEventLink = calRes.ok ? calRes.htmlLink : null;
   const googleMeetLink = calRes.ok ? (calRes.meetLink || calRes.htmlLink || null) : null;
   const calendarError = calRes.ok ? null : calRes.error;
+  const configuredMeetingFallback = (readServerEnv("FLOWIK_DEMO_MEETING_URL") || "").trim();
+  const effectiveMeetingLink =
+    googleMeetLink ||
+    googleEventLink ||
+    configuredMeetingFallback ||
+    buildGoogleCalendarTemplateLink({
+      title: sourceTitle,
+      description,
+      startIso,
+      endIso,
+    });
 
   const { data: inserted, error: insertError } = await admin
     .from("demo_bookings")
@@ -629,7 +665,7 @@ export async function POST(request: NextRequest) {
       scheduled_end: endIso,
       timezone: "America/Sao_Paulo",
       google_event_id: googleEventId,
-      google_event_link: googleMeetLink || googleEventLink,
+      google_event_link: effectiveMeetingLink,
       source: parsed.data.source,
       user_id: userId,
       organization_id: userOrgId,
@@ -661,13 +697,13 @@ export async function POST(request: NextRequest) {
       name: parsed.data.name,
       companyName: parsed.data.companyName,
       scheduledLabel: label.fullLabel,
-      meetingLink: googleMeetLink,
+      meetingLink: effectiveMeetingLink,
       painPoint: parsed.data.painPoint,
       sessionName: superCtx.wahaSessionName,
     }).catch(() => ({
       delivered: false,
       channel: "none" as const,
-      messageText: `Olá, ${parsed.data.name.split(" ")[0]}! Agendamento confirmado para ${label.fullLabel}.`,
+      messageText: `Olá, ${parsed.data.name.split(" ")[0]}! Agendamento confirmado para ${label.fullLabel}. Link da reunião: ${effectiveMeetingLink}`,
     })),
     notifyOwnerViaN8nOrWaha({
       event: "demo_booking",
@@ -683,8 +719,8 @@ export async function POST(request: NextRequest) {
         pain_point: parsed.data.painPoint,
         scheduled_start: startIso,
         scheduled_label: label.fullLabel,
-        google_event_link: googleEventLink,
-        google_meet_link: googleMeetLink,
+        google_event_link: googleEventLink || effectiveMeetingLink,
+        google_meet_link: effectiveMeetingLink,
       },
     }).catch(() => ({ delivered: false, channel: "none" as const })),
     sendDemoBookingEmailToSupport({
@@ -697,7 +733,7 @@ export async function POST(request: NextRequest) {
       niche: parsed.data.niche,
       painPoint: parsed.data.painPoint,
       scheduledLabel: label.fullLabel,
-      googleEventLink: googleMeetLink || googleEventLink,
+      googleEventLink: effectiveMeetingLink,
     }).catch(() => false),
   ]);
 
@@ -722,7 +758,7 @@ export async function POST(request: NextRequest) {
       summaryTitle: sourceTitle,
       description,
       googleEventId,
-      meetingUrl: googleMeetLink,
+      meetingUrl: effectiveMeetingLink,
       confirmationText: leadWaRes.messageText,
       nowIso,
     }).catch(() => ({ contactId: null, appointmentId: null }));
@@ -738,7 +774,7 @@ export async function POST(request: NextRequest) {
           super_waha_session: superCtx.wahaSessionName,
           super_contact_id: crmSync.contactId,
           super_appointment_id: crmSync.appointmentId,
-          google_meet_link: googleMeetLink,
+          google_meet_link: effectiveMeetingLink,
           calendar_error: calendarError,
           owner_whatsapp_channel: ownerWaRes.channel,
           lead_whatsapp_sent: leadWaRes.delivered,
@@ -755,7 +791,7 @@ export async function POST(request: NextRequest) {
       bookingId: inserted?.id ?? null,
       scheduledLabel: label.fullLabel,
       calendarSynced: Boolean(googleEventId),
-      meetingUrl: googleMeetLink,
+      meetingUrl: effectiveMeetingLink,
       leadWhatsappSent: leadWaRes.delivered,
       message:
         "Agendamento confirmado! Já enviamos a confirmação no seu WhatsApp e nossa agenda está reservada.",

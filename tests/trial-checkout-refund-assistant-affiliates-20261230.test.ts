@@ -8,6 +8,11 @@ import {
   calculateCappedCommissionBaseCents,
   calculateCommissionCents,
 } from "@/lib/affiliates/commission";
+import {
+  expandBrazilianPhoneVariants,
+  isSuperAdminWhatsAppSender,
+} from "@/lib/whatsapp/super-admin-sender";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 const root = process.cwd();
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), "utf8");
@@ -186,5 +191,66 @@ describe("Affiliates 20% of 4 monthly installments rule, UI clarity & larger mas
     expect(pub).toContain("R$ 4.840");
     expect(pub).not.toContain("Lei nº");
     expect(pub).not.toContain("LGPD");
+  });
+});
+
+describe("Follow-up refinements: Associados copy, AI formatting, loose mascot, meeting link, Super Admin guard", () => {
+  it("cleans Associados header copy and removes base totals (R$ 3.300 etc.) from cards", () => {
+    const crmPage = read("CRM - FLOWIK Automation/frontend/src/pages/AssociadosPage.tsx");
+    expect(crmPage).not.toContain("(não do valor total anual/bienal)");
+    expect(crmPage).not.toContain("R$ 3.300");
+    expect(crmPage).not.toContain("R$ 10.980");
+    expect(crmPage).not.toContain("R$ 24.200");
+    expect(crmPage).toContain("<strong>{rate1Pct}% do valor de 4 mensalidades</strong> e <strong>+{rate2Pct}%</strong> nas vendas da sua rede.");
+  });
+
+  it("formats Assistente Flowik cleanly without em-dashes, excess emojis, or circle around mascot", () => {
+    const ui = read("CRM - FLOWIK Automation/frontend/src/pages/OSIntelligencePage.tsx");
+    expect(ui).toContain("sanitizeAssistantDisplayText");
+    expect(ui).not.toContain("rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border)] flex items-center justify-center p-0.5 mt-0.5 overflow-hidden");
+    expect(ui).toContain('width={40}');
+    expect(ui).toContain('w-10 h-10 sm:w-11 sm:h-11 object-contain');
+
+    const fn = read("CRM - FLOWIK Automation/supabase/functions/crm-ai-assistant/index.ts");
+    expect(fn).toContain("NÃO use travessões (— ou –) nem linhas divisórias (---)");
+    expect(fn).toContain("NÃO use emojis decorativos");
+  });
+
+  it("always generates an effective meeting/calendar link for demo booking confirmations", () => {
+    const route = read("src/app/api/public/demo-booking/route.ts");
+    expect(route).toContain("buildGoogleCalendarTemplateLink");
+    expect(route).toContain("effectiveMeetingLink");
+    expect(route).toContain("meetingLink: effectiveMeetingLink");
+  });
+
+  it("recognizes ONLY Super Admin WhatsApp numbers across BR 12/13-digit variants and skips AI auto-reply", async () => {
+    const variants13 = expandBrazilianPhoneVariants("5541987850821@c.us");
+    expect(variants13).toContain("5541987850821");
+    expect(variants13).toContain("554187850821");
+
+    const mockAdmin = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({ limit: async () => ({ data: [] }) }),
+          in: () => ({ limit: async () => ({ data: [] }) }),
+        }),
+      }),
+      auth: { admin: { getUserById: async () => ({ data: { user: null } }) } },
+    } as unknown as SupabaseClient;
+
+    expect(await isSuperAdminWhatsAppSender(mockAdmin, ["5541987850821@c.us"])).toBe(true);
+    expect(await isSuperAdminWhatsAppSender(mockAdmin, ["554187850821@c.us"])).toBe(true);
+    expect(await isSuperAdminWhatsAppSender(mockAdmin, ["5511999998888@c.us"])).toBe(false);
+
+    const wahaRoute = read("src/app/api/webhooks/waha/route.ts");
+    expect(wahaRoute).toContain("waha_super_admin_sender_ai_skipped");
+    const fallback = read("src/lib/whatsapp/ai-fallback.ts");
+    expect(fallback).toContain("super_admin_sender");
+    for (const rel of [
+      "CRM - FLOWIK Automation/supabase/functions/n8n-crm-bridge/handlers.ts",
+      "supabase/functions/n8n-crm-bridge/handlers.ts",
+    ]) {
+      expect(read(rel)).toContain('return await skip("super_admin_sender")');
+    }
   });
 });

@@ -163,13 +163,31 @@ const QUICK_PROMPTS = [
   },
 ]
 
+const DECORATIVE_EMOJI_RE =
+  /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu
+
+function sanitizeAssistantDisplayText(raw: string): string {
+  return raw
+    .replace(/\r\n/g, '\n')
+    .replace(DECORATIVE_EMOJI_RE, '')
+    .replace(/\s*[—–]\s*/g, ', ')
+    .replace(/^\s*\*\s+\*([^*\n]+?):\*/gm, '**$1:**')
+    .replace(/^\s*\*\s+\*([^*\n]+?)\*/gm, '- $1')
+    .replace(/\*"([^"\n]+)"\*/g, '"$1"')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/,\s*,+/g, ',')
+}
+
 function renderInlineFormatting(text: string): ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+  const normalized = text
+    .replace(/\*\s+\*([^*\n]+?):\*/g, '**$1:**')
+    .replace(/\*"([^"\n]+)"\*/g, '"$1"')
+  const parts = normalized.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g)
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
         <strong key={idx} className="font-semibold text-[var(--crm-text)]">
-          {part.slice(2, -2)}
+          {part.slice(2, -2).trim()}
         </strong>
       )
     }
@@ -183,34 +201,58 @@ function renderInlineFormatting(text: string): ReactNode[] {
         </span>
       )
     }
-    return <span key={idx}>{part}</span>
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className="italic text-[var(--crm-text)]">
+          {part.slice(1, -1).trim()}
+        </em>
+      )
+    }
+    return <span key={idx}>{part.replace(/(^|\s)\*(?=\s|$)/g, '$1')}</span>
   })
 }
 
 function FormattedMessage({ text }: { text: string }) {
-  const lines = text.split('\n')
+  const lines = sanitizeAssistantDisplayText(text).split('\n')
   return (
     <div className="space-y-1.5 text-[14px] leading-[22px] text-[var(--crm-text)]">
       {lines.map((line, i) => {
         const trimmed = line.trim()
-        if (!trimmed) return <div key={i} className="h-1.5" />
-        if (trimmed.startsWith('### ') || trimmed.startsWith('## ') || trimmed.startsWith('# ')) {
-          const cleanHeading = trimmed.replace(/^#{1,3}\s+/, '')
+        if (!trimmed) return <div key={i} className="h-1" />
+        if (/^[-*_]{3,}$/.test(trimmed)) {
+          return <hr key={i} className="my-2 border-[var(--crm-border)]" />
+        }
+        if (/^#{1,4}\s+/.test(trimmed)) {
+          const cleanHeading = trimmed.replace(/^#{1,4}\s+/, '').trim()
+          if (!cleanHeading) return null
           return (
-            <p key={i} className="font-semibold text-[var(--crm-text)] pt-1">
+            <p key={i} className="font-semibold text-[var(--crm-text)] pt-1.5">
               {renderInlineFormatting(cleanHeading)}
             </p>
           )
         }
-        if (trimmed.startsWith('- ') || trimmed.startsWith('• ')) {
+        const bulletMatch = line.match(/^(\s*)[-*•]\s+(.*)$/)
+        if (bulletMatch) {
+          const isNested = bulletMatch[1].length >= 2
           return (
-            <div key={i} className="flex items-start gap-2 pl-1">
+            <div key={i} className={`flex items-start gap-2 ${isNested ? 'pl-5' : 'pl-1.5'}`}>
               <span className="text-[var(--crm-text-muted)] mt-0.5 select-none">•</span>
-              <span className="flex-1">{renderInlineFormatting(trimmed.slice(2))}</span>
+              <span className="flex-1 min-w-0">{renderInlineFormatting(bulletMatch[2])}</span>
             </div>
           )
         }
-        return <p key={i}>{renderInlineFormatting(line)}</p>
+        const numberedMatch = trimmed.match(/^(\d+)\.\s+(.*)$/)
+        if (numberedMatch) {
+          return (
+            <div key={i} className="flex items-start gap-2 pl-1">
+              <span className="font-semibold text-[var(--crm-text-muted)] tabular-nums shrink-0">
+                {numberedMatch[1]}.
+              </span>
+              <span className="flex-1 min-w-0">{renderInlineFormatting(numberedMatch[2])}</span>
+            </div>
+          )
+        }
+        return <p key={i}>{renderInlineFormatting(trimmed)}</p>
       })}
     </div>
   )
@@ -1192,15 +1234,13 @@ export function OSIntelligencePage() {
                     transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                     className="flex items-start gap-3 sm:gap-3.5"
                   >
-                    <div className="shrink-0 w-10 h-10 rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border)] flex items-center justify-center p-0.5 mt-0.5 overflow-hidden transition-all duration-300">
-                      <img
-                        src={mascotSrc}
-                        alt="Flowy AI"
-                        width={40}
-                        height={40}
-                        className="w-full h-full object-contain select-none"
-                      />
-                    </div>
+                    <img
+                      src={mascotSrc}
+                      alt="Flowy AI"
+                      width={40}
+                      height={40}
+                      className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 object-contain mt-0.5 select-none drop-shadow-[0_4px_10px_rgba(37,99,235,0.14)]"
+                    />
                     <div className="flex-1 min-w-0 space-y-3">
                       <AnimatedAssistantMessage
                         text={msg.conteudo}

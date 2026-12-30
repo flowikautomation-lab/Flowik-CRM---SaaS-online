@@ -11,6 +11,7 @@ import {
   hasRecentGreetingOrReply,
   stripDuplicateGreeting,
 } from "@/lib/whatsapp/greeting-guard";
+import { isSuperAdminWhatsAppSender } from "@/lib/whatsapp/super-admin-sender";
 
 export interface DirectAiFallbackResult {
   handled: boolean;
@@ -230,6 +231,15 @@ export async function runDirectAiReplyFallback(params: {
   const extracted = extractWahaInboundMessage(params.eventData);
   if (!extracted || !extracted.conteudo) {
     return { handled: false, reason: "no_inbound_message" };
+  }
+
+  // Never auto-reply to messages sent from the Super Admin's WhatsApp number
+  const isSuperSender = await isSuperAdminWhatsAppSender(params.admin, [
+    extracted.chatId,
+    extracted.telefone,
+  ]);
+  if (isSuperSender) {
+    return { handled: false, reason: "super_admin_sender" };
   }
 
   const [{ data: tenant }, { data: contact }] = await Promise.all([
