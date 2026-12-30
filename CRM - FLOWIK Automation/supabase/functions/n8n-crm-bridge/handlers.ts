@@ -1937,3 +1937,193 @@ export async function handleForwardWahaToN8n(b: Record<string, unknown>) {
     clearTimeout(timer);
   }
 }
+
+export async function handleTranscribeAudio(
+  admin: Admin,
+  b: Record<string, unknown>
+): Promise<Response> {
+  const messageId = str(b.messageId, 64);
+  const tenantId = str(b.tenantId, 64);
+  if (!messageId || !/^[0-9a-f-]{36}$/i.test(messageId)) {
+    return json({ ok: false, error: "invalid_message_id" }, 400);
+  }
+
+  const { data: msg } = await admin
+    .from("messages")
+    .select("id, tenant_id, tipo, media_url, media_mimetype, transcricao, resumo_audio")
+    .eq("id", messageId)
+    .maybeSingle();
+
+  if (!msg || msg.tipo !== "audio" || !msg.media_url) {
+    return json({ ok: false, error: "audio_not_found" }, 404);
+  }
+  if (tenantId && msg.tenant_id !== tenantId) {
+    return json({ ok: false, error: "tenant_mismatch" }, 403);
+  }
+  if (msg.transcricao) {
+    return json({
+      ok: true,
+      cached: true,
+      transcricao: msg.transcricao,
+      resumo_audio: msg.resumo_audio || null,
+    });
+  }
+
+  const geminiKey =
+    Deno.env.get("LLM_GOOGLE_API_KEY_PRIMARY") ||
+    Deno.env.get("GOOGLE_API_KEY") ||
+    Deno.env.get("GEMINI_API_KEY") ||
+    "";
+  const groqKey =
+    Deno.env.get("GROQ_API_KEY") ||
+    Deno.env.get("LLM_GROQ_API_KEY") ||
+    "";
+
+  if (!geminiKey && !groqKey) {
+    return json({ ok: false, error: "transcription_keys_not_configured" }, 503);
+  }
+
+  let bytes: ArrayBuffer | null = null;
+  let mimeType = String(msg.media_mimetype || "audio/ogg").split(";")[0].trim().toLowerCase();
+  if (!mimeType.startsWith("audio/")) mimeType = "audio/ogg";
+
+  if (String(msg.media_url).startsWith("storage://inbox-media/")) {
+    const objectPath = String(msg.media_url).slice("storage://inbox-media/".length);
+    if (!objectPath.startsWith(`${msg.tenant_id}/`) || objectPath.includes("..")) {
+      return json({ ok: false, error: "forbidden_path" }, 403);
+    }
+    const { data: blob, error: dlErr } = await admin.storage
+      .from("inbox-media")
+      .download(objectPath);
+    if (dlErr || !blob) {
+      return json({ ok: false, error: "audio_storage_download_failed" }, 404);
+    }
+    bytes = await blob.arrayBuffer();
+    if (blob.type && blob.type.startsWith("audio/")) {
+      mimeType = blob.type.split(";")[0].trim();
+    }
+  } else {
+    return json({ ok: false, error: "unsupported_media_location" }, 400);
+  }
+
+  if (!bytes || bytes.byteLength === 0) {
+    return json({ ok: false, error: "empty_audio" }, 422);
+  }
+
+  let transcricao = "";
+  let resumo = "";
+
+  if (groqKey) {
+    try {
+      const ext = mimeType.includes("mp4") || mimeType.includes("m4a")
+        ? "m4a"
+        : mimeType.includes("mpeg") || mimeType.includes("mp3")
+          ? "mp3"
+          : mimeType.includes("wav")
+            ? "wav"
+            : mimeType.includes("webm")
+              ? "webm"
+              : "ogg";
+      const form = new FormData();
+      form.append("file", new Blob([bytes], { type: mimeType }), `audio.${ext}`);
+      form.append("model", "whisper-large-v3-turbo");
+      form.append("language", "pt");
+      form.append("response_format", "json");
+      const gRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${groqKey.trim()}` },
+        body: form,
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (gRes.ok) {
+        const gJson = (await gRes.json()) as { text?: string };
+        transcricao = String(gJson.text || "").trim();
+        resumo = transcricao.slice(0, 140);
+      }
+    } catch {
+      // Fallback to Gemini
+    }
+  }
+
+  if (!transcricao && geminiKey) {
+    const u8 = new Uint8Array(bytes);
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < u8.length; i += chunk) {
+      bin += String.fromCharCode(...u8.subarray(i, i + chunk));
+    }
+    const base64Audio = btoa(bin);
+    const prompt = [
+      "Transcreva fielmente este áudio em português do Brasil.",
+      "Em seguida, crie um resumo executivo de APENAS 1 linha (máximo 140 caracteres) destacando a intenção principal do remetente.",
+      'Responda SOMENTE em JSON válido no formato: {"transcricao":"...","resumo":"..."}',
+    ].join("\n");
+
+    for (const model of ["gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-3.5-flash-lite"]) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey.trim())}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: "user",
+                  parts: [
+                    { text: prompt },
+                    { inline_data: { mime_type: mimeType, data: base64Audio } },
+                  ],
+                },
+              ],
+              generationConfig: {
+                temperature: 0.1,
+                maxOutputTokens: 1024,
+                responseMimeType: "application/json",
+              },
+            }),
+            signal: AbortSignal.timeout(20_000),
+          }
+        );
+        if (!res.ok) continue;
+        const payload = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+        if (!rawText) continue;
+        try {
+          const parsed = JSON.parse(rawText) as { transcricao?: string; resumo?: string };
+          transcricao = String(parsed.transcricao || "").trim();
+          resumo = String(parsed.resumo || "").trim().slice(0, 180);
+        } catch {
+          transcricao = rawText;
+          resumo = rawText.slice(0, 140);
+        }
+        if (transcricao) break;
+      } catch {
+        continue;
+      }
+    }
+  }
+
+  if (!transcricao) {
+    return json({ ok: false, error: "transcription_failed" }, 502);
+  }
+
+  await admin
+    .from("messages")
+    .update({
+      transcricao,
+      resumo_audio: resumo || null,
+      transcricao_em: new Date().toISOString(),
+    })
+    .eq("id", msg.id)
+    .eq("tenant_id", msg.tenant_id);
+
+  return json({
+    ok: true,
+    cached: false,
+    transcricao,
+    resumo_audio: resumo || null,
+  });
+}

@@ -808,7 +808,9 @@ export function InboxPage() {
                       nao_lidas:
                         newMsg.direcao === 'in' && newMsg.contact_id !== activeId
                           ? (c.nao_lidas || 0) + 1
-                          : c.nao_lidas,
+                          : newMsg.contact_id === activeId
+                            ? 0
+                            : c.nao_lidas,
                     }
                   : c
               )
@@ -1608,7 +1610,7 @@ export function InboxPage() {
                       <p className="text-[13px] text-[var(--crm-text-muted)] truncate">
                         {contact.ultima_msg_preview || 'Sem mensagens'}
                       </p>
-                      {contact.nao_lidas > 0 && (
+                      {contact.nao_lidas > 0 && contact.id !== selectedContactId && (
                         <span className="min-w-[20px] h-5 px-1.5 text-[11px] font-semibold rounded-full bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] inline-flex items-center justify-center shrink-0 tabular-nums">
                           {contact.nao_lidas}
                         </span>
@@ -1675,8 +1677,18 @@ export function InboxPage() {
                     <h2 className="text-[14px] font-semibold text-[var(--crm-text)] truncate">
                       {selectedContact.nome || selectedContact.telefone}
                     </h2>
-                    <StatusBadge tone={selectedContact.ia_pausada ? 'warning' : 'success'}>
-                      {selectedContact.ia_pausada ? 'Humano' : activeAgentLabel || 'IA ativa'}
+                    <StatusBadge
+                      tone={
+                        selectedContact.ia_pausada || currentTenant?.ia_ativa === false
+                          ? 'warning'
+                          : 'success'
+                      }
+                    >
+                      {selectedContact.ia_pausada
+                        ? 'Humano'
+                        : currentTenant?.ia_ativa === false
+                          ? 'IA geral desligada'
+                          : activeAgentLabel || 'IA ativa'}
                     </StatusBadge>
                     {(() => {
                       const headerScore = computeLeadScore(selectedContact)

@@ -158,6 +158,27 @@ export function AppLayout() {
     }
   })
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [supportHoverOpen, setSupportHoverOpen] = useState(false)
+  const supportCloseTimerRef = useRef<number | null>(null)
+  const openSupportHover = useCallback(() => {
+    if (supportCloseTimerRef.current) {
+      window.clearTimeout(supportCloseTimerRef.current)
+      supportCloseTimerRef.current = null
+    }
+    setSupportHoverOpen(true)
+  }, [])
+  const scheduleCloseSupportHover = useCallback(() => {
+    if (supportCloseTimerRef.current) window.clearTimeout(supportCloseTimerRef.current)
+    supportCloseTimerRef.current = window.setTimeout(() => {
+      setSupportHoverOpen(false)
+      supportCloseTimerRef.current = null
+    }, 180)
+  }, [])
+  useEffect(() => {
+    return () => {
+      if (supportCloseTimerRef.current) window.clearTimeout(supportCloseTimerRef.current)
+    }
+  }, [])
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -1776,42 +1797,48 @@ export function AppLayout() {
         open={advisoryPromoOpen}
         onClose={() => setAdvisoryPromoOpen(false)}
       />
-      {/* Botão flutuante lateral direito de Suporte Flowik com popover de 3 canais */}
-      <div className="fixed right-0 top-1/2 -translate-y-1/2 z-40 group flex items-center">
-        <div
-          role="menu"
-          aria-label="Opções de suporte 24h"
-          className="mr-2 w-[248px] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-2.5 shadow-2xl space-y-2 opacity-0 pointer-events-none translate-x-2 transition-all duration-200 group-hover:opacity-100 group-hover:pointer-events-auto group-hover:translate-x-0 group-focus-within:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-x-0"
-        >
-          <p className="px-1.5 pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--crm-text-subtle)]">
-            Suporte Flowik · 24h
-          </p>
-          {SUPPORT_CARDS.map((card) => {
-            const CardIcon = card.icon
-            return (
-              <a
-                key={card.id}
-                role="menuitem"
-                href={card.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`flex items-center gap-2.5 rounded-xl border p-2.5 transition-colors ${card.cardClass}`}
-              >
-                <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${card.iconClass}`}>
-                  <CardIcon className="w-4 h-4" aria-hidden="true" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[12.5px] font-semibold leading-tight truncate text-[var(--crm-text)]">
-                    {card.title}
+      {/* Botão flutuante lateral direito de Suporte Flowik com popover sob demanda */}
+      <div className="fixed right-0 top-1/2 -translate-y-1/2 z-40 flex items-center pointer-events-none">
+        {supportHoverOpen && (
+          <div
+            role="menu"
+            aria-label="Opções de suporte 24h"
+            onMouseEnter={openSupportHover}
+            onMouseLeave={scheduleCloseSupportHover}
+            className="pointer-events-auto mr-2 w-[248px] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-2.5 shadow-2xl space-y-2 animate-in fade-in slide-in-from-right-2 duration-150"
+          >
+            <p className="px-1.5 pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--crm-text-subtle)]">
+              Suporte Flowik · 24h
+            </p>
+            {SUPPORT_CARDS.map((card) => {
+              const CardIcon = card.icon
+              return (
+                <a
+                  key={card.id}
+                  role="menuitem"
+                  href={card.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onFocus={openSupportHover}
+                  onBlur={scheduleCloseSupportHover}
+                  className={`flex items-center gap-2.5 rounded-xl border p-2.5 transition-colors ${card.cardClass}`}
+                >
+                  <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${card.iconClass}`}>
+                    <CardIcon className="w-4 h-4" aria-hidden="true" />
                   </span>
-                  <span className="block text-[11px] leading-tight truncate text-[var(--crm-text-muted)] mt-0.5">
-                    {card.desc}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[12.5px] font-semibold leading-tight truncate text-[var(--crm-text)]">
+                      {card.title}
+                    </span>
+                    <span className="block text-[11px] leading-tight truncate text-[var(--crm-text-muted)] mt-0.5">
+                      {card.desc}
+                    </span>
                   </span>
-                </span>
-              </a>
-            )
-          })}
-        </div>
+                </a>
+              )
+            })}
+          </div>
+        )}
 
         <a
           href={SUPPORT_WHATSAPP_URL}
@@ -1819,7 +1846,11 @@ export function AppLayout() {
           rel="noopener noreferrer"
           title="Suporte Flowik no WhatsApp"
           aria-label="Falar com o Suporte Flowik no WhatsApp"
-          className="flex flex-col items-center gap-1.5 rounded-l-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-2 py-3 shadow-lg border border-r-0 border-[#1D4ED8]/40 transition-all hover:pr-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA]"
+          onMouseEnter={openSupportHover}
+          onMouseLeave={scheduleCloseSupportHover}
+          onFocus={openSupportHover}
+          onBlur={scheduleCloseSupportHover}
+          className="pointer-events-auto flex flex-col items-center gap-1.5 rounded-l-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-2 py-3 shadow-lg border border-r-0 border-[#1D4ED8]/40 transition-all hover:pr-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA]"
         >
           <Headphones className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span

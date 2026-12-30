@@ -155,67 +155,155 @@ export async function POST(
     readServerEnv("LLM_GOOGLE_API_KEY_PRIMARY") ||
     readServerEnv("GOOGLE_API_KEY") ||
     readServerEnv("GEMINI_API_KEY");
-  if (!geminiKey) {
+  const groqKey = readServerEnv("GROQ_API_KEY") || readServerEnv("LLM_GROQ_API_KEY");
+
+  // If LLM keys aren't configured in Cloudflare Workers runtime, delegate to Supabase Edge Function
+  if (!geminiKey && !groqKey) {
+    const supabaseUrl = (
+      readServerEnv("NEXT_PUBLIC_SUPABASE_URL") ||
+      readServerEnv("SUPABASE_URL") ||
+      ""
+    ).replace(/\/+$/, "");
+    const serviceRoleKey = readServerEnv("SUPABASE_SERVICE_ROLE_KEY") || "";
+    const bridgeSecret =
+      readServerEnv("N8N_BRIDGE_SECRET") || readServerEnv("N8N_WEBHOOK_SECRET") || "";
+
+    if (supabaseUrl && (serviceRoleKey || bridgeSecret)) {
+      try {
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (serviceRoleKey) headers["Authorization"] = `Bearer ${serviceRoleKey}`;
+        if (bridgeSecret) {
+          headers["x-flowik-bridge-secret"] = bridgeSecret;
+          headers["senha"] = bridgeSecret;
+        }
+        const bridgeRes = await fetch(`${supabaseUrl}/functions/v1/n8n-crm-bridge`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            action: "transcribe_audio",
+            messageId: msg.id,
+            tenantId: msg.tenant_id,
+          }),
+          signal: AbortSignal.timeout(25_000),
+        });
+        const bridgeJson = (await bridgeRes.json().catch(() => ({}))) as {
+          ok?: boolean;
+          transcricao?: string;
+          resumo_audio?: string | null;
+          error?: string;
+        };
+        if (bridgeRes.ok && bridgeJson.ok && bridgeJson.transcricao) {
+          return NextResponse.json(
+            {
+              ok: true,
+              cached: false,
+              transcricao: bridgeJson.transcricao,
+              resumo_audio: bridgeJson.resumo_audio || null,
+            },
+            { headers: NO_STORE }
+          );
+        }
+      } catch {
+        // Fall through to clean 503 response below
+      }
+    }
+
     return NextResponse.json(
       { error: "Serviço de transcrição indisponível no momento." },
       { status: 503, headers: NO_STORE }
     );
   }
 
-  const base64Audio = Buffer.from(bytes).toString("base64");
-  const prompt = [
-    "Transcreva fielmente este áudio em português do Brasil.",
-    "Em seguida, crie um resumo executivo de APENAS 1 linha (máximo 140 caracteres) destacando a intenção principal do remetente.",
-    'Responda SOMENTE em JSON válido no formato: {"transcricao":"...","resumo":"..."}',
-  ].join("\n");
-
-  const models = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
   let transcricao = "";
   let resumo = "";
 
-  for (const model of models) {
+  // Fast path: Groq Whisper (ultra-fast ~0.6s) when configured
+  if (groqKey) {
     try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey.trim())}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [
-              {
-                role: "user",
-                parts: [
-                  { text: prompt },
-                  { inline_data: { mime_type: mimeType, data: base64Audio } },
-                ],
-              },
-            ],
-            generationConfig: {
-              temperature: 0.1,
-              maxOutputTokens: 1024,
-              responseMimeType: "application/json",
-            },
-          }),
-          signal: AbortSignal.timeout(20_000),
-        }
-      );
-      if (!res.ok) continue;
-      const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-      if (!rawText) continue;
-      try {
-        const parsed = JSON.parse(rawText) as { transcricao?: string; resumo?: string };
-        transcricao = String(parsed.transcricao || "").trim();
-        resumo = String(parsed.resumo || "").trim().slice(0, 180);
-      } catch {
-        transcricao = rawText;
-        resumo = rawText.slice(0, 140);
+      const ext = mimeType.includes("mp4") || mimeType.includes("m4a")
+        ? "m4a"
+        : mimeType.includes("mpeg") || mimeType.includes("mp3")
+          ? "mp3"
+          : mimeType.includes("wav")
+            ? "wav"
+            : mimeType.includes("webm")
+              ? "webm"
+              : "ogg";
+      const form = new FormData();
+      form.append("file", new Blob([bytes], { type: mimeType }), `audio.${ext}`);
+      form.append("model", "whisper-large-v3-turbo");
+      form.append("language", "pt");
+      form.append("response_format", "json");
+      const gRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${groqKey.trim()}` },
+        body: form,
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (gRes.ok) {
+        const gJson = (await gRes.json()) as { text?: string };
+        transcricao = String(gJson.text || "").trim();
+        resumo = transcricao.slice(0, 140);
       }
-      if (transcricao) break;
     } catch {
-      continue;
+      // Fallback to Gemini below
+    }
+  }
+
+  if (!transcricao && geminiKey) {
+    const base64Audio = Buffer.from(bytes).toString("base64");
+    const prompt = [
+      "Transcreva fielmente este áudio em português do Brasil.",
+      "Em seguida, crie um resumo executivo de APENAS 1 linha (máximo 140 caracteres) destacando a intenção principal do remetente.",
+      'Responda SOMENTE em JSON válido no formato: {"transcricao":"...","resumo":"..."}',
+    ].join("\n");
+
+    const models = ["gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-3.5-flash-lite"];
+
+    for (const model of models) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey.trim())}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: "user",
+                  parts: [
+                    { text: prompt },
+                    { inline_data: { mime_type: mimeType, data: base64Audio } },
+                  ],
+                },
+              ],
+              generationConfig: {
+                temperature: 0.1,
+                maxOutputTokens: 1024,
+                responseMimeType: "application/json",
+              },
+            }),
+            signal: AbortSignal.timeout(20_000),
+          }
+        );
+        if (!res.ok) continue;
+        const json = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+        if (!rawText) continue;
+        try {
+          const parsed = JSON.parse(rawText) as { transcricao?: string; resumo?: string };
+          transcricao = String(parsed.transcricao || "").trim();
+          resumo = String(parsed.resumo || "").trim().slice(0, 180);
+        } catch {
+          transcricao = rawText;
+          resumo = rawText.slice(0, 140);
+        }
+        if (transcricao) break;
+      } catch {
+        continue;
+      }
     }
   }
 

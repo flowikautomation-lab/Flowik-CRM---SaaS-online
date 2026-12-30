@@ -6,6 +6,7 @@ import {
   handleOutbound,
   handleErrorLog,
   handleForwardWahaToN8n,
+  handleTranscribeAudio,
   json,
   eqConst,
 } from "./handlers.ts";
@@ -74,7 +75,7 @@ Deno.serve(async (req: Request) => {
   const isBridgeAuthed = Boolean(provided && expected && eqConst(provided, expected));
 
   if (!isBridgeAuthed) {
-    if (action !== "forward_waha_to_n8n") {
+    if (action !== "forward_waha_to_n8n" && action !== "transcribe_audio") {
       return json({ ok: false, error: "unauthorized" }, 401);
     }
     const isServiceRoleAuthed =
@@ -101,6 +102,7 @@ Deno.serve(async (req: Request) => {
     if (action === "record_outbound") return await handleOutbound(admin, b);
     if (action === "record_error" || action === "log_workflow_error") return await handleErrorLog(admin, b);
     if (action === "dispatch_followups") return await handleDispatchFollowups(admin);
+    if (action === "transcribe_audio") return await handleTranscribeAudio(admin, b);
     return json({ ok: false, error: `unsupported_action:${action}` }, 400);
   } catch (err) {
     return json({ ok: false, error: err instanceof Error ? err.message : "internal_error" }, 500);
