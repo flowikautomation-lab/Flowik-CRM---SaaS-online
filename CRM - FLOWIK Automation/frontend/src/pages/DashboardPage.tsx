@@ -266,6 +266,7 @@ export function DashboardPage() {
         id: s.id,
         nome: s.nome,
         cor: s.cor || '#2563EB',
+        tipo: s.tipo,
         leads: inStage.length,
         qualificados: inStage.filter(
           (c) => c.temperature === 'quente' || c.temperature === 'morno'
