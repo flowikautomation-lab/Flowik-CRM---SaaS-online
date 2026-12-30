@@ -9,6 +9,10 @@ import {
 } from "@/lib/whatsapp/waha-config";
 import { resolveWahaOutboundChatId } from "@/lib/whatsapp/types";
 import { readServerEnv } from "@/lib/env";
+import { verifySharedSecret } from "@/lib/automation/gatekeeper";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 const bodySchema = z.object({
   tenantId: z.string().uuid().optional(),
@@ -88,7 +92,7 @@ export async function POST(req: NextRequest) {
     .filter(Boolean);
   let isCronAuth = Boolean(
     cronHeader &&
-      expectedSecrets.some((sec) => sec === cronHeader)
+      expectedSecrets.some((sec) => verifySharedSecret(cronHeader, sec))
   );
 
   // Fallback verification against Supabase n8n-crm-bridge (single source of truth for N8N_BRIDGE_SECRET)
@@ -130,29 +134,43 @@ export async function POST(req: NextRequest) {
         .limit(100);
       targetTenantIds = (rows || []).map((r) => String(r.tenant_id));
       if (targetTenantIds.length === 0) {
-        return NextResponse.json({
-          ok: true,
-          tenantsProcessed: 0,
-          skipped: "no_active_automations",
-        });
+        return NextResponse.json(
+          {
+            ok: true,
+            tenantsProcessed: 0,
+            skipped: "no_active_automations",
+          },
+          { headers: NO_STORE_HEADERS }
+        );
       }
     }
   } else {
     const supabase = await createSupabaseServerClient();
-    if (!supabase) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+    if (!supabase) return NextResponse.json({ error: "Não autenticado." }, { status: 401, headers: NO_STORE_HEADERS });
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+    if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401, headers: NO_STORE_HEADERS });
     if (!requestedTenantId) {
-      return NextResponse.json({ error: "tenantId obrigatório." }, { status: 400 });
+      return NextResponse.json({ error: "tenantId obrigatório." }, { status: 400, headers: NO_STORE_HEADERS });
     }
     const [{ data: member }, { data: profile }] = await Promise.all([
-      admin.from("tenant_members").select("ativo").eq("tenant_id", requestedTenantId).eq("user_id", user.id).maybeSingle(),
+      admin.from("tenant_members").select("ativo, role").eq("tenant_id", requestedTenantId).eq("user_id", user.id).maybeSingle(),
       admin.from("profiles").select("is_super_admin").eq("id", user.id).maybeSingle(),
     ]);
-    if (!profile?.is_super_admin && (!member || member.ativo === false)) {
-      return NextResponse.json({ error: "Sem permissão." }, { status: 403 });
+    const isTenantAdmin =
+      Boolean(member) &&
+      member?.ativo !== false &&
+      (member?.role === "owner" || member?.role === "admin");
+    if (!profile?.is_super_admin && !isTenantAdmin) {
+      return NextResponse.json({ error: "Sem permissão." }, { status: 403, headers: NO_STORE_HEADERS });
+    }
+    const rl = await checkRateLimit("api", `automations_run:${requestedTenantId}:${user.id}`, {
+      limit: 6,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return buildRateLimitResponse(rl, "Aguarde antes de executar as automações novamente.");
     }
     targetTenantIds = [requestedTenantId];
   }
@@ -329,7 +347,11 @@ export async function POST(req: NextRequest) {
           `Oi ${firstName}! De *0 a 10*, qual nota você dá para o nosso atendimento até agora? Sua resposta ajuda muito a gente a melhorar!${reviewLine}`
         );
         if (ok) {
-          await admin.from("contacts").update({ nps_sent_at: now.toISOString() }).eq("id", buyer.id);
+          await admin
+            .from("contacts")
+            .update({ nps_sent_at: now.toISOString() })
+            .eq("id", buyer.id)
+            .eq("tenant_id", tenantId);
           summary.npsSent += 1;
         }
       }
@@ -359,12 +381,19 @@ export async function POST(req: NextRequest) {
           `Oi ${firstName}, tudo bem? Faz um tempo que conversamos. Mudou algo por aí ou ainda faz sentido retomarmos quando for um bom momento para você?`
         );
         if (ok) {
-          await admin.from("contacts").update({ winback_sent_at: now.toISOString() }).eq("id", cold.id);
+          await admin
+            .from("contacts")
+            .update({ winback_sent_at: now.toISOString() })
+            .eq("id", cold.id)
+            .eq("tenant_id", tenantId);
           summary.winbacksSent += 1;
         }
       }
     }
   }
 
-  return NextResponse.json({ ok: true, tenantsProcessed: targetTenantIds.length, summary });
+  return NextResponse.json(
+    { ok: true, tenantsProcessed: targetTenantIds.length, summary },
+    { headers: NO_STORE_HEADERS }
+  );
 }

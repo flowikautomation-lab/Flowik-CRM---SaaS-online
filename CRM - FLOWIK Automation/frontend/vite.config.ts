@@ -37,13 +37,6 @@ export default defineConfig({
           if (id.includes('/node_modules/framer-motion/')) {
             return 'vendor-motion'
           }
-          if (
-            id.includes('/node_modules/recharts/') ||
-            id.includes('/node_modules/d3-') ||
-            id.includes('/node_modules/victory-vendor/')
-          ) {
-            return 'vendor-charts'
-          }
           if (id.includes('/node_modules/@dnd-kit/')) {
             return 'vendor-dnd'
           }

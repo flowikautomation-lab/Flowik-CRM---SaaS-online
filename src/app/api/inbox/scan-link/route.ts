@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { readServerEnv } from "@/lib/env";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 const bodySchema = z.object({
   url: z.string().trim().min(4).max(2048),
@@ -49,11 +52,22 @@ export async function POST(req: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401, headers: NO_STORE_HEADERS });
+
+  const rl = await checkRateLimit("api", `scan_link:${user.id}`, {
+    limit: 30,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return buildRateLimitResponse(rl, "Muitas verificações de link. Tente novamente em instantes.");
+  }
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ safe: false, level: "blocked", reasons: ["URL inválida."] });
+    return NextResponse.json(
+      { safe: false, level: "blocked", reasons: ["URL inválida."] },
+      { headers: NO_STORE_HEADERS }
+    );
   }
 
   let u: URL;
@@ -136,12 +150,15 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({
-    ok: true,
-    url: u.toString(),
-    hostname: host,
-    safe: level === "safe",
-    level,
-    reasons,
-  });
+  return NextResponse.json(
+    {
+      ok: true,
+      url: u.toString(),
+      hostname: host,
+      safe: level === "safe",
+      level,
+      reasons,
+    },
+    { headers: NO_STORE_HEADERS }
+  );
 }

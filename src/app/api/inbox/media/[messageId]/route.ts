@@ -4,6 +4,46 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { assertPinnedWahaUrl, buildCfAccessHeaders, getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
 
 const MEDIA_FETCH_TIMEOUT_MS = 15_000;
+const MAX_MEDIA_BYTES = 25 * 1024 * 1024; // 25 MB
+
+const SAFE_INLINE_MIMES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+  "audio/ogg",
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/aac",
+  "audio/wav",
+  "audio/webm",
+  "video/mp4",
+  "video/webm",
+  "application/pdf",
+]);
+
+function buildMediaResponseHeaders(
+  mime: string,
+  byteLength: number,
+  messageId: string
+): HeadersInit {
+  const normalizedMime = mime.split(";")[0].trim().toLowerCase();
+  const isSafeInline = SAFE_INLINE_MIMES.has(normalizedMime);
+  const headers: Record<string, string> = {
+    "Content-Type": isSafeInline ? normalizedMime : "application/octet-stream",
+    "Content-Length": String(byteLength),
+    "Cache-Control": "private, max-age=3600",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Accept-Ranges": "bytes",
+  };
+  if (!isSafeInline) {
+    headers["Content-Disposition"] = `attachment; filename="media-${messageId}"`;
+  }
+  return headers;
+}
 
 const EXT_TO_MIME: Record<string, string> = {
   oga: "audio/ogg",
@@ -126,13 +166,7 @@ export async function GET(
     const mime = resolveMimeType(msg.media_mimetype, objectPath, msg.tipo, blob.type);
     return new Response(buffer, {
       status: 200,
-      headers: {
-        "Content-Type": mime,
-        "Content-Length": String(buffer.byteLength),
-        "Cache-Control": "private, max-age=3600",
-        "X-Content-Type-Options": "nosniff",
-        "Accept-Ranges": "bytes",
-      },
+      headers: buildMediaResponseHeaders(mime, buffer.byteLength, msg.id),
     });
   }
 
@@ -188,7 +222,22 @@ export async function GET(
       );
     }
 
+    const contentLength = Number(upstream.headers.get("content-length") || "0");
+    if (Number.isFinite(contentLength) && contentLength > MAX_MEDIA_BYTES) {
+      return NextResponse.json(
+        { error: "Arquivo de mídia excede o limite permitido." },
+        { status: 413 }
+      );
+    }
+
     const buffer = await upstream.arrayBuffer();
+    if (buffer.byteLength > MAX_MEDIA_BYTES) {
+      return NextResponse.json(
+        { error: "Arquivo de mídia excede o limite permitido." },
+        { status: 413 }
+      );
+    }
+
     const mime = resolveMimeType(
       msg.media_mimetype,
       pinnedUrl.pathname,
@@ -217,13 +266,7 @@ export async function GET(
 
     return new Response(buffer, {
       status: 200,
-      headers: {
-        "Content-Type": mime,
-        "Content-Length": String(buffer.byteLength),
-        "Cache-Control": "private, max-age=3600",
-        "X-Content-Type-Options": "nosniff",
-        "Accept-Ranges": "bytes",
-      },
+      headers: buildMediaResponseHeaders(mime, buffer.byteLength, msg.id),
     });
   } catch {
     return NextResponse.json({ error: "Falha ao carregar mídia." }, { status: 502 });

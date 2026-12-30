@@ -10,6 +10,13 @@ import { isSafeExternalMediaUrl } from "@/lib/security/safe-media-url";
 
 const AVATAR_FETCH_TIMEOUT_MS = 6_000;
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5 MB
+const SAFE_AVATAR_MIMES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+]);
 
 function isValidUuid(id: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
@@ -30,6 +37,8 @@ function buildInitialsSvgResponse(_initials: string): NextResponse {
       "Content-Type": "image/svg+xml; charset=utf-8",
       "Cache-Control": "private, max-age=30",
       "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+      "Cross-Origin-Resource-Policy": "same-origin",
     },
   });
 }
@@ -239,15 +248,18 @@ export async function GET(
       const contentLength = Number(imgRes.headers.get("content-length") || "0");
       if (Number.isFinite(contentLength) && contentLength > MAX_AVATAR_BYTES) return null;
       const contentType = imgRes.headers.get("content-type") || "image/jpeg";
-      if (!contentType.startsWith("image/")) return null;
+      const baseMime = contentType.split(";")[0].trim().toLowerCase();
+      if (!SAFE_AVATAR_MIMES.has(baseMime)) return null;
       const buf = await imgRes.arrayBuffer();
       if (buf.byteLength > MAX_AVATAR_BYTES) return null;
       return new NextResponse(buf, {
         status: 200,
         headers: {
-          "Content-Type": contentType,
+          "Content-Type": baseMime,
           "Cache-Control": "private, max-age=3600",
           "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "default-src 'none'; sandbox",
+          "Cross-Origin-Resource-Policy": "same-origin",
         },
       });
     } catch {

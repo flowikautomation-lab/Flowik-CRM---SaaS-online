@@ -4,6 +4,10 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { sendTenantEmail } from "@/lib/email/provider";
 import { generateEmailAiReply } from "@/lib/email/ai-email-agent";
 import { escapeEmailHtml } from "@/lib/email/light-template";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
+import { extractClientIp } from "@/lib/security/session";
+
+const MAX_BODY_BYTES = 512 * 1024; // 512 KB
 
 function parseSenderEmail(raw: string): { email: string; name: string | null } {
   const m = raw.match(/^(.*?)<([^>]+)>$/);
@@ -23,7 +27,19 @@ function parseSenderEmail(raw: string): { email: string; name: string | null } {
  *  2) Inbound email messages (grouped into email_threads + AI draft/autopilot)
  */
 export async function POST(req: NextRequest) {
-  const token = (req.nextUrl.searchParams.get("token") || "").trim();
+  const rl = await checkRateLimit("webhook", `email_webhook:${extractClientIp(req)}`);
+  if (!rl.allowed) {
+    return buildRateLimitResponse(rl, "Rate limit exceeded");
+  }
+
+  const bearer = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  const token = (
+    req.headers.get("x-webhook-secret") ||
+    req.headers.get("x-flowik-webhook-secret") ||
+    bearer ||
+    req.nextUrl.searchParams.get("token") ||
+    ""
+  ).trim();
   if (!token || token.length < 16 || token.length > 256) {
     return NextResponse.json({ error: "Missing webhook token" }, { status: 401 });
   }
@@ -48,9 +64,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid webhook token" }, { status: 403 });
   }
 
+  let rawText: string;
+  try {
+    rawText = await req.text();
+  } catch {
+    return NextResponse.json({ error: "Invalid body" }, { status: 400 });
+  }
+  if (Buffer.byteLength(rawText, "utf8") > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: "Payload too large" }, { status: 413 });
+  }
+
   let payload: Record<string, unknown>;
   try {
-    payload = (await req.json()) as Record<string, unknown>;
+    payload = JSON.parse(rawText) as Record<string, unknown>;
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
@@ -186,7 +212,7 @@ export async function POST(req: NextRequest) {
     threadId = existingThread.id;
     prevMsgCount = Number(existingThread.message_count || 0);
   } else {
-    const { data: created } = await admin
+    const { data: created, error: createErr } = await admin
       .from("email_threads")
       .insert({
         tenant_id: domain.tenant_id,
@@ -202,7 +228,10 @@ export async function POST(req: NextRequest) {
       })
       .select("id")
       .single();
-    threadId = created!.id;
+    if (createErr || !created?.id) {
+      return NextResponse.json({ error: "Failed to create thread" }, { status: 500 });
+    }
+    threadId = created.id;
   }
 
   await admin.from("email_messages").insert({
