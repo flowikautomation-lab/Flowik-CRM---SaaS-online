@@ -200,8 +200,8 @@ export function DashboardRevenueFunnelChart({
   const gridColor = isDark ? 'rgba(255,255,255,0.065)' : 'rgba(15,23,42,0.07)'
   const plotBg = isDark ? 'bg-[#0C1018]/80' : 'bg-slate-50/75'
   const fadeOverlayClass = isDark
-    ? 'bg-gradient-to-t from-[#0C1018] via-[#0C1018]/55 to-transparent'
-    : 'bg-gradient-to-t from-slate-50 via-slate-50/55 to-transparent'
+    ? 'bg-gradient-to-t from-[#0C1018] via-[#0C1018]/35 to-transparent'
+    : 'bg-gradient-to-t from-slate-50 via-slate-50/35 to-transparent'
   const cardEase = [0.22, 1, 0.36, 1] as const
 
   const renderGlowingDot =
@@ -364,7 +364,7 @@ export function DashboardRevenueFunnelChart({
 
                   {/* Layer 1: Alcance acumulado (top ribbon with horizontal blue->cyan->green gradient fill) */}
                   <Area
-                    type="linear"
+                    type="monotone"
                     dataKey="alcance"
                     name="Alcance acumulado"
                     stroke="url(#revStrokeMain)"
@@ -379,7 +379,7 @@ export function DashboardRevenueFunnelChart({
 
                   {/* Layer 2: Alcance com IA ativa */}
                   <Area
-                    type="linear"
+                    type="monotone"
                     dataKey="alcanceIa"
                     name="IA ativa"
                     stroke="url(#revStrokeIa)"
@@ -394,7 +394,7 @@ export function DashboardRevenueFunnelChart({
 
                   {/* Layer 3: Leads atualmente na etapa */}
                   <Area
-                    type="linear"
+                    type="monotone"
                     dataKey="leads"
                     name="Na etapa"
                     stroke={accentCyan}
@@ -410,7 +410,7 @@ export function DashboardRevenueFunnelChart({
               </ResponsiveContainer>
               <div
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-x-3 bottom-[34px] h-16 ${fadeOverlayClass}`}
+                className={`pointer-events-none absolute inset-x-3 bottom-[34px] h-8 ${fadeOverlayClass}`}
               />
             </div>
 
