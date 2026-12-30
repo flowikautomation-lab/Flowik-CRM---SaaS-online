@@ -416,6 +416,14 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  // Keep email_domains in sync when disconnecting custom_email / Gmail OAuth
+  if (channelParam === "custom_email") {
+    await admin
+      .from("email_domains")
+      .delete()
+      .eq("organization_id", auth.ctx.organizationId);
+  }
+
   await emitSecurityEvent({
     organizationId: auth.ctx.organizationId,
     requestId: auth.ctx.requestId,

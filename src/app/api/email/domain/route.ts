@@ -79,6 +79,23 @@ export async function GET(req: NextRequest) {
     .eq("tenant_id", tenantId)
     .maybeSingle();
 
+  if (row && row.provider === "gmail_oauth") {
+    const { data: ch } = await admin
+      .from("channel_integrations")
+      .select("status, secrets_encrypted")
+      .eq("organization_id", auth.ctx.organizationId)
+      .eq("channel", "custom_email")
+      .maybeSingle();
+    if (!ch || ch.status !== "connected" || !ch.secrets_encrypted) {
+      await admin
+        .from("email_domains")
+        .delete()
+        .eq("tenant_id", tenantId)
+        .eq("provider", "gmail_oauth");
+      return NextResponse.json({ domain: null });
+    }
+  }
+
   return NextResponse.json({
     domain: sanitizeDomainRow(row as Record<string, unknown> | null, req.nextUrl.origin),
   });

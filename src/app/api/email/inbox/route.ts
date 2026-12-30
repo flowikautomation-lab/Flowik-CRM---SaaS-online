@@ -72,26 +72,41 @@ export async function GET(req: NextRequest) {
     .maybeSingle();
 
   if (domainRow?.provider === "gmail_oauth" && domainRow.organization_id) {
-    let shouldSync = forceSync;
-    if (!shouldSync) {
-      const { count } = await auth.admin
-        .from("email_messages")
-        .select("id", { count: "exact", head: true })
-        .eq("tenant_id", tenantId);
-      if ((count ?? 0) === 0) shouldSync = true;
-    }
-    if (shouldSync) {
-      const s = await syncRecentGmailMessagesForOrg(
-        auth.admin,
-        domainRow.organization_id,
-        tenantId,
-        5
-      ).catch(() => null);
-      if (s?.ok) {
-        syncedResult = {
-          importedReceived: s.importedReceived,
-          importedSent: s.importedSent,
-        };
+    const { data: ch } = await auth.admin
+      .from("channel_integrations")
+      .select("status, secrets_encrypted")
+      .eq("organization_id", domainRow.organization_id)
+      .eq("channel", "custom_email")
+      .maybeSingle();
+    const gmailActive = Boolean(ch && ch.status === "connected" && ch.secrets_encrypted);
+    if (!gmailActive) {
+      await auth.admin
+        .from("email_domains")
+        .delete()
+        .eq("tenant_id", tenantId)
+        .eq("provider", "gmail_oauth");
+    } else {
+      let shouldSync = forceSync;
+      if (!shouldSync) {
+        const { count } = await auth.admin
+          .from("email_messages")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", tenantId);
+        if ((count ?? 0) === 0) shouldSync = true;
+      }
+      if (shouldSync) {
+        const s = await syncRecentGmailMessagesForOrg(
+          auth.admin,
+          domainRow.organization_id,
+          tenantId,
+          5
+        ).catch(() => null);
+        if (s?.ok) {
+          syncedResult = {
+            importedReceived: s.importedReceived,
+            importedSent: s.importedSent,
+          };
+        }
       }
     }
   }

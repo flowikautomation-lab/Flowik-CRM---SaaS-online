@@ -561,8 +561,16 @@ export function EmailsPage() {
         void loadThreads(false, { silentSync: true })
       }
     }, 120_000)
-    return () => window.clearInterval(timer)
-  }, [tenantId, loadThreads])
+    const onIntegrationsChanged = () => {
+      void loadDomainAndSettings()
+      void loadThreads()
+    }
+    window.addEventListener('flowik:integrations-changed', onIntegrationsChanged)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('flowik:integrations-changed', onIntegrationsChanged)
+    }
+  }, [tenantId, loadDomainAndSettings, loadThreads])
 
   const filterMountedRef = useRef(false)
   useEffect(() => {

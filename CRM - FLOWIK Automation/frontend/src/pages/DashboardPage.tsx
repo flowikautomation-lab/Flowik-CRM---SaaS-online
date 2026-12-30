@@ -16,6 +16,7 @@ import {
   QualificationGauge,
 } from '@/components/dashboard/DashboardWidgets'
 import { DashboardExtraInsights } from '@/components/dashboard/DashboardExtraInsights'
+import { DashboardRevenueFunnelChart } from '@/components/dashboard/DashboardRevenueFunnelChart'
 import { DashboardQuickOverview } from '@/components/dashboard/DashboardQuickOverview'
 import { QuickWinsAndSlaCard, SlaRecoveryRow } from '@/components/dashboard/QuickWinsAndSlaCard'
 import {
@@ -266,6 +267,9 @@ export function DashboardPage() {
         nome: s.nome,
         cor: s.cor || '#2563EB',
         leads: inStage.length,
+        qualificados: inStage.filter(
+          (c) => c.temperature === 'quente' || c.temperature === 'morno'
+        ).length,
         valor: inStage.reduce((sum, c) => sum + Number(c.valor_estimado || 0), 0),
       }
     })
@@ -950,86 +954,12 @@ export function DashboardPage() {
         </motion.div>
       </div>
 
-      {/* Row 3: Distribuição do funil por etapa */}
-      <motion.div
-        initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.42, delay: 0.28, ease: cardEase }}
-      >
-      <FintechCard className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="space-y-0.5">
-            <h2 className="text-[16px] leading-[22px] font-semibold text-[var(--crm-text)]">
-              Distribuição do funil
-            </h2>
-            <p className="text-[12px] leading-[17px] text-[var(--crm-text-muted)] tabular-nums">
-              {stages.length} {stages.length === 1 ? 'etapa' : 'etapas'} · {filteredContacts.length}{' '}
-              {filteredContacts.length === 1 ? 'lead' : 'leads'}
-            </p>
-          </div>
-          <Link
-            to="/contatos"
-            className="text-[13px] font-medium text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] transition-colors inline-flex items-center gap-1"
-          >
-            <span>Gerenciar funil</span>
-            <ChevronRight className="w-4 h-4" />
-          </Link>
-        </div>
-
-        {stageDistribution.length === 0 ? (
-          <div className="py-8 text-center text-[13px] text-[var(--crm-text-muted)]">
-            Nenhuma etapa configurada ainda.
-          </div>
-        ) : (
-          <div className="divide-y divide-[var(--crm-border)]">
-            {stageDistribution.map((stage) => {
-              const pct =
-                filteredContacts.length > 0
-                  ? Math.round((stage.leads / filteredContacts.length) * 100)
-                  : 0
-              return (
-                <Link
-                  key={stage.id}
-                  to="/contatos"
-                  className="flex flex-col sm:flex-row sm:items-center gap-3 py-3 hover:bg-[var(--crm-surface-2)]/50 -mx-2 px-2 rounded-lg transition-colors"
-                >
-                  <div className="flex items-center gap-2.5 sm:w-[200px] shrink-0 min-w-0">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: stage.cor }}
-                    />
-                    <span className="text-[14px] leading-[20px] font-medium text-[var(--crm-text)] truncate">
-                      {stage.nome}
-                    </span>
-                  </div>
-
-                  <div className="flex-1 h-2 rounded-full bg-[var(--crm-surface-2)] overflow-hidden">
-                    <motion.div
-                      className="h-full rounded-full"
-                      initial={prefersReducedMotion ? { width: `${pct}%` } : { width: 0 }}
-                      animate={{ width: `${pct}%` }}
-                      transition={{ duration: 0.6, delay: 0.15, ease: cardEase }}
-                      style={{
-                        backgroundColor: stage.cor,
-                      }}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between sm:justify-end gap-5 sm:w-[240px] shrink-0 text-[13px] tabular-nums">
-                    <span className="text-[var(--crm-text-muted)]">
-                      {stage.leads} {stage.leads === 1 ? 'lead' : 'leads'} ({pct}%)
-                    </span>
-                    <span className="font-semibold text-[var(--crm-text)] min-w-[100px] text-right">
-                      {formatBrl(stage.valor)}
-                    </span>
-                  </div>
-                </Link>
-              )
-            })}
-          </div>
-        )}
-      </FintechCard>
-      </motion.div>
+      {/* Row 3: Distribuição do funil (estilo Revenue — spline area chart) */}
+      <DashboardRevenueFunnelChart
+        stages={stageDistribution}
+        totalLeads={filteredContacts.length}
+        totalValue={totalPipelineValue}
+      />
 
       {/* Row 4: Horários de contato vs IA + Leads em risco / desengajados */}
       <DashboardExtraInsights
