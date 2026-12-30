@@ -53,6 +53,57 @@ import {
 
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
 
+// Deterministic 21x21 QR matrix for frosted placeholder before real QR generation
+const FAUX_QR_MATRIX: boolean[][] = Array.from({ length: 21 }, (_, r) =>
+  Array.from({ length: 21 }, (_, c) => {
+    const inFinder = (or: number, oc: number): boolean | null => {
+      const dr = r - or;
+      const dc = c - oc;
+      if (dr < 0 || dc < 0 || dr > 6 || dc > 6) return null;
+      if (dr === 0 || dr === 6 || dc === 0 || dc === 6) return true;
+      if (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4) return true;
+      return false;
+    };
+    const f1 = inFinder(0, 0);
+    if (f1 !== null) return f1;
+    const f2 = inFinder(0, 14);
+    if (f2 !== null) return f2;
+    const f3 = inFinder(14, 0);
+    if (f3 !== null) return f3;
+    if ((r === 7 && c < 8) || (c === 7 && r < 8)) return false;
+    if ((r === 7 && c >= 13) || (c === 13 && r < 8)) return false;
+    if ((r === 13 && c < 8) || (c === 7 && r >= 13)) return false;
+    if (r === 6 || c === 6) return (r + c) % 2 === 0;
+    return ((r * 31 + c * 17 + r * c * 7) % 11) < 5;
+  })
+);
+
+function FrostedFauxQrCode() {
+  return (
+    <div className="relative w-full h-full flex items-center justify-center select-none">
+      <svg
+        viewBox="0 0 21 21"
+        className="w-full h-full blur-[3.5px] opacity-40"
+        aria-hidden="true"
+        shapeRendering="crispEdges"
+      >
+        <rect width="21" height="21" fill="#FFFFFF" />
+        {FAUX_QR_MATRIX.map((row, r) =>
+          row.map((dark, c) =>
+            dark ? <rect key={`${r}-${c}`} x={c} y={r} width="1" height="1" fill="#0F172A" /> : null
+          )
+        )}
+      </svg>
+      <div className="absolute inset-0 flex items-center justify-center p-2">
+        <span className="rounded-full border border-slate-300/80 bg-white/85 backdrop-blur-md px-3 py-1.5 text-[11px] font-medium text-slate-700 shadow-xs text-center flex items-center gap-1.5">
+          <QrCode className="w-3.5 h-3.5 text-[#2563EB] shrink-0" aria-hidden="true" />
+          <span>QR Code pronto para gerar</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export interface CountryOption {
   code: string;
   flag: string;
@@ -484,15 +535,15 @@ export function StepWhatsapp({
   canMutate: boolean;
 }) {
   const { shouldReduceMotion, shouldPauseLoops } = useMotionPreferences();
-  const [liveStatus, setLiveStatus] = useState(snapshot.whatsapp.status);
+  const [realtimeStatus, setRealtimeStatus] = useState<typeof snapshot.whatsapp.status | null>(null);
+  const liveStatus =
+    snapshot.whatsapp.status === "WORKING"
+      ? "WORKING"
+      : realtimeStatus || snapshot.whatsapp.status;
   const [showOfficialNotice, setShowOfficialNotice] = useState(false);
   const [troubleshootOpen, setTroubleshootOpen] = useState(false);
   const [riskError, setRiskError] = useState<string | null>(null);
   const [riskShakeKey, setRiskShakeKey] = useState(0);
-
-  useEffect(() => {
-    setLiveStatus(snapshot.whatsapp.status);
-  }, [snapshot.whatsapp.status]);
 
   // Real-time subscription on whatsapp_sessions for immediate QR scan feedback
   useEffect(() => {
@@ -510,9 +561,9 @@ export function StepWhatsapp({
           filter: `tenant_id=eq.${snapshot.tenantId}`,
         },
         (payload) => {
-          const next = (payload.new as { status?: typeof liveStatus } | null)?.status;
+          const next = (payload.new as { status?: typeof snapshot.whatsapp.status } | null)?.status;
           if (next) {
-            setLiveStatus(next);
+            setRealtimeStatus(next);
           }
         }
       )
@@ -672,34 +723,18 @@ export function StepWhatsapp({
           className="rounded-2xl border bg-[var(--onb-surface-2)] p-6 flex flex-col items-center gap-5"
         >
           <div className="relative w-56 h-56 sm:w-64 sm:h-64 rounded-2xl border border-[var(--onb-border)] bg-white p-4 flex items-center justify-center shrink-0 overflow-hidden shadow-md">
-            <AnimatePresence mode="wait" initial={false}>
-              {qrDataUrl ? (
-                <m.img
-                  key="qr-live"
-                  src={qrDataUrl}
-                  alt="WhatsApp QR Code"
-                  variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.fadeIn}
-                  initial="hidden"
-                  animate="visible"
-                  exit="exit"
-                  className="w-full h-full object-contain"
-                />
-              ) : (
-                <m.div
-                  key="qr-placeholder"
-                  variants={shouldReduceMotion ? MOTION_VARIANTS.reducedFade : MOTION_VARIANTS.fadeIn}
-                  initial="hidden"
-                  animate="visible"
-                  exit="exit"
-                  className="flex flex-col items-center justify-center gap-2 w-full h-full"
-                >
-                  <QrCode className="w-28 h-28 text-[#0F172A]" aria-hidden="true" />
-                </m.div>
-              )}
-            </AnimatePresence>
+            {qrDataUrl ? (
+              <img
+                src={qrDataUrl}
+                alt="WhatsApp QR Code"
+                className="w-full h-full object-contain"
+              />
+            ) : (
+              <FrostedFauxQrCode />
+            )}
 
-            {/* Simple thin scan line (2s loop, zero glow) */}
-            {!shouldPauseLoops && !isConnected && (
+            {/* Scan line shown only when the real QR Code is active */}
+            {qrDataUrl && !shouldPauseLoops && !isConnected && (
               <m.div
                 aria-hidden="true"
                 initial={{ y: -96 }}

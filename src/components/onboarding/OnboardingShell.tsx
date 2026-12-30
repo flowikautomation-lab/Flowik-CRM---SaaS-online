@@ -38,6 +38,7 @@ import { getOnboardingCopy } from "@/i18n/onboarding";
 import { FlowikLogo } from "@/components/brand/FlowikLogo";
 import { LanguageSelector } from "@/components/i18n/LanguageSelector";
 import type { OnboardingSnapshot } from "@/lib/onboarding/server";
+import { buildSegmentGoalAgentTemplate } from "@/lib/onboarding/templates";
 import type { Locale } from "@/types/saas";
 import {
   activateOnboardingAction,
@@ -193,26 +194,33 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const stored = window.localStorage.getItem(REDUCE_MOTION_STORAGE_KEY);
-    if (stored === "true" || mq.matches) {
-      setReduceMotion(true);
-    }
+    const raf = window.requestAnimationFrame(() => {
+      if (stored === "true" || mq.matches) {
+        setReduceMotion(true);
+      }
+    });
     const onChange = (e: MediaQueryListEvent) => {
       if (e.matches) setReduceMotion(true);
     };
     mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      mq.removeEventListener("change", onChange);
+    };
   }, []);
 
   const qualityState = useOnboardingQuality(reduceMotion);
 
-  const stepEnterTsRef = useRef<number>(
-    typeof performance !== "undefined" ? performance.now() : Date.now()
-  );
+  const stepEnterTsRef = useRef<number>(0);
   const prevStepRef = useRef<OnboardingStepKey | null>(null);
+  const lastTrackedViewStepRef = useRef<OnboardingStepKey | null>(null);
 
   useEffect(() => {
+    if (lastTrackedViewStepRef.current === currentStepKey) {
+      return;
+    }
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    if (prevStepRef.current && prevStepRef.current !== currentStepKey) {
+    if (prevStepRef.current && prevStepRef.current !== currentStepKey && stepEnterTsRef.current > 0) {
       const elapsedMs = Math.max(0, Math.round(now - stepEnterTsRef.current));
       void fetch("/api/onboarding/analytics", {
         method: "POST",
@@ -227,6 +235,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
       }).catch(() => undefined);
     }
     prevStepRef.current = currentStepKey;
+    lastTrackedViewStepRef.current = currentStepKey;
     stepEnterTsRef.current = now;
     void fetch("/api/onboarding/analytics", {
       method: "POST",
@@ -271,12 +280,15 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
   }, [completedCelebration]);
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem("flowik:crm-theme");
-      setOnboardingTheme(saved === "dark" ? "dark" : "light");
-    } catch {
-      setOnboardingTheme("light");
-    }
+    const raf = window.requestAnimationFrame(() => {
+      try {
+        const saved = window.localStorage.getItem("flowik:crm-theme");
+        setOnboardingTheme(saved === "dark" ? "dark" : "light");
+      } catch {
+        setOnboardingTheme("light");
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
   }, []);
 
   const toggleOnboardingTheme = () => {
@@ -508,14 +520,15 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
         whatsapp: { ...prev.whatsapp, status: "SCAN_QR_CODE" },
       }));
 
-      // 2) Poll /api/integrations/whatsapp/qr up to 6 times while WAHA warms up
+      // 2) Poll /api/integrations/whatsapp/qr up to 7 times while WAHA warms up.
+      // Delay >= 3.5s so we never collide with the 3s whatsapp_qr_burst rate limit.
       let fetchedQr: string | null = null;
       let lastQrError: string | null = null;
       const qrQuery = sessionId
         ? `/api/integrations/whatsapp/qr?format=json&sessionId=${encodeURIComponent(sessionId)}`
         : "/api/integrations/whatsapp/qr?format=json";
 
-      for (let attempt = 0; attempt < 6; attempt++) {
+      for (let attempt = 0; attempt < 7; attempt++) {
         const qrRes = await fetch(qrQuery, {
           method: "GET",
           credentials: "include",
@@ -523,6 +536,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           cache: "no-store",
         });
         const qrJson = (await qrRes.json().catch(() => ({}))) as {
+          imageDataUrl?: string;
           qrDataUrl?: string;
           qr?: string;
           image?: string;
@@ -533,7 +547,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
         };
 
         const candidate = normalizeQr(
-          qrJson.qrDataUrl || qrJson.qr || qrJson.image || qrJson.data
+          qrJson.imageDataUrl || qrJson.qrDataUrl || qrJson.qr || qrJson.image || qrJson.data
         );
         if (qrRes.ok && candidate) {
           fetchedQr = candidate;
@@ -550,9 +564,15 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           return;
         }
 
-        if (qrRes.status === 202 || qrJson.code === "qr_not_ready" || qrRes.status === 409) {
+        if (
+          qrRes.status === 202 ||
+          qrRes.status === 409 ||
+          qrRes.status === 429 ||
+          qrJson.code === "qr_not_ready" ||
+          qrJson.code === "waha_unavailable"
+        ) {
           lastQrError = qrJson.error || null;
-          await new Promise((r) => window.setTimeout(r, 2500));
+          await new Promise((r) => window.setTimeout(r, 3500));
           continue;
         }
 
@@ -704,7 +724,52 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           });
           if (!res.ok) return setErrorBanner(res.error || "Error");
           setLocale(prefLang);
-          setSelectedQuestions(copy.segmentQuestions[segment].slice(0, 3));
+          const localTpl = buildSegmentGoalAgentTemplate({
+            segment,
+            goal,
+            language: prefLang,
+            organizationName: res.snapshot?.organizationName || snapshot.organizationName,
+            annualRevenue,
+            businessAddress: businessAddress.trim() || undefined,
+            googleMapsUrl: googleMapsUrl.trim() || undefined,
+          });
+          setDescription(res.snapshot?.knowledge.description || localTpl.prompt);
+          setTone(res.snapshot?.knowledge.tone || localTpl.tone);
+          setFaqs(res.snapshot?.knowledge.faqs || localTpl.faqs);
+          setSkills(
+            res.snapshot?.knowledge.skills && res.snapshot.knowledge.skills.length > 0
+              ? res.snapshot.knowledge.skills
+              : localTpl.skills.map((sk, idx) => ({ id: `tpl-sk-${idx}`, ...sk }))
+          );
+          setIntegracoesConfig(
+            res.snapshot?.knowledge.integracoesConfig &&
+              Object.keys(res.snapshot.knowledge.integracoesConfig).length > 0
+              ? res.snapshot.knowledge.integracoesConfig
+              : localTpl.integracoesConfig
+          );
+          setSelectedQuestions(
+            res.snapshot?.qualification.questions &&
+              res.snapshot.qualification.questions.length >= 3
+              ? res.snapshot.qualification.questions
+              : localTpl.qualificationQuestions.slice(0, 4)
+          );
+          if (res.snapshot?.funnel.stages && res.snapshot.funnel.stages.length >= 3) {
+            setStages(
+              res.snapshot.funnel.stages.map((s, idx) => ({
+                id: s.id || `st-${idx}`,
+                name: s.name,
+                color: s.color || "#2563EB",
+              }))
+            );
+          } else {
+            setStages(
+              localTpl.funnelStages.map((s, idx) => ({
+                id: `tpl-st-${idx}`,
+                name: s.name,
+                color: s.color,
+              }))
+            );
+          }
           syncAfterServerUpdate(
             res.snapshot,
             (res.snapshot?.totalXp ?? prevXp) - prevXp,
@@ -1087,14 +1152,14 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                   transition={{ type: "spring", stiffness: 320, damping: 26 }}
                   className="py-4 flex flex-col items-center text-center space-y-5"
                 >
-                  <m.img
+                  <img
                     src="/images/flowy/flowy-success.png"
                     alt="Flowy AI comemorando a configuração concluída"
                     width={220}
                     height={211}
-                    animate={reduceMotion ? undefined : { y: [0, -8, 0] }}
-                    transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
-                    className="w-[180px] sm:w-[220px] h-auto object-contain select-none transition-all duration-300 drop-shadow-[0_14px_28px_rgba(37,99,235,0.18)]"
+                    className={`w-[180px] sm:w-[220px] h-auto object-contain select-none transition-all duration-300 drop-shadow-[0_14px_28px_rgba(37,99,235,0.18)] ${
+                      reduceMotion ? "" : "onb-mascot-float"
+                    }`}
                   />
                   <div className="space-y-2 max-w-md">
                     <h1 className="text-[22px] sm:text-[24px] leading-[30px] font-semibold tracking-[-0.015em] text-[var(--onb-text)]">
@@ -1120,27 +1185,18 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                 </m.div>
               ) : (
                 <>
-                  {/* Flowy AI Hero (first step) or varied mascot pose per step */}
+                  {/* Flowy AI Hero (welcome) or compact mascot badge (steps other than whatsapp) */}
                   {currentStepKey === "welcome" ? (
                     <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 rounded-2xl border border-[var(--onb-border)] bg-[var(--onb-surface-2)]/85 p-4 transition-all duration-300">
-                      <AnimatePresence mode="wait" initial={false}>
-                        <m.img
-                          key={welcomeSubStep}
-                          src={getOnboardingStepMascot(currentStepKey, welcomeSubStep, qualificationSubStep).src}
-                          alt={getOnboardingStepMascot(currentStepKey, welcomeSubStep, qualificationSubStep).alt}
-                          width={190}
-                          height={250}
-                          initial={reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.9, y: 6 }}
-                          animate={reduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: [0, -6, 0] }}
-                          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: -6 }}
-                          transition={{
-                            opacity: { duration: 0.28 },
-                            scale: { duration: 0.28 },
-                            y: { duration: 3.4, repeat: Infinity, ease: "easeInOut" },
-                          }}
-                          className="w-[140px] sm:w-[190px] max-w-[44%] sm:max-w-[160px] h-auto max-h-[170px] object-contain shrink-0 select-none transition-all duration-300 drop-shadow-[0_10px_22px_rgba(37,99,235,0.16)]"
-                        />
-                      </AnimatePresence>
+                      <img
+                        src={getOnboardingStepMascot(currentStepKey, welcomeSubStep, qualificationSubStep).src}
+                        alt={getOnboardingStepMascot(currentStepKey, welcomeSubStep, qualificationSubStep).alt}
+                        width={176}
+                        height={210}
+                        className={`w-[136px] sm:w-[164px] h-auto max-h-[168px] object-contain shrink-0 select-none drop-shadow-[0_10px_22px_rgba(37,99,235,0.16)] ${
+                          reduceMotion ? "" : "onb-mascot-float"
+                        }`}
+                      />
                       <div className="relative flex-1 rounded-2xl border border-[var(--onb-border)] bg-[var(--onb-surface)] px-4 py-3.5 text-center sm:text-left shadow-xs space-y-1.5">
                         <p className="text-[13.5px] leading-[20px] text-[var(--onb-text)]">
                           👋 Olá! Eu sou o <strong>Flowy AI</strong>, o mascote e assistente inteligente do Flowik CRM!
@@ -1150,29 +1206,20 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                         </p>
                       </div>
                     </div>
-                  ) : (
+                  ) : currentStepKey !== "whatsapp" ? (
                     <div className="flex items-center justify-center gap-3">
-                      <AnimatePresence mode="wait" initial={false}>
-                        <m.img
-                          key={`${medallionKey}-${qualificationSubStep}`}
-                          src={getOnboardingStepMascot(currentStepKey, welcomeSubStep, qualificationSubStep).src}
-                          alt={getOnboardingStepMascot(currentStepKey, welcomeSubStep, qualificationSubStep).alt}
-                          width={96}
-                          height={96}
-                          initial={reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.78, y: 8 }}
-                          animate={reduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: [0, -4, 0] }}
-                          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.78, y: -8 }}
-                          transition={{
-                            opacity: { duration: 0.24 },
-                            scale: { duration: 0.24 },
-                            y: { duration: 3.2, repeat: Infinity, ease: "easeInOut" },
-                          }}
-                          className="w-20 h-20 sm:w-24 sm:h-24 object-contain select-none drop-shadow-[0_10px_20px_rgba(37,99,235,0.16)]"
-                        />
-                      </AnimatePresence>
+                      <img
+                        src={getOnboardingStepMascot(currentStepKey, welcomeSubStep, qualificationSubStep).src}
+                        alt={getOnboardingStepMascot(currentStepKey, welcomeSubStep, qualificationSubStep).alt}
+                        width={88}
+                        height={88}
+                        className={`w-20 h-20 sm:w-[88px] sm:h-[88px] object-contain select-none drop-shadow-[0_10px_20px_rgba(37,99,235,0.16)] ${
+                          reduceMotion ? "" : "onb-mascot-float"
+                        }`}
+                      />
                       <div className="sr-only">{renderStepMedallionIcon(currentStepKey, welcomeSubStep)}</div>
                     </div>
-                  )}
+                  ) : null}
 
               {/* Error Banner */}
               <AnimatePresence initial={false}>

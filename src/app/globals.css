@@ -518,3 +518,23 @@ body {
 .onboarding-root[data-onboarding-theme="light"] .crm-logo-mark-canvas {
   filter: brightness(0);
 }
+
+@keyframes onbMascotFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.onb-mascot-float {
+  animation: onbMascotFloat 3.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onb-mascot-float {
+    animation: none;
+  }
+}

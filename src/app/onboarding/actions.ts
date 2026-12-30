@@ -30,6 +30,7 @@ import {
   upsertOnboardingResponses,
   type OnboardingSnapshot,
 } from "@/lib/onboarding/server";
+import { buildSegmentGoalAgentTemplate } from "@/lib/onboarding/templates";
 import { getWahaAdapter } from "@/lib/whatsapp/waha-adapter";
 import { getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
 
@@ -343,6 +344,31 @@ export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSche
       const snap = getOrCreateE2ESnapshot(e2e);
       if (!snap.canMutate) return { ok: false, error: "Forbidden", code: "forbidden" };
       snap.personalization = parsed.data;
+      const e2eTpl = buildSegmentGoalAgentTemplate({
+        segment: parsed.data.segment,
+        goal: parsed.data.goal,
+        language: parsed.data.language,
+        organizationName: snap.organizationName,
+        annualRevenue: parsed.data.annualRevenue,
+        businessAddress: parsed.data.businessAddress,
+        googleMapsUrl: parsed.data.googleMapsUrl,
+      });
+      snap.knowledge.description = e2eTpl.prompt;
+      snap.knowledge.tone = e2eTpl.tone;
+      snap.knowledge.faqs = e2eTpl.faqs;
+      snap.knowledge.skills = e2eTpl.skills.map((sk, idx) => ({
+        id: `tpl-sk-${idx}`,
+        nome: sk.nome,
+        descricao: sk.descricao,
+      }));
+      snap.knowledge.integracoesConfig = e2eTpl.integracoesConfig;
+      snap.qualification.questions = e2eTpl.qualificationQuestions;
+      snap.funnel.stages = e2eTpl.funnelStages.map((st, idx) => ({
+        id: `tpl-st-${idx}`,
+        name: st.name,
+        color: st.color,
+        order: idx + 1,
+      }));
       const badge = completeE2EStep(snap, "welcome");
       await recordServerOnboardingAnalytics({
         workspaceId: snap.workspaceId,
@@ -357,13 +383,39 @@ export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSche
     const ctx = await resolveServerOnboardingContext(true);
     const { goal, segment, timezone, language, country, annualRevenue, businessAddress, googleMapsUrl } = parsed.data;
 
-    const { data: existingTenant } = await ctx.admin
-      .from("tenants")
-      .select("crm_preferences")
-      .eq("id", ctx.tenantId)
-      .maybeSingle();
+    const tpl = buildSegmentGoalAgentTemplate({
+      segment,
+      goal,
+      language,
+      organizationName: ctx.organizationName,
+      annualRevenue,
+      businessAddress,
+      googleMapsUrl,
+    });
+
+    const [{ data: existingTenant }, { data: progressRows }] = await Promise.all([
+      ctx.admin
+        .from("tenants")
+        .select("crm_preferences")
+        .eq("id", ctx.tenantId)
+        .maybeSingle(),
+      ctx.admin
+        .from("onboarding_progress")
+        .select("step_key, status")
+        .eq("workspace_id", ctx.workspaceId)
+        .in("step_key", ["knowledge", "funnel", "qualification"]),
+    ]);
+    const stepStatusMap = new Map(
+      (progressRows || []).map((r) => [String(r.step_key), String(r.status)])
+    );
+    const knowledgeDone = stepStatusMap.get("knowledge") === "completed";
+    const funnelDone = stepStatusMap.get("funnel") === "completed";
+
     const mergedCrmPrefs = {
       ...((existingTenant?.crm_preferences as Record<string, unknown> | null) ?? {}),
+      onboarding_goal: goal,
+      onboarding_segment: segment,
+      qualification_questions: tpl.qualificationQuestions,
       ...(country ? { country } : {}),
       ...(annualRevenue ? { annual_revenue: annualRevenue } : {}),
       ...(businessAddress || googleMapsUrl
@@ -396,6 +448,8 @@ export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSche
     const tenantUpdatePayload: Record<string, unknown> = {
       business_segment: segment,
       timezone,
+      ia_prompt: tpl.prompt,
+      ia_ativa: true,
       crm_preferences: mergedCrmPrefs,
     };
     if (businessAddress !== undefined) tenantUpdatePayload.business_address = businessAddress || null;
@@ -418,32 +472,144 @@ export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSche
         .eq("workspace_id", ctx.workspaceId),
     ]);
 
-    if (businessAddress || googleMapsUrl) {
-      const { data: agents } = await ctx.admin
-        .from("ai_agents")
-        .select("id, empresa_info")
-        .eq("tenant_id", ctx.tenantId);
+    // Auto-configure commercial AI Agent template + focus (skills, FAQs, tone, prompt, integrations)
+    const { data: agents } = await ctx.admin
+      .from("ai_agents")
+      .select("id, tipo, empresa_info, integracoes_config")
+      .eq("tenant_id", ctx.tenantId)
+      .order("criado_em", { ascending: true });
+
+    let primaryAgentId: string | null =
+      agents?.find((a) => a.tipo === "atendimento")?.id || agents?.[0]?.id || null;
+
+    if (primaryAgentId) {
       for (const ag of agents || []) {
-        const prev =
+        const prevEmp =
           ag.empresa_info && typeof ag.empresa_info === "object" && !Array.isArray(ag.empresa_info)
             ? (ag.empresa_info as Record<string, unknown>)
             : {};
+        const prevInt =
+          ag.integracoes_config &&
+          typeof ag.integracoes_config === "object" &&
+          !Array.isArray(ag.integracoes_config)
+            ? (ag.integracoes_config as Record<string, { ler?: boolean; enviar?: boolean }>)
+            : {};
+        const isPrimary = ag.id === primaryAgentId;
+        const patch: Record<string, unknown> = {
+          ...(businessAddress || googleMapsUrl
+            ? {
+                empresa_info: {
+                  ...prevEmp,
+                  ...(businessAddress ? { localizacao: businessAddress } : {}),
+                  ...(googleMapsUrl ? { google_maps_url: googleMapsUrl } : {}),
+                },
+              }
+            : {}),
+        };
+        if (isPrimary && !knowledgeDone) {
+          patch.ativo = true;
+          patch.personalidade = tpl.tone;
+          patch.prompt = tpl.prompt;
+          patch.integracoes_config = { ...prevInt, ...tpl.integracoesConfig };
+        }
+        if (Object.keys(patch).length > 0) {
+          await ctx.admin
+            .from("ai_agents")
+            .update(patch)
+            .eq("id", ag.id)
+            .eq("tenant_id", ctx.tenantId);
+        }
+      }
+    } else {
+      const { data: createdAgent } = await ctx.admin
+        .from("ai_agents")
+        .insert({
+          tenant_id: ctx.tenantId,
+          tipo: "atendimento",
+          pilar: "atendimento",
+          nome: "Atendimento Comercial",
+          ativo: true,
+          personalidade: tpl.tone,
+          prompt: tpl.prompt,
+          transferir_apos_minutos: 15,
+          horarios: { business_hours_confirmed: true },
+          integracoes_config: tpl.integracoesConfig,
+          empresa_info:
+            businessAddress || googleMapsUrl
+              ? {
+                  ...(businessAddress ? { localizacao: businessAddress } : {}),
+                  ...(googleMapsUrl ? { google_maps_url: googleMapsUrl } : {}),
+                }
+              : {},
+        })
+        .select("id")
+        .single();
+      primaryAgentId = createdAgent?.id ? String(createdAgent.id) : null;
+    }
+
+    if (primaryAgentId && !knowledgeDone) {
+      const { data: existingFaq } = await ctx.admin
+        .from("agent_knowledge")
+        .select("id")
+        .eq("tenant_id", ctx.tenantId)
+        .eq("titulo", "FAQs Rápidas")
+        .maybeSingle();
+
+      if (existingFaq?.id) {
         await ctx.admin
-          .from("ai_agents")
-          .update({
-            empresa_info: {
-              ...prev,
-              ...(businessAddress ? { localizacao: businessAddress } : {}),
-              ...(googleMapsUrl ? { google_maps_url: googleMapsUrl } : {}),
-            },
-          })
-          .eq("id", ag.id)
-          .eq("tenant_id", ctx.tenantId);
+          .from("agent_knowledge")
+          .update({ conteudo: tpl.faqs, agent_id: primaryAgentId })
+          .eq("id", existingFaq.id);
+      } else {
+        await ctx.admin.from("agent_knowledge").insert({
+          agent_id: primaryAgentId,
+          tenant_id: ctx.tenantId,
+          titulo: "FAQs Rápidas",
+          conteudo: tpl.faqs,
+        });
+      }
+
+      await ctx.admin
+        .from("agent_skills")
+        .delete()
+        .eq("tenant_id", ctx.tenantId)
+        .eq("agent_id", primaryAgentId);
+
+      if (tpl.skills.length > 0) {
+        await ctx.admin.from("agent_skills").insert(
+          tpl.skills.map((sk) => ({
+            agent_id: primaryAgentId,
+            tenant_id: ctx.tenantId,
+            nome: sk.nome,
+            descricao: sk.descricao,
+          }))
+        );
       }
     }
 
+    if (!funnelDone) {
+      await ctx.admin.from("pipeline_stages").delete().eq("tenant_id", ctx.tenantId);
+      const stageRows = tpl.funnelStages.map((st, idx) => ({
+        tenant_id: ctx.tenantId,
+        nome: st.name,
+        ordem: idx + 1,
+        cor: st.color,
+        is_inicial: idx === 0,
+        tipo: idx === tpl.funnelStages.length - 1 ? "ganho" : "aberto",
+      }));
+      await ctx.admin.from("pipeline_stages").insert(stageRows);
+    }
+
     const unlockedBadge = await markStepCompletedServer(ctx, "welcome", personalizationPayload);
-    await upsertOnboardingResponses(ctx, { welcome: personalizationPayload });
+    await upsertOnboardingResponses(ctx, {
+      welcome: personalizationPayload,
+      knowledge_template: {
+        segment,
+        goal,
+        tone: tpl.tone,
+        prompt: tpl.prompt,
+      },
+    });
     const snapshot = await buildOnboardingSnapshot(ctx);
     return { ok: true, snapshot, unlockedBadge };
   } catch (err) {
