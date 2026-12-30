@@ -2200,3 +2200,59 @@ export async function handleTranscribeAudio(
     resumo_audio: resumo || null,
   });
 }
+
+export async function handleSendWahaText(b: Record<string, unknown>) {
+  const session = str(b.session, 120);
+  const rawChatId = str(b.chatId, 160);
+  const text = str(b.text, 4000);
+
+  if (!session || !rawChatId || !text) {
+    return json({ ok: false, error: "missing_parameters" }, 400);
+  }
+
+  const wahaBase = (
+    Deno.env.get("WAHA_BASE_URL") ||
+    Deno.env.get("WAHA_API_URL") ||
+    Deno.env.get("WAHA_URL") ||
+    "https://waha.189-11-190-147.sslip.io"
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const wahaKey = (Deno.env.get("WAHA_API_KEY") || "").trim();
+  const cfId = (Deno.env.get("CF_ACCESS_CLIENT_ID") || "").trim();
+  const cfSecret = (Deno.env.get("CF_ACCESS_CLIENT_SECRET") || "").trim();
+
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (wahaKey) headers["X-Api-Key"] = wahaKey;
+  if (cfId && cfSecret) {
+    headers["CF-Access-Client-Id"] = cfId;
+    headers["CF-Access-Client-Secret"] = cfSecret;
+  }
+
+  const candidates = [rawChatId];
+  const digits = rawChatId.split("@")[0].replace(/\D/g, "");
+  // For Brazilian numbers (55 + DDD + 9 + 8 digits), add 12-digit variant as fallback for WAHA JID lookup
+  if (digits.startsWith("55") && digits.length === 13 && digits[4] === "9") {
+    candidates.push(`${digits.slice(0, 4)}${digits.slice(5)}@c.us`);
+  }
+
+  let lastStatus = 0;
+  for (const chatId of candidates) {
+    try {
+      const res = await fetch(`${wahaBase}/api/sendText`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ session, chatId, text }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      lastStatus = res.status;
+      if (res.ok) {
+        return json({ ok: true, chatId, session }, 200);
+      }
+    } catch {
+      lastStatus = 502;
+    }
+  }
+
+  return json({ ok: false, error: `waha_send_failed_${lastStatus || 502}` }, 502);
+}

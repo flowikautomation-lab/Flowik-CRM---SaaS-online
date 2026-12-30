@@ -6,6 +6,7 @@ import {
   handleOutbound,
   handleErrorLog,
   handleForwardWahaToN8n,
+  handleSendWahaText,
   handleTranscribeAudio,
   json,
   eqConst,
@@ -75,7 +76,11 @@ Deno.serve(async (req: Request) => {
   const isBridgeAuthed = Boolean(provided && expected && eqConst(provided, expected));
 
   if (!isBridgeAuthed) {
-    if (action !== "forward_waha_to_n8n" && action !== "transcribe_audio") {
+    if (
+      action !== "forward_waha_to_n8n" &&
+      action !== "transcribe_audio" &&
+      action !== "send_waha_text"
+    ) {
       return json({ ok: false, error: "unauthorized" }, 401);
     }
     const isServiceRoleAuthed =
@@ -92,6 +97,9 @@ Deno.serve(async (req: Request) => {
     }
     if (action === "forward_waha_to_n8n") {
       return await handleForwardWahaToN8n(b);
+    }
+    if (action === "send_waha_text") {
+      return await handleSendWahaText(b);
     }
 
     if (!url || !serviceRoleKey) return json({ ok: false, error: "supabase_env_missing" }, 503);

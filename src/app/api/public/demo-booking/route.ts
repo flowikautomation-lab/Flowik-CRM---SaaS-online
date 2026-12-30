@@ -3,10 +3,11 @@ import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
-  createGoogleCalendarEventForOrg,
+  createGoogleCalendarEventDetailed,
   listGoogleCalendarBusySlotsForOrg,
 } from "@/lib/integrations/google-oauth";
 import {
+  normalizeWhatsAppChatId,
   notifyOwnerViaN8nOrWaha,
   sendDemoBookingEmailToSupport,
   sendLeadWhatsAppWelcomeViaN8nOrWaha,
@@ -15,6 +16,7 @@ import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limi
 import { extractClientIp } from "@/lib/auth/email-otp";
 
 const OWNER_CALENDAR_ORG_FALLBACK = "7d7cac98-713a-45a3-a75f-b95f44f273dd";
+const OWNER_TENANT_FALLBACK = "6e5a06f2-c197-40f2-88e4-ce581033ac71";
 const SLOT_MINUTES = 45;
 const BUSINESS_START_HOUR = 9;
 const BUSINESS_END_HOUR = 18;
@@ -38,9 +40,16 @@ const bookingSchema = z.object({
   source: z.enum(["landing_page", "crm_advisory_promo"]).optional().default("landing_page"),
 });
 
-async function resolveOwnerCalendarOrgId(
+interface SuperAdminContext {
+  organizationId: string;
+  tenantId: string | null;
+  wahaSessionId: string | null;
+  wahaSessionName: string | null;
+}
+
+async function resolveSuperAdminContext(
   admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>>
-): Promise<string> {
+): Promise<SuperAdminContext> {
   const { data: superProfiles } = await admin
     .from("profiles")
     .select("id")
@@ -51,17 +60,36 @@ async function resolveOwnerCalendarOrgId(
     .map((p) => String(p.id || ""))
     .filter(Boolean);
 
+  let orgId = OWNER_CALENDAR_ORG_FALLBACK;
+  let tenantId: string | null = OWNER_TENANT_FALLBACK;
+  let wahaSessionId: string | null = null;
+  let wahaSessionName: string | null = null;
+
   if (superUserIds.length > 0) {
-    const { data: superMemberships } = await admin
-      .from("organization_members")
-      .select("organization_id")
-      .in("user_id", superUserIds)
-      .limit(20);
+    const [{ data: superMemberships }, { data: superTenantMembers }] = await Promise.all([
+      admin
+        .from("organization_members")
+        .select("organization_id")
+        .in("user_id", superUserIds)
+        .limit(20),
+      admin
+        .from("tenant_members")
+        .select("tenant_id")
+        .in("user_id", superUserIds)
+        .limit(20),
+    ]);
 
     const superOrgIds = Array.from(
       new Set(
         (superMemberships || [])
           .map((m) => String(m.organization_id || ""))
+          .filter(Boolean)
+      )
+    );
+    const superTenantIds = Array.from(
+      new Set(
+        (superTenantMembers || [])
+          .map((m) => String(m.tenant_id || ""))
           .filter(Boolean)
       )
     );
@@ -75,10 +103,59 @@ async function resolveOwnerCalendarOrgId(
         .eq("status", "connected")
         .limit(1)
         .maybeSingle();
-      if (calRow?.organization_id) return String(calRow.organization_id);
+      if (calRow?.organization_id) {
+        orgId = String(calRow.organization_id);
+      }
+    }
+
+    if (superTenantIds.length > 0) {
+      // Prefer the Super Admin tenant that actually has a connected/WORKING WAHA session
+      const { data: activeSess } = await admin
+        .from("whatsapp_sessions")
+        .select("id, tenant_id, waha_session_name, session_name")
+        .in("tenant_id", superTenantIds)
+        .or("connection_status.eq.connected,status.eq.WORKING")
+        .order("atualizado_em", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (activeSess?.tenant_id) {
+        tenantId = String(activeSess.tenant_id);
+        wahaSessionId = String(activeSess.id);
+        wahaSessionName = String(activeSess.waha_session_name || activeSess.session_name || "");
+      } else {
+        const { data: fallbackTenant } = await admin
+          .from("tenants")
+          .select("id")
+          .eq("organization_id", orgId)
+          .limit(1)
+          .maybeSingle();
+        if (fallbackTenant?.id) tenantId = String(fallbackTenant.id);
+      }
     }
   }
-  return OWNER_CALENDAR_ORG_FALLBACK;
+
+  if (tenantId && !wahaSessionName) {
+    const { data: fallbackSess } = await admin
+      .from("whatsapp_sessions")
+      .select("id, waha_session_name, session_name")
+      .eq("tenant_id", tenantId)
+      .or("connection_status.eq.connected,status.eq.WORKING")
+      .order("atualizado_em", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (fallbackSess) {
+      wahaSessionId = String(fallbackSess.id);
+      wahaSessionName = String(fallbackSess.waha_session_name || fallbackSess.session_name || "");
+    }
+  }
+
+  return {
+    organizationId: orgId,
+    tenantId,
+    wahaSessionId,
+    wahaSessionName: wahaSessionName || null,
+  };
 }
 
 function formatSlotLabel(startMs: number): {
@@ -124,7 +201,7 @@ function generateCandidateSlots(nowMs: number, businessDaysCount = 7): Array<{
     fullLabel: string;
   }> = [];
 
-  const minLeadMs = nowMs + 2 * 60 * 60 * 1000; // at least 2 hours from now
+  const minLeadMs = nowMs + 2 * 60 * 60 * 1000;
   const nowBrt = new Date(nowMs + BRT_OFFSET_MS);
   const baseDayUtcMidnight = Date.UTC(
     nowBrt.getUTCFullYear(),
@@ -138,11 +215,10 @@ function generateCandidateSlots(nowMs: number, businessDaysCount = 7): Array<{
     const dayBrtMidnight = baseDayUtcMidnight + offset * 86_400_000;
     const dow = new Date(dayBrtMidnight).getUTCDay();
     offset++;
-    if (dow === 0 || dow === 6) continue; // skip weekends
+    if (dow === 0 || dow === 6) continue;
 
     daysAdded++;
     for (let hour = BUSINESS_START_HOUR; hour < BUSINESS_END_HOUR; hour++) {
-      // Every 60 minutes offers a clean 45-min slot (09:00, 10:00, ..., 17:00)
       const slotStartMs = dayBrtMidnight + hour * 3_600_000 - BRT_OFFSET_MS;
       const slotEndMs = slotStartMs + SLOT_MINUTES * 60_000;
       if (slotStartMs < minLeadMs) continue;
@@ -157,6 +233,186 @@ function generateCandidateSlots(nowMs: number, businessDaysCount = 7): Array<{
     }
   }
   return results;
+}
+
+async function syncDemoBookingToSuperAdminCrm(params: {
+  admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>>;
+  superTenantId: string;
+  wahaSessionId: string | null;
+  name: string;
+  phone: string;
+  email: string | null;
+  companyName: string;
+  role: string;
+  niche: string;
+  painPoint: string;
+  scheduledLabel: string;
+  startIso: string;
+  endIso: string;
+  source: "landing_page" | "crm_advisory_promo";
+  summaryTitle: string;
+  description: string;
+  googleEventId: string | null;
+  meetingUrl: string | null;
+  confirmationText: string;
+  nowIso: string;
+}): Promise<{ contactId: string | null; appointmentId: string | null }> {
+  const { admin, superTenantId } = params;
+  const chatId = normalizeWhatsAppChatId(params.phone);
+  const intlPhone = chatId ? chatId.split("@")[0] : params.phone.replace(/\D/g, "");
+  const suffix8 = intlPhone.slice(-8);
+
+  // Resolve "Agendado" pipeline stage on Super Admin tenant (fallback to initial stage)
+  const { data: stages } = await admin
+    .from("pipeline_stages")
+    .select("id, nome, is_inicial")
+    .eq("tenant_id", superTenantId)
+    .order("ordem", { ascending: true });
+
+  const agendadoStage = (stages || []).find((s) => /agend/i.test(String(s.nome || "")));
+  const initialStage = (stages || []).find((s) => s.is_inicial) || (stages || [])[0];
+  const targetStageId = agendadoStage?.id || initialStage?.id || null;
+
+  // Locate existing contact by normalized chat_id or phone suffix
+  let existingContact: { id: string; tags: string[] | null; notas: string | null } | null = null;
+  if (chatId) {
+    const { data: byChat } = await admin
+      .from("contacts")
+      .select("id, tags, notas")
+      .eq("tenant_id", superTenantId)
+      .eq("chat_id", chatId)
+      .maybeSingle();
+    if (byChat) existingContact = byChat;
+  }
+  if (!existingContact && suffix8.length === 8) {
+    const { data: byPhone } = await admin
+      .from("contacts")
+      .select("id, tags, notas")
+      .eq("tenant_id", superTenantId)
+      .ilike("telefone", `%${suffix8}`)
+      .limit(1)
+      .maybeSingle();
+    if (byPhone) existingContact = byPhone;
+  }
+
+  const bookingNoteLine = [
+    `[Agendamento ${params.scheduledLabel}]`,
+    `Origem: ${params.source === "crm_advisory_promo" ? "Assessoria Gratuita (CRM)" : "Landing Page"}`,
+    `Empresa: ${params.companyName}`,
+    `Função: ${params.role}`,
+    `Nicho: ${params.niche}`,
+    `Dor: ${params.painPoint}`,
+    params.email ? `E-mail: ${params.email}` : "",
+    params.meetingUrl ? `Reunião: ${params.meetingUrl}` : "",
+  ]
+    .filter(Boolean)
+    .join(" | ");
+
+  const mergedTags = Array.from(
+    new Set([
+      ...(Array.isArray(existingContact?.tags) ? existingContact.tags : []),
+      "demonstracao",
+      params.niche.toLowerCase().replace(/\s*\/\s*/g, "-").slice(0, 32),
+    ])
+  );
+
+  let contactId: string | null = existingContact?.id ? String(existingContact.id) : null;
+
+  if (contactId) {
+    const combinedNotes = [existingContact?.notas, bookingNoteLine].filter(Boolean).join("\n");
+    await admin
+      .from("contacts")
+      .update({
+        nome: params.name,
+        empresa: params.companyName,
+        ...(chatId ? { chat_id: chatId } : {}),
+        ...(intlPhone ? { telefone: intlPhone } : {}),
+        ...(params.wahaSessionId ? { session_id: params.wahaSessionId } : {}),
+        ...(targetStageId ? { stage_id: targetStageId } : {}),
+        ia_pausada: false, // Keep AI active so replies start an automated conversation
+        lead_temperature: "quente",
+        tags: mergedTags,
+        notas: combinedNotes.slice(0, 2000),
+        intent_summary: `Demonstração ${params.scheduledLabel} — ${params.painPoint}`.slice(0, 300),
+        ultima_msg_em: params.nowIso,
+        ultima_msg_preview: params.confirmationText.slice(0, 160),
+        empresa_dados: {
+          role: params.role,
+          niche: params.niche,
+          email: params.email,
+          source: params.source,
+        },
+        atualizado_em: params.nowIso,
+      })
+      .eq("id", contactId)
+      .eq("tenant_id", superTenantId);
+  } else {
+    const { data: createdContact } = await admin
+      .from("contacts")
+      .insert({
+        tenant_id: superTenantId,
+        session_id: params.wahaSessionId,
+        chat_id: chatId || `${intlPhone}@c.us`,
+        telefone: intlPhone,
+        nome: params.name,
+        empresa: params.companyName,
+        stage_id: targetStageId,
+        tags: mergedTags,
+        notas: bookingNoteLine.slice(0, 2000),
+        ia_pausada: false, // Keep AI active so replies start an automated conversation
+        canal: "whatsapp",
+        lead_temperature: "quente",
+        intent_summary: `Demonstração ${params.scheduledLabel} — ${params.painPoint}`.slice(0, 300),
+        ultima_msg_em: params.nowIso,
+        ultima_msg_preview: params.confirmationText.slice(0, 160),
+        empresa_dados: {
+          role: params.role,
+          niche: params.niche,
+          email: params.email,
+          source: params.source,
+        },
+      })
+      .select("id")
+      .maybeSingle();
+    if (createdContact?.id) contactId = String(createdContact.id);
+  }
+
+  // Record outbound AI confirmation message in Super Admin's Inbox history
+  if (contactId) {
+    await admin.from("messages").insert({
+      tenant_id: superTenantId,
+      contact_id: contactId,
+      direcao: "out",
+      remetente: "ia",
+      tipo: "texto",
+      conteudo: params.confirmationText,
+      enviada_em: params.nowIso,
+    });
+  }
+
+  // Create meeting event in Super Admin's Agenda (/crm/agenda) with Meet/Calendar link
+  const { data: createdAppt } = await admin
+    .from("appointments")
+    .insert({
+      tenant_id: superTenantId,
+      contact_id: contactId,
+      titulo: params.summaryTitle,
+      descricao: params.description,
+      inicio: params.startIso,
+      fim: params.endIso,
+      status: "confirmado",
+      origem: "ia",
+      appointment_type: "reuniao",
+      meeting_url: params.meetingUrl,
+      google_event_id: params.googleEventId,
+    })
+    .select("id")
+    .maybeSingle();
+
+  return {
+    contactId,
+    appointmentId: createdAppt?.id ? String(createdAppt.id) : null,
+  };
 }
 
 export async function GET(request: NextRequest) {
@@ -182,10 +438,10 @@ export async function GET(request: NextRequest) {
 
   const rangeStart = candidates[0].startIso;
   const rangeEnd = candidates[candidates.length - 1].endIso;
-  const ownerOrgId = await resolveOwnerCalendarOrgId(admin);
+  const superCtx = await resolveSuperAdminContext(admin);
 
   const [gcal, dbBookings] = await Promise.all([
-    listGoogleCalendarBusySlotsForOrg(admin, ownerOrgId, {
+    listGoogleCalendarBusySlotsForOrg(admin, superCtx.organizationId, {
       timeMinIso: rangeStart,
       timeMaxIso: rangeEnd,
     }),
@@ -281,6 +537,7 @@ export async function POST(request: NextRequest) {
   const startIso = new Date(startMs).toISOString();
   const endIso = new Date(endMs).toISOString();
   const label = formatSlotLabel(startMs);
+  const nowIso = new Date().toISOString();
 
   // Double-booking protection against existing demo_bookings
   const { data: conflicts } = await admin
@@ -323,7 +580,7 @@ export async function POST(request: NextRequest) {
     // Public landing page booking has no session
   }
 
-  const ownerOrgId = await resolveOwnerCalendarOrgId(admin);
+  const superCtx = await resolveSuperAdminContext(admin);
   const cleanPhone = parsed.data.phone.replace(/\D/g, "");
   const sourceTitle =
     parsed.data.source === "crm_advisory_promo"
@@ -343,14 +600,20 @@ export async function POST(request: NextRequest) {
     .filter(Boolean)
     .join("\n");
 
-  // Create Google Calendar event in owner's connected Google Calendar
-  const calEvent = await createGoogleCalendarEventForOrg(admin, ownerOrgId, {
+  // 1) Create Google Calendar event + Google Meet link in Super Admin's connected calendar
+  const calRes = await createGoogleCalendarEventDetailed(admin, superCtx.organizationId, {
     summary: sourceTitle,
     description,
     startIso,
     endIso,
     timeZone: "America/Sao_Paulo",
-  }).catch(() => null);
+    createMeetLink: true,
+  }).catch(() => ({ ok: false as const, error: "calendar_exception" }));
+
+  const googleEventId = calRes.ok ? calRes.googleEventId : null;
+  const googleEventLink = calRes.ok ? calRes.htmlLink : null;
+  const googleMeetLink = calRes.ok ? (calRes.meetLink || calRes.htmlLink || null) : null;
+  const calendarError = calRes.ok ? null : calRes.error;
 
   const { data: inserted, error: insertError } = await admin
     .from("demo_bookings")
@@ -365,8 +628,8 @@ export async function POST(request: NextRequest) {
       scheduled_start: startIso,
       scheduled_end: endIso,
       timezone: "America/Sao_Paulo",
-      google_event_id: calEvent?.googleEventId ?? null,
-      google_event_link: calEvent?.htmlLink ?? null,
+      google_event_id: googleEventId,
+      google_event_link: googleMeetLink || googleEventLink,
       source: parsed.data.source,
       user_id: userId,
       organization_id: userOrgId,
@@ -382,18 +645,33 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // If this came from the CRM free advisory promo, mark it seen immediately
+  // Mark free advisory promo seen immediately when submitted from CRM
   if (parsed.data.source === "crm_advisory_promo" && userId) {
     await admin
       .from("profiles")
-      .update({ advisory_promo_seen_at: new Date().toISOString() })
+      .update({ advisory_promo_seen_at: nowIso })
       .eq("id", userId);
   }
 
-  // Notify owner (WhatsApp + Email support@flowik.online) AND welcome/confirm lead on WhatsApp
-  const [ownerWaRes, leadWaRes, emailRes] = await Promise.all([
+  // 2) Send automatic WhatsApp confirmation to the lead from Super Admin's connected WAHA session
+  //    AND notify owner + support@flowik.online
+  const [leadWaRes, ownerWaRes, emailRes] = await Promise.all([
+    sendLeadWhatsAppWelcomeViaN8nOrWaha({
+      leadPhone: parsed.data.phone,
+      name: parsed.data.name,
+      companyName: parsed.data.companyName,
+      scheduledLabel: label.fullLabel,
+      meetingLink: googleMeetLink,
+      painPoint: parsed.data.painPoint,
+      sessionName: superCtx.wahaSessionName,
+    }).catch(() => ({
+      delivered: false,
+      channel: "none" as const,
+      messageText: `Olá, ${parsed.data.name.split(" ")[0]}! Agendamento confirmado para ${label.fullLabel}.`,
+    })),
     notifyOwnerViaN8nOrWaha({
       event: "demo_booking",
+      sessionName: superCtx.wahaSessionName,
       data: {
         booking_id: inserted?.id ?? null,
         source: parsed.data.source,
@@ -405,14 +683,9 @@ export async function POST(request: NextRequest) {
         pain_point: parsed.data.painPoint,
         scheduled_start: startIso,
         scheduled_label: label.fullLabel,
-        google_event_link: calEvent?.htmlLink ?? null,
+        google_event_link: googleEventLink,
+        google_meet_link: googleMeetLink,
       },
-    }).catch(() => ({ delivered: false, channel: "none" as const })),
-    sendLeadWhatsAppWelcomeViaN8nOrWaha({
-      leadPhone: parsed.data.phone,
-      name: parsed.data.name,
-      companyName: parsed.data.companyName,
-      scheduledLabel: label.fullLabel,
     }).catch(() => ({ delivered: false, channel: "none" as const })),
     sendDemoBookingEmailToSupport({
       source: parsed.data.source,
@@ -424,16 +697,49 @@ export async function POST(request: NextRequest) {
       niche: parsed.data.niche,
       painPoint: parsed.data.painPoint,
       scheduledLabel: label.fullLabel,
-      googleEventLink: calEvent?.htmlLink ?? null,
+      googleEventLink: googleMeetLink || googleEventLink,
     }).catch(() => false),
   ]);
+
+  // 3) Upsert lead + AI confirmation message + Agenda appointment on Super Admin CRM
+  let crmSync = { contactId: null as string | null, appointmentId: null as string | null };
+  if (superCtx.tenantId) {
+    crmSync = await syncDemoBookingToSuperAdminCrm({
+      admin,
+      superTenantId: superCtx.tenantId,
+      wahaSessionId: superCtx.wahaSessionId,
+      name: parsed.data.name,
+      phone: parsed.data.phone,
+      email: parsed.data.email ? parsed.data.email.toLowerCase() : null,
+      companyName: parsed.data.companyName,
+      role: parsed.data.role,
+      niche: parsed.data.niche,
+      painPoint: parsed.data.painPoint,
+      scheduledLabel: label.fullLabel,
+      startIso,
+      endIso,
+      source: parsed.data.source,
+      summaryTitle: sourceTitle,
+      description,
+      googleEventId,
+      meetingUrl: googleMeetLink,
+      confirmationText: leadWaRes.messageText,
+      nowIso,
+    }).catch(() => ({ contactId: null, appointmentId: null }));
+  }
 
   if (inserted?.id) {
     await admin
       .from("demo_bookings")
       .update({
-        ...(ownerWaRes.delivered ? { whatsapp_notified_at: new Date().toISOString() } : {}),
+        ...(ownerWaRes.delivered ? { whatsapp_notified_at: nowIso } : {}),
         metadata: {
+          super_tenant_id: superCtx.tenantId,
+          super_waha_session: superCtx.wahaSessionName,
+          super_contact_id: crmSync.contactId,
+          super_appointment_id: crmSync.appointmentId,
+          google_meet_link: googleMeetLink,
+          calendar_error: calendarError,
           owner_whatsapp_channel: ownerWaRes.channel,
           lead_whatsapp_sent: leadWaRes.delivered,
           lead_whatsapp_channel: leadWaRes.channel,
@@ -448,9 +754,11 @@ export async function POST(request: NextRequest) {
       ok: true,
       bookingId: inserted?.id ?? null,
       scheduledLabel: label.fullLabel,
-      calendarSynced: Boolean(calEvent?.googleEventId),
+      calendarSynced: Boolean(googleEventId),
+      meetingUrl: googleMeetLink,
+      leadWhatsappSent: leadWaRes.delivered,
       message:
-        "Agendamento confirmado! Um dos nossos assessores de atendimento entrará em contato pelo WhatsApp em até 12h.",
+        "Agendamento confirmado! Já enviamos a confirmação no seu WhatsApp e nossa agenda está reservada.",
     },
     { status: 201, headers: NO_STORE_HEADERS }
   );

@@ -3,6 +3,7 @@ import { buildWhiteEmailHtml, escapeEmailHtml } from "@/lib/email/light-template
 
 const DEFAULT_N8N_NOTIFY_URL =
   "https://n8n-flowik-n8nrunnerpostgresollama-e64a7a-189-11-190-147.sslip.io/webhook/flowik-demo-affiliate-notify";
+const DEFAULT_WAHA_BASE_URL = "https://waha.189-11-190-147.sslip.io";
 const DEFAULT_OWNER_WHATSAPP = "5541987850821@c.us";
 const DEFAULT_SUPPORT_EMAIL = "support@flowik.online";
 
@@ -16,13 +17,119 @@ export function normalizeWhatsAppChatId(rawPhone: string): string | null {
   return `${intl}@c.us`;
 }
 
+async function sendViaSupabaseBridgeWaha(params: {
+  session: string;
+  chatId: string;
+  text: string;
+}): Promise<boolean> {
+  const supabaseUrl = (
+    readServerEnv("NEXT_PUBLIC_SUPABASE_URL") ||
+    readServerEnv("SUPABASE_URL") ||
+    ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const serviceRoleKey = (readServerEnv("SUPABASE_SERVICE_ROLE_KEY") || "").trim();
+  const bridgeSecret = (readServerEnv("N8N_BRIDGE_SECRET") || "").trim();
+  if (!supabaseUrl || (!serviceRoleKey && !bridgeSecret)) return false;
+
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (serviceRoleKey) headers["Authorization"] = `Bearer ${serviceRoleKey}`;
+  if (bridgeSecret) headers["x-flowik-bridge-secret"] = bridgeSecret;
+
+  try {
+    const res = await fetch(`${supabaseUrl}/functions/v1/n8n-crm-bridge`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        action: "send_waha_text",
+        session: params.session,
+        chatId: params.chatId,
+        text: params.text,
+      }),
+      signal: AbortSignal.timeout(12_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 async function dispatchWhatsAppAlert(params: {
   event: OwnerAlertEvent;
   toChatId: string;
+  sessionName?: string | null;
   data: Record<string, unknown>;
   fallbackText: string;
   message?: string;
-}): Promise<{ delivered: boolean; channel: "n8n" | "waha_fallback" | "none" }> {
+}): Promise<{ delivered: boolean; channel: "waha_direct" | "waha_bridge" | "n8n" | "none" }> {
+  const ownerSession = (
+    params.sessionName ||
+    readServerEnv("FLOWIK_OWNER_WAHA_SESSION") ||
+    "default"
+  ).trim();
+  const textToSend = params.message || params.fallbackText;
+
+  // 1) Direct WAHA call from server runtime when WAHA_API_KEY is available
+  const wahaBase = (
+    readServerEnv("WAHA_BASE_URL") ||
+    readServerEnv("WAHA_API_URL") ||
+    DEFAULT_WAHA_BASE_URL
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const wahaKey = (readServerEnv("WAHA_API_KEY") || "").trim();
+  const cfId = (readServerEnv("CF_ACCESS_CLIENT_ID") || "").trim();
+  const cfSecret = (readServerEnv("CF_ACCESS_CLIENT_SECRET") || "").trim();
+
+  if (wahaBase && wahaKey && ownerSession) {
+    const digits = params.toChatId.split("@")[0].replace(/\D/g, "");
+    const candidates = [params.toChatId];
+    if (digits.startsWith("55") && digits.length === 13 && digits[4] === "9") {
+      candidates.push(`${digits.slice(0, 4)}${digits.slice(5)}@c.us`);
+    }
+    for (const chatId of candidates) {
+      try {
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+          "X-Api-Key": wahaKey,
+        };
+        if (cfId && cfSecret) {
+          headers["CF-Access-Client-Id"] = cfId;
+          headers["CF-Access-Client-Secret"] = cfSecret;
+        }
+        const res = await fetch(`${wahaBase}/api/sendText`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            session: ownerSession,
+            chatId,
+            text: textToSend,
+          }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (res.ok) {
+          return { delivered: true, channel: "waha_direct" };
+        }
+      } catch {
+        // Continue to next candidate / bridge fallback
+      }
+    }
+  }
+
+  // 2) Supabase n8n-crm-bridge fallback (holds WAHA_BASE_URL + WAHA_API_KEY in Edge Secrets)
+  if (ownerSession) {
+    const sentViaBridge = await sendViaSupabaseBridgeWaha({
+      session: ownerSession,
+      chatId: params.toChatId,
+      text: textToSend,
+    });
+    if (sentViaBridge) {
+      return { delivered: true, channel: "waha_bridge" };
+    }
+  }
+
+  // 3) Optional n8n notification webhook fallback
   const n8nUrl = (
     readServerEnv("N8N_DEMO_NOTIFY_WEBHOOK_URL") ||
     (readServerEnv("N8N_WEBHOOK_BASE_URL")
@@ -31,57 +138,26 @@ async function dispatchWhatsAppAlert(params: {
     DEFAULT_N8N_NOTIFY_URL
   ).trim();
 
-  const ownerSession = (readServerEnv("FLOWIK_OWNER_WAHA_SESSION") || "default").trim();
-
-  const payload = {
-    event: params.event,
-    to: params.toChatId,
-    session: ownerSession,
-    data: params.data,
-    ...(params.message ? { message: params.message } : {}),
-  };
-
   if (n8nUrl && /^https?:\/\//i.test(n8nUrl)) {
     try {
       const res = await fetch(n8nUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          event: params.event,
+          to: params.toChatId,
+          session: ownerSession,
+          data: params.data,
+          message: textToSend,
+        }),
         signal: AbortSignal.timeout(8000),
       });
       if (res.ok) {
         return { delivered: true, channel: "n8n" };
       }
     } catch {
-      // Fall through to direct WAHA fallback
+      // Non-fatal
     }
-  }
-
-  const wahaBase = (readServerEnv("WAHA_API_URL") || "").trim().replace(/\/+$/, "");
-  const wahaKey = (readServerEnv("WAHA_API_KEY") || "").trim();
-  if (!wahaBase || !wahaKey) {
-    return { delivered: false, channel: "none" };
-  }
-
-  try {
-    const res = await fetch(`${wahaBase}/api/sendText`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Api-Key": wahaKey,
-      },
-      body: JSON.stringify({
-        session: ownerSession,
-        chatId: params.toChatId,
-        text: params.message || params.fallbackText,
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (res.ok) {
-      return { delivered: true, channel: "waha_fallback" };
-    }
-  } catch {
-    // Non-fatal
   }
 
   return { delivered: false, channel: "none" };
@@ -90,8 +166,9 @@ async function dispatchWhatsAppAlert(params: {
 export async function notifyOwnerViaN8nOrWaha(params: {
   event: "demo_booking" | "affiliate_commission";
   data: Record<string, unknown>;
+  sessionName?: string | null;
   message?: string;
-}): Promise<{ delivered: boolean; channel: "n8n" | "waha_fallback" | "none" }> {
+}): Promise<{ delivered: boolean; channel: "waha_direct" | "waha_bridge" | "n8n" | "none" }> {
   const ownerChatId = (
     readServerEnv("FLOWIK_OWNER_WHATSAPP_CHAT_ID") || DEFAULT_OWNER_WHATSAPP
   ).trim();
@@ -105,7 +182,14 @@ export async function notifyOwnerViaN8nOrWaha(params: {
           `Empresa: ${String(params.data.company_name || "-")}`,
           `Nicho: ${String(params.data.niche || "-")}`,
           `Data/Horário: ${String(params.data.scheduled_label || params.data.scheduled_start || "-")}`,
-        ].join("\n")
+          params.data.google_meet_link
+            ? `Reunião (Meet): ${String(params.data.google_meet_link)}`
+            : params.data.google_event_link
+              ? `Agenda: ${String(params.data.google_event_link)}`
+              : "",
+        ]
+          .filter(Boolean)
+          .join("\n")
       : [
           "Nova comissão de Associado Flowik!",
           `Código: ${String(params.data.referral_code || "-")}`,
@@ -117,6 +201,7 @@ export async function notifyOwnerViaN8nOrWaha(params: {
   return dispatchWhatsAppAlert({
     event: params.event,
     toChatId: ownerChatId,
+    sessionName: params.sessionName,
     data: params.data,
     fallbackText,
     message: params.message,
@@ -128,31 +213,52 @@ export async function sendLeadWhatsAppWelcomeViaN8nOrWaha(params: {
   name: string;
   companyName: string;
   scheduledLabel: string;
-}): Promise<{ delivered: boolean; channel: "n8n" | "waha_fallback" | "none" }> {
-  const chatId = normalizeWhatsAppChatId(params.leadPhone);
-  if (!chatId) return { delivered: false, channel: "none" };
-
+  meetingLink?: string | null;
+  painPoint?: string | null;
+  sessionName?: string | null;
+  customText?: string;
+}): Promise<{
+  delivered: boolean;
+  channel: "waha_direct" | "waha_bridge" | "n8n" | "none";
+  messageText: string;
+}> {
   const firstName = params.name.trim().split(/\s+/)[0] || "olá";
-  const fallbackText = [
-    `Olá, ${firstName}! Seja bem-vindo(a) à Flowik CRM!`,
+  const defaultText = [
+    `Olá, ${firstName}! Seja muito bem-vindo(a) à Flowik CRM!`,
     "",
-    "Recebemos seu agendamento de demonstração com sucesso:",
-    `Empresa: ${params.companyName}`,
-    `Data/Horário: ${params.scheduledLabel}`,
+    "Sua demonstração/assessoria está confirmada para:",
+    `• Empresa: ${params.companyName}`,
+    `• Data e horário: ${params.scheduledLabel}`,
+    params.meetingLink ? `• Link da reunião: ${params.meetingLink}` : "",
     "",
-    "Um dos nossos assessores de atendimento entrará em contato com você por aqui em até 12h para confirmar todos os detalhes da reunião.",
-  ].join("\n");
+    params.painPoint
+      ? `Já vi aqui que seu foco principal é "${params.painPoint}". Enquanto nosso horário chega, posso te ajudar com alguma dúvida ou já ir adiantando os detalhes por aqui?`
+      : "Enquanto o horário da reunião chega, pode responder por aqui se tiver qualquer dúvida que já vou te ajudando!",
+  ]
+    .filter((line, idx, arr) => !(line === "" && (idx === 0 || arr[idx - 1] === "")))
+    .join("\n");
 
-  return dispatchWhatsAppAlert({
+  const messageText = params.customText?.trim() || defaultText;
+  const chatId = normalizeWhatsAppChatId(params.leadPhone);
+  if (!chatId) {
+    return { delivered: false, channel: "none", messageText };
+  }
+
+  const res = await dispatchWhatsAppAlert({
     event: "demo_lead_welcome",
     toChatId: chatId,
+    sessionName: params.sessionName,
     data: {
       name: params.name,
       company_name: params.companyName,
       scheduled_label: params.scheduledLabel,
+      meeting_link: params.meetingLink || null,
     },
-    fallbackText,
+    fallbackText: messageText,
+    message: messageText,
   });
+
+  return { ...res, messageText };
 }
 
 export async function sendDemoBookingEmailToSupport(params: {
