@@ -1934,20 +1934,6 @@ export function InboxPage() {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void handleToggleArchive(selectedContact)}
-                  aria-label={selectedContact.arquivado ? 'Desarquivar contato' : 'Arquivar contato'}
-                  title={selectedContact.arquivado ? 'Desarquivar contato' : 'Arquivar contato'}
-                  className="w-9 h-9 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] inline-flex items-center justify-center cursor-pointer transition-colors"
-                >
-                  {selectedContact.arquivado ? (
-                    <ArchiveRestore className="w-4 h-4" />
-                  ) : (
-                    <Archive className="w-4 h-4" />
-                  )}
-                </button>
-
                 <FintechButton
                   variant={selectedContact.ia_pausada ? 'contrast' : 'secondary'}
                   size="sm"
