@@ -31,17 +31,94 @@ export default async function PublicProposalPage({
     .eq("public_token", token)
     .maybeSingle();
 
-  const proposal =
+  const lowerToken = token.toLowerCase();
+  let proposal =
     byToken ||
     (
       await admin
         .from("proposals")
         .select("*")
-        .eq("custom_slug", token.toLowerCase())
+        .eq("custom_slug", lowerToken)
         .maybeSingle()
     ).data;
 
-  if (!proposal) notFound();
+  // If URL matches a tenant's configured custom_route_prefix directly, render their latest
+  // proposal or a clean branded showcase so the direct card link never 404s.
+  if (!proposal) {
+    const { data: ownerTenant } = await admin
+      .from("tenants")
+      .select("id, nome, business_address, payment_settings, proposal_settings")
+      .filter("proposal_settings->>custom_route_prefix", "ilike", lowerToken)
+      .limit(1)
+      .maybeSingle();
+
+    if (!ownerTenant) notFound();
+
+    const { data: latest } = await admin
+      .from("proposals")
+      .select("*")
+      .eq("tenant_id", ownerTenant.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (latest) {
+      proposal = latest;
+    } else {
+      const pSet = (ownerTenant.proposal_settings as Record<string, unknown>) || {};
+      const paySet = (ownerTenant.payment_settings as Record<string, unknown>) || {};
+      const primaryColor = String(pSet.primary_color || "#0D0D12");
+      const accentColor = String(pSet.accent_color || "#2563EB");
+      const bgColor = String(pSet.bg_color || "#f4f6f8");
+      const companyName = String(pSet.company_name || ownerTenant.nome || "Empresa");
+      const sellerName = pSet.seller_name ? String(pSet.seller_name) : null;
+      const logoUrl = pSet.logo_url ? String(pSet.logo_url) : null;
+      const footerText = pSet.footer_text ? String(pSet.footer_text) : "Gerado com Flowik CRM";
+      const defaultNotes = pSet.default_notes ? String(pSet.default_notes) : "";
+      const pixKey = paySet.pix_key ? String(paySet.pix_key) : null;
+      const pixType = paySet.pix_key_type ? String(paySet.pix_key_type) : "Pix";
+      const pixHolder = paySet.pix_holder_name ? String(paySet.pix_holder_name) : null;
+
+      return (
+        <main className="min-h-screen py-10 px-4" style={{ backgroundColor: bgColor }}>
+          <div className="max-w-3xl mx-auto bg-white rounded-2xl shadow-sm border border-zinc-200 overflow-hidden">
+            <header className="px-8 py-7 text-white flex items-center gap-4" style={{ backgroundColor: primaryColor }}>
+              {logoUrl && (
+                <img src={logoUrl} alt={companyName} className="w-12 h-12 rounded-xl object-contain bg-white p-1 shrink-0" />
+              )}
+              <div>
+                <p className="text-xs uppercase tracking-widest opacity-70">Proposta Comercial</p>
+                <h1 className="text-2xl font-bold mt-0.5">{companyName}</h1>
+                {sellerName && <p className="text-sm opacity-85">Consultor: {sellerName}</p>}
+              </div>
+            </header>
+            <section className="px-8 py-8 text-sm text-zinc-600 space-y-4">
+              <p>Este é o endereço oficial de propostas comerciais de <strong className="text-zinc-900">{companyName}</strong>. Assim que uma proposta for gerada para você, todos os itens e valores aparecerão aqui.</p>
+              {pixKey && (
+                <div className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase" style={{ color: accentColor }}>
+                      Pix ({pixType}){pixHolder ? ` | ${pixHolder}` : ""}
+                    </p>
+                    <p className="text-sm font-semibold text-zinc-900 break-all">{pixKey}</p>
+                  </div>
+                  <CopyPixButton value={pixKey} />
+                </div>
+              )}
+              {defaultNotes && (
+                <div className="pt-3 border-t border-zinc-200 whitespace-pre-wrap text-xs text-zinc-600">
+                  {defaultNotes}
+                </div>
+              )}
+            </section>
+            <footer className="px-8 py-4 text-center text-xs text-zinc-400 border-t border-zinc-200">
+              {footerText}{ownerTenant.business_address ? ` | ${ownerTenant.business_address}` : ""}
+            </footer>
+          </div>
+        </main>
+      );
+    }
+  }
 
   const nowIso = new Date().toISOString();
   const isFirstView = !proposal.viewed_at;

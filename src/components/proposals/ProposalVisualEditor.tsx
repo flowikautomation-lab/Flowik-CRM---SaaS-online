@@ -77,14 +77,21 @@ const METHOD_OPTIONS = [
   "Transferência",
 ];
 
-function sanitizeSlugPreview(raw: string): string {
+function sanitizeSlugInput(raw: string): string {
   return raw
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
+    .replace(/\s+/g, "-")
+    .replace(/_/g, "")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+/, "")
+    .slice(0, 32);
+}
+
+function sanitizeSlugPreview(raw: string): string {
+  return sanitizeSlugInput(raw).replace(/-+$/, "");
 }
 
 const SECTIONS: Array<{ key: SectionKey; label: string; icon: typeof Palette }> = [
@@ -590,9 +597,10 @@ export function ProposalVisualEditor({ tenantId }: { tenantId: string }) {
                   <label className="text-xs font-semibold text-zinc-700">Nome da empresa</label>
                   <input
                     type="text"
+                    maxLength={80}
                     value={prop.company_name}
                     onChange={(e) => updateProp({ company_name: e.target.value })}
-                    placeholder="Ex.: Minha Empresa Ltda"
+                    placeholder="Ex.: Sua Empresa Ltda"
                     className="w-full h-9 px-3 rounded-lg border border-zinc-300 bg-zinc-50 text-sm"
                   />
                 </div>
@@ -601,9 +609,10 @@ export function ProposalVisualEditor({ tenantId }: { tenantId: string }) {
                   <label className="text-xs font-semibold text-zinc-700">Nome do vendedor / consultor</label>
                   <input
                     type="text"
+                    maxLength={80}
                     value={prop.seller_name}
                     onChange={(e) => updateProp({ seller_name: e.target.value })}
-                    placeholder="Ex.: Maria Rodrigues"
+                    placeholder="Ex.: João Silva"
                     className="w-full h-9 px-3 rounded-lg border border-zinc-300 bg-zinc-50 text-sm"
                   />
                 </div>
@@ -643,16 +652,30 @@ export function ProposalVisualEditor({ tenantId }: { tenantId: string }) {
             {activeSection === "meta" && (
               <>
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-zinc-700">
-                    URL personalizada (prefixo da rota)
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-zinc-700">
+                      URL personalizada (prefixo da rota)
+                    </label>
+                    <span className="text-[11px] text-zinc-400 tabular-nums">
+                      {prop.custom_route_prefix.length}/32
+                    </span>
+                  </div>
                   <input
                     type="text"
+                    maxLength={32}
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    autoCorrect="off"
                     value={prop.custom_route_prefix}
-                    onChange={(e) => updateProp({ custom_route_prefix: e.target.value })}
-                    placeholder="ex: minha-empresa"
-                    className="w-full h-9 px-3 rounded-lg border border-zinc-300 bg-zinc-50 text-sm"
+                    onChange={(e) =>
+                      updateProp({ custom_route_prefix: sanitizeSlugInput(e.target.value) })
+                    }
+                    placeholder="ex: sua-empresa"
+                    className="w-full h-9 px-3 rounded-lg border border-zinc-300 bg-zinc-50 text-sm font-mono"
                   />
+                  <p className="text-[11px] text-zinc-500">
+                    Apenas letras minúsculas, números e hífen (-). Espaços viram hífen automaticamente.
+                  </p>
                   <p className="text-[11px] text-zinc-500 break-all">
                     Seus links ficarão em:{" "}
                     <strong className="text-zinc-800">https://flowik.online/p/{slugPreview}</strong>

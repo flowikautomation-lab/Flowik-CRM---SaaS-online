@@ -37,9 +37,12 @@ function sanitizeSlug(raw: string): string {
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/\s+/g, "-")
+    .replace(/_/g, "")
+    .replace(/[^a-z0-9-]+/g, "")
+    .replace(/-{2,}/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 64);
+    .slice(0, 32);
 }
 
 export async function GET(req: NextRequest) {
@@ -141,8 +144,33 @@ export async function POST(req: NextRequest) {
   let customSlug: string | null = null;
   if (d.customSlug?.trim()) {
     customSlug = sanitizeSlug(d.customSlug.trim());
+    if (customSlug) {
+      const [{ data: slugOwnerTenant }, { data: slugOwnerProp }] = await Promise.all([
+        admin
+          .from("tenants")
+          .select("id")
+          .neq("id", d.tenantId)
+          .filter("proposal_settings->>custom_route_prefix", "ilike", customSlug)
+          .limit(1)
+          .maybeSingle(),
+        admin
+          .from("proposals")
+          .select("id")
+          .neq("tenant_id", d.tenantId)
+          .eq("custom_slug", customSlug)
+          .limit(1)
+          .maybeSingle(),
+      ]);
+      if (slugOwnerTenant || slugOwnerProp) {
+        return NextResponse.json(
+          { error: "Essa URL personalizada já está em uso por outra conta. Escolha outro nome." },
+          { status: 409 }
+        );
+      }
+    }
   } else if (typeof pSettings.custom_route_prefix === "string" && pSettings.custom_route_prefix.trim()) {
-    customSlug = `${sanitizeSlug(pSettings.custom_route_prefix)}-${publicToken.slice(0, 6)}`;
+    const basePrefix = sanitizeSlug(pSettings.custom_route_prefix).slice(0, 25);
+    customSlug = `${basePrefix}-${publicToken.slice(0, 6)}`;
   }
 
   const branding = {

@@ -4,6 +4,19 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { verifyCsrfOrigin } from "@/lib/security/session";
 
+function normalizeCustomPrefix(raw: string): string {
+  return raw
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/_/g, "-")
+    .replace(/[^a-z0-9-]+/g, "")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+}
+
 const patchSchema = z.object({
   tenantId: z.string().uuid(),
   payment_settings: z
@@ -21,10 +34,10 @@ const patchSchema = z.object({
       ai_enabled: z.boolean().optional(),
       ai_consent_accepted: z.boolean().optional(),
       ai_consent_at: z.string().nullable().optional(),
-      seller_name: z.string().max(120).optional(),
-      company_name: z.string().max(160).optional(),
+      seller_name: z.string().max(80).optional(),
+      company_name: z.string().max(80).optional(),
       logo_url: z.string().max(600).optional(),
-      custom_route_prefix: z.string().max(80).optional(),
+      custom_route_prefix: z.string().max(32).optional(),
       validity_days: z.number().int().min(1).max(90).optional(),
       allow_discount: z.boolean().optional(),
       primary_color: z.string().max(16).optional(),
@@ -106,9 +119,49 @@ export async function PATCH(req: NextRequest) {
     };
   }
   if (proposal_settings) {
+    const normalizedPrefix =
+      typeof proposal_settings.custom_route_prefix === "string"
+        ? normalizeCustomPrefix(proposal_settings.custom_route_prefix)
+        : undefined;
+
+    if (normalizedPrefix) {
+      // Block collision with any other tenant's custom_route_prefix
+      const { data: conflictTenant } = await admin
+        .from("tenants")
+        .select("id")
+        .neq("id", tenantId)
+        .filter("proposal_settings->>custom_route_prefix", "ilike", normalizedPrefix)
+        .limit(1)
+        .maybeSingle();
+
+      if (conflictTenant) {
+        return NextResponse.json(
+          { error: "Essa URL personalizada já está em uso por outra conta. Escolha outro nome." },
+          { status: 409 }
+        );
+      }
+
+      // Block collision with any other tenant's existing proposal custom_slug
+      const { data: conflictProposal } = await admin
+        .from("proposals")
+        .select("id")
+        .neq("tenant_id", tenantId)
+        .eq("custom_slug", normalizedPrefix)
+        .limit(1)
+        .maybeSingle();
+
+      if (conflictProposal) {
+        return NextResponse.json(
+          { error: "Essa URL personalizada já está em uso por outra conta. Escolha outro nome." },
+          { status: 409 }
+        );
+      }
+    }
+
     patch.proposal_settings = {
       ...((current?.proposal_settings as Record<string, unknown>) || {}),
       ...proposal_settings,
+      ...(normalizedPrefix !== undefined ? { custom_route_prefix: normalizedPrefix } : {}),
       ...(proposal_settings.ai_enabled && proposal_settings.ai_consent_accepted
         ? { ai_consent_at: new Date().toISOString() }
         : {}),
@@ -116,7 +169,15 @@ export async function PATCH(req: NextRequest) {
   }
 
   const { error } = await admin.from("tenants").update(patch).eq("id", tenantId);
-  if (error) return NextResponse.json({ error: "Erro ao salvar configurações." }, { status: 500 });
+  if (error) {
+    if ((error as { code?: string }).code === "23505") {
+      return NextResponse.json(
+        { error: "Essa URL personalizada já está em uso por outra conta. Escolha outro nome." },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json({ error: "Erro ao salvar configurações." }, { status: 500 });
+  }
 
   return NextResponse.json({ ok: true });
 }

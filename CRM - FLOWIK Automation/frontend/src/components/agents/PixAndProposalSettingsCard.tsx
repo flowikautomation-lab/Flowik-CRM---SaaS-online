@@ -61,6 +61,7 @@ export function PixAndProposalSettingsCard({ tenantId }: { tenantId: string | nu
   const [prop, setProp] = useState<ProposalSettings>(DEFAULT_PROP)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [copiedUrl, setCopiedUrl] = useState(false)
   const [consentModalOpen, setConsentModalOpen] = useState(false)
   const [consentChecked, setConsentChecked] = useState(false)
 
@@ -326,9 +327,52 @@ export function PixAndProposalSettingsCard({ tenantId }: { tenantId: string | nu
           </span>
         </div>
 
-        <p className="text-[11.5px] text-[var(--crm-text-muted)]">
-          Clique em <strong>Editar</strong> acima para abrir o editor visual em uma nova aba e clicar em cada seção (logo, cores, URL personalizada, condições e rodapé).
-        </p>
+        {prop.custom_route_prefix ? (
+          <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <p className="text-[10.5px] font-medium uppercase tracking-wide text-[var(--crm-text-subtle)]">
+                Link personalizado da proposta
+              </p>
+              <a
+                href={`https://flowik.online/p/${prop.custom_route_prefix}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[12.5px] font-semibold text-[var(--crm-accent)] hover:underline truncate block"
+              >
+                https://flowik.online/p/{prop.custom_route_prefix}
+              </a>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const url = `https://flowik.online/p/${prop.custom_route_prefix}`
+                  void navigator.clipboard.writeText(url).then(() => {
+                    setCopiedUrl(true)
+                    toast.success('Link copiado!')
+                    setTimeout(() => setCopiedUrl(false), 2000)
+                  })
+                }}
+                className="px-2.5 py-1 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] text-[11.5px] font-medium text-[var(--crm-text)] hover:bg-[var(--crm-surface-3)] cursor-pointer"
+              >
+                {copiedUrl ? 'Copiado!' : 'Copiar'}
+              </button>
+              <a
+                href={`https://flowik.online/p/${prop.custom_route_prefix}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Abrir proposta"
+                className="w-7 h-7 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] inline-flex items-center justify-center text-[var(--crm-text-muted)] hover:text-[var(--crm-text)]"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </div>
+        ) : (
+          <p className="text-[11.5px] text-[var(--crm-text-muted)]">
+            Clique em <strong>Editar</strong> acima para abrir o editor visual em uma nova aba e configurar sua URL personalizada, logo, cores, condições e rodapé.
+          </p>
+        )}
       </FintechCard>
 
       {/* Consent Modal when enabling AI proposal generation */}

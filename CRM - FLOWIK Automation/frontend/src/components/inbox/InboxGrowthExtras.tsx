@@ -616,10 +616,27 @@ export function ProposalSection({
                   </label>
                   <input
                     type="text"
+                    maxLength={32}
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    autoCorrect="off"
                     value={customSlug}
-                    onChange={(e) => setCustomSlug(e.target.value)}
+                    onChange={(e) =>
+                      setCustomSlug(
+                        e.target.value
+                          .toLowerCase()
+                          .normalize('NFD')
+                          .replace(/[\u0300-\u036f]/g, '')
+                          .replace(/\s+/g, '-')
+                          .replace(/_/g, '')
+                          .replace(/[^a-z0-9-]/g, '')
+                          .replace(/-{2,}/g, '-')
+                          .replace(/^-+/, '')
+                          .slice(0, 32)
+                      )
+                    }
                     placeholder={routePrefix ? `${routePrefix}-cliente` : 'ex: proposta-joao'}
-                    className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12.5px]"
+                    className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[12.5px] font-mono"
                   />
                 </div>
                 <div className="space-y-1">
