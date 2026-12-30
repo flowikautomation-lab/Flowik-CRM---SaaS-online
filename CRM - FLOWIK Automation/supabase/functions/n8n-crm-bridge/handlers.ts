@@ -576,7 +576,10 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
       ? comercialAgent.horarios
       : agent?.horarios;
   const mensagensPicadas = agent?.mensagens_picadas !== false;
-  const debounceSeconds = mensagensPicadas ? 5 : 0;
+  const configuredAgentDelay = Number(agent?.delay_resposta_segundos ?? 1);
+  const debounceSeconds = mensagensPicadas
+    ? (configuredAgentDelay <= 0 ? 1 : 2)
+    : 0;
 
   let planSlug = String(tenant.plano || "start");
   if (tenant.organization_id) {
