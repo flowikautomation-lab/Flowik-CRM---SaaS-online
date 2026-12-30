@@ -368,7 +368,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
       admin
         .from("ai_agents")
         .select(
-          "id, tipo, pilar, nome, personalidade, prompt, horarios, transferir_apos_minutos, delay_resposta_segundos, mensagens_picadas, empresa_info, faq, objecoes, integracoes_config, planilhas_conhecimento, atualizado_em"
+          "id, tipo, pilar, nome, personalidade, prompt, horarios, transferir_apos_minutos, delay_resposta_segundos, mensagens_picadas, empresa_info, faq, objecoes, integracoes_config, planilhas_conhecimento, palavras_chave_roteamento, atualizado_em"
         )
         .eq("tenant_id", sess.tenant_id)
         .eq("ativo", true)
@@ -514,25 +514,36 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
       return p === "pos_vendas" || p === "pos_venda" || n.includes("pós-venda") || n.includes("pos-venda");
     }) || null;
 
+  const suporteAgent =
+    (activeAgents || []).find((a) => {
+      const p = String((a as Record<string, unknown>).pilar || "").toLowerCase();
+      const n = String(a.nome || "").toLowerCase();
+      return a.tipo === "suporte" || p === "suporte" || n.includes("suporte");
+    }) || null;
+
   const defaultAgent = activeAgents?.[0] ?? null;
   const tz = tenant.timezone || "America/Sao_Paulo";
   const defaultHoursEval = evaluateAgentHours(defaultAgent?.horarios, tz);
 
   let selectedAgentId: string | null = null;
   let matchedExplicitKeywordOrHuman = false;
+  let matchedExplicitRulePriority = false;
   const lower = rawBody.toLowerCase();
+
   for (const r of rules || []) {
     const val = String(r.valor || "").toLowerCase().trim();
+    const isKeywordHit =
+      r.condicao === "palavra_chave" &&
+      Boolean(val) &&
+      val
+        .split(",")
+        .map((kw) => kw.trim())
+        .some((kw) => kw && lower.includes(kw));
     const hit =
       r.condicao === "sempre" ||
       (r.condicao === "primeiro_contato" && isNewLead) ||
       (r.condicao === "horario" && defaultHoursEval.isOutside) ||
-      (r.condicao === "palavra_chave" &&
-        val &&
-        val
-          .split(",")
-          .map((kw) => kw.trim())
-          .some((kw) => kw && lower.includes(kw)));
+      isKeywordHit;
     if (hit) {
       if (r.destino === "humano") {
         await admin
@@ -542,14 +553,72 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
           .eq("tenant_id", tenant.id);
         return await skip("routed_to_human", handoverMsg);
       }
-      if (r.condicao === "palavra_chave") matchedExplicitKeywordOrHuman = true;
+      if (isKeywordHit) {
+        matchedExplicitKeywordOrHuman = true;
+        matchedExplicitRulePriority = true;
+      } else if (r.condicao === "horario") {
+        matchedExplicitRulePriority = true;
+      }
       if (r.agente_id) selectedAgentId = String(r.agente_id);
-      break;
+      if (matchedExplicitRulePriority) break;
     }
   }
 
-  // Always route buyers (post-sale) to the Pós-vendas agent unless a specific keyword rule matched (e.g. "suporte")
-  if (hasPurchased && posVendasAgent && !matchedExplicitKeywordOrHuman) {
+  // Check agent-level routing keywords (palavras_chave_roteamento) when no explicit routing_rule matched
+  if (!matchedExplicitKeywordOrHuman) {
+    const specializedAgents = [suporteAgent, posVendasAgent].filter(Boolean) as Array<
+      Record<string, unknown> & { id: string }
+    >;
+    for (const ag of specializedAgents) {
+      const kws = Array.isArray(ag.palavras_chave_roteamento)
+        ? (ag.palavras_chave_roteamento as string[])
+        : [];
+      if (kws.some((kw) => {
+        const clean = String(kw || "").trim().toLowerCase();
+        return clean.length >= 2 && lower.includes(clean);
+      })) {
+        selectedAgentId = String(ag.id);
+        matchedExplicitKeywordOrHuman = true;
+        break;
+      }
+    }
+  }
+
+  // Built-in technical support intent detection (routes to Suporte Técnico automatically)
+  const SUPPORT_INTENT_KEYWORDS = [
+    "suporte",
+    "erro",
+    "problema",
+    "não funciona",
+    "nao funciona",
+    "parou de funcionar",
+    "bug",
+    "defeito",
+    "quebrou",
+    "travando",
+    "falha",
+    "ajuda técnica",
+    "ajuda tecnica",
+    "reclamação",
+    "reclamacao",
+    "garantia",
+    "troca",
+    "reembolso",
+    "consertar",
+    "técnico",
+    "tecnico",
+    "não abre",
+    "nao abre",
+  ];
+  const matchedSupportIntent =
+    !matchedExplicitKeywordOrHuman &&
+    Boolean(suporteAgent) &&
+    SUPPORT_INTENT_KEYWORDS.some((kw) => lower.includes(kw));
+
+  if (matchedSupportIntent && suporteAgent) {
+    selectedAgentId = String(suporteAgent.id);
+  } else if (hasPurchased && posVendasAgent && !matchedExplicitKeywordOrHuman) {
+    // Always route buyers / "Ganho" stage leads to Pós-vendas unless routed to human or Suporte Técnico
     selectedAgentId = String(posVendasAgent.id);
   }
 
@@ -1172,6 +1241,10 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     mensagensPicadas,
     debounceSeconds,
     alreadyGreetedRecently,
+    selectedAgentId: agent?.id ?? null,
+    selectedAgentName: agent?.nome ?? null,
+    selectedAgentPilar: isSuporteAgent ? "suporte" : isPosVendasAgent ? "pos_vendas" : "atendimento",
+    hasPurchased,
     sessionKey,
     systemContext: parts.join("\n\n"),
     handoverMessage: "",

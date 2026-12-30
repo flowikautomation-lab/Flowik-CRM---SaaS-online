@@ -338,7 +338,15 @@ export function InboxPage() {
 
   const [contacts, setContacts] = useState<Contact[]>([])
   const [stages, setStages] = useState<Stage[]>([])
-  const [activeAgents, setActiveAgents] = useState<Array<{ id: string; nome: string; tipo: string }>>([])
+  const [activeAgents, setActiveAgents] = useState<
+    Array<{
+      id: string
+      nome: string
+      tipo: string
+      pilar?: string | null
+      palavras_chave_roteamento?: string[] | null
+    }>
+  >([])
   const [routingRules, setRoutingRules] = useState<
     Array<{ condicao: string; valor: string | null; destino: string; agente_id: string | null }>
   >([])
@@ -554,17 +562,93 @@ export function InboxPage() {
     if (activeAgents.length === 0) return 'IA ativa'
     const lastIn = [...messages].reverse().find((m) => m.direcao === 'in')
     const lowerText = String(lastIn?.conteudo || selectedContact.ultima_msg_preview || '').toLowerCase()
+
+    const posVendasAgent = activeAgents.find((a) => {
+      const p = String(a.pilar || '').toLowerCase()
+      const n = String(a.nome || '').toLowerCase()
+      return p === 'pos_vendas' || p === 'pos_venda' || n.includes('pós-venda') || n.includes('pos-venda')
+    })
+    const suporteAgent = activeAgents.find((a) => {
+      const p = String(a.pilar || '').toLowerCase()
+      const n = String(a.nome || '').toLowerCase()
+      return a.tipo === 'suporte' || p === 'suporte' || n.includes('suporte')
+    })
+
+    // Check explicit keyword routing rules first
     for (const r of routingRules) {
       const val = String(r.valor || '').toLowerCase().trim()
-      const hit =
-        r.condicao === 'sempre' ||
-        (r.condicao === 'palavra_chave' &&
-          val &&
-          val
-            .split(',')
-            .map((k) => k.trim())
-            .some((k) => k && lowerText.includes(k)))
-      if (hit) {
+      const keywordHit =
+        r.condicao === 'palavra_chave' &&
+        Boolean(val) &&
+        val
+          .split(',')
+          .map((k) => k.trim())
+          .some((k) => k && lowerText.includes(k))
+      if (keywordHit) {
+        if (r.destino === 'humano') return 'Humano'
+        const matched = r.agente_id ? activeAgents.find((a) => a.id === r.agente_id) : null
+        if (matched) return `IA ativa: ${matched.nome}`
+      }
+    }
+
+    // Check agent-level routing keywords (palavras_chave_roteamento)
+    for (const ag of [suporteAgent, posVendasAgent]) {
+      if (!ag) continue
+      const kws = Array.isArray(ag.palavras_chave_roteamento) ? ag.palavras_chave_roteamento : []
+      if (kws.some((kw) => {
+        const clean = String(kw || '').trim().toLowerCase()
+        return clean.length >= 2 && lowerText.includes(clean)
+      })) {
+        return `IA ativa: ${ag.nome}`
+      }
+    }
+
+    // Built-in technical support intent detection
+    const SUPPORT_KEYWORDS = [
+      'suporte',
+      'erro',
+      'problema',
+      'não funciona',
+      'nao funciona',
+      'parou de funcionar',
+      'bug',
+      'defeito',
+      'quebrou',
+      'travando',
+      'falha',
+      'ajuda técnica',
+      'ajuda tecnica',
+      'reclamação',
+      'reclamacao',
+      'garantia',
+      'troca',
+      'reembolso',
+      'consertar',
+      'técnico',
+      'tecnico',
+      'não abre',
+      'nao abre',
+    ]
+    if (suporteAgent && SUPPORT_KEYWORDS.some((kw) => lowerText.includes(kw))) {
+      return `IA ativa: ${suporteAgent.nome}`
+    }
+
+    // Post-sale / closed-won routing (always routes to Pós-vendas agent)
+    const stageRow = selectedContact.stage_id
+      ? (stages.find((s) => s.id === selectedContact.stage_id) as
+          | { nome?: string; tipo?: string | null }
+          | undefined)
+      : undefined
+    const isGanhoStage =
+      stageRow?.tipo === 'ganho' ||
+      String(stageRow?.nome || '').trim().toLowerCase() === 'ganho'
+    if ((selectedContact.comprou || isGanhoStage) && posVendasAgent) {
+      return `IA ativa: ${posVendasAgent.nome}`
+    }
+
+    // Fallback: explicit non-keyword rules (e.g. sempre) or Atendimento Comercial
+    for (const r of routingRules) {
+      if (r.condicao === 'sempre') {
         if (r.destino === 'humano') return 'Humano'
         const matched = r.agente_id ? activeAgents.find((a) => a.id === r.agente_id) : null
         if (matched) return `IA ativa: ${matched.nome}`
@@ -575,7 +659,7 @@ export function InboxPage() {
       activeAgents.find((a) => a.tipo === 'atendimento') ||
       activeAgents[0]
     return preferred ? `IA ativa: ${preferred.nome}` : 'IA ativa'
-  }, [activeAgents, messages, routingRules, selectedContact])
+  }, [activeAgents, messages, routingRules, selectedContact, stages])
 
   const aiSenderName = useMemo(() => {
     if (!activeAgentLabel) return 'Agente IA'
@@ -605,12 +689,12 @@ export function InboxPage() {
         .order('ultima_msg_em', { ascending: false, nullsFirst: false }),
       supabase
         .from('pipeline_stages')
-        .select('id, tenant_id, nome, cor, ordem')
+        .select('id, tenant_id, nome, cor, ordem, tipo')
         .eq('tenant_id', currentTenant.id)
         .order('ordem', { ascending: true }),
       supabase
         .from('ai_agents')
-        .select('id, nome, tipo')
+        .select('id, nome, tipo, pilar, palavras_chave_roteamento')
         .eq('tenant_id', currentTenant.id)
         .eq('ativo', true)
         .order('criado_em', { ascending: true }),
@@ -642,7 +726,17 @@ export function InboxPage() {
     }
     refreshQuickFunnelsLocal()
     if (sRes.data) setStages(sRes.data as Stage[])
-    if (aRes.data) setActiveAgents(aRes.data as Array<{ id: string; nome: string; tipo: string }>)
+    if (aRes.data) {
+      setActiveAgents(
+        aRes.data as unknown as Array<{
+          id: string
+          nome: string
+          tipo: string
+          pilar?: string | null
+          palavras_chave_roteamento?: string[] | null
+        }>
+      )
+    }
     if (rRes.data) {
       setRoutingRules(
         rRes.data as Array<{
