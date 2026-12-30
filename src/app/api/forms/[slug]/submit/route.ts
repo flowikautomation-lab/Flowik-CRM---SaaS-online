@@ -4,8 +4,28 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import { triggerOfferAiOutreach } from "@/lib/offers/auto-outreach";
 
+function escapeIlike(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+function sanitizePageUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed.slice(0, 1000);
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol === "https:" || u.protocol === "http:") return u.toString().slice(0, 1500);
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 const submitSchema = z.object({
-  answers: z.record(z.string(), z.string().max(2000)),
+  answers: z
+    .record(z.string().min(1).max(64), z.string().max(2000))
+    .refine((obj) => Object.keys(obj).length <= 30, "Muitos campos enviados."),
   utm_source: z.string().max(200).optional().nullable(),
   utm_campaign: z.string().max(200).optional().nullable(),
   page_url: z.string().max(1500).optional().nullable(),
@@ -37,7 +57,7 @@ export async function POST(
     req.headers.get("cf-connecting-ip") ||
     req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     "unknown";
-  const rl = await checkRateLimit("webhook", `form:${cleanSlug}:${clientIp}`);
+  const rl = await checkRateLimit("api", `form:${cleanSlug}:${clientIp}`);
   if (!rl.allowed) {
     return buildRateLimitResponse(rl, "Muitos envios seguidos. Aguarde alguns instantes.");
   }
@@ -89,13 +109,13 @@ export async function POST(
         .from("contacts")
         .select("id")
         .eq("tenant_id", form.tenant_id)
-        .ilike("email", leadEmail)
+        .ilike("email", escapeIlike(leadEmail))
         .limit(1)
         .maybeSingle();
       if (existing?.id) contactId = String(existing.id);
     }
     if (!contactId && hasValidPhone) {
-      const suffix = phoneDigits.slice(-8);
+      const suffix = escapeIlike(phoneDigits.slice(-8));
       const { data: byPhone } = await admin
         .from("contacts")
         .select("id, telefone")
@@ -190,7 +210,7 @@ export async function POST(
     ai_contact_status: aiStatus,
     utm_source: parsed.data.utm_source || null,
     utm_campaign: parsed.data.utm_campaign || null,
-    page_url: parsed.data.page_url || null,
+    page_url: sanitizePageUrl(parsed.data.page_url),
   });
 
   await admin
@@ -220,7 +240,7 @@ export async function POST(
         offer_id: form.offer_id,
         stage_id: stage?.id || null,
         event_name: "lead_form",
-        page_url: parsed.data.page_url || `/f/${form.slug}`,
+        page_url: sanitizePageUrl(parsed.data.page_url) || `/f/${form.slug}`,
         utm_source: parsed.data.utm_source || `form:${form.slug}`,
         utm_campaign: parsed.data.utm_campaign || null,
         properties: { form_id: form.id, form_slug: form.slug, lead_name: leadName, lead_phone: phoneDigits },

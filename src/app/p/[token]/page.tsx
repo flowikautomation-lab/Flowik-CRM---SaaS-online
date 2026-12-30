@@ -1,9 +1,36 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PrintButton } from "./PrintButton";
 import { CopyPixButton } from "./CopyPixButton";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false, nocache: true },
+  referrer: "no-referrer",
+};
+
+function sanitizeSafeHref(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol === "https:" || u.protocol === "http:") return u.toString();
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function sanitizeSafeImgSrc(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  return sanitizeSafeHref(trimmed);
+}
 
 interface ProposalItem {
   nome: string;
@@ -42,82 +69,59 @@ export default async function PublicProposalPage({
         .maybeSingle()
     ).data;
 
-  // If URL matches a tenant's configured custom_route_prefix directly, render their latest
-  // proposal or a clean branded showcase so the direct card link never 404s.
+  // Security: if URL matches a tenant's predictable custom_route_prefix directly, NEVER expose
+  // a customer's private proposal, PII, or Pix key, and never mutate view/reminder state.
+  // Render only the public branded institutional showcase.
   if (!proposal) {
     const { data: ownerTenant } = await admin
       .from("tenants")
-      .select("id, nome, business_address, payment_settings, proposal_settings")
+      .select("id, nome, business_address, proposal_settings")
       .filter("proposal_settings->>custom_route_prefix", "ilike", lowerToken)
       .limit(1)
       .maybeSingle();
 
     if (!ownerTenant) notFound();
 
-    const { data: latest } = await admin
-      .from("proposals")
-      .select("*")
-      .eq("tenant_id", ownerTenant.id)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const pSet = (ownerTenant.proposal_settings as Record<string, unknown>) || {};
+    const primaryColor = String(pSet.primary_color || "#0D0D12");
+    const bgColor = String(pSet.bg_color || "#f4f6f8");
+    const companyName = String(pSet.company_name || ownerTenant.nome || "Empresa");
+    const sellerName = pSet.seller_name ? String(pSet.seller_name) : null;
+    const logoUrl = sanitizeSafeImgSrc(pSet.logo_url ? String(pSet.logo_url) : null);
+    const footerText = pSet.footer_text ? String(pSet.footer_text) : "Gerado com Flowik CRM";
+    const defaultNotes = pSet.default_notes ? String(pSet.default_notes) : "";
 
-    if (latest) {
-      proposal = latest;
-    } else {
-      const pSet = (ownerTenant.proposal_settings as Record<string, unknown>) || {};
-      const paySet = (ownerTenant.payment_settings as Record<string, unknown>) || {};
-      const primaryColor = String(pSet.primary_color || "#0D0D12");
-      const accentColor = String(pSet.accent_color || "#2563EB");
-      const bgColor = String(pSet.bg_color || "#f4f6f8");
-      const companyName = String(pSet.company_name || ownerTenant.nome || "Empresa");
-      const sellerName = pSet.seller_name ? String(pSet.seller_name) : null;
-      const logoUrl = pSet.logo_url ? String(pSet.logo_url) : null;
-      const footerText = pSet.footer_text ? String(pSet.footer_text) : "Gerado com Flowik CRM";
-      const defaultNotes = pSet.default_notes ? String(pSet.default_notes) : "";
-      const pixKey = paySet.pix_key ? String(paySet.pix_key) : null;
-      const pixType = paySet.pix_key_type ? String(paySet.pix_key_type) : "Pix";
-      const pixHolder = paySet.pix_holder_name ? String(paySet.pix_holder_name) : null;
-
-      return (
-        <main className="min-h-screen py-10 px-4" style={{ backgroundColor: bgColor }}>
-          <div className="max-w-3xl mx-auto bg-white rounded-2xl shadow-sm border border-zinc-200 overflow-hidden">
-            <header className="px-8 py-7 text-white flex items-center gap-4" style={{ backgroundColor: primaryColor }}>
-              {logoUrl && (
-                <img src={logoUrl} alt={companyName} className="w-12 h-12 rounded-xl object-contain bg-white p-1 shrink-0" />
-              )}
-              <div>
-                <p className="text-xs uppercase tracking-widest opacity-70">Proposta Comercial</p>
-                <h1 className="text-2xl font-bold mt-0.5">{companyName}</h1>
-                {sellerName && <p className="text-sm opacity-85">Consultor: {sellerName}</p>}
+    return (
+      <main className="min-h-screen py-10 px-4" style={{ backgroundColor: bgColor }}>
+        <div className="max-w-3xl mx-auto bg-white rounded-2xl shadow-sm border border-zinc-200 overflow-hidden">
+          <header className="px-8 py-7 text-white flex items-center gap-4" style={{ backgroundColor: primaryColor }}>
+            {logoUrl && (
+              <img src={logoUrl} alt={companyName} className="w-12 h-12 rounded-xl object-contain bg-white p-1 shrink-0" />
+            )}
+            <div>
+              <p className="text-xs uppercase tracking-widest opacity-70">Propostas Comerciais</p>
+              <h1 className="text-2xl font-bold mt-0.5">{companyName}</h1>
+              {sellerName && <p className="text-sm opacity-85">Consultor: {sellerName}</p>}
+            </div>
+          </header>
+          <section className="px-8 py-8 text-sm text-zinc-600 space-y-4">
+            <p>
+              Este é o endereço oficial de propostas comerciais de{" "}
+              <strong className="text-zinc-900">{companyName}</strong>. Por segurança e privacidade,
+              cada proposta individual é acessada exclusivamente pelo link único enviado ao cliente.
+            </p>
+            {defaultNotes && (
+              <div className="pt-3 border-t border-zinc-200 whitespace-pre-wrap text-xs text-zinc-600">
+                {defaultNotes}
               </div>
-            </header>
-            <section className="px-8 py-8 text-sm text-zinc-600 space-y-4">
-              <p>Este é o endereço oficial de propostas comerciais de <strong className="text-zinc-900">{companyName}</strong>. Assim que uma proposta for gerada para você, todos os itens e valores aparecerão aqui.</p>
-              {pixKey && (
-                <div className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase" style={{ color: accentColor }}>
-                      Pix ({pixType}){pixHolder ? ` | ${pixHolder}` : ""}
-                    </p>
-                    <p className="text-sm font-semibold text-zinc-900 break-all">{pixKey}</p>
-                  </div>
-                  <CopyPixButton value={pixKey} />
-                </div>
-              )}
-              {defaultNotes && (
-                <div className="pt-3 border-t border-zinc-200 whitespace-pre-wrap text-xs text-zinc-600">
-                  {defaultNotes}
-                </div>
-              )}
-            </section>
-            <footer className="px-8 py-4 text-center text-xs text-zinc-400 border-t border-zinc-200">
-              {footerText}{ownerTenant.business_address ? ` | ${ownerTenant.business_address}` : ""}
-            </footer>
-          </div>
-        </main>
-      );
-    }
+            )}
+          </section>
+          <footer className="px-8 py-4 text-center text-xs text-zinc-400 border-t border-zinc-200">
+            {footerText}{ownerTenant.business_address ? ` | ${ownerTenant.business_address}` : ""}
+          </footer>
+        </div>
+      </main>
+    );
   }
 
   const nowIso = new Date().toISOString();
@@ -184,7 +188,8 @@ export default async function PublicProposalPage({
   const bgColor = String(liveProposalSettings.bg_color || savedBranding.bg_color || "#f4f6f8");
   const companyName = String(liveProposalSettings.company_name || savedBranding.company_name || tenant?.nome || "Empresa");
   const sellerName = (liveProposalSettings.seller_name ? String(liveProposalSettings.seller_name) : null) || savedBranding.seller_name || null;
-  const logoUrl = (liveProposalSettings.logo_url ? String(liveProposalSettings.logo_url) : null) || savedBranding.logo_url || null;
+  const logoUrl = sanitizeSafeImgSrc((liveProposalSettings.logo_url ? String(liveProposalSettings.logo_url) : null) || savedBranding.logo_url || null);
+  const safePixLink = sanitizeSafeHref(pix.pix_link);
   const footerText = (liveProposalSettings.footer_text ? String(liveProposalSettings.footer_text) : null) || savedBranding.footer_text || "Gerado com Flowik CRM";
   const showDiscount = proposal.allow_discount !== false && Number(proposal.desconto) > 0;
   const notesToShow = proposal.observacoes || (liveProposalSettings.default_notes ? String(liveProposalSettings.default_notes) : "");
@@ -322,9 +327,9 @@ export default async function PublicProposalPage({
               </div>
             )}
 
-            {pix.pix_link && (
+            {safePixLink && (
               <a
-                href={pix.pix_link}
+                href={safePixLink}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center px-4 py-2 rounded-lg text-sm font-semibold text-white transition-opacity hover:opacity-90"

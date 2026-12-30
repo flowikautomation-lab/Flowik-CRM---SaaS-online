@@ -16,6 +16,10 @@ export default function robots(): MetadataRoute.Robots {
         disallow: [
           "/api/",
           "/auth/",
+          "/p/",
+          "/a/",
+          "/f/",
+          "/propostas/",
           "/crm",
           "/crm/",
           "/admin",

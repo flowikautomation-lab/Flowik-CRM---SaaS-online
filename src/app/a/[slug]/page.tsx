@@ -1,8 +1,28 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PublicBookingClient, type PublicBookingConfig } from "./PublicBookingClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false, nocache: true },
+  referrer: "no-referrer",
+};
+
+function sanitizeSafeImgSrc(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol === "https:" || u.protocol === "http:") return u.toString();
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 export default async function PublicBookingPage({
   params,
@@ -39,7 +59,7 @@ export default async function PublicBookingPage({
   const primaryColor = String(design.primary_color || accentColor || "#0D0D12");
   const bgColor = String(design.bg_color || "#f8fafc");
   const companyName = String(design.company_name || pSet.company_name || tenantObj?.nome || "Flowik CRM");
-  const logoUrl = (design.logo_url ? String(design.logo_url) : null) || (pSet.logo_url ? String(pSet.logo_url) : null);
+  const logoUrl = sanitizeSafeImgSrc(design.logo_url) || sanitizeSafeImgSrc(pSet.logo_url);
 
   const config: PublicBookingConfig = {
     slug: String(link.slug),

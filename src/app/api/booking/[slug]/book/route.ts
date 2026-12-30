@@ -16,18 +16,30 @@ const bookSchema = z.object({
   _hp: z.string().max(200).optional(),
 });
 
+function parseMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map((n) => parseInt(n, 10));
+  return (Number.isFinite(h) ? h : 9) * 60 + (Number.isFinite(m) ? m : 0);
+}
+
+function escapeIlike(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await context.params;
   const cleanSlug = String(slug || "").trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/.test(cleanSlug)) {
+    return NextResponse.json({ error: "Link de agendamento não encontrado." }, { status: 404 });
+  }
 
   const ip =
     req.headers.get("cf-connecting-ip") ||
     req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     "unknown";
-  const rl = await checkRateLimit("webhook", `book:${cleanSlug}:${ip}`);
+  const rl = await checkRateLimit("otp_verify", `book:${cleanSlug}:${ip}`);
   if (!rl.allowed) return buildRateLimitResponse(rl, "Muitas tentativas. Aguarde alguns instantes.");
 
   const parsed = bookSchema.safeParse(await req.json().catch(() => null));
@@ -54,10 +66,24 @@ export async function POST(
 
   const tenantId = String(link.tenant_id);
   const startDt = new Date(`${parsed.data.date}T${parsed.data.time}:00-03:00`);
-  const endDt = new Date(startDt.getTime() + Number(link.duracao_minutos || 30) * 60 * 1000);
+  const durationMin = Math.max(10, Math.min(240, Number(link.duracao_minutos || 30)));
+  const endDt = new Date(startDt.getTime() + durationMin * 60 * 1000);
 
-  if (Number.isNaN(startDt.getTime()) || startDt.getTime() < Date.now()) {
-    return NextResponse.json({ error: "Escolha uma data e horário futuros." }, { status: 400 });
+  if (Number.isNaN(startDt.getTime()) || startDt.getTime() < Date.now() + 25 * 60 * 1000) {
+    return NextResponse.json({ error: "Escolha uma data e horário futuros (mín. 30 min)." }, { status: 400 });
+  }
+
+  // Enforce configured weekday & business-hours window server-side
+  const dayDate = new Date(`${parsed.data.date}T12:00:00-03:00`);
+  const allowedDays = Array.isArray(link.dias_semana) ? link.dias_semana : [1, 2, 3, 4, 5];
+  if (!allowedDays.includes(dayDate.getDay())) {
+    return NextResponse.json({ error: "Dia indisponível para agendamento." }, { status: 400 });
+  }
+  const reqMin = parseMinutes(parsed.data.time);
+  const startMin = parseMinutes(String(link.hora_inicio || "09:00"));
+  const endMin = parseMinutes(String(link.hora_fim || "18:00"));
+  if (reqMin < startMin || reqMin + durationMin > endMin) {
+    return NextResponse.json({ error: "Horário fora da janela disponível." }, { status: 400 });
   }
 
   // Ensure slot is still free
@@ -78,6 +104,9 @@ export async function POST(
   }
 
   const digits = parsed.data.telefone.replace(/\D/g, "");
+  if (digits.length < 8 || digits.length > 15) {
+    return NextResponse.json({ error: "Telefone inválido." }, { status: 400 });
+  }
   const normalizedPhone = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
 
   // Find or create contact
@@ -86,7 +115,7 @@ export async function POST(
     .from("contacts")
     .select("id, telefone")
     .eq("tenant_id", tenantId)
-    .ilike("telefone", `%${digits.slice(-8)}%`)
+    .ilike("telefone", `%${escapeIlike(digits.slice(-8))}%`)
     .limit(5);
   const match = (existingContacts || []).find((c) =>
     String(c.telefone || "").replace(/\D/g, "").endsWith(digits.slice(-9))

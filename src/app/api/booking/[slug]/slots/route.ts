@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limit";
 import { listGoogleCalendarBusySlotsForOrg } from "@/lib/integrations/google-oauth";
 
 function parseMinutes(hhmm: string): number {
@@ -19,6 +20,17 @@ export async function GET(
 ) {
   const { slug } = await context.params;
   const cleanSlug = String(slug || "").trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/.test(cleanSlug)) {
+    return NextResponse.json({ error: "Agenda não encontrada." }, { status: 404 });
+  }
+  const ip =
+    req.headers.get("cf-connecting-ip") ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown";
+  const rl = await checkRateLimit("api", `slots:${cleanSlug}:${ip}`);
+  if (!rl.allowed) {
+    return buildRateLimitResponse(rl, "Muitas consultas em sequência. Aguarde alguns instantes.");
+  }
   const dateStr = (req.nextUrl.searchParams.get("date") || "").trim();
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
