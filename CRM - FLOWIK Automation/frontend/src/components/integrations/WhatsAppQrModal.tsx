@@ -440,9 +440,18 @@ export function WhatsAppQrModal({
             if (!wasConnected) {
               emitBroadcast('connected')
             }
+          } else if (nextSession?.status === 'scan_qr') {
+            if (viewStateRef.current === 'connecting') {
+              void fetchQr({
+                background: false,
+                sessionId: nextSession.id,
+                riskAckAt: nextSession.riskAckAt ?? null,
+              })
+            }
           } else if (nextSession?.status === 'connecting') {
-            clearQrImage()
-            if (viewStateRef.current !== 'connecting') {
+            // Never wipe an active QR code just because WAHA/DB transiently reports 'connecting' (STARTING)
+            if (viewStateRef.current !== 'qr_ready' && viewStateRef.current !== 'connecting') {
+              clearQrImage()
               setViewState('connecting')
               announce('Conectando...')
             }
@@ -905,10 +914,25 @@ export function WhatsAppQrModal({
                   ? row.created_at
                   : currentSession?.createdAt ?? new Date().toISOString(),
             })
+          } else if (nextStatus === 'scan_qr') {
+            if (viewStateRef.current === 'connecting') {
+              const currentSession = sessionRef.current
+              void fetchQr({
+                background: false,
+                sessionId: typeof row.id === 'string' ? row.id : currentSession?.id ?? null,
+                riskAckAt:
+                  typeof row.risk_ack_at === 'string'
+                    ? row.risk_ack_at
+                    : currentSession?.riskAckAt ?? null,
+              })
+            }
           } else if (nextStatus === 'connecting') {
-            clearQrImage()
-            setViewState('connecting')
-            announce('Conectando...')
+            // Keep a displayed QR visible while WAHA is awaiting scan
+            if (viewStateRef.current !== 'qr_ready' && viewStateRef.current !== 'connecting') {
+              clearQrImage()
+              setViewState('connecting')
+              announce('Conectando...')
+            }
           } else if (nextStatus === 'failed') {
             clearQrImage()
             setErrorState({ kind: 'generic', message: WHATSAPP_GENERIC_ERROR })
@@ -930,6 +954,7 @@ export function WhatsAppQrModal({
     tenantId,
     announce,
     clearQrImage,
+    fetchQr,
     transitionToConnected,
     transitionToRiskAck,
   ])
@@ -1124,6 +1149,19 @@ export function WhatsAppQrModal({
             <p className="text-[13px] text-[var(--crm-text-muted)] max-w-[300px]">
               Finalizando a vinculação do aparelho com o Flowik.
             </p>
+            <div className="pt-2">
+              <FintechButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={refreshingQr}
+                disabled={qrCooldown || refreshingQr}
+                onClick={handleManualNewQr}
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Ver QR Code</span>
+              </FintechButton>
+            </div>
           </div>
         )}
 

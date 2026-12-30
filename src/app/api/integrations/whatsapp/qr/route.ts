@@ -317,6 +317,17 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  // Keep DB in sync with WAHA QR readiness so silent status polls never hide a live QR behind "connecting"
+  if (session.connection_status !== "scan_qr") {
+    await repo
+      .updateStatusViaRpc({
+        wahaSessionName: session.waha_session_name,
+        status: "scan_qr",
+        phoneLast4: null,
+      })
+      .catch(() => undefined);
+  }
+
   // Emit audit log strictly WITHOUT QR bytes/base64 or session name
   await emitSecurityEvent({
     organizationId: ctxOrganizationId,

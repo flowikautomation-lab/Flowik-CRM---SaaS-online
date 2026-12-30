@@ -1089,6 +1089,7 @@ export function ConfiguracoesPage() {
                       options={[
                         { value: 'monthly' as const, label: 'Mensal' },
                         { value: 'annual' as const, label: 'Anual' },
+                        { value: 'biennial' as const, label: 'Bianual' },
                       ]}
                       value={billingInterval}
                       onChange={setBillingInterval}
@@ -1316,6 +1317,11 @@ export function ConfiguracoesPage() {
                             {billingInterval === 'annual' && (
                               <p className="text-[11.5px] font-medium text-[var(--crm-success-text)] mt-1">
                                 Economia de 15% no ciclo anual
+                              </p>
+                            )}
+                            {billingInterval === 'biennial' && (
+                              <p className="text-[11.5px] font-medium text-[var(--crm-success-text)] mt-1">
+                                Economia de 25% no ciclo bianual
                               </p>
                             )}
                           </div>
