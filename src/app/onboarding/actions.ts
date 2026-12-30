@@ -77,6 +77,7 @@ const knowledgeSchema = z
     skills: z
       .array(
         z.object({
+          id: z.string().trim().max(80).optional(),
           nome: z.string().trim().min(1).max(120),
           descricao: z.string().trim().max(500).default(""),
         })
@@ -86,6 +87,7 @@ const knowledgeSchema = z
     products: z
       .array(
         z.object({
+          id: z.string().trim().max(80).optional(),
           nome: z.string().trim().min(1).max(120),
           preco: z.number().finite().min(0).max(9999999).nullable().optional(),
           descricao: z.string().trim().max(500).default(""),
@@ -752,6 +754,248 @@ export async function verifyWhatsappStepAction(): Promise<OnboardingActionResult
   }
 }
 
+async function persistKnowledgeToDatabase(
+  ctx: Awaited<ReturnType<typeof resolveServerOnboardingContext>>,
+  data: z.infer<typeof knowledgeSchema>
+): Promise<{
+  cleanDesc: string;
+  cleanFaqs: string;
+  agentId: string | null;
+}> {
+  const cleanDesc = sanitizeHtmlServer(data.description);
+  const cleanFaqs = sanitizeHtmlServer(data.faqs);
+
+  let { data: agent } = await ctx.admin
+    .from("ai_agents")
+    .select("id")
+    .eq("tenant_id", ctx.tenantId)
+    .order("criado_em", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  const agentPatch: Record<string, unknown> = {
+    personalidade: data.tone,
+    ativo: true,
+    ...(cleanDesc ? { prompt: cleanDesc } : {}),
+    ...(data.integracoesConfig ? { integracoes_config: data.integracoesConfig } : {}),
+  };
+
+  if (agent?.id) {
+    await Promise.all([
+      ctx.admin.from("ai_agents").update(agentPatch).eq("id", agent.id).eq("tenant_id", ctx.tenantId),
+      ...(cleanDesc
+        ? [ctx.admin.from("tenants").update({ ia_prompt: cleanDesc }).eq("id", ctx.tenantId)]
+        : []),
+    ]);
+  } else {
+    const { data: created } = await ctx.admin
+      .from("ai_agents")
+      .insert({
+        tenant_id: ctx.tenantId,
+        tipo: "atendimento",
+        pilar: "atendimento",
+        nome: "Atendimento Comercial",
+        ativo: true,
+        personalidade: data.tone,
+        prompt: cleanDesc || "Você é o assistente comercial da empresa.",
+        transferir_apos_minutos: 15,
+        horarios: { business_hours_confirmed: true },
+        ...(data.integracoesConfig ? { integracoes_config: data.integracoesConfig } : {}),
+      })
+      .select("id")
+      .single();
+    agent = created;
+    if (cleanDesc) {
+      await ctx.admin.from("tenants").update({ ia_prompt: cleanDesc }).eq("id", ctx.tenantId);
+    }
+  }
+
+  if (agent?.id) {
+    const { data: existingFaq } = await ctx.admin
+      .from("agent_knowledge")
+      .select("id")
+      .eq("tenant_id", ctx.tenantId)
+      .eq("titulo", "FAQs Rápidas")
+      .maybeSingle();
+
+    if (cleanFaqs.length > 0) {
+      if (existingFaq?.id) {
+        await ctx.admin
+          .from("agent_knowledge")
+          .update({ conteudo: cleanFaqs, agent_id: agent.id })
+          .eq("id", existingFaq.id);
+      } else {
+        await ctx.admin.from("agent_knowledge").insert({
+          agent_id: agent.id,
+          tenant_id: ctx.tenantId,
+          titulo: "FAQs Rápidas",
+          conteudo: cleanFaqs,
+        });
+      }
+    } else if (existingFaq?.id) {
+      await ctx.admin.from("agent_knowledge").delete().eq("id", existingFaq.id);
+    }
+  }
+
+  // Persist Skills (synced directly with CRM Agentes page)
+  if (agent?.id && Array.isArray(data.skills)) {
+    await ctx.admin
+      .from("agent_skills")
+      .delete()
+      .eq("tenant_id", ctx.tenantId)
+      .eq("agent_id", agent.id);
+    if (data.skills.length > 0) {
+      await ctx.admin.from("agent_skills").insert(
+        data.skills.map((sk) => ({
+          agent_id: agent!.id,
+          tenant_id: ctx.tenantId,
+          nome: sanitizeHtmlServer(sk.nome),
+          descricao: sanitizeHtmlServer(sk.descricao || ""),
+        }))
+      );
+    }
+  }
+
+  // Full sync for Products (add, update, and remove deleted items for this tenant)
+  if (Array.isArray(data.products)) {
+    const { data: existingProds } = await ctx.admin
+      .from("products")
+      .select("id, nome")
+      .eq("tenant_id", ctx.tenantId);
+
+    const existingRows = existingProds || [];
+    const byId = new Map(existingRows.map((p) => [String(p.id), p]));
+    const byName = new Map(
+      existingRows.map((p) => [String(p.nome || "").trim().toLowerCase(), String(p.id)])
+    );
+    const keepIds = new Set<string>();
+    const toInsert: Array<{
+      tenant_id: string;
+      nome: string;
+      preco: number | null;
+      descricao: string | null;
+      ativo: boolean;
+    }> = [];
+
+    for (const prod of data.products) {
+      const cleanName = sanitizeHtmlServer(prod.nome);
+      if (!cleanName) continue;
+      const cleanProdDesc = sanitizeHtmlServer(prod.descricao || "") || null;
+      const matchedId =
+        (prod.id && byId.has(prod.id) ? prod.id : null) ||
+        byName.get(cleanName.toLowerCase()) ||
+        null;
+
+      if (matchedId) {
+        keepIds.add(matchedId);
+        await ctx.admin
+          .from("products")
+          .update({
+            nome: cleanName,
+            preco: prod.preco ?? null,
+            descricao: cleanProdDesc,
+            ativo: true,
+          })
+          .eq("id", matchedId)
+          .eq("tenant_id", ctx.tenantId);
+      } else {
+        toInsert.push({
+          tenant_id: ctx.tenantId,
+          nome: cleanName,
+          preco: prod.preco ?? null,
+          descricao: cleanProdDesc,
+          ativo: true,
+        });
+      }
+    }
+
+    const removedIds = existingRows
+      .map((p) => String(p.id))
+      .filter((id) => !keepIds.has(id));
+    if (removedIds.length > 0) {
+      await ctx.admin
+        .from("products")
+        .delete()
+        .eq("tenant_id", ctx.tenantId)
+        .in("id", removedIds);
+    }
+
+    if (toInsert.length > 0) {
+      await ctx.admin.from("products").insert(toInsert);
+    }
+  }
+
+  await upsertOnboardingResponses(ctx, {
+    knowledge: {
+      description: cleanDesc,
+      tone: data.tone,
+      faqs: cleanFaqs,
+      skills: (data.skills || []).map((s) => ({
+        nome: sanitizeHtmlServer(s.nome),
+        descricao: sanitizeHtmlServer(s.descricao || ""),
+      })),
+      products: (data.products || []).map((p) => ({
+        nome: sanitizeHtmlServer(p.nome),
+        preco: p.preco ?? null,
+        descricao: sanitizeHtmlServer(p.descricao || ""),
+      })),
+      integracoesConfig: data.integracoesConfig || {},
+    },
+  });
+
+  return {
+    cleanDesc,
+    cleanFaqs,
+    agentId: agent?.id ? String(agent.id) : null,
+  };
+}
+
+export async function saveKnowledgeDraftAction(
+  rawInput: z.infer<typeof knowledgeSchema>
+): Promise<OnboardingActionResult> {
+  try {
+    const parsed = knowledgeSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return { ok: false, error: "Dados inválidos para salvar rascunho." };
+    }
+
+    const e2e = await getActiveE2ESessionFromCookies();
+    if (e2e) {
+      const snap = getOrCreateE2ESnapshot(e2e);
+      if (!snap.canMutate) return { ok: false, error: "Forbidden", code: "forbidden" };
+      snap.knowledge.description = sanitizeHtmlServer(parsed.data.description);
+      snap.knowledge.tone = parsed.data.tone;
+      snap.knowledge.faqs = sanitizeHtmlServer(parsed.data.faqs);
+      if (parsed.data.skills) {
+        snap.knowledge.skills = parsed.data.skills.map((sk, idx) => ({
+          id: sk.id || `e2e-sk-${idx}`,
+          nome: sanitizeHtmlServer(sk.nome),
+          descricao: sanitizeHtmlServer(sk.descricao || ""),
+        }));
+      }
+      if (parsed.data.products) {
+        snap.knowledge.products = parsed.data.products.map((p, idx) => ({
+          id: p.id || `e2e-pr-${idx}`,
+          nome: sanitizeHtmlServer(p.nome),
+          preco: p.preco ?? null,
+          descricao: sanitizeHtmlServer(p.descricao || ""),
+        }));
+      }
+      if (parsed.data.integracoesConfig) {
+        snap.knowledge.integracoesConfig = parsed.data.integracoesConfig;
+      }
+      return { ok: true, snapshot: { ...snap } };
+    }
+
+    const ctx = await resolveServerOnboardingContext(true);
+    await persistKnowledgeToDatabase(ctx, parsed.data);
+    const snapshot = await buildOnboardingSnapshot(ctx);
+    return { ok: true, snapshot };
+  } catch (err) {
+    return handleActionError(err);
+  }
+}
+
 export async function saveKnowledgeStepAction(
   rawInput: z.infer<typeof knowledgeSchema>
 ): Promise<OnboardingActionResult> {
@@ -779,6 +1023,21 @@ export async function saveKnowledgeStepAction(
       snap.knowledge.description = sanitizeHtmlServer(parsed.data.description);
       snap.knowledge.tone = parsed.data.tone;
       snap.knowledge.faqs = sanitizeHtmlServer(parsed.data.faqs);
+      if (parsed.data.skills) {
+        snap.knowledge.skills = parsed.data.skills.map((sk, idx) => ({
+          id: sk.id || `e2e-sk-${idx}`,
+          nome: sanitizeHtmlServer(sk.nome),
+          descricao: sanitizeHtmlServer(sk.descricao || ""),
+        }));
+      }
+      if (parsed.data.products) {
+        snap.knowledge.products = parsed.data.products.map((p, idx) => ({
+          id: p.id || `e2e-pr-${idx}`,
+          nome: sanitizeHtmlServer(p.nome),
+          preco: p.preco ?? null,
+          descricao: sanitizeHtmlServer(p.descricao || ""),
+        }));
+      }
       const badge = completeE2EStep(snap, "knowledge");
       await recordServerOnboardingAnalytics({
         workspaceId: snap.workspaceId,
@@ -791,130 +1050,13 @@ export async function saveKnowledgeStepAction(
     }
 
     const ctx = await resolveServerOnboardingContext(true);
-    const cleanDesc = sanitizeHtmlServer(parsed.data.description);
-    const cleanFaqs = sanitizeHtmlServer(parsed.data.faqs);
-
-    let { data: agent } = await ctx.admin
-      .from("ai_agents")
-      .select("id")
-      .eq("tenant_id", ctx.tenantId)
-      .limit(1)
-      .maybeSingle();
-
-    const agentPatch: Record<string, unknown> = {
-      personalidade: parsed.data.tone,
-      ...(cleanDesc ? { prompt: cleanDesc } : {}),
-      ...(parsed.data.integracoesConfig ? { integracoes_config: parsed.data.integracoesConfig } : {}),
-    };
-
-    if (agent?.id) {
-      await ctx.admin.from("ai_agents").update(agentPatch).eq("id", agent.id);
-    } else {
-      const { data: created } = await ctx.admin
-        .from("ai_agents")
-        .insert({
-          tenant_id: ctx.tenantId,
-          tipo: "atendimento",
-          nome: "Atendimento Comercial",
-          ativo: true,
-          personalidade: parsed.data.tone,
-          prompt: cleanDesc || "Você é o assistente comercial da empresa.",
-          transferir_apos_minutos: 15,
-          horarios: { business_hours_confirmed: true },
-          ...(parsed.data.integracoesConfig ? { integracoes_config: parsed.data.integracoesConfig } : {}),
-        })
-        .select("id")
-        .single();
-      agent = created;
-    }
-
-    if (agent?.id && cleanFaqs.length > 0) {
-      const { data: existingFaq } = await ctx.admin
-        .from("agent_knowledge")
-        .select("id")
-        .eq("tenant_id", ctx.tenantId)
-        .eq("titulo", "FAQs Rápidas")
-        .maybeSingle();
-
-      if (existingFaq?.id) {
-        await ctx.admin
-          .from("agent_knowledge")
-          .update({ conteudo: cleanFaqs })
-          .eq("id", existingFaq.id);
-      } else {
-        await ctx.admin.from("agent_knowledge").insert({
-          agent_id: agent.id,
-          tenant_id: ctx.tenantId,
-          titulo: "FAQs Rápidas",
-          conteudo: cleanFaqs,
-        });
-      }
-    }
-
-    // Persist Skills (synced directly to CRM Agentes page)
-    if (agent?.id && Array.isArray(parsed.data.skills)) {
-      await ctx.admin
-        .from("agent_skills")
-        .delete()
-        .eq("tenant_id", ctx.tenantId)
-        .eq("agent_id", agent.id);
-      if (parsed.data.skills.length > 0) {
-        await ctx.admin.from("agent_skills").insert(
-          parsed.data.skills.map((sk) => ({
-            agent_id: agent!.id,
-            tenant_id: ctx.tenantId,
-            nome: sanitizeHtmlServer(sk.nome),
-            descricao: sanitizeHtmlServer(sk.descricao || ""),
-          }))
-        );
-      }
-    }
-
-    // Persist Products (synced directly to CRM Agentes -> Produtos)
-    if (Array.isArray(parsed.data.products) && parsed.data.products.length > 0) {
-      const { data: existingProds } = await ctx.admin
-        .from("products")
-        .select("nome")
-        .eq("tenant_id", ctx.tenantId);
-      const existingNames = new Set(
-        (existingProds || []).map((p) => String(p.nome || "").trim().toLowerCase())
-      );
-      const toInsert = parsed.data.products
-        .filter((p) => !existingNames.has(p.nome.trim().toLowerCase()))
-        .map((p) => ({
-          tenant_id: ctx.tenantId,
-          nome: sanitizeHtmlServer(p.nome),
-          preco: p.preco ?? null,
-          descricao: sanitizeHtmlServer(p.descricao || "") || null,
-          ativo: true,
-        }));
-      if (toInsert.length > 0) {
-        await ctx.admin.from("products").insert(toInsert);
-      }
-    }
+    const { cleanFaqs } = await persistKnowledgeToDatabase(ctx, parsed.data);
 
     const unlockedBadge = await markStepCompletedServer(ctx, "knowledge", {
       tone: parsed.data.tone,
       hasFaqs: cleanFaqs.length > 0,
       skillsCount: parsed.data.skills?.length ?? 0,
       productsCount: parsed.data.products?.length ?? 0,
-    });
-    await upsertOnboardingResponses(ctx, {
-      knowledge: {
-        description: cleanDesc,
-        tone: parsed.data.tone,
-        faqs: cleanFaqs,
-        skills: (parsed.data.skills || []).map((s) => ({
-          nome: sanitizeHtmlServer(s.nome),
-          descricao: sanitizeHtmlServer(s.descricao || ""),
-        })),
-        products: (parsed.data.products || []).map((p) => ({
-          nome: sanitizeHtmlServer(p.nome),
-          preco: p.preco ?? null,
-          descricao: sanitizeHtmlServer(p.descricao || ""),
-        })),
-        integracoesConfig: parsed.data.integracoesConfig || {},
-      },
     });
     await recordServerOnboardingAnalytics({
       workspaceId: ctx.workspaceId,

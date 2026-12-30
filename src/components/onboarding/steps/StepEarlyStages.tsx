@@ -864,6 +864,8 @@ export function StepKnowledge({
   copy,
   canMutate,
   validationShakeKey = 0,
+  autoSaveStatus = "idle",
+  onBeforeNavigateGoogle,
 }: {
   description: string;
   setDescription: (v: string) => void;
@@ -889,6 +891,8 @@ export function StepKnowledge({
   dpr?: [number, number];
   onContextLost?: () => void;
   validationShakeKey?: number;
+  autoSaveStatus?: "idle" | "saving" | "saved" | "error";
+  onBeforeNavigateGoogle?: (href: string) => Promise<void>;
 }) {
   const { shouldReduceMotion } = useMotionPreferences();
   const [activeTab, setActiveTab] = useState<KnowledgeTabId>("conhecimento");
@@ -956,15 +960,41 @@ export function StepKnowledge({
   return (
     <StepBlockStagger className="space-y-5">
       <StepBlockItem index={0}>
-        <h2
-          tabIndex={-1}
-          className="text-xl sm:text-2xl font-semibold text-[var(--onb-text)] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
-        >
-          Configure seu Agente de IA
-        </h2>
-        <p className="text-sm text-[var(--onb-text-muted)] mt-1">
-          Tudo que você preencher aqui já fica salvo e sincronizado com o CRM.
-        </p>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h2
+              tabIndex={-1}
+              className="text-xl sm:text-2xl font-semibold text-[var(--onb-text)] tracking-tight rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+            >
+              Configure seu Agente de IA
+            </h2>
+            <p className="text-sm text-[var(--onb-text-muted)] mt-1">
+              Tudo que você preencher aqui é salvo automaticamente e sincronizado com o CRM.
+            </p>
+          </div>
+          {autoSaveStatus !== "idle" && (
+            <span
+              aria-live="polite"
+              className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                autoSaveStatus === "saving"
+                  ? "border-[var(--onb-border)] bg-[var(--onb-surface-2)] text-[var(--onb-text-muted)]"
+                  : autoSaveStatus === "error"
+                    ? "border-[var(--onb-danger)]/40 bg-[var(--onb-danger-soft)] text-[var(--onb-danger-text)]"
+                    : "border-[var(--onb-success)]/40 bg-[var(--onb-success-soft)] text-[var(--onb-success-text)]"
+              }`}
+            >
+              {autoSaveStatus === "saving" && <Loader2 className="w-3 h-3 animate-spin" />}
+              {autoSaveStatus === "saved" && <AnimatedCheck size={11} strokeWidth={2.5} />}
+              <span>
+                {autoSaveStatus === "saving"
+                  ? "Salvando..."
+                  : autoSaveStatus === "error"
+                    ? "Erro ao salvar"
+                    : "Salvo no CRM"}
+              </span>
+            </span>
+          )}
+        </div>
       </StepBlockItem>
 
       {/* Progress summary strip */}
@@ -1369,6 +1399,12 @@ export function StepKnowledge({
                       </button>
                       <a
                         href={`/api/integrations/google/start?app=${item.oauthApp}&return_to=/onboarding`}
+                        onClick={async (e) => {
+                          if (!onBeforeNavigateGoogle) return;
+                          e.preventDefault();
+                          const href = e.currentTarget.href;
+                          await onBeforeNavigateGoogle(href);
+                        }}
                         className="inline-flex items-center gap-1 rounded-lg bg-[var(--onb-pill-bg)] hover:bg-[var(--onb-pill-hover)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--onb-pill-fg)] whitespace-nowrap transition-colors"
                       >
                         <span>{isConn ? "Reconectar" : "Conectar"}</span>

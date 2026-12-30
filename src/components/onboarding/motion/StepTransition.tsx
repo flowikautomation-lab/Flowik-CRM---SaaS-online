@@ -44,6 +44,15 @@ function EnteringStepFrame({
     return () => window.cancelAnimationFrame(raf);
   }, [shouldFocus, isPresent]);
 
+  useEffect(() => {
+    if (!isPresent && frameRef.current && typeof document !== "undefined") {
+      const active = document.activeElement as HTMLElement | null;
+      if (active && frameRef.current.contains(active) && typeof active.blur === "function") {
+        active.blur();
+      }
+    }
+  }, [isPresent]);
+
   return (
     <m.div
       ref={frameRef}
@@ -53,7 +62,6 @@ function EnteringStepFrame({
       animate="animate"
       exit="exit"
       inert={!isPresent ? true : undefined}
-      aria-hidden={!isPresent ? true : undefined}
       className={isPresent ? "pointer-events-auto min-w-0" : "pointer-events-none min-w-0"}
     >
       {children}

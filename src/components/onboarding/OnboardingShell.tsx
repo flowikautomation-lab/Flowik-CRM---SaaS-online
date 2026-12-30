@@ -45,6 +45,7 @@ import {
   requestWhatsappQrAction,
   saveBonusStepAction,
   saveFunnelStepAction,
+  saveKnowledgeDraftAction,
   saveKnowledgeStepAction,
   saveQualificationStepAction,
   saveTeamStepAction,
@@ -357,6 +358,103 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
   const [integracoesConfig, setIntegracoesConfig] = useState<
     Record<string, { ler?: boolean; enviar?: boolean }>
   >(() => initialSnapshot.knowledge.integracoesConfig || {});
+  const [knowledgeSaveStatus, setKnowledgeSaveStatus] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
+  const knowledgeVersionRef = useRef(0);
+  const knowledgeTimerRef = useRef<number | null>(null);
+  const latestKnowledgeRef = useRef({
+    description,
+    tone,
+    faqs,
+    skills,
+    products,
+    integracoesConfig,
+  });
+  useEffect(() => {
+    latestKnowledgeRef.current = {
+      description,
+      tone,
+      faqs,
+      skills,
+      products,
+      integracoesConfig,
+    };
+  }, [description, tone, faqs, skills, products, integracoesConfig]);
+
+  const flushKnowledgeDraft = useCallback(
+    async (override?: Partial<typeof latestKnowledgeRef.current>) => {
+      if (!snapshot.canMutate) return;
+      if (knowledgeTimerRef.current) {
+        window.clearTimeout(knowledgeTimerRef.current);
+        knowledgeTimerRef.current = null;
+      }
+      const payload = { ...latestKnowledgeRef.current, ...override };
+      const reqVersion = ++knowledgeVersionRef.current;
+      setKnowledgeSaveStatus("saving");
+      try {
+        const res = await saveKnowledgeDraftAction({
+          description: payload.description,
+          tone: payload.tone,
+          faqs: payload.faqs,
+          skills: payload.skills.map(({ id, nome, descricao }) => ({ id, nome, descricao })),
+          products: payload.products.map(({ id, nome, preco, descricao }) => ({
+            id,
+            nome,
+            preco,
+            descricao,
+          })),
+          integracoesConfig: payload.integracoesConfig,
+        });
+        if (!res.ok) {
+          if (reqVersion === knowledgeVersionRef.current) setKnowledgeSaveStatus("error");
+          return;
+        }
+        if (res.snapshot) {
+          setSnapshot(res.snapshot);
+          // Only overwrite lists with DB-assigned UUIDs if user hasn't edited newer changes in flight
+          if (reqVersion === knowledgeVersionRef.current) {
+            if (res.snapshot.knowledge.products) {
+              setProducts(res.snapshot.knowledge.products);
+            }
+            if (res.snapshot.knowledge.skills) {
+              setSkills(res.snapshot.knowledge.skills);
+            }
+          }
+        }
+        if (reqVersion === knowledgeVersionRef.current) setKnowledgeSaveStatus("saved");
+      } catch {
+        if (reqVersion === knowledgeVersionRef.current) setKnowledgeSaveStatus("error");
+      }
+    },
+    [snapshot.canMutate]
+  );
+
+  const scheduleKnowledgeDraftSave = useCallback(
+    (override: Partial<typeof latestKnowledgeRef.current>, immediate = false) => {
+      if (!snapshot.canMutate) return;
+      latestKnowledgeRef.current = { ...latestKnowledgeRef.current, ...override };
+      knowledgeVersionRef.current += 1;
+      if (knowledgeTimerRef.current) {
+        window.clearTimeout(knowledgeTimerRef.current);
+        knowledgeTimerRef.current = null;
+      }
+      if (immediate) {
+        void flushKnowledgeDraft(override);
+        return;
+      }
+      knowledgeTimerRef.current = window.setTimeout(() => {
+        void flushKnowledgeDraft();
+      }, 550);
+    },
+    [flushKnowledgeDraft, snapshot.canMutate]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (knowledgeTimerRef.current) window.clearTimeout(knowledgeTimerRef.current);
+    };
+  }, []);
   const [selectedQuestions, setSelectedQuestions] = useState<string[]>(() =>
     initialSnapshot.qualification.questions.length >= 3
       ? initialSnapshot.qualification.questions
@@ -806,12 +904,18 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
             setKnowledgeShakeKey((k) => k + 1);
             return setErrorBanner(copy.steps.knowledge.descriptionMinHint);
           }
+          if (knowledgeTimerRef.current) {
+            window.clearTimeout(knowledgeTimerRef.current);
+            knowledgeTimerRef.current = null;
+          }
+          knowledgeVersionRef.current += 1;
           const res = await saveKnowledgeStepAction({
             description,
             tone,
             faqs,
-            skills: skills.map(({ nome, descricao }) => ({ nome, descricao })),
-            products: products.map(({ nome, preco, descricao }) => ({
+            skills: skills.map(({ id, nome, descricao }) => ({ id, nome, descricao })),
+            products: products.map(({ id, nome, preco, descricao }) => ({
+              id,
               nome,
               preco,
               descricao,
@@ -819,6 +923,12 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
             integracoesConfig,
           });
           if (!res.ok) return setErrorBanner(res.error || "Error");
+          if (res.snapshot?.knowledge.products) {
+            setProducts(res.snapshot.knowledge.products);
+          }
+          if (res.snapshot?.knowledge.skills) {
+            setSkills(res.snapshot.knowledge.skills);
+          }
           syncAfterServerUpdate(
             res.snapshot,
             (res.snapshot?.totalXp ?? prevXp) - prevXp,
@@ -1294,22 +1404,45 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                 {currentStepKey === "knowledge" && (
                   <StepKnowledge
                     description={description}
-                    setDescription={setDescription}
+                    setDescription={(v) => {
+                      setDescription(v);
+                      scheduleKnowledgeDraftSave({ description: v });
+                    }}
                     tone={tone}
-                    setTone={setTone}
+                    setTone={(v) => {
+                      setTone(v);
+                      scheduleKnowledgeDraftSave({ tone: v }, true);
+                    }}
                     faqs={faqs}
-                    setFaqs={setFaqs}
+                    setFaqs={(v) => {
+                      setFaqs(v);
+                      scheduleKnowledgeDraftSave({ faqs: v });
+                    }}
                     skills={skills}
-                    setSkills={setSkills}
+                    setSkills={(next) => {
+                      setSkills(next);
+                      scheduleKnowledgeDraftSave({ skills: next }, true);
+                    }}
                     products={products}
-                    setProducts={setProducts}
+                    setProducts={(next) => {
+                      setProducts(next);
+                      scheduleKnowledgeDraftSave({ products: next }, true);
+                    }}
                     integracoesConfig={integracoesConfig}
-                    setIntegracoesConfig={setIntegracoesConfig}
+                    setIntegracoesConfig={(next) => {
+                      setIntegracoesConfig(next);
+                      scheduleKnowledgeDraftSave({ integracoesConfig: next }, true);
+                    }}
                     connectedIntegrations={snapshot.knowledge.connectedIntegrations || {}}
                     copy={copy}
                     reduceMotion={reduceMotion}
                     canMutate={snapshot.canMutate}
                     validationShakeKey={knowledgeShakeKey}
+                    autoSaveStatus={knowledgeSaveStatus}
+                    onBeforeNavigateGoogle={async (href) => {
+                      await flushKnowledgeDraft();
+                      window.location.assign(href);
+                    }}
                   />
                 )}
 
