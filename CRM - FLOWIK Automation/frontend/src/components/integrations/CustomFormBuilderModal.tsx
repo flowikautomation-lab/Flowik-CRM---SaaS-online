@@ -303,7 +303,7 @@ export function CustomFormBuilderModal({ onClose }: { onClose: () => void }) {
           : 'bg-white border border-slate-200 shadow-lg'
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-3 sm:p-6">
       <div className="w-full max-w-6xl max-h-[92vh] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
         <div className="px-5 py-4 border-b border-[var(--crm-border)] flex items-center justify-between gap-3">

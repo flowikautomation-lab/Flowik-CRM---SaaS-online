@@ -1447,7 +1447,7 @@ export function AssociadosPage() {
 
       {/* Claim Plaque Modal */}
       {claimingPlaque && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-md p-4">
           <form
             onSubmit={handleClaimPlaque}
             className="w-full max-w-md rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-4 shadow-2xl"

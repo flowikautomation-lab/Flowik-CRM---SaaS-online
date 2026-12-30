@@ -181,7 +181,7 @@ export function AdEnrichmentDrawer({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex justify-end"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-md flex justify-end"
         >
           <motion.aside
             key="ad-drawer-panel"

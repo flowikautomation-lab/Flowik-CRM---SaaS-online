@@ -455,7 +455,7 @@ function AgentConfigModal({
   }, [modalTabs, tab])
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-md flex items-center justify-center p-4">
       <div
         role="dialog"
         aria-modal="true"
@@ -463,11 +463,11 @@ function AgentConfigModal({
         className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl bg-[var(--crm-surface)] border border-[var(--crm-border)] overflow-hidden"
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--crm-border)] shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3.5 min-w-0">
             <img
               src={getAgentMascots(agentRole).modal}
               alt={agent.nome}
-              className="w-12 h-12 object-contain shrink-0 drop-shadow-sm"
+              className="w-16 h-16 sm:w-[72px] sm:h-[72px] object-contain shrink-0 drop-shadow-sm"
             />
             <div className="min-w-0">
               <h2 className="text-[16px] font-semibold text-[var(--crm-text)] truncate">
@@ -1648,7 +1648,7 @@ export function RoteadoresPage() {
                 <img
                   src="/images/flowy/agent-specialized-add.png"
                   alt="Flowy criando agente especializado"
-                  className="w-14 h-14 object-contain shrink-0 drop-shadow-sm"
+                  className="w-20 h-20 sm:w-[88px] sm:h-[88px] object-contain shrink-0 drop-shadow-sm"
                 />
                 <div className="min-w-0">
                   <p className="text-[15px] font-semibold text-[var(--crm-text)]">
@@ -1793,7 +1793,7 @@ export function RoteadoresPage() {
                         <img
                           src={getAgentMascots(role).card}
                           alt={agent.nome}
-                          className="w-12 h-12 object-contain shrink-0 drop-shadow-sm"
+                          className="w-[68px] h-[68px] sm:w-[76px] sm:h-[76px] object-contain shrink-0 drop-shadow-sm"
                         />
                         <div className="min-w-0 space-y-1">
                           <p className="text-[15px] font-semibold text-[var(--crm-text)] truncate">
@@ -2160,7 +2160,7 @@ export function RoteadoresPage() {
 
       {deletingAgent && (
         <div
-          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => {
             if (!deletingBusy) setDeletingAgent(null)
           }}

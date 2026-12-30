@@ -9,7 +9,11 @@ export const THINKING_PHASES = [
   'Digitando...',
 ] as const
 
-export function AssistantThinkingIndicator() {
+export function AssistantThinkingIndicator({
+  mascotSrc = '/images/flowy/flowy-help.png',
+}: {
+  mascotSrc?: string
+}) {
   const prefersReduced = useReducedMotion()
   const [phaseIdx, setPhaseIdx] = useState(0)
 
@@ -22,14 +26,14 @@ export function AssistantThinkingIndicator() {
 
   return (
     <motion.div
-      initial={prefersReduced ? false : { opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22, ease: 'easeOut' }}
+      initial={prefersReduced ? false : { opacity: 0, y: 12, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
       className="flex items-center gap-3.5"
       role="status"
       aria-live="polite"
     >
-      <div className="relative shrink-0 w-10 h-10 rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border-strong)] flex items-center justify-center p-0.5 transition-all duration-300">
+      <div className="relative shrink-0 w-11 h-11 rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border-strong)] flex items-center justify-center p-0.5 transition-all duration-300">
         {!prefersReduced && (
           <motion.span
             aria-hidden="true"
@@ -38,11 +42,13 @@ export function AssistantThinkingIndicator() {
             transition={{ duration: 1.5, repeat: Infinity, ease: 'easeOut' }}
           />
         )}
-        <img
-          src="/images/flowy/flowy-help.png"
-          alt="Flowy AI pensando"
-          width={40}
-          height={40}
+        <motion.img
+          src={mascotSrc}
+          alt="Flowy AI respondendo"
+          width={44}
+          height={44}
+          animate={prefersReduced ? undefined : { y: [0, -2.5, 0], rotate: [-2, 2, -2] }}
+          transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
           className="w-full h-full object-contain select-none rounded-full"
         />
       </div>

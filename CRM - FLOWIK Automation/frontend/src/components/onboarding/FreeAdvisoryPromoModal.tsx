@@ -174,7 +174,7 @@ export function FreeAdvisoryPromoModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 backdrop-blur-md p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 14 }}

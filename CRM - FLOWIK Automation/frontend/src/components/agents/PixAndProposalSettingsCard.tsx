@@ -378,7 +378,7 @@ export function PixAndProposalSettingsCard({ tenantId }: { tenantId: string | nu
       {/* Consent Modal when enabling AI proposal generation */}
       {consentModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => setConsentModalOpen(false)}
         >
           <div

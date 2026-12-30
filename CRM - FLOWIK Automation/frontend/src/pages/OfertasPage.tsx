@@ -3477,7 +3477,7 @@ window.flowikIdentify({
       {/* Test Real Outreach Simulator Modal */}
       {testOutreachOpen && selectedOffer && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
           onClick={() => setTestOutreachOpen(false)}
         >
           <form
@@ -3527,7 +3527,7 @@ window.flowikIdentify({
       {/* Create / Edit Offer Modal */}
       {offerModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-4"
           role="dialog"
           aria-modal="true"
         >

@@ -2599,7 +2599,29 @@ Deno.serve(async (req) => {
 
     let quotaConsumed = false
     try {
-      const { data: quotaRes, error: quotaErr } = await admin.rpc('consume_ai_weekly_quota', {
+      let threadId = incomingThreadId
+      let threadTitle = rawMessage.slice(0, 56)
+
+      if (!threadId) {
+        const { count: activeThreadCount, error: countErr } = await userClient
+          .from('ai_chat_threads')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', tenantId)
+          .eq('user_id', userId)
+          .eq('arquivada', false)
+
+        if (!countErr && Number(activeThreadCount || 0) >= 7) {
+          return jsonResponse(
+            {
+              code: 'THREAD_LIMIT_REACHED',
+              error: 'Você atingiu o limite de 7 conversas ativas no Flowy AI. Arquive ou exclua uma conversa para iniciar outra.',
+            },
+            409
+          )
+        }
+      }
+
+      const { data: quotaRes, error: quotaErr } = await admin.rpc('consume_ai_monthly_quota', {
         p_user_id: userId,
         p_chars: charCount,
         p_tenant_id: tenantId,
@@ -2611,13 +2633,13 @@ Deno.serve(async (req) => {
         const limit = Number(quotaRes?.chars_limit ?? 0)
         const maxMsg = Number(quotaRes?.max_message_chars ?? limit)
         const planName = String(quotaRes?.plan_name || 'atual')
-        let errMsg = `Limite semanal do plano ${planName} atingido (${limit.toLocaleString('pt-BR')} caracteres).`
+        let errMsg = `Limite mensal do plano ${planName} atingido (${limit.toLocaleString('pt-BR')} caracteres).`
         if (limit <= 0) {
           errMsg = 'Seu plano atual está inativo. Ative ou atualize o plano em Configurações > Plano para usar o Assistente Flowik.'
         } else if (charCount > maxMsg) {
           errMsg = `Sua mensagem tem ${charCount} caracteres, mas o plano ${planName} permite até ${maxMsg.toLocaleString('pt-BR')} por envio.`
         } else if (remaining > 0) {
-          errMsg = `Sua mensagem tem ${charCount} caracteres, mas restam apenas ${remaining.toLocaleString('pt-BR')} na cota semanal do plano ${planName}.`
+          errMsg = `Sua mensagem tem ${charCount} caracteres, mas restam apenas ${remaining.toLocaleString('pt-BR')} na cota mensal do plano ${planName}.`
         }
         return jsonResponse(
           {
@@ -2629,9 +2651,6 @@ Deno.serve(async (req) => {
         )
       }
       quotaConsumed = true
-
-      let threadId = incomingThreadId
-      let threadTitle = rawMessage.slice(0, 56)
 
       if (threadId) {
         const { data: existingThread } = await userClient
@@ -2891,7 +2910,7 @@ ${JSON.stringify(compactContext)}`
         })
       } catch (llmErr) {
         if (quotaConsumed) {
-          await admin.rpc('refund_ai_weekly_quota', { p_user_id: userId, p_chars: charCount })
+          await admin.rpc('refund_ai_monthly_quota', { p_user_id: userId, p_chars: charCount })
         }
         const isTimeout = llmErr instanceof DOMException && llmErr.name === 'AbortError'
         return jsonResponse(

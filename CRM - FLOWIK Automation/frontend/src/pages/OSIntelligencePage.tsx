@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
@@ -12,6 +12,8 @@ import {
 } from '@/components/assistant/AssistantMotion'
 import {
   AlertTriangle,
+  Archive,
+  ArchiveRestore,
   ArrowUpRight,
   Calendar,
   Camera,
@@ -81,9 +83,42 @@ const INTEGRATION_STYLE_MAP: Record<
   facebook_messenger: { tileBg: '#0084FF', tileFg: '#FFFFFF', icon: MessagesSquare },
 }
 
+const MAX_ACTIVE_THREADS = 7
+
+const FLOWY_ASSISTANT_POSES = [
+  '/images/flowy/flowy-tablet.png',
+  '/images/flowy/flowy-coffee.png',
+  '/images/flowy/flowy-books-wave.png',
+  '/images/flowy/flowy-reading.png',
+  '/images/flowy/flowy-acai.png',
+  '/images/flowy/flowy-milkshake.png',
+  '/images/flowy/flowy-sun.png',
+  '/images/flowy/flowy-gaming.png',
+  '/images/flowy/flowy-selfie.png',
+  '/images/flowy/flowy-assistant.png',
+] as const
+
+function pickNextAssistantPose(): string {
+  try {
+    const key = 'flowik:flowy-assistant-pose-idx'
+    const raw = window.localStorage.getItem(key)
+    const lastIdx = raw !== null ? Number(raw) : -1
+    let nextIdx = (Number.isFinite(lastIdx) && lastIdx >= 0 ? lastIdx + 1 : Math.floor(Math.random() * FLOWY_ASSISTANT_POSES.length)) % FLOWY_ASSISTANT_POSES.length
+    if (nextIdx === lastIdx) {
+      nextIdx = (nextIdx + 1) % FLOWY_ASSISTANT_POSES.length
+    }
+    window.localStorage.setItem(key, String(nextIdx))
+    return FLOWY_ASSISTANT_POSES[nextIdx]
+  } catch {
+    return FLOWY_ASSISTANT_POSES[0]
+  }
+}
+
 interface ChatThread {
   id: string
   titulo: string
+  arquivada?: boolean
+  arquivada_em?: string | null
   criado_em: string
   atualizado_em: string
 }
@@ -97,7 +132,7 @@ interface ChatMessage {
   criado_em: string
 }
 
-interface WeeklyUsage {
+interface MonthlyUsage {
   chars_used: number
   chars_limit: number
   chars_remaining: number
@@ -105,7 +140,7 @@ interface WeeklyUsage {
   plan_slug: string
   plan_name: string
   requests_count: number
-  week_start: string
+  month_start: string
   resets_at: string
 }
 
@@ -196,10 +231,12 @@ export function OSIntelligencePage() {
       : null
 
   const [threads, setThreads] = useState<ChatThread[]>([])
+  const [threadTab, setThreadTab] = useState<'ativas' | 'arquivadas'>('ativas')
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [loadingThreads, setLoadingThreads] = useState(true)
   const [loadingMessages, setLoadingMessages] = useState(false)
+  const [mascotSrc] = useState<string>(() => pickNextAssistantPose())
 
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
@@ -217,7 +254,7 @@ export function OSIntelligencePage() {
   const cancelRecordingRef = useRef(false)
   const recordingSecondsRef = useRef(0)
 
-  const [usage, setUsage] = useState<WeeklyUsage>({
+  const [usage, setUsage] = useState<MonthlyUsage>({
     chars_used: 0,
     chars_limit: 1000,
     chars_remaining: 1000,
@@ -225,7 +262,7 @@ export function OSIntelligencePage() {
     plan_slug: 'trial',
     plan_name: 'Trial',
     requests_count: 0,
-    week_start: '',
+    month_start: '',
     resets_at: '',
   })
 
@@ -239,9 +276,9 @@ export function OSIntelligencePage() {
         fn: string,
         args?: Record<string, unknown>
       ) => Promise<{ data: unknown; error: unknown }>
-    )('get_ai_weekly_usage', rpcArgs)
+    )('get_ai_monthly_usage', rpcArgs)
     if (!error && data && typeof data === 'object') {
-      const u = data as unknown as WeeklyUsage
+      const u = data as unknown as MonthlyUsage
       const limit = Number(u.chars_limit ?? 1000)
       setUsage({
         chars_used: Number(u.chars_used ?? 0),
@@ -251,7 +288,7 @@ export function OSIntelligencePage() {
         plan_slug: String(u.plan_slug || 'trial'),
         plan_name: String(u.plan_name || 'Trial'),
         requests_count: Number(u.requests_count ?? 0),
-        week_start: String(u.week_start ?? ''),
+        month_start: String(u.month_start ?? ''),
         resets_at: String(u.resets_at ?? ''),
       })
     }
@@ -260,13 +297,22 @@ export function OSIntelligencePage() {
   const loadThreads = useCallback(async () => {
     if (!currentTenant || !user) return [] as ChatThread[]
     setLoadingThreads(true)
-    const { data, error } = await supabase
-      .from('ai_chat_threads')
-      .select('id, titulo, criado_em, atualizado_em')
+    const { data, error } = await (supabase.from('ai_chat_threads') as unknown as {
+      select: (cols: string) => {
+        eq: (c: string, v: string) => {
+          eq: (c2: string, v2: string) => {
+            order: (c3: string, opts: { ascending: boolean }) => {
+              limit: (n: number) => Promise<{ data: ChatThread[] | null; error: unknown }>
+            }
+          }
+        }
+      }
+    })
+      .select('id, titulo, arquivada, arquivada_em, criado_em, atualizado_em')
       .eq('tenant_id', currentTenant.id)
       .eq('user_id', user.id)
       .order('atualizado_em', { ascending: false })
-      .limit(30)
+      .limit(50)
 
     const loaded = !error && data ? data : []
     if (!error && data) {
@@ -387,6 +433,54 @@ export function OSIntelligencePage() {
     await loadMessages(threadId)
   }
 
+  const activeThreads = threads.filter((t) => !t.arquivada)
+  const archivedThreads = threads.filter((t) => Boolean(t.arquivada))
+  const visibleThreads = threadTab === 'ativas' ? activeThreads : archivedThreads
+  const activeLimitReached = activeThreads.length >= MAX_ACTIVE_THREADS
+
+  const handleToggleArchiveThread = async (thread: ChatThread, archive: boolean, e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (!currentTenant || !user) return
+    if (!archive && activeThreads.length >= MAX_ACTIVE_THREADS) {
+      toast.error(`Você já tem ${MAX_ACTIVE_THREADS} conversas ativas. Arquive ou exclua uma antes de restaurar.`)
+      return
+    }
+    const payload = archive
+      ? { arquivada: true, arquivada_em: new Date().toISOString() }
+      : { arquivada: false, arquivada_em: null }
+    const { error } = await (supabase.from('ai_chat_threads') as unknown as {
+      update: (vals: Record<string, unknown>) => {
+        eq: (c: string, v: string) => {
+          eq: (c2: string, v2: string) => {
+            eq: (c3: string, v3: string) => Promise<{ error: unknown }>
+          }
+        }
+      }
+    })
+      .update(payload)
+      .eq('id', thread.id)
+      .eq('tenant_id', currentTenant.id)
+      .eq('user_id', user.id)
+
+    if (error) {
+      toast.error(archive ? 'Erro ao arquivar conversa.' : 'Erro ao restaurar conversa.')
+      return
+    }
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === thread.id
+          ? { ...t, arquivada: archive, arquivada_em: archive ? new Date().toISOString() : null }
+          : t
+      )
+    )
+    if (archive && activeThreadId === thread.id) {
+      setActiveThreadId(null)
+      persistActiveThread(null)
+      setMessages([])
+    }
+    toast.success(archive ? 'Conversa arquivada.' : 'Conversa restaurada para ativas.')
+  }
+
   const handleDeleteThread = async (threadId: string, e: React.MouseEvent) => {
     e.stopPropagation()
     if (!currentTenant || !user) return
@@ -421,6 +515,13 @@ export function OSIntelligencePage() {
     const chars = [...textToSend].length
     if (!currentTenant || !textToSend || sending) return
 
+    if (!activeThreadId && activeLimitReached) {
+      const msg = `Você atingiu o limite de ${MAX_ACTIVE_THREADS} conversas ativas. Arquive ou exclua uma conversa para iniciar outra.`
+      setErrorBanner(msg)
+      toast.error(msg)
+      return
+    }
+
     if (usage.chars_limit <= 0) {
       const msg = 'Seu plano atual está inativo. Atualize seu plano para usar o Assistente Flowik.'
       setErrorBanner(msg)
@@ -436,8 +537,8 @@ export function OSIntelligencePage() {
     if (chars > usage.chars_remaining) {
       const msg =
         usage.chars_remaining <= 0
-          ? `Você atingiu o limite semanal do plano ${usage.plan_name}.`
-          : `Sua mensagem tem ${chars} caracteres, mas restam apenas ${usage.chars_remaining} nesta semana no plano ${usage.plan_name}.`
+          ? `Você atingiu o limite mensal do plano ${usage.plan_name}.`
+          : `Sua mensagem tem ${chars} caracteres, mas restam apenas ${usage.chars_remaining} neste mês no plano ${usage.plan_name}.`
       setErrorBanner(msg)
       toast.error(msg)
       return
@@ -477,7 +578,7 @@ export function OSIntelligencePage() {
             if (errJson?.error) serverMessage = errJson.error
             if (errJson?.code) errorCode = String(errJson.code)
             if (errJson?.usage) {
-              const u = errJson.usage as WeeklyUsage
+              const u = errJson.usage as MonthlyUsage
               setUsage((prev) => ({ ...prev, ...u }))
             }
           } catch {
@@ -494,7 +595,7 @@ export function OSIntelligencePage() {
       }
 
       if (data?.usage) {
-        const u = data.usage as WeeklyUsage
+        const u = data.usage as MonthlyUsage
         setUsage((prev) => ({
           ...prev,
           ...u,
@@ -790,16 +891,22 @@ export function OSIntelligencePage() {
 
   const resetLabel = usage.resets_at
     ? new Date(usage.resets_at).toLocaleDateString('pt-BR', {
-        weekday: 'short',
         day: '2-digit',
         month: '2-digit',
       })
-    : 'próxima semana'
+    : 'próximo mês'
 
   const historySidebarContent = (
     <div className="flex flex-col h-full bg-[var(--crm-surface)] border-r border-[var(--crm-border)] text-[var(--crm-text)]">
       <div className="p-4 flex items-center justify-between gap-2 border-b border-[var(--crm-border)]">
-        <FintechButton variant="contrast" size="sm" onClick={handleNewChat} className="flex-1">
+        <FintechButton
+          variant="contrast"
+          size="sm"
+          onClick={handleNewChat}
+          disabled={activeLimitReached && !activeThreadId}
+          title={activeLimitReached ? `Limite de ${MAX_ACTIVE_THREADS} conversas ativas atingido. Arquive uma para criar outra.` : 'Nova conversa'}
+          className="flex-1"
+        >
           <Plus className="w-4 h-4" />
           <span>Nova conversa</span>
         </FintechButton>
@@ -814,9 +921,36 @@ export function OSIntelligencePage() {
         </button>
       </div>
 
+      <div className="px-3 pt-3 flex items-center gap-1 border-b border-[var(--crm-border)] pb-2">
+        <button
+          type="button"
+          onClick={() => setThreadTab('ativas')}
+          className={`flex-1 rounded-lg px-2 py-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
+            threadTab === 'ativas'
+              ? 'bg-[var(--crm-surface-2)] text-[var(--crm-text)]'
+              : 'text-[var(--crm-text-muted)] hover:text-[var(--crm-text)]'
+          }`}
+        >
+          Ativas ({activeThreads.length}/{MAX_ACTIVE_THREADS})
+        </button>
+        <button
+          type="button"
+          onClick={() => setThreadTab('arquivadas')}
+          className={`flex-1 rounded-lg px-2 py-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
+            threadTab === 'arquivadas'
+              ? 'bg-[var(--crm-surface-2)] text-[var(--crm-text)]'
+              : 'text-[var(--crm-text-muted)] hover:text-[var(--crm-text)]'
+          }`}
+        >
+          Arquivadas ({archivedThreads.length})
+        </button>
+      </div>
+
       <div className="flex-1 overflow-y-auto p-3 min-h-0">
-        <p className="px-2.5 mb-2 text-[12px] font-medium text-[var(--crm-text-subtle)] select-none">
-          Últimos 30 dias
+        <p className="px-2.5 mb-2 text-[11px] font-medium text-[var(--crm-text-subtle)] select-none">
+          {threadTab === 'ativas'
+            ? `Máx. ${MAX_ACTIVE_THREADS} conversas salvas em todos os planos`
+            : 'Conversas arquivadas'}
         </p>
 
         {loadingThreads ? (
@@ -825,34 +959,51 @@ export function OSIntelligencePage() {
               <SkeletonBlock key={i} className="h-9 w-full rounded-lg" />
             ))}
           </div>
-        ) : threads.length === 0 ? (
+        ) : visibleThreads.length === 0 ? (
           <p className="px-2.5 py-2 text-[13px] text-[var(--crm-text-muted)]">
-            Suas conversas aparecerão aqui.
+            {threadTab === 'ativas'
+              ? 'Suas conversas aparecerão aqui.'
+              : 'Nenhuma conversa arquivada.'}
           </p>
         ) : (
           <div className="space-y-1">
-            {threads.map((t) => {
+            {visibleThreads.map((t) => {
               const isSelected = t.id === activeThreadId
               return (
                 <div
                   key={t.id}
                   onClick={() => void handleSelectThread(t.id)}
-                  className={`group flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] cursor-pointer transition-colors ${
+                  className={`group flex items-center justify-between gap-1.5 px-3 py-2 rounded-lg text-[13px] cursor-pointer transition-colors ${
                     isSelected
                       ? 'bg-[var(--crm-surface-2)] text-[var(--crm-text)] font-medium'
                       : 'text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)]/60'
                   }`}
                 >
                   <span className="truncate flex-1">{t.titulo}</span>
-                  <button
-                    type="button"
-                    onClick={(e) => void handleDeleteThread(t.id, e)}
-                    title="Excluir conversa"
-                    aria-label={`Excluir conversa ${t.titulo}`}
-                    className="opacity-0 group-hover:opacity-100 text-[var(--crm-text-subtle)] hover:text-[var(--crm-danger-text)] transition-opacity cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => void handleToggleArchiveThread(t, !t.arquivada, e)}
+                      title={t.arquivada ? 'Restaurar conversa' : 'Arquivar conversa'}
+                      aria-label={t.arquivada ? `Restaurar ${t.titulo}` : `Arquivar ${t.titulo}`}
+                      className="text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] cursor-pointer p-0.5"
+                    >
+                      {t.arquivada ? (
+                        <ArchiveRestore className="w-3.5 h-3.5" />
+                      ) : (
+                        <Archive className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => void handleDeleteThread(t.id, e)}
+                      title="Excluir conversa"
+                      aria-label={`Excluir conversa ${t.titulo}`}
+                      className="text-[var(--crm-text-subtle)] hover:text-[var(--crm-danger-text)] cursor-pointer p-0.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               )
             })}
@@ -864,7 +1015,7 @@ export function OSIntelligencePage() {
         <div className="flex items-center justify-between gap-2 text-[12px]">
           <span className="inline-flex items-center gap-1.5 font-medium text-[var(--crm-text)]">
             <Gauge className="w-3.5 h-3.5 text-[var(--crm-text-muted)]" />
-            <span>Cota semanal</span>
+            <span>Cota mensal</span>
           </span>
           <StatusBadge tone={quotaDepleted ? 'warning' : 'neutral'}>{usage.plan_name}</StatusBadge>
         </div>
@@ -879,7 +1030,7 @@ export function OSIntelligencePage() {
           />
         </div>
         <p className="text-[12px] text-[var(--crm-text-subtle)] tabular-nums">
-          Restam {usage.chars_remaining.toLocaleString('pt-BR')} caracteres · renova {resetLabel}
+          Restam {usage.chars_remaining.toLocaleString('pt-BR')} caracteres · renova em {resetLabel}
         </p>
       </div>
     </div>
@@ -887,12 +1038,12 @@ export function OSIntelligencePage() {
 
   return (
     <div className="h-full w-full min-w-0 flex overflow-hidden overflow-x-hidden bg-[var(--crm-bg)] text-[var(--crm-text)]">
-      <aside className="hidden md:block w-[260px] shrink-0 h-full">{historySidebarContent}</aside>
+      <aside className="hidden md:block w-[268px] shrink-0 h-full">{historySidebarContent}</aside>
 
       {mobileHistoryOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex">
           <div
-            className="fixed inset-0 bg-black/65"
+            className="fixed inset-0 bg-black/55 backdrop-blur-md"
             onClick={() => setMobileHistoryOpen(false)}
           />
           <div className="relative w-72 max-w-[85vw] h-full z-10">{historySidebarContent}</div>
@@ -915,8 +1066,17 @@ export function OSIntelligencePage() {
         </div>
 
         <div ref={viewportRef} className="flex-1 overflow-y-auto min-h-0">
+          <AnimatePresence mode="wait" initial={false}>
           {loadingMessages ? (
-            <div className="max-w-3xl w-full mx-auto px-4 sm:px-6 py-8 space-y-5" aria-busy="true">
+            <motion.div
+              key="loading"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="max-w-3xl w-full mx-auto px-4 sm:px-6 py-8 space-y-5"
+              aria-busy="true"
+            >
               <div className="flex justify-end">
                 <SkeletonBlock className="h-12 w-64 rounded-2xl" />
               </div>
@@ -925,12 +1085,23 @@ export function OSIntelligencePage() {
                 <SkeletonBlock className="h-4 w-2/3" />
                 <SkeletonBlock className="h-4 w-1/2" />
               </div>
-            </div>
+            </motion.div>
           ) : messages.length === 0 ? (
-            <div className="min-h-full flex flex-col justify-center max-w-3xl w-full mx-auto px-6 py-10">
+            <motion.div
+              key="welcome"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] } }}
+              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+              className="min-h-full flex flex-col justify-center max-w-3xl w-full mx-auto px-6 py-10"
+            >
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-                  <div className="space-y-2.5 flex-1 min-w-0">
+                  <motion.div
+                    exit={{ opacity: 0, y: 14, filter: 'blur(3px)' }}
+                    transition={{ duration: 0.42, ease: 'easeOut' }}
+                    className="space-y-2.5 flex-1 min-w-0"
+                  >
                     <div className="flex items-center gap-2.5">
                       <img
                         src="/crm/flowik-mark.svg"
@@ -950,26 +1121,31 @@ export function OSIntelligencePage() {
                     <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-4 py-3 text-[13.5px] leading-[21px] text-[var(--crm-text)] shadow-xs max-w-xl transition-all duration-300">
                       Olá! Eu sou o <strong>Flowy AI</strong>. Posso editar seus agentes, criar fluxos de automação, resumir seus leads ou analisar campanhas. O que deseja fazer hoje?
                     </div>
-                  </div>
+                  </motion.div>
 
                   <motion.img
-                    src="/images/flowy/flowy-assistant.png"
-                    alt="Flowy AI com headset e tablet digital"
-                    width={160}
-                    height={160}
+                    src={mascotSrc}
+                    alt="Flowy AI"
+                    width={176}
+                    height={176}
                     animate={{ y: [0, -6, 0] }}
+                    exit={{ x: -120, y: 60, scale: 0.45, opacity: 0.25 }}
                     transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
-                    className="hidden sm:block w-28 sm:w-40 h-auto object-contain shrink-0 select-none transition-all duration-300 drop-shadow-[0_12px_26px_rgba(37,99,235,0.16)]"
+                    className="hidden sm:block w-32 sm:w-44 h-auto max-h-44 object-contain shrink-0 select-none transition-all duration-300 drop-shadow-[0_12px_26px_rgba(37,99,235,0.16)]"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {QUICK_PROMPTS.map((item) => (
-                    <button
+                  {QUICK_PROMPTS.map((item, idx) => (
+                    <motion.button
                       key={item.title}
                       type="button"
                       disabled={sending || quotaDepleted}
                       onClick={() => setDraft(item.prompt)}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 20, scale: 0.96, filter: 'blur(3px)' }}
+                      transition={{ duration: 0.35, delay: idx * 0.04, ease: 'easeOut' }}
                       className="text-left p-4 rounded-2xl bg-[var(--crm-surface)] hover:bg-[var(--crm-surface-2)] border border-[var(--crm-border)] hover:border-[var(--crm-border-strong)] hover:-translate-y-0.5 transition-all duration-300 cursor-pointer disabled:opacity-50 group"
                     >
                       <p className="text-[14px] font-semibold text-[var(--crm-text)] flex items-center justify-between gap-2">
@@ -985,13 +1161,20 @@ export function OSIntelligencePage() {
                       <p className="text-[13px] text-[var(--crm-text-muted)] mt-1 line-clamp-2">
                         {item.prompt}
                       </p>
-                    </button>
+                    </motion.button>
                   ))}
                 </div>
               </div>
-            </div>
+            </motion.div>
           ) : (
-            <div className="max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+            <motion.div
+              key="thread"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+              className="max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6"
+            >
               {messages.map((msg) =>
                 msg.role === 'user' ? (
                   <div key={msg.id} className="flex justify-end">
@@ -1003,7 +1186,7 @@ export function OSIntelligencePage() {
                   <div key={msg.id} className="flex items-start gap-3.5">
                     <div className="shrink-0 w-10 h-10 rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border)] flex items-center justify-center p-0.5 mt-0.5 overflow-hidden transition-all duration-300">
                       <img
-                        src="/images/flowy/flowy-assistant.png"
+                        src={mascotSrc}
                         alt="Flowy AI"
                         width={40}
                         height={40}
@@ -1234,9 +1417,10 @@ export function OSIntelligencePage() {
                 )
               )}
 
-              {sending && <AssistantThinkingIndicator />}
-            </div>
+              {sending && <AssistantThinkingIndicator mascotSrc={mascotSrc} />}
+            </motion.div>
           )}
+          </AnimatePresence>
         </div>
 
         <div className="max-w-3xl w-full mx-auto px-4 sm:px-6 pb-5 pt-2 shrink-0 space-y-2">
@@ -1249,7 +1433,7 @@ export function OSIntelligencePage() {
               <span className="flex-1">
                 {errorBanner ||
                   (quotaDepleted
-                    ? `Cota semanal do plano ${usage.plan_name} esgotada. Renovação em ${resetLabel}.`
+                    ? `Cota mensal do plano ${usage.plan_name} esgotada. Renovação em ${resetLabel}.`
                     : exceedsPerMessage
                       ? `Mensagem com ${draftChars} caracteres excede o limite de ${usage.max_message_chars.toLocaleString('pt-BR')} por envio no plano ${usage.plan_name}.`
                       : `Mensagem com ${draftChars} caracteres excede os ${usage.chars_remaining.toLocaleString('pt-BR')} restantes.`)}
@@ -1300,7 +1484,7 @@ export function OSIntelligencePage() {
               onKeyDown={handleKeyDown}
               placeholder={
                 quotaDepleted
-                  ? 'Cota semanal atingida...'
+                  ? 'Cota mensal atingida...'
                   : 'Peça para editar um agente, criar um fluxo, ajustar o CRM ou conectar integrações...'
               }
               className="flex-1 min-w-0 bg-transparent resize-none border-0 outline-none text-[14px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] py-1.5 max-h-32 leading-relaxed disabled:opacity-60"

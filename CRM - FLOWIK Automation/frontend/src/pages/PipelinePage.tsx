@@ -555,7 +555,7 @@ export function PipelinePage() {
       {/* Modal: Novo lead */}
       {leadModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-md"
           onClick={() => setLeadModalOpen(false)}
         >
           <form
@@ -638,7 +638,7 @@ export function PipelinePage() {
       {/* Modal: Nova etapa */}
       {stageModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-md"
           onClick={() => setStageModalOpen(false)}
         >
           <form

@@ -2711,7 +2711,7 @@ export function InboxPage() {
 
       {funnelModalOpen && currentTenant && (
         <div
-          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
           onClick={() => {
             setFunnelModalOpen(false)
             void (supabase as unknown as { from: (t: string) => any })
@@ -2787,7 +2787,7 @@ export function InboxPage() {
 
       {pendingAttachment && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-4"
           onClick={closePendingAttachment}
         >
           <form
@@ -2885,7 +2885,7 @@ export function InboxPage() {
 
       {locationModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-md"
           onClick={() => setLocationModalOpen(false)}
         >
           <form
@@ -2941,7 +2941,7 @@ export function InboxPage() {
           aria-modal="true"
           aria-label="Varredura de segurança do link"
           onClick={() => setScanModal(null)}
-          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -3016,7 +3016,7 @@ export function InboxPage() {
           aria-modal="true"
           aria-label="Visualização da imagem"
           onClick={() => setLightboxUrl(null)}
-          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 backdrop-blur-md"
         >
           <button
             type="button"

@@ -1328,7 +1328,7 @@ export function AppLayout() {
         {mobileOpen && (
           <div className="fixed inset-0 z-50 lg:hidden flex">
             <div
-              className="fixed inset-0 bg-black/70"
+              className="fixed inset-0 bg-black/70 backdrop-blur-md"
               onClick={() => setMobileOpen(false)}
               aria-hidden="true"
             />
@@ -1602,7 +1602,7 @@ export function AppLayout() {
           {/* Quick Route Search Modal */}
           {searchOpen && (
             <div
-              className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center pt-[12vh] px-4"
+              className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center pt-[12vh] px-4 backdrop-blur-md"
               onClick={() => setSearchOpen(false)}
             >
               <div
@@ -1668,7 +1668,7 @@ export function AppLayout() {
           {/* Official Support Modal */}
           {supportModalOpen && (
             <div
-              className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+              className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-md"
               onClick={() => setSupportModalOpen(false)}
             >
               <div

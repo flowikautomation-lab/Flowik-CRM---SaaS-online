@@ -601,7 +601,7 @@ export function ProdutosPage() {
 
       {/* Modal Criar / Editar Produto */}
       {editing && (
-        <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4 backdrop-blur-md">
           <form
             role="dialog"
             aria-modal="true"
@@ -753,7 +753,7 @@ export function ProdutosPage() {
 
       {/* Modal Importar CSV */}
       {showCsvModal && (
-        <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4 backdrop-blur-md">
           <div
             role="dialog"
             aria-modal="true"

@@ -949,7 +949,7 @@ export function EquipePage() {
       {/* Edit Member Permissions Modal */}
       {editingMember && (
         <div
-          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4 backdrop-blur-md"
           onClick={() => setEditingMember(null)}
         >
           <div
@@ -1154,7 +1154,7 @@ export function EquipePage() {
       {/* Create / Edit Team Modal */}
       {editingTeam && (
         <div
-          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4 backdrop-blur-md"
           onClick={() => setEditingTeam(null)}
         >
           <form

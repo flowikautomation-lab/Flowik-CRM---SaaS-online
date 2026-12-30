@@ -719,7 +719,7 @@ export function AgendaPage() {
 
       {/* Modal Criar / Editar Agendamento */}
       {editing && (
-        <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4 backdrop-blur-md">
           <form
             role="dialog"
             aria-modal="true"

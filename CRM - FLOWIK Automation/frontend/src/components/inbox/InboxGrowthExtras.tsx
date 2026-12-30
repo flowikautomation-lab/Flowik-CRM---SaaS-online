@@ -428,7 +428,7 @@ export function ProposalSection({
 
       {open && (
         <div
-          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => setOpen(false)}
         >
           <div
@@ -682,7 +682,7 @@ export function ProposalSection({
 
       {consentModalOpen && (
         <div
-          className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => setConsentModalOpen(false)}
         >
           <div

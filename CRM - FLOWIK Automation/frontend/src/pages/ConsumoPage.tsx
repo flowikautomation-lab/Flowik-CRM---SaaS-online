@@ -173,12 +173,12 @@ export function ConsumoPage() {
       .eq('month_key', monthKey)
       .maybeSingle()
 
-    const weeklyAssistantPromise = (
+    const monthlyAssistantPromise = (
       supabase.rpc as unknown as (
         fn: string,
         args?: Record<string, unknown>
       ) => Promise<{ data: unknown; error: unknown }>
-    )('get_ai_weekly_usage', { p_tenant_id: currentTenant.id })
+    )('get_ai_monthly_usage', { p_tenant_id: currentTenant.id })
 
     Promise.all([
       supabase
@@ -195,8 +195,8 @@ export function ConsumoPage() {
       aiPromise,
       usageCounterPromise,
       autoQuotaPromise,
-      weeklyAssistantPromise,
-    ]).then(([cRes, mRes, aiRes, counterRes, quotaRes, weeklyRes]) => {
+      monthlyAssistantPromise,
+    ]).then(([cRes, mRes, aiRes, counterRes, quotaRes, monthlyRes]) => {
       if (!active) return
       const contactsRows = cRes.data || []
       const outboundRows = mRes.data || []
@@ -224,8 +224,8 @@ export function ConsumoPage() {
           : aiRows.map((r) => r.created_at || '')
       )
 
-      if (!weeklyRes.error && weeklyRes.data && typeof weeklyRes.data === 'object') {
-        const w = weeklyRes.data as {
+      if (!monthlyRes.error && monthlyRes.data && typeof monthlyRes.data === 'object') {
+        const w = monthlyRes.data as {
           chars_used?: number
           chars_limit?: number
           requests_count?: number
@@ -250,9 +250,9 @@ export function ConsumoPage() {
     (subscription as { current_period_start?: string | null } | null)?.current_period_start,
   ])
 
-  const leadsSeries = useMemo(() => buildDailySeries(contactDates, 14), [contactDates])
-  const aiSeries = useMemo(() => buildDailySeries(aiCreditDates, 14), [aiCreditDates])
-  const whatsappSeries = useMemo(() => buildDailySeries(whatsappDates, 14), [whatsappDates])
+  const leadsSeries = useMemo(() => buildDailySeries(contactDates, 30), [contactDates])
+  const aiSeries = useMemo(() => buildDailySeries(aiCreditDates, 30), [aiCreditDates])
+  const whatsappSeries = useMemo(() => buildDailySeries(whatsappDates, 30), [whatsappDates])
 
   if (loading) {
     return <ConsumoSkeleton />
@@ -287,7 +287,7 @@ export function ConsumoPage() {
     {
       id: 'leads',
       label: 'Leads processados',
-      subtitle: isTrial ? 'Limite do período de teste (3 dias)' : 'Últimos 14 dias',
+      subtitle: isTrial ? 'Limite do período de teste (3 dias)' : 'Ciclo mensal atual (últimos 30 dias)',
       used: contactsCount,
       limit: maxLeads,
       color: '#2563EB',
@@ -316,10 +316,10 @@ export function ConsumoPage() {
     },
     {
       id: 'assistant',
-      label: 'Assistente Flowik (semanal)',
+      label: 'Assistente Flowik (mensal)',
       subtitle: assistantUsage.resets_at
         ? `Renova em ${new Date(assistantUsage.resets_at).toLocaleDateString('pt-BR')} · ${assistantUsage.requests_count} uso(s)`
-        : 'Caracteres usados na semana',
+        : 'Caracteres usados no mês',
       used: assistantUsage.chars_used,
       limit: Math.max(1, assistantUsage.chars_limit),
       color: '#8B5CF6',

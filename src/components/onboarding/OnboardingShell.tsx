@@ -88,6 +88,40 @@ import { playRewardSound } from "./sound-fx";
 
 const REDUCE_MOTION_STORAGE_KEY = "flowik_reduce_motion";
 
+function getOnboardingStepMascot(
+  stepKey: OnboardingStepKey,
+  welcomeSubStep: "locale" | "revenue",
+  qualificationSubStep: "questions" | "commercial"
+): { src: string; alt: string } {
+  if (stepKey === "welcome") {
+    return welcomeSubStep === "locale"
+      ? { src: "/images/flowy/flowy-welcome.png", alt: "Flowy AI acenando boas-vindas" }
+      : { src: "/images/flowy/flowy-books-wave.png", alt: "Flowy AI pronto para começar" };
+  }
+  if (stepKey === "qualification") {
+    return qualificationSubStep === "questions"
+      ? { src: "/images/flowy/flowy-coffee.png", alt: "Flowy AI analisando seu negócio" }
+      : { src: "/images/flowy/flowy-selfie.png", alt: "Flowy AI configurando proposta e Pix" };
+  }
+  switch (stepKey) {
+    case "whatsapp":
+      return { src: "/images/flowy/flowy-tablet.png", alt: "Flowy AI conectando WhatsApp" };
+    case "knowledge":
+      return { src: "/images/flowy/flowy-reading.png", alt: "Flowy AI estudando sua base de conhecimento" };
+    case "funnel":
+      return { src: "/images/flowy/flowy-gaming.png", alt: "Flowy AI montando seu funil" };
+    case "team":
+      return { src: "/images/flowy/flowy-acai.png", alt: "Flowy AI preparando sua equipe" };
+    case "sandbox":
+      return { src: "/images/flowy/flowy-milkshake.png", alt: "Flowy AI pronto para testar" };
+    case "launch":
+      return { src: "/images/flowy/flowy-success.png", alt: "Flowy AI celebrando o lançamento" };
+    case "bonus_flows":
+    case "bonus_hours":
+      return { src: "/images/flowy/flowy-sun.png", alt: "Flowy AI no modo tranquilo" };
+  }
+}
+
 function renderStepMedallionIcon(stepKey: OnboardingStepKey, welcomeSubStep: "locale" | "revenue") {
   if (stepKey === "welcome") {
     return welcomeSubStep === "locale" ? (
@@ -1086,18 +1120,27 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                 </m.div>
               ) : (
                 <>
-                  {/* Flowy AI Welcome Hero (first step) or Animated Icon Medallion */}
+                  {/* Flowy AI Hero (first step) or varied mascot pose per step */}
                   {currentStepKey === "welcome" ? (
                     <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 rounded-2xl border border-[var(--onb-border)] bg-[var(--onb-surface-2)]/85 p-4 transition-all duration-300">
-                      <m.img
-                        src="/images/flowy/flowy-welcome.png"
-                        alt="Flowy AI acenando boas-vindas"
-                        width={190}
-                        height={250}
-                        animate={reduceMotion ? undefined : { y: [0, -6, 0] }}
-                        transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
-                        className="w-[140px] sm:w-[190px] max-w-[44%] sm:max-w-[160px] h-auto object-contain shrink-0 select-none transition-all duration-300 drop-shadow-[0_10px_22px_rgba(37,99,235,0.16)]"
-                      />
+                      <AnimatePresence mode="wait" initial={false}>
+                        <m.img
+                          key={welcomeSubStep}
+                          src={getOnboardingStepMascot(currentStepKey, welcomeSubStep, qualificationSubStep).src}
+                          alt={getOnboardingStepMascot(currentStepKey, welcomeSubStep, qualificationSubStep).alt}
+                          width={190}
+                          height={250}
+                          initial={reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.9, y: 6 }}
+                          animate={reduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: [0, -6, 0] }}
+                          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: -6 }}
+                          transition={{
+                            opacity: { duration: 0.28 },
+                            scale: { duration: 0.28 },
+                            y: { duration: 3.4, repeat: Infinity, ease: "easeInOut" },
+                          }}
+                          className="w-[140px] sm:w-[190px] max-w-[44%] sm:max-w-[160px] h-auto max-h-[170px] object-contain shrink-0 select-none transition-all duration-300 drop-shadow-[0_10px_22px_rgba(37,99,235,0.16)]"
+                        />
+                      </AnimatePresence>
                       <div className="relative flex-1 rounded-2xl border border-[var(--onb-border)] bg-[var(--onb-surface)] px-4 py-3.5 text-center sm:text-left shadow-xs space-y-1.5">
                         <p className="text-[13.5px] leading-[20px] text-[var(--onb-text)]">
                           👋 Olá! Eu sou o <strong>Flowy AI</strong>, o mascote e assistente inteligente do Flowik CRM!
@@ -1108,29 +1151,26 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                       </div>
                     </div>
                   ) : (
-                    <div className="flex justify-center">
-                      <div className="onboarding-medallion w-14 h-14 rounded-full border border-[var(--onb-border)] bg-[var(--onb-surface-2)] flex items-center justify-center overflow-hidden">
-                        <AnimatePresence mode="wait" initial={false}>
-                          <m.span
-                            key={medallionKey}
-                            initial={
-                              reduceMotion
-                                ? { opacity: 1 }
-                                : { opacity: 0, scale: 0.72, y: 6 }
-                            }
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={
-                              reduceMotion
-                                ? { opacity: 0 }
-                                : { opacity: 0, scale: 0.72, y: -6 }
-                            }
-                            transition={{ duration: 0.24, ease: MOTION_EASINGS.standard }}
-                            className="inline-flex items-center justify-center"
-                          >
-                            {renderStepMedallionIcon(currentStepKey, welcomeSubStep)}
-                          </m.span>
-                        </AnimatePresence>
-                      </div>
+                    <div className="flex items-center justify-center gap-3">
+                      <AnimatePresence mode="wait" initial={false}>
+                        <m.img
+                          key={`${medallionKey}-${qualificationSubStep}`}
+                          src={getOnboardingStepMascot(currentStepKey, welcomeSubStep, qualificationSubStep).src}
+                          alt={getOnboardingStepMascot(currentStepKey, welcomeSubStep, qualificationSubStep).alt}
+                          width={96}
+                          height={96}
+                          initial={reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.78, y: 8 }}
+                          animate={reduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: [0, -4, 0] }}
+                          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.78, y: -8 }}
+                          transition={{
+                            opacity: { duration: 0.24 },
+                            scale: { duration: 0.24 },
+                            y: { duration: 3.2, repeat: Infinity, ease: "easeInOut" },
+                          }}
+                          className="w-20 h-20 sm:w-24 sm:h-24 object-contain select-none drop-shadow-[0_10px_20px_rgba(37,99,235,0.16)]"
+                        />
+                      </AnimatePresence>
+                      <div className="sr-only">{renderStepMedallionIcon(currentStepKey, welcomeSubStep)}</div>
                     </div>
                   )}
 

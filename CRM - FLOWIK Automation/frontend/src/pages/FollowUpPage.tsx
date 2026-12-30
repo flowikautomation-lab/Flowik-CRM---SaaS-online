@@ -709,7 +709,7 @@ export function FollowUpPage() {
 
       {/* Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
           <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-[var(--crm-surface)] border border-[var(--crm-border)] shadow-2xl">
             <div className="px-5 py-4 border-b border-[var(--crm-border)] flex items-center justify-between sticky top-0 bg-[var(--crm-surface)] z-10">
               <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">

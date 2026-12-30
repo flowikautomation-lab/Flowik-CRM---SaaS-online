@@ -991,7 +991,7 @@ export function LembretesPage() {
 
       {/* Create / Edit modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
           <div className="w-full max-w-md rounded-2xl bg-[var(--crm-surface)] border border-[var(--crm-border)] shadow-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-[var(--crm-border)] flex items-center justify-between">
               <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
@@ -1100,7 +1100,7 @@ export function LembretesPage() {
 
       {/* Birthday Rule Modal */}
       {bRuleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
           <div className="w-full max-w-md rounded-2xl bg-[var(--crm-surface)] border border-[var(--crm-border)] shadow-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-[var(--crm-border)] flex items-center justify-between">
               <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">

@@ -1621,7 +1621,7 @@ export function IntegracoesPage() {
       {/* Integration Config & Live Test Modal */}
       {activeApp && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-md"
           onClick={() => setActiveApp(null)}
         >
           <form
@@ -2075,7 +2075,7 @@ export function IntegracoesPage() {
       {/* Disconnect Confirmation Modal */}
       {disconnectTarget && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 backdrop-blur-md"
           onClick={() => setDisconnectTarget(null)}
         >
           <div

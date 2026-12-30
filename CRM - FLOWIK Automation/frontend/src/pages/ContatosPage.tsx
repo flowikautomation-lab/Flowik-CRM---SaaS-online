@@ -998,7 +998,7 @@ export function ContatosPage() {
 
       {/* Drawer Criar / Editar Contato */}
       {editingContact && (
-        <div className="fixed inset-0 bg-black/65 z-50 flex justify-end">
+        <div className="fixed inset-0 bg-black/65 z-50 flex justify-end backdrop-blur-md">
           <div
             role="dialog"
             aria-modal="true"
