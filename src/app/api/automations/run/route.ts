@@ -86,10 +86,34 @@ export async function POST(req: NextRequest) {
   ]
     .map((v) => String(v || "").trim())
     .filter(Boolean);
-  const isCronAuth = Boolean(
+  let isCronAuth = Boolean(
     cronHeader &&
       expectedSecrets.some((sec) => sec === cronHeader)
   );
+
+  // Fallback verification against Supabase n8n-crm-bridge (single source of truth for N8N_BRIDGE_SECRET)
+  if (!isCronAuth && cronHeader && cronHeader.length >= 8) {
+    const supabaseUrl = (
+      readServerEnv("NEXT_PUBLIC_SUPABASE_URL") ||
+      readServerEnv("SUPABASE_URL") ||
+      ""
+    ).replace(/\/+$/, "");
+    if (supabaseUrl) {
+      const verifyRes = await fetch(`${supabaseUrl}/functions/v1/n8n-crm-bridge`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-flowik-bridge-secret": cronHeader,
+          senha: cronHeader,
+        },
+        body: JSON.stringify({ action: "ping" }),
+        signal: AbortSignal.timeout(5_000),
+      }).catch(() => null);
+      if (verifyRes?.ok) {
+        isCronAuth = true;
+      }
+    }
+  }
 
   let targetTenantIds: string[] = [];
 

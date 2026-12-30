@@ -86,6 +86,9 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    if (action === "ping") {
+      return json({ ok: true, service: "n8n-crm-bridge" }, 200);
+    }
     if (action === "forward_waha_to_n8n") {
       return await handleForwardWahaToN8n(b);
     }
