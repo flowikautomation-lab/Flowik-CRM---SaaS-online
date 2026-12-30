@@ -407,7 +407,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   const [{ data: existingC }, entResult] = await Promise.all([
     admin
       .from("contacts")
-      .select("id")
+      .select("id, comprou, stage_id")
       .eq("tenant_id", tenant.id)
       .eq("chat_id", chatId)
       .maybeSingle(),
@@ -494,11 +494,32 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
       ? ""
       : hc?.mensagem || "Estou transferindo você para um atendente humano. Aguarde um momento.";
 
+  // Check whether this contact already purchased (or sits in a "ganho" stage) so
+  // post-sale customers are ALWAYS routed to the Pós-vendas agent automatically.
+  let hasPurchased = Boolean((existingC as { comprou?: boolean | null } | null)?.comprou);
+  const existingStageId = (existingC as { stage_id?: string | null } | null)?.stage_id;
+  if (!hasPurchased && existingStageId) {
+    const { data: stRow } = await admin
+      .from("pipeline_stages")
+      .select("tipo")
+      .eq("id", existingStageId)
+      .maybeSingle();
+    if (stRow?.tipo === "ganho") hasPurchased = true;
+  }
+
+  const posVendasAgent =
+    (activeAgents || []).find((a) => {
+      const p = String((a as Record<string, unknown>).pilar || "").toLowerCase();
+      const n = String(a.nome || "").toLowerCase();
+      return p === "pos_vendas" || p === "pos_venda" || n.includes("pós-venda") || n.includes("pos-venda");
+    }) || null;
+
   const defaultAgent = activeAgents?.[0] ?? null;
   const tz = tenant.timezone || "America/Sao_Paulo";
   const defaultHoursEval = evaluateAgentHours(defaultAgent?.horarios, tz);
 
   let selectedAgentId: string | null = null;
+  let matchedExplicitKeywordOrHuman = false;
   const lower = rawBody.toLowerCase();
   for (const r of rules || []) {
     const val = String(r.valor || "").toLowerCase().trim();
@@ -521,9 +542,15 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
           .eq("tenant_id", tenant.id);
         return await skip("routed_to_human", handoverMsg);
       }
+      if (r.condicao === "palavra_chave") matchedExplicitKeywordOrHuman = true;
       if (r.agente_id) selectedAgentId = String(r.agente_id);
       break;
     }
+  }
+
+  // Always route buyers (post-sale) to the Pós-vendas agent unless a specific keyword rule matched (e.g. "suporte")
+  if (hasPurchased && posVendasAgent && !matchedExplicitKeywordOrHuman) {
+    selectedAgentId = String(posVendasAgent.id);
   }
 
   const agent =

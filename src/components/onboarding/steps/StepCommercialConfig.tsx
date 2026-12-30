@@ -185,8 +185,48 @@ export function StepCommercialConfig({
       </div>
 
       {subTab === "routing" && (
-        <div className="space-y-2.5">
-          <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
+        <div className="space-y-3">
+          {/* Flowy especialistas — 3ª pose explicando cada agente */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {[
+              {
+                img: "/images/flowy/agent-atendimento-1.png",
+                title: "Atendimento Comercial",
+                desc: "Recebe novos leads, qualifica e envia propostas com Pix.",
+              },
+              {
+                img: "/images/flowy/agent-suporte-1.png",
+                title: "Suporte Técnico",
+                desc: "Diagnostica erros, pede prints e abre chamados com SLA.",
+              },
+              {
+                img: "/images/flowy/agent-posvenda-1.png",
+                title: "Pós-vendas",
+                desc: "Assume após cada venda para onboarding, NPS e retenção.",
+              },
+            ].map((item) => (
+              <div
+                key={item.title}
+                className="rounded-xl border border-[var(--onb-border)] bg-[var(--onb-surface-2)] p-2.5 flex items-center gap-2.5"
+              >
+                <img
+                  src={item.img}
+                  alt={item.title}
+                  className="w-11 h-11 object-contain shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="text-[11.5px] font-semibold text-[var(--onb-text)] leading-tight truncate">
+                    {item.title}
+                  </p>
+                  <p className="text-[10.5px] text-[var(--onb-text-muted)] leading-snug mt-0.5 line-clamp-2">
+                    {item.desc}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-2 max-h-[210px] overflow-y-auto pr-1">
             {value.rules.map((r, idx) => (
               <div
                 key={idx}

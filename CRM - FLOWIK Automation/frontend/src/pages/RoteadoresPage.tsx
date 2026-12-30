@@ -47,7 +47,6 @@ import {
   Bot,
   ChevronRight,
   Clock,
-  MessageSquare,
   Pencil,
   Plus,
   Save,
@@ -191,6 +190,25 @@ function resolveAgentRole(agent: Pick<Agent, 'tipo' | 'pilar' | 'nome'>): AgentR
     return 'pos_vendas'
   }
   return 'atendimento'
+}
+
+function getAgentMascots(role: AgentRoleKind): { card: string; modal: string } {
+  if (role === 'suporte') {
+    return {
+      card: '/images/flowy/agent-suporte-2.png',
+      modal: '/images/flowy/agent-suporte-3.png',
+    }
+  }
+  if (role === 'pos_vendas') {
+    return {
+      card: '/images/flowy/agent-posvenda-2.png',
+      modal: '/images/flowy/agent-posvenda-3.png',
+    }
+  }
+  return {
+    card: '/images/flowy/agent-atendimento-2.png',
+    modal: '/images/flowy/agent-atendimento-3.png',
+  }
 }
 
 function AgentConfigModal({
@@ -446,9 +464,11 @@ function AgentConfigModal({
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--crm-border)] shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-full bg-[var(--crm-surface-2)] border border-[var(--crm-border)] flex items-center justify-center text-[var(--crm-text)] shrink-0">
-              {isSuporte ? <Wrench className="w-4 h-4" /> : <MessageSquare className="w-4 h-4" />}
-            </div>
+            <img
+              src={getAgentMascots(agentRole).modal}
+              alt={agent.nome}
+              className="w-12 h-12 object-contain shrink-0 drop-shadow-sm"
+            />
             <div className="min-w-0">
               <h2 className="text-[16px] font-semibold text-[var(--crm-text)] truncate">
                 {agent.nome}
@@ -1625,9 +1645,11 @@ export function RoteadoresPage() {
             <h2 className="text-[15px] font-semibold text-[var(--crm-text)]">Criar agente</h2>
             <FintechCard className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-11 h-11 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] flex items-center justify-center text-[var(--crm-text)] shrink-0">
-                  <Bot className="w-5 h-5" />
-                </div>
+                <img
+                  src="/images/flowy/agent-specialized-add.png"
+                  alt="Flowy criando agente especializado"
+                  className="w-14 h-14 object-contain shrink-0 drop-shadow-sm"
+                />
                 <div className="min-w-0">
                   <p className="text-[15px] font-semibold text-[var(--crm-text)]">
                     Adicione um agente especializado
@@ -1768,13 +1790,11 @@ export function RoteadoresPage() {
                       className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 hover:border-[var(--crm-border-strong)] transition-colors"
                     >
                       <div className="flex items-center gap-4 min-w-0">
-                        <div className="w-11 h-11 rounded-full bg-[var(--crm-surface-2)] border border-[var(--crm-border)] flex items-center justify-center text-[var(--crm-text)] shrink-0">
-                          {isSuporte ? (
-                            <Wrench className="w-4 h-4" />
-                          ) : (
-                            <MessageSquare className="w-4 h-4" />
-                          )}
-                        </div>
+                        <img
+                          src={getAgentMascots(role).card}
+                          alt={agent.nome}
+                          className="w-12 h-12 object-contain shrink-0 drop-shadow-sm"
+                        />
                         <div className="min-w-0 space-y-1">
                           <p className="text-[15px] font-semibold text-[var(--crm-text)] truncate">
                             {agent.nome}
