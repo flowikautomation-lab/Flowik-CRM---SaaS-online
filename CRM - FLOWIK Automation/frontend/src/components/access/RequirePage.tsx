@@ -50,11 +50,17 @@ export function RequirePage({
     }
     return (
       <div className="relative min-h-[calc(100vh-56px)] overflow-hidden">
-        {/* Real underlying page subtly blurred through frosted glass cloud */}
+        {/* Real underlying page subtly blurred through frosted glass, fading softly into the TrialBanner */}
         <div
           aria-hidden="true"
           inert
-          className="pointer-events-none select-none opacity-65 blur-[4.5px] saturate-[0.88] max-h-[calc(100vh-56px)] overflow-hidden"
+          className="pointer-events-none select-none opacity-60 blur-[6px] saturate-[0.9] max-h-[calc(100vh-56px)] overflow-hidden"
+          style={{
+            WebkitMaskImage:
+              'linear-gradient(to bottom, transparent 0%, black 64px, black 100%)',
+            maskImage:
+              'linear-gradient(to bottom, transparent 0%, black 64px, black 100%)',
+          }}
         >
           {children}
         </div>

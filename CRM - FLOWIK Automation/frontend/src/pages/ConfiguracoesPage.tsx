@@ -1374,7 +1374,7 @@ export function ConfiguracoesPage() {
                             window.location.assign(
                               `/checkout?plan=${encodeURIComponent(normalized)}&billing=${encodeURIComponent(
                                 billingInterval
-                              )}`
+                              )}&from=app`
                             )
                           }}
                           className="w-full"

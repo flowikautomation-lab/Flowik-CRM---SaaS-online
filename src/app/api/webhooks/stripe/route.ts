@@ -10,6 +10,7 @@ import { emitSecurityEvent } from "@/lib/security/audit";
 import { invalidateEntitlementsCache } from "@/lib/security/authorize";
 import { extractClientIp } from "@/lib/security/session";
 import { recordAffiliateCommissionForPayment } from "@/lib/affiliates/commission";
+import { dispatchPostPaymentNotifications } from "@/lib/billing/post-payment-notifications";
 
 const MAX_REPLAY_AGE_SECONDS = 300;
 
@@ -24,6 +25,8 @@ const HANDLED_EVENTS = new Set([
   "customer.subscription.resumed",
   "invoice.paid",
   "invoice.payment_failed",
+  "payment_intent.succeeded",
+  "charge.refunded",
 ]);
 
 function extractPeriodTimestamps(sub: Stripe.Subscription): {
@@ -96,6 +99,60 @@ async function resolveTenantIdByOrg(admin: AdminClient, orgId: string): Promise<
     .limit(1)
     .maybeSingle();
   return data?.id ?? null;
+}
+
+async function recordBillingEventAudit(
+  admin: AdminClient,
+  params: {
+    eventId: string;
+    eventType: string;
+    organizationId: string;
+    tenantId?: string | null;
+    payload: Record<string, unknown>;
+    status?: string;
+  }
+): Promise<void> {
+  try {
+    await admin.from("billing_events").upsert(
+      {
+        provider: "stripe",
+        event_id: params.eventId,
+        tipo: params.eventType,
+        organization_id: params.organizationId,
+        ...(params.tenantId ? { tenant_id: params.tenantId } : {}),
+        payload: params.payload,
+        status: params.status || "processado",
+        processado_em: new Date().toISOString(),
+      },
+      { onConflict: "provider,event_id" }
+    );
+  } catch {
+    // Non-fatal audit insert
+  }
+}
+
+async function cancelPendingAffiliateCommissionsForOrg(
+  admin: AdminClient,
+  organizationId: string
+): Promise<void> {
+  try {
+    const { data: referrals } = await admin
+      .from("affiliate_referrals")
+      .select("id")
+      .eq("referred_organization_id", organizationId);
+    const referralIds = (referrals || [])
+      .map((r) => String((r as { id?: string }).id || ""))
+      .filter(Boolean);
+    if (referralIds.length > 0) {
+      await admin
+        .from("affiliate_commissions")
+        .update({ status: "cancelled" })
+        .in("referral_id", referralIds)
+        .eq("status", "pending");
+    }
+  } catch {
+    // Non-fatal
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -229,6 +286,22 @@ export async function POST(req: NextRequest) {
           );
 
           if (typeof session.amount_total === "number" && session.amount_total > 0) {
+            const billingInterval =
+              session.metadata?.billing_interval ?? sub.metadata?.billing_interval ?? null;
+            await recordBillingEventAudit(admin, {
+              eventId: event.id,
+              eventType: event.type,
+              organizationId: orgId,
+              tenantId,
+              payload: {
+                sessionId: session.id,
+                subscriptionId: sub.id,
+                amountTotal: session.amount_total,
+                currency: session.currency,
+                planSlug: resolvedPlan?.slug ?? null,
+                billingInterval,
+              },
+            });
             await recordAffiliateCommissionForPayment({
               admin,
               stripeEventId: event.id,
@@ -237,7 +310,21 @@ export async function POST(req: NextRequest) {
               planSlug: resolvedPlan?.slug ?? session.metadata?.plan_slug ?? null,
               currency: session.currency ?? "brl",
               saleAmountCents: session.amount_total,
+              billingInterval,
             }).catch(() => undefined);
+            if (isOperational) {
+              await dispatchPostPaymentNotifications({
+                admin,
+                stripeEventId: event.id,
+                organizationId: orgId,
+                planSlug: resolvedPlan?.slug ?? session.metadata?.plan_slug ?? null,
+                billingInterval,
+                amountMinor: session.amount_total,
+                currency: session.currency ?? "brl",
+                buyerEmailHint: session.customer_details?.email ?? session.customer_email ?? null,
+                buyerUserIdHint: session.metadata?.user_id ?? sub.metadata?.user_id ?? null,
+              }).catch(() => undefined);
+            }
           }
         }
         break;
@@ -462,7 +549,24 @@ export async function POST(req: NextRequest) {
 
           // Reset AI credit counters on successful renewal invoice
           if (event.type === "invoice.paid" && affectedOrgId) {
+            const billingInterval = sub.metadata?.billing_interval ?? null;
+            const resolvedTenantId =
+              sub.metadata?.tenant_id ?? (await resolveTenantIdByOrg(admin, affectedOrgId));
             if (typeof invoice.amount_paid === "number" && invoice.amount_paid > 0) {
+              await recordBillingEventAudit(admin, {
+                eventId: event.id,
+                eventType: event.type,
+                organizationId: affectedOrgId,
+                tenantId: resolvedTenantId,
+                payload: {
+                  invoiceId: invoice.id,
+                  subscriptionId: sub.id,
+                  amountPaid: invoice.amount_paid,
+                  currency: invoice.currency,
+                  planSlug: resolvedPlan?.slug ?? null,
+                  billingInterval,
+                },
+              });
               await recordAffiliateCommissionForPayment({
                 admin,
                 stripeEventId: event.id,
@@ -471,7 +575,21 @@ export async function POST(req: NextRequest) {
                 planSlug: resolvedPlan?.slug ?? sub.metadata?.plan_slug ?? null,
                 currency: invoice.currency ?? "brl",
                 saleAmountCents: invoice.amount_paid,
+                billingInterval,
               }).catch(() => undefined);
+              if (isOperational) {
+                await dispatchPostPaymentNotifications({
+                  admin,
+                  stripeEventId: event.id,
+                  organizationId: affectedOrgId,
+                  planSlug: resolvedPlan?.slug ?? sub.metadata?.plan_slug ?? null,
+                  billingInterval,
+                  amountMinor: invoice.amount_paid,
+                  currency: invoice.currency ?? "brl",
+                  buyerEmailHint: invoice.customer_email ?? null,
+                  buyerUserIdHint: sub.metadata?.user_id ?? null,
+                }).catch(() => undefined);
+              }
             }
           }
           if (event.type === "invoice.paid" && affectedOrgId && period.start && period.end) {
@@ -491,6 +609,143 @@ export async function POST(req: NextRequest) {
               // Non-fatal: subscription status sync must still complete
             }
           }
+        }
+        break;
+      }
+      case "payment_intent.succeeded": {
+        const pi = event.data.object as Stripe.PaymentIntent;
+        if (pi.metadata?.payment_mode !== "installments_upfront") {
+          break;
+        }
+        const orgId = pi.metadata?.organization_id ?? null;
+        if (!orgId) break;
+        affectedOrgId = orgId;
+        const billingInterval = pi.metadata?.billing_interval ?? "annual";
+        const periodDays = billingInterval === "biennial" ? 730 : 365;
+        const now = new Date();
+        const periodEnd = new Date(now.getTime() + periodDays * 86_400_000);
+        const resolvedPlan = await resolvePlanFromDb(admin, {
+          planId: pi.metadata?.plan_id ?? null,
+          planSlug: pi.metadata?.plan_slug ?? null,
+        });
+        const tenantId =
+          pi.metadata?.tenant_id ?? (await resolveTenantIdByOrg(admin, orgId));
+        const customerId = typeof pi.customer === "string" ? pi.customer : null;
+
+        await admin.from("subscriptions").upsert(
+          {
+            organization_id: orgId,
+            ...(tenantId ? { tenant_id: tenantId } : {}),
+            ...(resolvedPlan?.id ? { plan_id: resolvedPlan.id } : {}),
+            provider: "stripe",
+            ...(customerId
+              ? { provider_customer_id: customerId, stripe_customer_id: customerId }
+              : {}),
+            status: "active",
+            trial_ends_at: null,
+            read_only_mode: false,
+            ai_paused: false,
+            ai_paused_reason: null,
+            current_period_start: now.toISOString(),
+            current_period_end: periodEnd.toISOString(),
+            cancel_at_period_end: true,
+            metadata: {
+              payment_mode: "installments_upfront",
+              payment_intent_id: pi.id,
+              billing_interval: billingInterval,
+            },
+          },
+          { onConflict: "organization_id" }
+        );
+
+        await recordBillingEventAudit(admin, {
+          eventId: event.id,
+          eventType: event.type,
+          organizationId: orgId,
+          tenantId,
+          payload: {
+            paymentIntentId: pi.id,
+            amountReceived: pi.amount_received || pi.amount,
+            currency: pi.currency,
+            planSlug: resolvedPlan?.slug ?? pi.metadata?.plan_slug ?? null,
+            billingInterval,
+            paymentMode: "installments_upfront",
+          },
+        });
+
+        const saleCents = pi.amount_received || pi.amount;
+        if (typeof saleCents === "number" && saleCents > 0) {
+          await recordAffiliateCommissionForPayment({
+            admin,
+            stripeEventId: event.id,
+            stripeObjectId: pi.id,
+            organizationId: orgId,
+            planSlug: resolvedPlan?.slug ?? pi.metadata?.plan_slug ?? null,
+            currency: pi.currency ?? "brl",
+            saleAmountCents: saleCents,
+            billingInterval,
+          }).catch(() => undefined);
+
+          await dispatchPostPaymentNotifications({
+            admin,
+            stripeEventId: event.id,
+            organizationId: orgId,
+            planSlug: resolvedPlan?.slug ?? pi.metadata?.plan_slug ?? null,
+            billingInterval,
+            amountMinor: saleCents,
+            currency: pi.currency ?? "brl",
+            buyerUserIdHint: pi.metadata?.user_id ?? null,
+          }).catch(() => undefined);
+        }
+        break;
+      }
+      case "charge.refunded": {
+        const charge = event.data.object as Stripe.Charge;
+        if (!charge.refunded) break;
+        const customerId = typeof charge.customer === "string" ? charge.customer : null;
+        let orgId: string | null = null;
+        if (customerId) {
+          const { data: custRow } = await admin
+            .from("stripe_customers")
+            .select("organization_id")
+            .eq("stripe_customer_id", customerId)
+            .maybeSingle();
+          orgId = custRow?.organization_id ?? null;
+        }
+        if (!orgId && typeof charge.payment_intent === "string") {
+          const { data: subByPi } = await admin
+            .from("subscriptions")
+            .select("organization_id")
+            .contains("metadata", { payment_intent_id: charge.payment_intent })
+            .maybeSingle();
+          orgId = subByPi?.organization_id ?? null;
+        }
+        if (orgId) {
+          affectedOrgId = orgId;
+          const nowIso = new Date().toISOString();
+          await admin
+            .from("subscriptions")
+            .update({
+              status: "canceled",
+              read_only_mode: true,
+              ai_paused: true,
+              ai_paused_reason: "charge_refunded",
+              updated_at: nowIso,
+            })
+            .eq("organization_id", orgId);
+
+          await cancelPendingAffiliateCommissionsForOrg(admin, orgId);
+          await recordBillingEventAudit(admin, {
+            eventId: event.id,
+            eventType: event.type,
+            organizationId: orgId,
+            payload: {
+              chargeId: charge.id,
+              amountRefunded: charge.amount_refunded,
+              currency: charge.currency,
+            },
+            status: "estornado",
+          });
         }
         break;
       }

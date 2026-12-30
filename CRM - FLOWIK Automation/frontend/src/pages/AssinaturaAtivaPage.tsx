@@ -344,8 +344,9 @@ export function AssinaturaAtivaPage() {
 
   const sessionId = searchParams.get('session_id')
   const subscriptionId = searchParams.get('subscription_id')
+  const paymentIntentId = searchParams.get('payment_intent')
   const planHint = searchParams.get('plan')
-  const txKey = subscriptionId || sessionId || ''
+  const txKey = paymentIntentId || subscriptionId || sessionId || ''
   const confirmStartedRef = useRef(false)
   const [confirming, setConfirming] = useState(() => {
     if (!txKey) return false
@@ -385,6 +386,7 @@ export function AssinaturaAtivaPage() {
         const url = new URL(window.location.href)
         url.searchParams.delete('session_id')
         url.searchParams.delete('subscription_id')
+        url.searchParams.delete('payment_intent')
         const nextSearch = url.searchParams.toString()
         window.history.replaceState({}, '', `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}`)
       } catch {
@@ -396,10 +398,15 @@ export function AssinaturaAtivaPage() {
       setConfirming(true)
       setConfirmError(null)
       try {
-        const endpoint = subscriptionId
-          ? '/api/billing/confirm-subscription'
-          : '/api/billing/confirm-checkout'
-        const payload = subscriptionId ? { subscriptionId } : { sessionId }
+        const endpoint =
+          subscriptionId || paymentIntentId
+            ? '/api/billing/confirm-subscription'
+            : '/api/billing/confirm-checkout'
+        const payload = paymentIntentId
+          ? { paymentIntentId }
+          : subscriptionId
+          ? { subscriptionId }
+          : { sessionId }
         const res = await fetch(endpoint, {
           method: 'POST',
           credentials: 'include',

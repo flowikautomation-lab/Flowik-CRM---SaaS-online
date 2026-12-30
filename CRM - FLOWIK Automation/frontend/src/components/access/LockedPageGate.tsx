@@ -295,21 +295,25 @@ export function LockedPageGate({
           : 'relative p-5 sm:p-8 max-w-[1200px] mx-auto min-h-[calc(100vh-80px)] flex items-center justify-center overflow-hidden'
       }
     >
-      {/* Translucent frosted glass cloud veil letting the real page glow through */}
+      {/* Theme-aware frosted glass cloud veil that blends seamlessly up into the TrialBanner */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 backdrop-blur-[6px]"
+        className="pointer-events-none absolute inset-0 backdrop-blur-[10px]"
         style={{
           background:
-            'radial-gradient(ellipse 65% 50% at 50% 35%, rgba(255,255,255,0.08) 0%, rgba(11,12,16,0.42) 55%, rgba(11,12,16,0.68) 100%)',
+            'linear-gradient(180deg, var(--crm-surface) 0%, color-mix(in srgb, var(--crm-surface) 78%, transparent) 12%, color-mix(in srgb, var(--crm-bg) 52%, transparent) 48%, color-mix(in srgb, var(--crm-bg) 72%, transparent) 100%)',
+          WebkitMaskImage:
+            'linear-gradient(to bottom, transparent 0%, black 56px, black 100%)',
+          maskImage:
+            'linear-gradient(to bottom, transparent 0%, black 56px, black 100%)',
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-70"
+        className="pointer-events-none absolute inset-0 opacity-60"
         style={{
           background:
-            'radial-gradient(circle at 22% 24%, rgba(255,255,255,0.10) 0%, transparent 40%), radial-gradient(circle at 78% 72%, rgba(96,165,250,0.10) 0%, transparent 42%)',
+            'radial-gradient(ellipse 65% 50% at 50% 35%, color-mix(in srgb, var(--crm-accent) 9%, transparent) 0%, transparent 65%), radial-gradient(circle at 22% 24%, color-mix(in srgb, var(--crm-surface) 45%, transparent) 0%, transparent 45%)',
         }}
       />
 
@@ -317,7 +321,7 @@ export function LockedPageGate({
         initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: reduceMotion ? 0.15 : 0.34, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 w-full max-w-[540px] rounded-3xl border border-white/15 bg-[var(--crm-surface)]/95 p-7 sm:p-8 space-y-6 text-center shadow-[0_28px_80px_rgba(0,0,0,0.52)]"
+        className="relative z-10 w-full max-w-[540px] rounded-3xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)]/95 p-7 sm:p-8 space-y-6 text-center shadow-[0_28px_80px_rgba(0,0,0,0.28)]"
       >
         <AnimatedLockedPageIcon slug={slug} />
 

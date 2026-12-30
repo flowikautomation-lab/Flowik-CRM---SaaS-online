@@ -544,15 +544,17 @@ export function AssociadosPage() {
               Indique empresas, suba de liga e ganhe {rate1}% + {rate2}%
             </h1>
             <p className="text-sm text-[var(--crm-text-muted)] leading-relaxed">
-              Seu link exclusivo é criado automaticamente com o nome da sua conta. Complete metas,
-              desbloqueie medalhas de Bronze a Diamante e conquiste placas físicas oficiais.
+              Você ganha <strong>{rate1}% do valor de 4 mensalidades</strong> em cada venda confirmada
+              pelo seu link (e <strong>+{rate2}%</strong> nas vendas feitas pelos seus indicados,
+              também limitado a 4 mensalidades). Não é {rate1}% do valor total anual ou bienal — cada
+              comissão é calculada sobre até 4 mensalidades do plano vendido.
             </p>
             <div className="flex flex-wrap items-center gap-2.5 pt-1 text-xs">
               <span className="rounded-xl border border-[var(--crm-border)] border-b-2 bg-[var(--crm-surface-2)] px-3 py-1.5 font-bold text-emerald-600 dark:text-emerald-400">
-                Nível 1: {rate1}% direto
+                Nível 1: {rate1}% de 4 mensalidades
               </span>
               <span className="rounded-xl border border-[var(--crm-border)] border-b-2 bg-[var(--crm-surface-2)] px-3 py-1.5 font-bold text-violet-600 dark:text-violet-400">
-                Nível 2: +{rate2}% rede
+                Nível 2: +{rate2}% rede (4 mensal.)
               </span>
               <span className="rounded-xl border border-[var(--crm-border)] border-b-2 bg-[var(--crm-surface-2)] px-3 py-1.5 font-bold text-amber-600 dark:text-amber-400">
                 Placas: 25 · 50 · 100 vendas
@@ -563,8 +565,43 @@ export function AssociadosPage() {
           <img
             src="/images/flowy/flowy-welcome.png"
             alt="Flowy AI"
-            className="w-28 h-28 object-contain shrink-0 self-center md:self-auto"
+            className="w-44 h-44 sm:w-52 sm:h-52 object-contain shrink-0 self-center md:self-auto drop-shadow-[0_14px_30px_rgba(37,99,235,0.18)]"
           />
+        </div>
+
+        {/* Quanto você ganha por venda (20% de 4 mensalidades) */}
+        <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <h2 className="text-sm font-bold text-[var(--crm-text)]">
+              Quanto você ganha por venda (20% de 4 mensalidades)
+            </h2>
+            <span className="text-[11px] text-[var(--crm-text-muted)]">
+              Calculado sobre 4 mensalidades, não sobre o valor inteiro da venda anual/bienal
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[
+              { plan: 'Start', monthly: 'R$ 825/mês', base: 'R$ 3.300', earn: 'R$ 660' },
+              { plan: 'Professional', monthly: 'R$ 2.745/mês', base: 'R$ 10.980', earn: 'R$ 2.196' },
+              { plan: 'Business', monthly: 'R$ 6.050/mês', base: 'R$ 24.200', earn: 'R$ 4.840' },
+            ].map((item) => (
+              <div
+                key={item.plan}
+                className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-3.5 space-y-1"
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-[var(--crm-text)]">{item.plan}</span>
+                  <span className="text-[var(--crm-text-muted)]">{item.monthly}</span>
+                </div>
+                <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                  {item.earn}
+                </p>
+                <p className="text-[11px] text-[var(--crm-text-muted)]">
+                  20% de 4 mensalidades ({item.base})
+                </p>
+              </div>
+            ))}
+          </div>
         </div>
 
         <form
@@ -743,7 +780,7 @@ export function AssociadosPage() {
           <img
             src="/images/flowy/flowy-success.png"
             alt="Flowy AI"
-            className="w-16 h-16 sm:w-20 sm:h-20 object-contain shrink-0"
+            className="w-24 h-24 sm:w-28 sm:h-28 object-contain shrink-0 drop-shadow-[0_12px_24px_rgba(16,185,129,0.2)]"
           />
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -755,9 +792,13 @@ export function AssociadosPage() {
                 {xpPoints} XP
               </span>
               <span className="rounded-full bg-[var(--crm-surface-2)] border border-[var(--crm-border)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--crm-text)]">
-                {rate1Pct}% Direto · +{rate2Pct}% Rede
+                {rate1Pct}% de 4 mensalidades · +{rate2Pct}% Rede
               </span>
             </div>
+
+            <p className="text-xs text-[var(--crm-text-muted)] max-w-xl">
+              Você recebe uma porcentagem sobre cada venda: <strong>{rate1Pct}% do valor de 4 mensalidades</strong> (não do valor total anual/bienal) e <strong>+{rate2Pct}%</strong> nas vendas da sua rede.
+            </p>
 
             <p className="text-xs font-medium text-[var(--crm-text-muted)]">
               {gamification.nextMedal
@@ -854,6 +895,41 @@ export function AssociadosPage() {
                 </div>
               )
             })}
+          </div>
+
+          {/* Quanto você ganha por venda (20% de 4 mensalidades) */}
+          <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <h2 className="text-sm font-bold text-[var(--crm-text)]">
+                Quanto você ganha por venda (20% de 4 mensalidades)
+              </h2>
+              <span className="text-[11px] text-[var(--crm-text-muted)]">
+                Base limitada a 4 mensalidades — não incide sobre o valor inteiro de contratos anuais/bienais
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                { plan: 'Start', monthly: 'R$ 825/mês', base: 'R$ 3.300', earn: 'R$ 660' },
+                { plan: 'Professional', monthly: 'R$ 2.745/mês', base: 'R$ 10.980', earn: 'R$ 2.196' },
+                { plan: 'Business', monthly: 'R$ 6.050/mês', base: 'R$ 24.200', earn: 'R$ 4.840' },
+              ].map((item) => (
+                <div
+                  key={item.plan}
+                  className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-3.5 space-y-1"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-[var(--crm-text)]">{item.plan}</span>
+                    <span className="text-[var(--crm-text-muted)]">{item.monthly}</span>
+                  </div>
+                  <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                    {item.earn}
+                  </p>
+                  <p className="text-[11px] text-[var(--crm-text-muted)]">
+                    20% de 4 mensalidades ({item.base})
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* Analytics Row: Funnel BarChart + 2-Tier Donut Chart */}
@@ -1097,7 +1173,19 @@ export function AssociadosPage() {
         /* DEDICATED SUBPAGE: FINANCEIRO & SAQUES (PIX + Withdraw + Commissions + Payouts + Charts) */
         <div className="space-y-5">
           {/* Financial KPIs */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-2xl border border-[var(--crm-border)] border-b-4 border-b-violet-500 bg-[var(--crm-surface)] p-4">
+              <p className="text-xs font-semibold text-[var(--crm-text-muted)] flex items-center gap-1.5">
+                <TrendingUp className="w-3.5 h-3.5 text-violet-500" />
+                Total ganho (R$)
+              </p>
+              <p className="text-2xl font-bold text-[var(--crm-text)] tabular-nums mt-1">
+                {formatMoney(metrics.availableCents + metrics.pendingCents + metrics.paidOutCents)}
+              </p>
+              <p className="text-[11px] text-[var(--crm-text-muted)] mt-0.5">
+                Soma acumulada das vendas
+              </p>
+            </div>
             <div className="rounded-2xl border border-[var(--crm-border)] border-b-4 border-b-emerald-500 bg-[var(--crm-surface)] p-4">
               <p className="text-xs font-semibold text-[var(--crm-text-muted)] flex items-center gap-1.5">
                 <Wallet className="w-3.5 h-3.5 text-emerald-500" />
@@ -1357,7 +1445,12 @@ export function AssociadosPage() {
           {/* Commissions & Payouts Tables */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-3">
-              <h2 className="text-sm font-bold text-[var(--crm-text)]">Comissões</h2>
+              <div>
+                <h2 className="text-sm font-bold text-[var(--crm-text)]">Comissões</h2>
+                <p className="text-[11px] text-[var(--crm-text-muted)]">
+                  Porcentagem calculada sobre até 4 mensalidades de cada venda confirmada
+                </p>
+              </div>
               {commissions.length === 0 ? (
                 <p className="text-xs text-[var(--crm-text-muted)] py-6 text-center">
                   Nenhuma comissão registrada ainda.
@@ -1367,27 +1460,48 @@ export function AssociadosPage() {
                   <table className="w-full text-xs text-left">
                     <thead className="text-[var(--crm-text-muted)] border-b border-[var(--crm-border)]">
                       <tr>
+                        <th className="py-2 pr-3">Data</th>
                         <th className="py-2 pr-3">Nível</th>
                         <th className="py-2 pr-3">Plano</th>
-                        <th className="py-2 pr-3">Comissão</th>
+                        <th className="py-2 pr-3">Base (4 mensal.)</th>
+                        <th className="py-2 pr-3">Você ganhou (R$)</th>
                         <th className="py-2">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--crm-border)]">
-                      {commissions.map((c) => (
-                        <tr key={c.id}>
-                          <td className="py-2.5 pr-3">
-                            <span className="rounded-full bg-[var(--crm-surface-2)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--crm-text)]">
-                              {Number(c.tier ?? 1) === 2 ? 'Nível 2 · 5%' : 'Nível 1 · 20%'}
-                            </span>
-                          </td>
-                          <td className="py-2.5 pr-3 capitalize">{c.plan_slug || '-'}</td>
-                          <td className="py-2.5 pr-3 font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                            {formatMoney(c.commission_amount_cents, c.currency)}
-                          </td>
-                          <td className="py-2.5 capitalize">{c.status}</td>
-                        </tr>
-                      ))}
+                      {commissions.map((c) => {
+                        const statusPt: Record<string, string> = {
+                          pending: 'Em garantia',
+                          available: 'Disponível',
+                          paid: 'Pago',
+                          cancelled: 'Cancelado',
+                          canceled: 'Cancelado',
+                        }
+                        return (
+                          <tr key={c.id}>
+                            <td className="py-2.5 pr-3 whitespace-nowrap text-[var(--crm-text-muted)] tabular-nums">
+                              {c.created_at
+                                ? new Date(c.created_at).toLocaleDateString('pt-BR')
+                                : '-'}
+                            </td>
+                            <td className="py-2.5 pr-3 whitespace-nowrap">
+                              <span className="rounded-full bg-[var(--crm-surface-2)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--crm-text)]">
+                                {Number(c.tier ?? 1) === 2 ? 'Nível 2 · 5%' : 'Nível 1 · 20%'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 pr-3 capitalize">{c.plan_slug || '-'}</td>
+                            <td className="py-2.5 pr-3 tabular-nums text-[var(--crm-text-muted)]">
+                              {formatMoney(c.sale_amount_cents, c.currency)}
+                            </td>
+                            <td className="py-2.5 pr-3 font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                              {formatMoney(c.commission_amount_cents, c.currency)}
+                            </td>
+                            <td className="py-2.5 whitespace-nowrap">
+                              {statusPt[c.status] || c.status}
+                            </td>
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
                 </div>

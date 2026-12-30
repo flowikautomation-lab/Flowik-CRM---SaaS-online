@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertTriangle, CheckCircle2, RotateCcw, ShieldCheck, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { FintechButton, FintechCard, StatusBadge } from '@/components/ui/fintech'
+import { useTenant } from '@/contexts/TenantContext'
 
 interface RefundEligibility {
   eligible: boolean
@@ -25,12 +27,21 @@ export function Refund7DaysCard({
   isPaid: boolean
   onRefunded?: () => void
 }) {
+  const { currentTenant } = useTenant()
   const [data, setData] = useState<RefundEligibility | null>(null)
   const [loading, setLoading] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const submitLockRef = useRef(false)
+
+  const orgHeaders = useCallback((): Record<string, string> => {
+    const headers: Record<string, string> = {}
+    if (currentTenant?.organization_id) {
+      headers['x-organization-id'] = currentTenant.organization_id
+    }
+    return headers
+  }, [currentTenant?.organization_id])
 
   const loadEligibility = useCallback(async () => {
     if (!canManage) return
@@ -39,6 +50,7 @@ export function Refund7DaysCard({
       const res = await fetch('/api/billing/refund', {
         credentials: 'same-origin',
         cache: 'no-store',
+        headers: orgHeaders(),
       })
       if (!res.ok) return
       const json = (await res.json()) as RefundEligibility
@@ -48,7 +60,23 @@ export function Refund7DaysCard({
     } finally {
       setLoading(false)
     }
-  }, [canManage])
+  }, [canManage, orgHeaders])
+
+  useEffect(() => {
+    if (!modalOpen) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) {
+        setModalOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [modalOpen, submitting])
 
   useEffect(() => {
     if (canManage && isPaid) {
@@ -80,7 +108,7 @@ export function Refund7DaysCard({
       const res = await fetch('/api/billing/refund', {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...orgHeaders() },
         body: JSON.stringify({ reason: reason.trim() }),
       })
       const json = (await res.json().catch(() => ({}))) as {
@@ -168,76 +196,87 @@ export function Refund7DaysCard({
         </div>
       </FintechCard>
 
-      {modalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="refund-7d-title"
-          className="fixed inset-0 z-[90] bg-black/65 backdrop-blur-md flex items-center justify-center p-4"
-        >
-          <div className="crm-card-expand w-full max-w-md rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 shadow-2xl space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-5 h-5" />
-                </span>
-                <div>
-                  <h4 id="refund-7d-title" className="text-[16px] font-semibold text-[var(--crm-text)]">
-                    Confirmar reembolso integral
-                  </h4>
-                  <p className="text-[12px] text-[var(--crm-text-muted)]">
-                    Garantia legal de 7 dias corridos
-                  </p>
+      {modalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="refund-7d-title"
+            onClick={() => {
+              if (!submitting) setModalOpen(false)
+            }}
+            className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="crm-card-expand w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 sm:p-6 shadow-2xl space-y-4 my-auto"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <h4 id="refund-7d-title" className="text-[16px] font-semibold text-[var(--crm-text)]">
+                      Confirmar reembolso integral
+                    </h4>
+                    <p className="text-[12px] text-[var(--crm-text-muted)]">
+                      Garantia legal de 7 dias corridos
+                    </p>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setModalOpen(false)}
+                  aria-label="Fechar modal de reembolso"
+                  className="p-1.5 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] cursor-pointer disabled:opacity-50"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-[12.5px] leading-relaxed text-[var(--crm-text)]">
-              Ao confirmar, sua assinatura será <strong>cancelada imediatamente</strong>, o acesso aos recursos pagos será pausado e o estorno integral
-              {amountLabel ? ` (${amountLabel})` : ''} será solicitado na Stripe.
-            </div>
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-[12.5px] leading-relaxed text-[var(--crm-text)]">
+                Ao confirmar, sua assinatura será <strong>cancelada imediatamente</strong>, o acesso aos recursos pagos será pausado e o estorno integral
+                {amountLabel ? ` (${amountLabel})` : ''} será solicitado na Stripe.
+              </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-[12px] font-medium text-[var(--crm-text-muted)]">
-                Motivo do reembolso (opcional)
-              </label>
-              <textarea
-                rows={3}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="Conte brevemente como podemos melhorar..."
-                className="w-full rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)] focus:outline-none focus:border-[#2563EB]"
-              />
-            </div>
+              <div className="space-y-1.5">
+                <label className="block text-[12px] font-medium text-[var(--crm-text-muted)]">
+                  Motivo do reembolso (opcional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Conte brevemente como podemos melhorar..."
+                  className="w-full rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-3 py-2 text-[13px] text-[var(--crm-text)] focus:outline-none focus:border-[#2563EB]"
+                />
+              </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <FintechButton
-                variant="secondary"
-                type="button"
-                disabled={submitting}
-                onClick={() => setModalOpen(false)}
-              >
-                Manter assinatura
-              </FintechButton>
-              <FintechButton
-                variant="dangerOutline"
-                type="button"
-                loading={submitting}
-                onClick={() => void handleConfirmRefund()}
-              >
-                Confirmar reembolso
-              </FintechButton>
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
+                <FintechButton
+                  variant="secondary"
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setModalOpen(false)}
+                >
+                  Manter assinatura
+                </FintechButton>
+                <FintechButton
+                  variant="dangerOutline"
+                  type="button"
+                  loading={submitting}
+                  onClick={() => void handleConfirmRefund()}
+                >
+                  Confirmar reembolso
+                </FintechButton>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   )
 }

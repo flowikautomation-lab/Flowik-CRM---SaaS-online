@@ -1,11 +1,13 @@
 import crypto from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { notifyOwnerViaN8nOrWaha } from "@/lib/alerts/notify-owner";
+import { PLAN_CATALOG, normalizePlanSlug } from "../../../config/plans";
 
 export const REFERRAL_COOKIE_NAME = "flowik_ref";
 export const DEFAULT_COMMISSION_RATE_BPS = 2000; // 20% Nível 1 (venda direta)
 export const DEFAULT_TIER2_COMMISSION_RATE_BPS = 500; // 5% Nível 2 (venda de associado indicado)
-export const AFFILIATE_TERMS_VERSION = "2026-12-v1";
+export const AFFILIATE_COMMISSION_MAX_MONTHS = 4; // Comissão limitada ao valor de 4 mensalidades
+export const AFFILIATE_TERMS_VERSION = "2026-12-v2";
 
 export interface AffiliateMedalTier {
   slug: "starter" | "bronze" | "silver" | "gold" | "diamond";
@@ -106,9 +108,9 @@ export const AFFILIATE_TERMS_TEXT = `TERMO DE ADESÃO AO PROGRAMA DE ASSOCIADOS 
 1. NATUREZA COMERCIAL LEGÍTIMA (LEI Nº 1.521/1951 E CÓDIGO CIVIL):
    A adesão ao Programa de Associados Flowik CRM é gratuita para clientes cadastrados e ativos. Toda remuneração deriva exclusivamente de assinaturas reais e pagas do software Flowik CRM confirmadas via Stripe. Não há cobrança de taxa de adesão, compra obrigatória de kits ou bônus por mero recrutamento.
 
-2. ESTRUTURA TRANSPARENTE EM 2 NÍVEIS (ÁRVORE LIMITADA):
-   • Nível 1 (Venda Direta): 20% sobre o valor líquido confirmado de cada assinatura convertida diretamente pelo seu link exclusivo (?ref=SEUCODIGO).
-   • Nível 2 (Rede de Associados Indicados): 5% sobre o valor líquido confirmado de vendas realizadas por novos associados que se cadastraram por meio do seu link. A árvore limita-se estritamente a 2 níveis.
+2. ESTRUTURA TRANSPARENTE EM 2 NÍVEIS (ÁRVORE LIMITADA A 4 MENSALIDADES):
+   • Nível 1 (Venda Direta): 20% sobre o valor de até 4 mensalidades do plano contratado (não incide sobre o valor total de contratos anuais ou bienais). Ex.: em um plano anual, você recebe 20% equivalentes a 4 mensalidades daquele plano.
+   • Nível 2 (Rede de Associados Indicados): 5% sobre o valor de até 4 mensalidades das vendas realizadas por novos associados que se cadastraram por meio do seu link. A árvore limita-se estritamente a 2 níveis.
    • Auto-indicação é bloqueada automaticamente pelo servidor. Comissões entram em período de garantia de 14 dias (contra chargebacks/estornos) antes da liberação para saque via PIX (mínimo de R$ 50,00).
 
 3. PRIVACIDADE E TRATAMENTO DE DADOS — LGPD (LEI Nº 13.709/2018):
@@ -144,6 +146,48 @@ export function calculateCommissionCents(
   const safeSale = Math.max(0, Math.round(saleAmountCents));
   const safeRate = Math.min(10000, Math.max(0, Math.round(commissionRateBps)));
   return Math.round((safeSale * safeRate) / 10000);
+}
+
+/**
+ * Caps the commissionable base strictly to 4 monthly installments of the plan
+ * (never 20% of the full annual/biennial sale).
+ */
+export function calculateCappedCommissionBaseCents(params: {
+  planSlug?: string | null;
+  currency?: string | null;
+  saleAmountCents: number;
+  previousPaidBaseCents?: number;
+  previousPaidCount?: number;
+  billingInterval?: string | null;
+}): number {
+  const safeSale = Math.max(0, Math.round(params.saleAmountCents));
+  if (safeSale <= 0) return 0;
+
+  const prevBase = Math.max(0, Math.round(params.previousPaidBaseCents ?? 0));
+  const prevCount = Math.max(0, Math.floor(params.previousPaidCount ?? 0));
+
+  const canonical = normalizePlanSlug(params.planSlug);
+  const currUpper = String(params.currency || "BRL").toUpperCase();
+  const currKey =
+    currUpper === "USD" || currUpper === "EUR" || currUpper === "BRL" ? currUpper : "BRL";
+
+  if (canonical) {
+    const monthlyPrice = PLAN_CATALOG[canonical].prices[currKey].monthly;
+    const capTotalCents = Math.round(monthlyPrice * AFFILIATE_COMMISSION_MAX_MONTHS * 100);
+    const remainingCapCents = Math.max(0, capTotalCents - prevBase);
+    return Math.min(safeSale, remainingCapCents);
+  }
+
+  // Fallback when planSlug is unavailable: limit by interval & installment count
+  if (prevCount >= AFFILIATE_COMMISSION_MAX_MONTHS) return 0;
+  const interval = String(params.billingInterval || "").toLowerCase();
+  if (interval === "biennial") {
+    return Math.round((safeSale * AFFILIATE_COMMISSION_MAX_MONTHS) / 24);
+  }
+  if (interval === "annual") {
+    return Math.round((safeSale * AFFILIATE_COMMISSION_MAX_MONTHS) / 12);
+  }
+  return safeSale;
 }
 
 export async function attributeReferralOnSignup(params: {
@@ -190,6 +234,7 @@ export async function recordAffiliateCommissionForPayment(params: {
   planSlug?: string | null;
   currency?: string | null;
   saleAmountCents: number;
+  billingInterval?: string | null;
 }): Promise<{
   created: boolean;
   commissionAmountCents?: number;
@@ -276,40 +321,63 @@ export async function recordAffiliateCommissionForPayment(params: {
   let tier1Amount = 0;
 
   if (!existingTier1) {
-    const rateBps = Number(affiliate.commission_rate_bps ?? DEFAULT_COMMISSION_RATE_BPS);
-    tier1Amount = calculateCommissionCents(saleAmountCents, rateBps);
-    const { error: insertErr } = await params.admin.from("affiliate_commissions").insert({
-      affiliate_id: affiliate.id,
-      referral_id: referral.id,
-      stripe_event_id: params.stripeEventId,
-      stripe_object_id: params.stripeObjectId ?? null,
-      plan_slug: params.planSlug ?? null,
-      currency,
-      sale_amount_cents: saleAmountCents,
-      commission_rate_bps: rateBps,
-      commission_amount_cents: tier1Amount,
-      tier: 1,
-      status: "pending",
-      available_at: availableAt,
-    });
-    if (!insertErr) {
-      tier1Created = true;
-      await params.admin
-        .from("affiliate_referrals")
-        .update({ status: "converted" })
-        .eq("id", referral.id);
+    const { data: priorT1Rows } = await params.admin
+      .from("affiliate_commissions")
+      .select("sale_amount_cents, status")
+      .eq("referral_id", referral.id)
+      .eq("tier", 1)
+      .neq("status", "cancelled");
 
-      await notifyOwnerViaN8nOrWaha({
-        event: "affiliate_commission",
-        data: {
-          tier: 1,
-          referral_code: affiliate.referral_code,
-          plan_slug: params.planSlug ?? "unknown",
-          currency,
-          sale_amount_cents: saleAmountCents,
-          commission_amount_cents: tier1Amount,
-        },
-      }).catch(() => undefined);
+    const priorT1List = Array.isArray(priorT1Rows) ? priorT1Rows : [];
+    const priorT1BaseCents = priorT1List.reduce(
+      (sum, r) => sum + Number((r as { sale_amount_cents?: number }).sale_amount_cents || 0),
+      0
+    );
+    const cappedT1BaseCents = calculateCappedCommissionBaseCents({
+      planSlug: params.planSlug,
+      currency,
+      saleAmountCents,
+      previousPaidBaseCents: priorT1BaseCents,
+      previousPaidCount: priorT1List.length,
+      billingInterval: params.billingInterval,
+    });
+
+    if (cappedT1BaseCents > 0) {
+      const rateBps = Number(affiliate.commission_rate_bps ?? DEFAULT_COMMISSION_RATE_BPS);
+      tier1Amount = calculateCommissionCents(cappedT1BaseCents, rateBps);
+      const { error: insertErr } = await params.admin.from("affiliate_commissions").insert({
+        affiliate_id: affiliate.id,
+        referral_id: referral.id,
+        stripe_event_id: params.stripeEventId,
+        stripe_object_id: params.stripeObjectId ?? null,
+        plan_slug: params.planSlug ?? null,
+        currency,
+        sale_amount_cents: cappedT1BaseCents,
+        commission_rate_bps: rateBps,
+        commission_amount_cents: tier1Amount,
+        tier: 1,
+        status: "pending",
+        available_at: availableAt,
+      });
+      if (!insertErr) {
+        tier1Created = true;
+        await params.admin
+          .from("affiliate_referrals")
+          .update({ status: "converted" })
+          .eq("id", referral.id);
+
+        await notifyOwnerViaN8nOrWaha({
+          event: "affiliate_commission",
+          data: {
+            tier: 1,
+            referral_code: affiliate.referral_code,
+            plan_slug: params.planSlug ?? "unknown",
+            currency,
+            sale_amount_cents: cappedT1BaseCents,
+            commission_amount_cents: tier1Amount,
+          },
+        }).catch(() => undefined);
+      }
     }
   }
 
@@ -337,10 +405,31 @@ export async function recordAffiliateCommissionForPayment(params: {
         .maybeSingle();
 
       if (!existingTier2) {
+        const { data: priorT2Rows } = await params.admin
+          .from("affiliate_commissions")
+          .select("sale_amount_cents, status")
+          .eq("referral_id", referral.id)
+          .eq("tier", 2)
+          .neq("status", "cancelled");
+
+        const priorT2List = Array.isArray(priorT2Rows) ? priorT2Rows : [];
+        const priorT2BaseCents = priorT2List.reduce(
+          (sum, r) => sum + Number((r as { sale_amount_cents?: number }).sale_amount_cents || 0),
+          0
+        );
+        const cappedT2BaseCents = calculateCappedCommissionBaseCents({
+          planSlug: params.planSlug,
+          currency,
+          saleAmountCents,
+          previousPaidBaseCents: priorT2BaseCents,
+          previousPaidCount: priorT2List.length,
+          billingInterval: params.billingInterval,
+        });
+
         const tier2RateBps = Number(
           parentAff.tier2_commission_rate_bps ?? DEFAULT_TIER2_COMMISSION_RATE_BPS
         );
-        tier2Amount = calculateCommissionCents(saleAmountCents, tier2RateBps);
+        tier2Amount = calculateCommissionCents(cappedT2BaseCents, tier2RateBps);
         if (tier2Amount > 0) {
           const { error: t2Err } = await params.admin.from("affiliate_commissions").insert({
             affiliate_id: parentAff.id,
@@ -349,7 +438,7 @@ export async function recordAffiliateCommissionForPayment(params: {
             stripe_object_id: params.stripeObjectId ?? null,
             plan_slug: params.planSlug ?? null,
             currency,
-            sale_amount_cents: saleAmountCents,
+            sale_amount_cents: cappedT2BaseCents,
             commission_rate_bps: tier2RateBps,
             commission_amount_cents: tier2Amount,
             tier: 2,
@@ -364,7 +453,7 @@ export async function recordAffiliateCommissionForPayment(params: {
                 referral_code: parentAff.referral_code,
                 plan_slug: params.planSlug ?? "unknown",
                 currency,
-                sale_amount_cents: saleAmountCents,
+                sale_amount_cents: cappedT2BaseCents,
                 commission_amount_cents: tier2Amount,
               },
             }).catch(() => undefined);

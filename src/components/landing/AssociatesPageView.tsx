@@ -29,8 +29,8 @@ const STEPS = [
   {
     step: "02",
     icon: GitBranch,
-    title: "Comissão dupla: 20% direto + 5% na rede",
-    desc: "Cada empresa indicada pelo seu link gera 20% para você, e sempre que um indicado seu também indicar novos clientes, você recebe +5% automático.",
+    title: "Comissão dupla: 20% de 4 mensalidades + 5% na rede",
+    desc: "Cada empresa indicada pelo seu link gera 20% do valor de 4 mensalidades do plano contratado (não sobre o valor inteiro anual/bienal), e vendas feitas pelos seus indicados geram +5% extra limitado a 4 mensalidades.",
   },
   {
     step: "03",
@@ -131,8 +131,8 @@ const FAQS = [
     a: "Qualquer cliente com assinatura ativa em um plano pago do Flowik CRM pode ativar sua conta de associado gratuitamente dentro do painel.",
   },
   {
-    q: "Como funciona a comissão em 2 níveis (20% + 5%)?",
-    a: "Quando uma empresa assina pelo seu link, você recebe 20% sobre a venda confirmada. Se esse cliente também ativar o painel de associado e indicar novas empresas, ele ganha os 20% dele e você recebe +5% automático por ter aberto essa conexão.",
+    q: "Como funciona a comissão em 2 níveis (20% + 5% sobre 4 mensalidades)?",
+    a: "Quando uma empresa assina pelo seu link, você recebe 20% do valor de 4 mensalidades daquele plano (e não 20% do valor total de um contrato anual ou bienal). Exemplos reais: Start R$ 660, Professional R$ 2.196 e Business R$ 4.840. Se esse cliente também indicar novas empresas, ele recebe os 20% dele e você ganha +5% extra (também limitado a 4 mensalidades).",
   },
   {
     q: "Como acompanho meus ganhos e recebo os pagamentos?",
@@ -160,19 +160,20 @@ export function AssociatesPageView() {
           <div className="relative mx-auto max-w-6xl px-4 sm:px-6 text-center space-y-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-medium text-emerald-300">
               <BadgeDollarSign className="w-3.5 h-3.5" />
-              <span>Programa de Associados Flowik CRM · 20% Direto + 5% Rede</span>
+              <span>Programa de Associados Flowik CRM · 20% de 4 mensalidades + 5% Rede</span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl lg:text-[54px] font-semibold tracking-[-0.03em] text-white max-w-4xl mx-auto leading-[1.08]">
               Indique o Flowik CRM, ganhe{" "}
-              <span className="chemicly-headline-accent">20% + 5% em árvore</span>{" "}
+              <span className="chemicly-headline-accent">20% de 4 mensalidades + 5%</span>{" "}
               e conquiste placas oficiais
             </h1>
 
             <p className="text-sm sm:text-base text-zinc-400 max-w-2xl mx-auto leading-relaxed">
-              Transforme sua audiência, consultoria ou carteira de clientes em renda recorrente.
-              Receba 20% por cada assinatura direta, +5% sobre vendas geradas pela sua rede,
-              desbloqueie benefícios por nível e receba as placas oficiais da Flowik CRM.
+              Transforme sua audiência, consultoria ou carteira de clientes em renda previsível.
+              Receba <strong className="text-zinc-200">20% do valor de 4 mensalidades</strong> em
+              cada assinatura direta (não sobre o valor inteiro da venda anual/bienal), +5% sobre
+              vendas geradas pela sua rede (também limitado a 4 mensalidades) e placas oficiais.
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
@@ -233,9 +234,10 @@ export function AssociatesPageView() {
                 Uma única indicação certa continua gerando receita para você
               </h2>
               <p className="text-sm text-zinc-400 leading-relaxed">
-                Além da comissão imediata nas suas indicações diretas, você constrói uma segunda
-                camada de receita sempre que um parceiro trazido por você recomenda o Flowik CRM
-                para a própria rede de contatos.
+                Cada comissão é transparente: você recebe uma porcentagem sobre o valor de{" "}
+                <strong className="text-zinc-200">4 mensalidades do plano vendido</strong> (não
+                sobre o valor integral de contratos anuais ou bienais). E quando um parceiro
+                trazido por você também indica, você ganha +5% automático.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -243,10 +245,11 @@ export function AssociatesPageView() {
                   <span className="text-xs font-semibold text-emerald-300">
                     Nível 1 · Suas Indicações
                   </span>
-                  <p className="text-2xl font-bold text-white">20% por venda</p>
+                  <p className="text-2xl font-bold text-white">20% de 4 mensalidades</p>
                   <p className="text-xs text-zinc-300 leading-relaxed">
-                    Em um plano Business (R$ 1.299/mês), uma única assinatura já gera{" "}
-                    <strong className="text-white">R$ 259,80</strong> direto no seu saldo.
+                    Start: <strong className="text-white">R$ 660</strong> (de 4× R$ 825) ·
+                    Professional: <strong className="text-white">R$ 2.196</strong> (de 4× R$ 2.745) ·
+                    Business: <strong className="text-white">R$ 4.840</strong> (de 4× R$ 6.050).
                   </p>
                 </div>
                 <div className="rounded-2xl border border-[#8B5CF6]/35 bg-[#8B5CF6]/[0.08] p-4 space-y-1.5">
@@ -255,9 +258,9 @@ export function AssociatesPageView() {
                   </span>
                   <p className="text-2xl font-bold text-white">+5% automático</p>
                   <p className="text-xs text-zinc-300 leading-relaxed">
-                    Seu indicado fecha um cliente? Ele recebe os 20% integrais e você ganha{" "}
-                    <strong className="text-white">+5% extra</strong> sem precisar participar da
-                    venda.
+                    Seu indicado fecha um cliente? Ele recebe os 20% de 4 mensalidades e você ganha{" "}
+                    <strong className="text-white">+5% extra</strong> (também sobre 4 mensalidades)
+                    sem precisar participar da venda.
                   </p>
                 </div>
               </div>
@@ -267,18 +270,19 @@ export function AssociatesPageView() {
               <img
                 src="/images/flowy/flowy-welcome.png"
                 alt="Flowy AI explicando o programa de associados"
-                className="w-44 h-44 object-contain drop-shadow-[0_18px_38px_rgba(139,92,246,0.3)]"
+                className="w-52 h-52 object-contain drop-shadow-[0_18px_38px_rgba(139,92,246,0.3)]"
               />
               <div className="rounded-2xl border border-white/[0.1] bg-white/[0.03] p-4 w-full text-xs text-zinc-300 space-y-2 text-left">
-                <p className="font-semibold text-white">Na prática:</p>
+                <p className="font-semibold text-white">Na prática (ex.: plano Business R$ 6.050/mês):</p>
                 <p>
-                  1. Você indica a agência do Lucas → recebe{" "}
-                  <strong className="text-emerald-300">20%</strong> assim que ele assinar.
+                  1. Você indica uma empresa no Business → 20% de 4 mensalidades (R$ 24.200) ={" "}
+                  <strong className="text-emerald-300">R$ 4.840</strong> no seu saldo.
                 </p>
                 <p>
-                  2. Lucas indica 4 clientes dele → Lucas ganha{" "}
-                  <strong className="text-emerald-300">20%</strong> em cada um e você recebe{" "}
-                  <strong className="text-[#C4B5FD]">+5%</strong> sobre todas essas vendas.
+                  2. Esse indicado fecha novos clientes → ele ganha{" "}
+                  <strong className="text-emerald-300">20%</strong> e você recebe{" "}
+                  <strong className="text-[#C4B5FD]">+5%</strong> sobre até 4 mensalidades de cada
+                  venda.
                 </p>
               </div>
             </div>

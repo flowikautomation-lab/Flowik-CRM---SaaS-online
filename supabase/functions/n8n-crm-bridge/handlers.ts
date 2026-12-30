@@ -25,6 +25,61 @@ export const eqConst = (a: string, b: string) => {
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
+async function isTenantOnTrial(
+  admin: AdminClient,
+  tenantId: string,
+  orgId: string | null
+): Promise<boolean> {
+  try {
+    const { data: tRow } = await admin
+      .from("tenants")
+      .select("is_custom_plan, plano, organization_id")
+      .eq("id", tenantId)
+      .maybeSingle();
+    if (tRow?.is_custom_plan) return false;
+
+    const resolvedOrgId = orgId || (tRow?.organization_id ? String(tRow.organization_id) : null);
+    if (resolvedOrgId) {
+      const { data: orgRow } = await admin
+        .from("organizations")
+        .select("owner_id")
+        .eq("id", resolvedOrgId)
+        .maybeSingle();
+      if (orgRow?.owner_id) {
+        const { data: ownerProfile } = await admin
+          .from("profiles")
+          .select("is_super_admin")
+          .eq("id", orgRow.owner_id)
+          .maybeSingle();
+        if (ownerProfile?.is_super_admin) return false;
+      }
+    }
+
+    const subQuery = resolvedOrgId
+      ? admin
+          .from("subscriptions")
+          .select("status")
+          .or(`tenant_id.eq.${tenantId},organization_id.eq.${resolvedOrgId}`)
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : admin
+          .from("subscriptions")
+          .select("status")
+          .eq("tenant_id", tenantId)
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+    const { data: subRow } = await subQuery;
+    const status = String(subRow?.status || "").toLowerCase().trim();
+    if (status === "active") return false;
+    if (status === "trialing" || status === "trial") return true;
+    return String(tRow?.plano || "").toLowerCase().trim() === "trial";
+  } catch {
+    return false;
+  }
+}
+
 const phoneOf = (alt: string, chatId: string) => {
   const pick =
     alt && !alt.endsWith("@lid") && !alt.endsWith("@g.us")
@@ -1146,6 +1201,18 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     // non-fatal if table not ready
   }
 
+  // Trial barrier: avoid instructing the AI to create human handoff cards while Activities is locked
+  const tenantIsTrial = await isTenantOnTrial(
+    admin,
+    String(tenant.id),
+    tenant.organization_id ? String(tenant.organization_id) : null
+  );
+  if (tenantIsTrial) {
+    parts.push(
+      "[RESTRIÇÃO DE PERÍODO TRIAL]\nEste workspace está no período de teste gratuito (trial) e a Central de Transbordo (Activities) ainda não está liberada. Não acione transbordo humano (mantenha shouldHandoffHuman=false). Ajude o lead da melhor forma possível usando os dados disponíveis e, se algo depender da equipe humana, informe educadamente que o time entrará em contato por aqui."
+    );
+  }
+
   const identityFingerprint = fnv1aHex(
     `${agent?.id || "none"}|${agent?.nome || ""}|${agent?.personalidade || ""}|${effectivePrompt}|${empLines.length}|${validFaq.length}|${validObj.length}|${(kn || []).length}|${(sk || []).length}|${(stages || []).length}`
   );
@@ -1528,7 +1595,9 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
         .join("\n")
     : cc?.notas ?? null;
 
-  const shouldPauseForProposal = proposalAccepted;
+  const tenantIsTrial = await isTenantOnTrial(admin, tenantId, orgId);
+  const effectiveHandoff = tenantIsTrial ? false : handoff;
+  const shouldPauseForProposal = tenantIsTrial ? false : proposalAccepted;
 
   await admin
     .from("contacts")
@@ -1541,7 +1610,7 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
       comprou: purchased ? true : Boolean(cc?.comprou),
       tags,
       notas,
-      ia_pausada: handoff || shouldPauseForProposal ? true : Boolean(cc?.ia_pausada),
+      ia_pausada: effectiveHandoff || shouldPauseForProposal ? true : Boolean(cc?.ia_pausada),
     })
     .eq("id", contactId)
     .eq("tenant_id", tenantId);
@@ -1594,8 +1663,8 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
     }
   }
 
-  // Create payment confirmation card in Activities when proposal is accepted
-  if (proposalAccepted && orgId) {
+  // Create payment confirmation card in Activities when proposal is accepted (skipped on trial)
+  if (!tenantIsTrial && proposalAccepted && orgId) {
     const contactDisplay = cc?.nome || leadName || cc?.telefone || "Lead WhatsApp";
     await admin.from("activities").insert({
       organization_id: orgId,
@@ -1612,8 +1681,8 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
     });
   }
 
-  // Create handoff card inside public.activities (Central de Transbordo)
-  if (handoff && orgId && !proposalAccepted) {
+  // Create handoff card inside public.activities (Central de Transbordo — skipped on trial)
+  if (!tenantIsTrial && effectiveHandoff && orgId && !proposalAccepted) {
     const isUnknown = handoffCategoryRaw === "nao_soube_responder";
     const transbordoTipo = isUnknown ? "nao_soube_responder" : "ajuda";
     const activityType = isUnknown ? "transbordo_duvida" : "transbordo_ajuda";
@@ -1638,8 +1707,8 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
     });
   }
 
-  // Send configured human takeover message via WhatsApp when handing off to Activities
-  if ((handoff || proposalAccepted) && orgId) {
+  // Send configured human takeover message via WhatsApp when handing off to Activities (skipped on trial)
+  if (!tenantIsTrial && (effectiveHandoff || proposalAccepted) && orgId) {
     const bridgeSecret = getBridgeSecret();
     if (bridgeSecret) {
       try {

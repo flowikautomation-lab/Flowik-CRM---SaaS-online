@@ -5,7 +5,7 @@ import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limi
 import { sanitizeHtmlServer, verifyUploadedFile } from "@/lib/security/validation";
 import { emitSecurityEvent } from "@/lib/security/audit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { ensureMirrorTenant } from "@/lib/onboarding/server";
+import { DEFAULT_AGENT_HORARIOS, ensureMirrorTenant } from "@/lib/onboarding/server";
 
 const MAX_KNOWLEDGE_PDF_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -108,7 +108,7 @@ export async function POST(req: NextRequest) {
         personalidade: "consultative",
         prompt: "Assistente comercial FLOWIK CRM.",
         transferir_apos_minutos: 15,
-        horarios: { business_hours_confirmed: false },
+        horarios: DEFAULT_AGENT_HORARIOS,
       })
       .select("id")
       .single();

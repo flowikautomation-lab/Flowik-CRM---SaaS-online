@@ -240,6 +240,7 @@ export function AppLayout() {
   const draggingItemRef = useRef<{ groupTitle: string; slug: string } | null>(null)
   const sidebarOrderRef = useRef<SidebarOrderMap>(sidebarOrder)
   const tourStorageKey = `flowik:crm-tour-completed:${user?.id || 'anonymous'}`
+  const advisoryPromoStorageKey = `flowik:advisory-promo-seen:${user?.id || 'anonymous'}`
   const notifPromptDismissKey = `flowik:notif-prompt-dismissed:${user?.id || 'anonymous'}`
   const [notifPromptDismissed, setNotifPromptDismissed] = useState(() => {
     try {
@@ -318,6 +319,44 @@ export function AppLayout() {
   ])
 
   const advisoryPromoCheckedRef = useRef(false)
+  const maybeOpenOneTimeAdvisoryPromo = useCallback(() => {
+    if (!user?.id || profile?.is_super_admin || advisoryPromoCheckedRef.current) return
+    try {
+      if (localStorage.getItem(advisoryPromoStorageKey)) {
+        advisoryPromoCheckedRef.current = true
+        return
+      }
+    } catch {
+      // ignore storage errors
+    }
+    advisoryPromoCheckedRef.current = true
+    fetch('/api/onboarding/advisory-promo', { credentials: 'include', cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data: { shouldShow?: boolean; seenAt?: string | null }) => {
+        if (data?.shouldShow) {
+          try {
+            localStorage.setItem(advisoryPromoStorageKey, new Date().toISOString())
+          } catch {
+            // ignore storage errors
+          }
+          setAdvisoryPromoOpen(true)
+          void fetch('/api/onboarding/advisory-promo', {
+            method: 'POST',
+            credentials: 'include',
+          }).catch(() => undefined)
+        } else {
+          try {
+            localStorage.setItem(advisoryPromoStorageKey, data?.seenAt || '1')
+          } catch {
+            // ignore storage errors
+          }
+        }
+      })
+      .catch(() => {
+        advisoryPromoCheckedRef.current = false
+      })
+  }, [user?.id, profile?.is_super_admin, advisoryPromoStorageKey])
+
   useEffect(() => {
     if (authLoading || !user?.id || !profile || profile.is_super_admin || tourOpen) return
     if (advisoryPromoCheckedRef.current) return
@@ -326,20 +365,8 @@ export function AppLayout() {
     )
     const tourDone = Boolean(profile.crm_tour_completed_at)
     if (!onboardingDone || !tourDone) return
-    advisoryPromoCheckedRef.current = true
     const timer = window.setTimeout(() => {
-      fetch('/api/onboarding/advisory-promo', { credentials: 'include', cache: 'no-store' })
-        .then((res) => res.json())
-        .then((data: { shouldShow?: boolean }) => {
-          if (data?.shouldShow) {
-            setAdvisoryPromoOpen(true)
-            void fetch('/api/onboarding/advisory-promo', {
-              method: 'POST',
-              credentials: 'include',
-            }).catch(() => undefined)
-          }
-        })
-        .catch(() => undefined)
+      maybeOpenOneTimeAdvisoryPromo()
     }, 900)
     return () => window.clearTimeout(timer)
   }, [
@@ -348,6 +375,7 @@ export function AppLayout() {
     profile,
     currentTenant?.onboarding_completed,
     tourOpen,
+    maybeOpenOneTimeAdvisoryPromo,
   ])
 
   useEffect(() => {
@@ -396,19 +424,8 @@ export function AppLayout() {
       .then(() => undefined, () => undefined)
 
     // Show the one-time Free Advisory promo modal right after completing the guided tour
-    fetch('/api/onboarding/advisory-promo', { credentials: 'include', cache: 'no-store' })
-      .then((res) => res.json())
-      .then((data: { shouldShow?: boolean }) => {
-        if (data?.shouldShow) {
-          setAdvisoryPromoOpen(true)
-          void fetch('/api/onboarding/advisory-promo', {
-            method: 'POST',
-            credentials: 'include',
-          }).catch(() => undefined)
-        }
-      })
-      .catch(() => undefined)
-  }, [user?.id, tourStorageKey, markTourCompletedLocal])
+    maybeOpenOneTimeAdvisoryPromo()
+  }, [user?.id, tourStorageKey, markTourCompletedLocal, maybeOpenOneTimeAdvisoryPromo])
 
   useEffect(() => {
     setMobileOpen(false)

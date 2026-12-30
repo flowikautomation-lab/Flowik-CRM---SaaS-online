@@ -95,6 +95,24 @@ function defaultHorarios(): Horario[] {
   }))
 }
 
+function normalizeHorarios(raw: unknown): Horario[] {
+  if (!Array.isArray(raw)) {
+    return defaultHorarios()
+  }
+  const normalized = raw
+    .filter(
+      (h): h is Partial<Horario> & { dia: string } =>
+        Boolean(h) && typeof h === 'object' && typeof (h as Horario).dia === 'string'
+    )
+    .map((h) => ({
+      dia: h.dia,
+      ativo: Boolean(h.ativo),
+      inicio: typeof h.inicio === 'string' && h.inicio ? h.inicio : '08:00',
+      fim: typeof h.fim === 'string' && h.fim ? h.fim : '18:00',
+    }))
+  return normalized.length > 0 ? normalized : defaultHorarios()
+}
+
 function buildDefaultAgent(tipo: AgentType, tenantId: string): TablesInsert<'ai_agents'> {
   return {
     tenant_id: tenantId,
@@ -249,7 +267,7 @@ function AgentConfigModal({
   }, [tab])
 
   const update = (patch: Partial<Agent>) => onChange({ ...agent, ...patch })
-  const horarios = (agent.horarios as unknown as Horario[]) || []
+  const horarios = useMemo(() => normalizeHorarios(agent.horarios), [agent.horarios])
   const empresaInfo = useMemo(() => parseEmpresaInfo(agent.empresa_info), [agent.empresa_info])
   const faqList = useMemo(() => parseFaqList(agent.faq), [agent.faq])
   const objecoesList = useMemo(() => parseObjecoesList(agent.objecoes), [agent.objecoes])
@@ -648,7 +666,7 @@ function AgentConfigModal({
                   />
                   <input
                     type="text"
-                    value={(agent.palavras_chave_roteamento || []).join(', ')}
+                    value={(Array.isArray(agent.palavras_chave_roteamento) ? agent.palavras_chave_roteamento : []).join(', ')}
                     onChange={(e) =>
                       update({
                         palavras_chave_roteamento: e.target.value
@@ -1232,6 +1250,7 @@ export function RoteadoresPage() {
       setAgents(
         agentRows.map((a) => ({
           ...a,
+          horarios: normalizeHorarios(a.horarios) as unknown as NonNullable<Json>,
           conhecimentos: knowledge.filter((k) => k.agent_id === a.id),
           skills: skills.filter((s) => s.agent_id === a.id),
         }))
@@ -1413,7 +1432,7 @@ export function RoteadoresPage() {
         ativo: agentToSave.ativo,
         personalidade: agentToSave.personalidade,
         prompt: agentToSave.prompt,
-        horarios: agentToSave.horarios,
+        horarios: normalizeHorarios(agentToSave.horarios) as unknown as NonNullable<Json>,
         transferir_apos_minutos: agentToSave.transferir_apos_minutos,
         delay_resposta_segundos: agentToSave.delay_resposta_segundos ?? 4,
         mensagens_picadas: agentToSave.mensagens_picadas !== false,
@@ -1773,7 +1792,7 @@ export function RoteadoresPage() {
                   const role = resolveAgentRole(agent)
                   const isSuporte = role === 'suporte'
                   const isPosVendas = role === 'pos_vendas'
-                  const horarios = (agent.horarios as unknown as Horario[]) || []
+                  const horarios = normalizeHorarios(agent.horarios)
                   const activeDays = horarios.filter((h) => h.ativo)
                   const scheduleSummary =
                     isSuporte || isPosVendas

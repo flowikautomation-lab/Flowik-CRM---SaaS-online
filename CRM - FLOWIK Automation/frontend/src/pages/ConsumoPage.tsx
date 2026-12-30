@@ -92,7 +92,7 @@ export function ConsumoPage() {
     chars_limit: number
     requests_count: number
     resets_at: string
-  }>({ chars_used: 0, chars_limit: 1000, requests_count: 0, resets_at: '' })
+  }>({ chars_used: 0, chars_limit: 500, requests_count: 0, resets_at: '' })
 
   useEffect(() => {
     if (!currentTenant) return
@@ -233,7 +233,7 @@ export function ConsumoPage() {
         }
         setAssistantUsage({
           chars_used: Number(w.chars_used || 0),
-          chars_limit: Number(w.chars_limit || 1000),
+          chars_limit: Number(w.chars_limit || 500),
           requests_count: Number(w.requests_count || 0),
           resets_at: String(w.resets_at || ''),
         })
@@ -317,11 +317,15 @@ export function ConsumoPage() {
     {
       id: 'assistant',
       label: 'Assistente Flowik (mensal)',
-      subtitle: assistantUsage.resets_at
+      subtitle: isTrial
+        ? `Limite do período de teste (3 dias) · ${assistantUsage.requests_count} uso(s)`
+        : assistantUsage.resets_at
         ? `Renova em ${new Date(assistantUsage.resets_at).toLocaleDateString('pt-BR')} · ${assistantUsage.requests_count} uso(s)`
         : 'Caracteres usados no mês',
       used: assistantUsage.chars_used,
-      limit: Math.max(1, assistantUsage.chars_limit),
+      limit: isTrial
+        ? Math.min(500, Math.max(1, assistantUsage.chars_limit))
+        : Math.max(1, assistantUsage.chars_limit),
       color: '#8B5CF6',
       series: leadsSeries.map((pt, i, arr) => ({
         dia: pt.dia,

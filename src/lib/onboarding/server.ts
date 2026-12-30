@@ -145,11 +145,23 @@ export interface ServerOnboardingContext {
   ipAddress: string;
 }
 
+export const DEFAULT_AGENT_HORARIOS = [
+  { dia: "Seg", ativo: true, inicio: "08:00", fim: "18:00" },
+  { dia: "Ter", ativo: true, inicio: "08:00", fim: "18:00" },
+  { dia: "Qua", ativo: true, inicio: "08:00", fim: "18:00" },
+  { dia: "Qui", ativo: true, inicio: "08:00", fim: "18:00" },
+  { dia: "Sex", ativo: true, inicio: "08:00", fim: "18:00" },
+  { dia: "Sáb", ativo: false, inicio: "08:00", fim: "18:00" },
+  { dia: "Dom", ativo: false, inicio: "08:00", fim: "18:00" },
+] as const;
+
 export async function ensureMirrorTenant(
   admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
   organizationId: string,
   orgName: string,
-  orgSlug: string
+  orgSlug: string,
+  userId?: string,
+  role?: OrganizationRole
 ): Promise<string> {
   const { data: existing } = await admin
     .from("tenants")
@@ -157,25 +169,41 @@ export async function ensureMirrorTenant(
     .eq("organization_id", organizationId)
     .maybeSingle();
 
-  if (existing?.id) return existing.id as string;
+  let tenantId: string;
+  if (existing?.id) {
+    tenantId = existing.id as string;
+  } else {
+    const { data: created, error } = await admin
+      .from("tenants")
+      .insert({
+        organization_id: organizationId,
+        nome: orgName,
+        slug: `${orgSlug}-${organizationId.slice(0, 6)}`,
+        plano: "start",
+        timezone: "America/Sao_Paulo",
+      })
+      .select("id")
+      .single();
 
-  const { data: created, error } = await admin
-    .from("tenants")
-    .insert({
-      organization_id: organizationId,
-      nome: orgName,
-      slug: `${orgSlug}-${organizationId.slice(0, 6)}`,
-      plano: "start",
-      timezone: "America/Sao_Paulo",
-    })
-    .select("id")
-    .single();
+    if (error || !created) {
+      throw new Error(error?.message || "Failed to initialize workspace tenant mirror");
+    }
 
-  if (error || !created) {
-    throw new Error(error?.message || "Failed to initialize workspace tenant mirror");
+    tenantId = created.id as string;
   }
 
-  return created.id as string;
+  if (userId) {
+    await admin.from("tenant_members").upsert(
+      {
+        tenant_id: tenantId,
+        user_id: userId,
+        role: role === "owner" ? "owner" : role === "admin" ? "admin" : "agente",
+      },
+      { onConflict: "tenant_id,user_id", ignoreDuplicates: true }
+    );
+  }
+
+  return tenantId;
 }
 
 export async function resolveServerOnboardingContext(requireWrite: boolean): Promise<ServerOnboardingContext> {
@@ -365,7 +393,7 @@ export async function resolveServerOnboardingContext(requireWrite: boolean): Pro
     throw new Error(canMutateDecision.reason || "FORBIDDEN");
   }
 
-  const tenantId = await ensureMirrorTenant(admin, workspaceId, orgName, orgSlug);
+  const tenantId = await ensureMirrorTenant(admin, workspaceId, orgName, orgSlug, user.id, role);
 
   return {
     admin,
@@ -796,7 +824,11 @@ export async function buildOnboardingSnapshot(ctx: ServerOnboardingContext): Pro
 
   const personalization = (stateRow?.personalization as Record<string, string> | undefined) || {};
   const qualMeta = (progressMap.get("qualification")?.metadata as { questions?: string[] } | undefined) || {};
-  const agentHorarios = (agentRes.data?.horarios as Record<string, unknown> | undefined) || {};
+  const rawAgentHorarios = agentRes.data?.horarios;
+  const legacyHorariosObj =
+    rawAgentHorarios && typeof rawAgentHorarios === "object" && !Array.isArray(rawAgentHorarios)
+      ? (rawAgentHorarios as Record<string, unknown>)
+      : null;
   const faqDoc = (docsRes.data || []).find((d) => d.titulo === "FAQs Rápidas");
 
   const totalXp = Number(stateRow?.total_xp || 0);
@@ -923,8 +955,10 @@ export async function buildOnboardingSnapshot(ctx: ServerOnboardingContext): Pro
       aiDisclosureText:
         privacyRes.data?.ai_disclosure_text ||
         "Você está falando com a assistente de IA da Flowik.",
-      humanHandoffEnabled: Boolean(agentHorarios?.human_handoff_enabled ?? true),
-      businessHoursConfirmed: Boolean(agentHorarios?.business_hours_confirmed ?? true),
+      humanHandoffEnabled: Boolean(legacyHorariosObj?.human_handoff_enabled ?? true),
+      businessHoursConfirmed: Array.isArray(rawAgentHorarios)
+        ? true
+        : Boolean(legacyHorariosObj?.business_hours_confirmed ?? true),
     },
     experiments,
   };

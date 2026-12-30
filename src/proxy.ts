@@ -345,7 +345,11 @@ export async function proxy(request: NextRequest) {
       const dashUrl = request.nextUrl.clone();
       dashUrl.pathname = "/crm/dashboard";
       dashUrl.search = "";
-      return applySecurityHeaders(NextResponse.redirect(dashUrl), request, csp, requestId);
+      const redirectRes = NextResponse.redirect(dashUrl);
+      response.cookies.getAll().forEach((cookie) => {
+        redirectRes.cookies.set(cookie);
+      });
+      return applySecurityHeaders(redirectRes, request, csp, requestId);
     }
     if (request.cookies.get("flowik_returning_user")?.value === "1") {
       const loginUrl = request.nextUrl.clone();

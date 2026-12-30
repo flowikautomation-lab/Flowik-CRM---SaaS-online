@@ -201,7 +201,7 @@ function RedirectToNextOnboarding() {
 
 function RequireOnboarding({ children }: { children: React.ReactNode }) {
   const { user, profile, loading: authLoading } = useAuth()
-  const { tenants, currentTenant, subscription, loading: tenantLoading } = useTenant()
+  const { currentTenant, subscription, loading: tenantLoading } = useTenant()
   const location = useLocation()
 
   if (authLoading || tenantLoading) {
@@ -220,7 +220,7 @@ function RequireOnboarding({ children }: { children: React.ReactNode }) {
     const onboardingCompleted = Boolean(
       profile?.onboarding_concluido_em || currentTenant?.onboarding_completed
     )
-    if (tenants.length === 0 || !onboardingCompleted) {
+    if (!onboardingCompleted) {
       return <RedirectToNextOnboarding />
     }
   }

@@ -139,6 +139,9 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
       if (query.data.is_super_admin) return true
       if (isRestrictedByAdmin(slug)) return false
       if (query.data.acesso === 'pago') return true
+      if (query.data.acesso === 'trial' && (slug === 'assistente' || slug === 'funil')) {
+        return true
+      }
       const entry = pageMap.get(slug)
       if (entry) return Boolean(entry.liberada)
       return slug === 'billing' || slug === 'seguranca' || slug === 'configuracoes' || slug === 'usuario'

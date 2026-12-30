@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import type { Tables } from '@/types/database'
@@ -36,19 +36,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  const hydrateSeqRef = useRef(0)
+
   useEffect(() => {
     let mounted = true
     let resolvedInitial = false
 
-    const hydrate = async (nextSession: Session | null) => {
+    const hydrate = async (nextSession: Session | null, allowFallbackCheck = false) => {
+      const seq = ++hydrateSeqRef.current
       if (!mounted) return
-      setSession(nextSession)
-      if (nextSession?.user) {
-        await loadProfile(nextSession.user.id)
+
+      let effectiveSession = nextSession
+      if (!effectiveSession && allowFallbackCheck) {
+        try {
+          const { data: userData } = await supabase.auth.getUser()
+          if (userData?.user) {
+            const { data: sessionData } = await supabase.auth.getSession()
+            if (sessionData.session) {
+              effectiveSession = sessionData.session
+            } else {
+              const { data: refreshed } = await supabase.auth.refreshSession()
+              effectiveSession = refreshed.session ?? null
+            }
+          }
+        } catch {
+          // Proceed as unauthenticated if fallback check fails
+        }
+      }
+
+      if (!mounted || seq !== hydrateSeqRef.current) return
+      setSession(effectiveSession)
+      if (effectiveSession?.user) {
+        await loadProfile(effectiveSession.user.id)
       } else {
         setProfile(null)
       }
-      if (mounted) {
+      if (mounted && seq === hydrateSeqRef.current) {
         resolvedInitial = true
         setLoading(false)
       }
@@ -56,7 +79,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
-        void hydrate(nextSession)
+        void hydrate(nextSession, event === 'INITIAL_SESSION')
         return
       }
       if (!mounted) return
@@ -70,7 +93,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     supabase.auth.getSession().then(({ data: { session: initialSession } }) => {
       if (!resolvedInitial) {
-        void hydrate(initialSession)
+        void hydrate(initialSession, true)
       }
     })
 

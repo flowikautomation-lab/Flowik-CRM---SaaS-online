@@ -602,11 +602,22 @@ export function PricingSection({
                   {/* Price Display */}
                   <div className="mt-5 pb-5 border-b border-white/[0.08]">
                     {formattedMonthly ? (
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-3xl sm:text-4xl font-semibold tracking-tight text-white tabular-nums">
-                          {formattedMonthly}
-                        </span>
-                        <span className="text-xs text-zinc-300">{dict.pricing.billingCycle}</span>
+                      <div>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-3xl sm:text-4xl font-semibold tracking-tight text-white tabular-nums">
+                            {formattedMonthly}
+                          </span>
+                          <span className="text-xs text-zinc-300">{dict.pricing.billingCycle}</span>
+                        </div>
+                        {currency === "BRL" &&
+                          billingInterval !== "monthly" &&
+                          localizedPricing?.totalAmount && (
+                            <p className="mt-1.5 text-[11px] font-medium text-emerald-300">
+                              ou em até 12x de{" "}
+                              {formatCurrency(localizedPricing.totalAmount / 12, "BRL", locale)}{" "}
+                              no cartão
+                            </p>
+                          )}
                       </div>
                     ) : (
                       <div>

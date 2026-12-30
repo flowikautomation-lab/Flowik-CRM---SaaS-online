@@ -10,6 +10,7 @@ import {
   toDbPlanSlug,
   type BillingInterval,
 } from "@/lib/billing/plan-catalog";
+import { PLAN_CATALOG, normalizePlanSlug } from "../../../../../config/plans";
 import {
   resolveStripePriceIdFromPlan,
   type SupportedCurrency,
@@ -171,7 +172,7 @@ export async function POST(req: NextRequest) {
       return buildRateLimitResponse(rl);
     }
 
-    const rawBody = await req.json().catch(() => ({}));
+    const rawBody = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const parsedBody = checkoutRequestSchema.safeParse(rawBody);
     if (!parsedBody.success) {
       return NextResponse.json(
@@ -183,6 +184,7 @@ export async function POST(req: NextRequest) {
     const rawPlanSlug = parsedBody.data.planSlug;
     const billingInterval: BillingInterval = parsedBody.data.billingInterval;
     const currency = parsedBody.data.currency;
+    const installmentsEnabled = Boolean(rawBody?.installmentsEnabled);
 
     if (!isValidPlanSlug(rawPlanSlug)) {
       return NextResponse.json({ error: "Plano inválido." }, { status: 400 });
@@ -334,6 +336,85 @@ export async function POST(req: NextRequest) {
       .limit(1)
       .maybeSingle();
     const tenantId = linkedTenant?.id ?? null;
+
+    const publishableKey =
+      readServerEnv("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY") ||
+      process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ||
+      "";
+
+    // Optional BRL upfront card installments (up to 12x) for annual/biennial plans
+    let installmentsFallback = false;
+    if (
+      normalizedCurrency === "BRL" &&
+      (billingInterval === "annual" || billingInterval === "biennial") &&
+      installmentsEnabled
+    ) {
+      const canonical = normalizePlanSlug(planSlug) ?? "professional";
+      const brlSet = PLAN_CATALOG[canonical].prices.BRL;
+      const totalBrl =
+        billingInterval === "biennial" ? brlSet.biennialTotal : brlSet.annualTotal;
+      const amountCentavos = Math.round(totalBrl * 100);
+
+      if (amountCentavos > 0) {
+        try {
+          const pi = await stripe.paymentIntents.create({
+            amount: amountCentavos,
+            currency: "brl",
+            customer: stripeCustomerId,
+            allowed_payment_method_types: ["card"],
+            payment_method_options: {
+              card: {
+                installments: {
+                  enabled: true,
+                },
+              },
+            },
+            setup_future_usage: "off_session",
+            description: `Flowik ${PLAN_LABELS[plan.slug.toLowerCase()] || plan.name} (${
+              billingInterval === "biennial" ? "24 meses" : "Anual"
+            }) — parcelamento em até 12x`,
+            metadata: {
+              user_id: user.id,
+              organization_id: organizationId,
+              ...(tenantId ? { tenant_id: tenantId } : {}),
+              plan_id: plan.id,
+              plan_slug: plan.slug,
+              billing_interval: billingInterval,
+              currency: "BRL",
+              payment_mode: "installments_upfront",
+              source: "flowik_custom_checkout",
+            },
+          });
+
+          if (pi.client_secret) {
+            return NextResponse.json(
+              {
+                clientSecret: pi.client_secret,
+                paymentIntentId: pi.id,
+                subscriptionId: pi.id,
+                paymentMode: "installments_upfront",
+                installmentsEnabled: true,
+                installmentsFallback: false,
+                publishableKey,
+                planSlug: plan.slug,
+                planName: PLAN_LABELS[plan.slug.toLowerCase()] || plan.name,
+                billingInterval,
+                currency: normalizedCurrency,
+                amountMinor: amountCentavos,
+                organizationId,
+              },
+              { headers: { "Cache-Control": "no-store" } }
+            );
+          }
+        } catch (err) {
+          console.warn(
+            "[subscription-intent] BRL installments unavailable on Stripe account, falling back to recurring subscription:",
+            err instanceof Error ? err.message : String(err)
+          );
+          installmentsFallback = true;
+        }
+      }
+    }
 
     const recreateStripeCustomer = async () => {
       const freshCustomer = await stripe.customers.create({
@@ -495,15 +576,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const publishableKey =
-      readServerEnv("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY") ||
-      process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ||
-      "";
-
     return NextResponse.json(
       {
         clientSecret,
         subscriptionId: subscription.id,
+        paymentMode: "recurring",
+        installmentsEnabled: false,
+        installmentsFallback,
         publishableKey,
         planSlug: plan.slug,
         planName: PLAN_LABELS[plan.slug.toLowerCase()] || plan.name,

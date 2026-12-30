@@ -23,6 +23,7 @@ import {
   getOrCreateE2ESnapshot,
 } from "@/lib/onboarding/e2e-harness";
 import {
+  DEFAULT_AGENT_HORARIOS,
   buildOnboardingSnapshot,
   markStepCompletedServer,
   resolveServerOnboardingContext,
@@ -307,6 +308,14 @@ export async function skipOnboardingStepAction(rawStep: OnboardingStepKey): Prom
           .update({ ia_ativa: true, onboarding_completed: true })
           .eq("id", ctx.tenantId),
         ctx.admin.from("ai_agents").update({ ativo: true }).eq("tenant_id", ctx.tenantId),
+        ctx.admin.from("tenant_members").upsert(
+          {
+            tenant_id: ctx.tenantId,
+            user_id: ctx.userId,
+            role: ctx.role === "owner" ? "owner" : ctx.role === "admin" ? "admin" : "agente",
+          },
+          { onConflict: "tenant_id,user_id", ignoreDuplicates: true }
+        ),
         upsertOnboardingResponses(ctx, { team: { invites: [], skipped: true } }, { markCompleted: true }),
       ]);
       completed = true;
@@ -534,7 +543,7 @@ export async function saveWelcomeStepAction(rawInput: z.infer<typeof welcomeSche
           personalidade: tpl.tone,
           prompt: tpl.prompt,
           transferir_apos_minutos: 15,
-          horarios: { business_hours_confirmed: true },
+          horarios: DEFAULT_AGENT_HORARIOS,
           integracoes_config: tpl.integracoesConfig,
           empresa_info:
             businessAddress || googleMapsUrl
@@ -799,7 +808,7 @@ async function persistKnowledgeToDatabase(
         personalidade: data.tone,
         prompt: cleanDesc || "Você é o assistente comercial da empresa.",
         transferir_apos_minutos: 15,
-        horarios: { business_hours_confirmed: true },
+        horarios: DEFAULT_AGENT_HORARIOS,
         ...(data.integracoesConfig ? { integracoes_config: data.integracoesConfig } : {}),
       })
       .select("id")
@@ -1099,10 +1108,23 @@ export async function saveQualificationStepAction(
     const ctx = await resolveServerOnboardingContext(true);
     const cleanQuestions = parsed.data.questions.map((q) => sanitizeHtmlServer(q));
 
+    const { data: existingTenant } = await ctx.admin
+      .from("tenants")
+      .select("crm_preferences")
+      .eq("id", ctx.tenantId)
+      .maybeSingle();
+
+    const existingPrefs =
+      existingTenant?.crm_preferences &&
+      typeof existingTenant.crm_preferences === "object" &&
+      !Array.isArray(existingTenant.crm_preferences)
+        ? (existingTenant.crm_preferences as Record<string, unknown>)
+        : {};
+
     await ctx.admin
       .from("tenants")
       .update({
-        crm_preferences: { qualification_questions: cleanQuestions },
+        crm_preferences: { ...existingPrefs, qualification_questions: cleanQuestions },
       })
       .eq("id", ctx.tenantId);
 
@@ -1341,6 +1363,14 @@ export async function saveTeamStepAction(
         .update({ ia_ativa: true, onboarding_completed: true })
         .eq("id", ctx.tenantId),
       ctx.admin.from("ai_agents").update({ ativo: true }).eq("tenant_id", ctx.tenantId),
+      ctx.admin.from("tenant_members").upsert(
+        {
+          tenant_id: ctx.tenantId,
+          user_id: ctx.userId,
+          role: ctx.role === "owner" ? "owner" : ctx.role === "admin" ? "admin" : "agente",
+        },
+        { onConflict: "tenant_id,user_id", ignoreDuplicates: true }
+      ),
       upsertOnboardingResponses(
         ctx,
         { team: { invites: parsed.data.invites } },
@@ -1552,10 +1582,6 @@ export async function activateOnboardingAction(
         .from("ai_agents")
         .update({
           ativo: true,
-          horarios: {
-            business_hours_confirmed: true,
-            human_handoff_enabled: true,
-          },
         })
         .eq("tenant_id", ctx.tenantId),
       ctx.admin

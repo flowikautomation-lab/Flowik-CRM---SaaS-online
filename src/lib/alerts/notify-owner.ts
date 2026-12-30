@@ -7,7 +7,12 @@ const DEFAULT_WAHA_BASE_URL = "https://waha.189-11-190-147.sslip.io";
 const DEFAULT_OWNER_WHATSAPP = "5541987850821@c.us";
 const DEFAULT_SUPPORT_EMAIL = "support@flowik.online";
 
-export type OwnerAlertEvent = "demo_booking" | "demo_lead_welcome" | "affiliate_commission";
+export type OwnerAlertEvent =
+  | "demo_booking"
+  | "demo_lead_welcome"
+  | "affiliate_commission"
+  | "plan_purchase_welcome"
+  | "plan_purchase_owner_alert";
 
 export function normalizeWhatsAppChatId(rawPhone: string): string | null {
   const digits = String(rawPhone || "").replace(/\D/g, "");
@@ -55,7 +60,7 @@ async function sendViaSupabaseBridgeWaha(params: {
   }
 }
 
-async function dispatchWhatsAppAlert(params: {
+export async function dispatchWhatsAppAlert(params: {
   event: OwnerAlertEvent;
   toChatId: string;
   sessionName?: string | null;
@@ -253,6 +258,53 @@ export async function sendLeadWhatsAppWelcomeViaN8nOrWaha(params: {
       company_name: params.companyName,
       scheduled_label: params.scheduledLabel,
       meeting_link: params.meetingLink || null,
+    },
+    fallbackText: messageText,
+    message: messageText,
+  });
+
+  return { ...res, messageText };
+}
+
+export async function sendPlanPurchaseWhatsAppCongratulations(params: {
+  buyerPhone: string;
+  buyerName?: string | null;
+  planName: string;
+  billingIntervalLabel: string;
+  amountFormatted?: string | null;
+  sessionName?: string | null;
+}): Promise<{
+  delivered: boolean;
+  channel: "waha_direct" | "waha_bridge" | "n8n" | "none";
+  messageText: string;
+}> {
+  const firstName = params.buyerName?.trim().split(/\s+/)[0] || "parceiro(a)";
+  const messageText = [
+    `Parabéns, ${firstName}! Seja muito bem-vindo(a) oficialmente ao Flowik CRM!`,
+    "",
+    "Recebemos a confirmação do seu pagamento via Stripe:",
+    `• Plano: ${params.planName} (${params.billingIntervalLabel})`,
+    params.amountFormatted ? `• Valor confirmado: ${params.amountFormatted}` : "",
+    "",
+    "Todos os módulos do seu plano já estão liberados no seu painel. Se quiser ajuda na configuração inicial, é só responder esta mensagem por aqui!",
+  ]
+    .filter((line, idx, arr) => !(line === "" && (idx === 0 || arr[idx - 1] === "")))
+    .join("\n");
+
+  const chatId = normalizeWhatsAppChatId(params.buyerPhone);
+  if (!chatId) {
+    return { delivered: false, channel: "none", messageText };
+  }
+
+  const res = await dispatchWhatsAppAlert({
+    event: "plan_purchase_welcome",
+    toChatId: chatId,
+    sessionName: params.sessionName,
+    data: {
+      buyer_name: params.buyerName || null,
+      plan_name: params.planName,
+      billing_interval: params.billingIntervalLabel,
+      amount_formatted: params.amountFormatted || null,
     },
     fallbackText: messageText,
     message: messageText,

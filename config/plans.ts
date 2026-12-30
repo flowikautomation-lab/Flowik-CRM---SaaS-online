@@ -23,7 +23,7 @@ export const AI_CREDIT_COSTS: Record<CreditActionType, number> = {
 } as const;
 
 export const ASSISTANT_WEEKLY_CHAR_LIMITS = {
-  trial: 1000,
+  trial: 500,
   start: 5000,
   professional: 25000,
   business: 100000,

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { AnimatePresence, m } from "framer-motion";
 import {
   ArrowLeft,
@@ -275,8 +274,8 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
   useEffect(() => {
     if (!completedCelebration) return;
     const timer = window.setTimeout(() => {
-      window.location.assign("/crm/dashboard");
-    }, 3500);
+      window.location.replace("/crm/dashboard");
+    }, 1800);
     return () => window.clearTimeout(timer);
   }, [completedCelebration]);
 
@@ -1283,7 +1282,7 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
                     type="button"
                     whileHover={reduceMotion ? undefined : { y: -1 }}
                     whileTap={reduceMotion ? undefined : { scale: 0.985 }}
-                    onClick={() => window.location.assign("/crm/dashboard")}
+                    onClick={() => window.location.replace("/crm/dashboard")}
                     className="w-full max-w-xs h-11 rounded-xl bg-[var(--onb-pill-bg)] hover:bg-[var(--onb-pill-hover)] text-[var(--onb-pill-fg)] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <span>Ir para o CRM agora</span>
@@ -1546,12 +1545,12 @@ export function OnboardingShell({ initialSnapshot }: { initialSnapshot: Onboardi
           <div className="mx-auto max-w-7xl flex items-center justify-between gap-3 text-[12px] text-[var(--onb-text-subtle)]">
             <span>© 2026 Flowik CRM</span>
             <div className="flex items-center gap-2.5">
-              <Link
+              <a
                 href="/crm/dashboard"
                 className="text-[var(--onb-text-muted)] hover:text-[var(--onb-text)] transition-colors"
               >
                 Ir para o CRM
-              </Link>
+              </a>
               <a
                 href="mailto:support@flowik.online?subject=Suporte%20Onboarding%20Flowik%20CRM"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--onb-border)] bg-[var(--onb-surface)] hover:bg-[var(--onb-surface-2)] px-3 py-1.5 text-[12px] text-[var(--onb-text-muted)] hover:text-[var(--onb-text)] transition-colors shadow-xs"

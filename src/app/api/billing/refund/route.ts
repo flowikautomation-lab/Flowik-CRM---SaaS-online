@@ -64,37 +64,104 @@ async function resolvePaidInvoiceDetails(
 ): Promise<PaidInvoiceDetails | null> {
   const stripeSubId = sub.stripe_subscription_id || sub.provider_subscription_id || null;
   const listParams: Stripe.InvoiceListParams = stripeSubId
-    ? { subscription: stripeSubId, status: "paid", limit: 10 }
+    ? {
+        subscription: stripeSubId,
+        status: "paid",
+        limit: 10,
+        expand: ["data.payments"],
+      }
     : sub.stripe_customer_id
-      ? { customer: sub.stripe_customer_id, status: "paid", limit: 10 }
+      ? {
+          customer: sub.stripe_customer_id,
+          status: "paid",
+          limit: 10,
+          expand: ["data.payments"],
+        }
       : { limit: 1 };
 
-  if (!stripeSubId && !sub.stripe_customer_id) return null;
+  if (stripeSubId || sub.stripe_customer_id) {
+    const list = await stripe.invoices.list(listParams);
+    const paidInvoices = list.data.filter(
+      (inv) => inv.status === "paid" && (inv.amount_paid || 0) > 0
+    );
+    if (paidInvoices.length > 0) {
+      // Use the earliest paid invoice for the subscription when checking the 7-day statutory window
+      const ordered = [...paidInvoices].sort((a, b) => a.created - b.created);
+      const target = ordered[0];
+      const paidAtSeconds = target.status_transitions?.paid_at || target.created;
 
-  const list = await stripe.invoices.list(listParams);
-  const paidInvoices = list.data.filter(
-    (inv) => inv.status === "paid" && (inv.amount_paid || 0) > 0
-  );
-  if (paidInvoices.length === 0) return null;
+      const invAny = target as unknown as {
+        payment_intent?: string | { id: string } | null;
+        charge?: string | { id: string } | null;
+        payments?: {
+          data?: Array<{
+            payment?: { payment_intent?: string | { id: string } | null } | null;
+          }>;
+        };
+      };
 
-  // Use the earliest paid invoice for the subscription when checking the 7-day statutory window
-  const ordered = [...paidInvoices].sort((a, b) => a.created - b.created);
-  const target = ordered[0];
-  const paidAtSeconds = target.status_transitions?.paid_at || target.created;
+      let piId = getIdString(invAny.payment_intent);
+      if (!piId && Array.isArray(invAny.payments?.data)) {
+        for (const p of invAny.payments.data) {
+          const found = getIdString(p?.payment?.payment_intent);
+          if (found) {
+            piId = found;
+            break;
+          }
+        }
+      }
 
-  const invAny = target as unknown as {
-    payment_intent?: string | { id: string } | null;
-    charge?: string | { id: string } | null;
-  };
+      return {
+        invoiceId: target.id,
+        paidAtMs: paidAtSeconds * 1000,
+        amountCents: target.amount_paid,
+        currency: (target.currency || "brl").toUpperCase(),
+        paymentIntentId: piId,
+        chargeId: getIdString(invAny.charge),
+      };
+    }
+  }
 
-  return {
-    invoiceId: target.id,
-    paidAtMs: paidAtSeconds * 1000,
-    amountCents: target.amount_paid,
-    currency: (target.currency || "brl").toUpperCase(),
-    paymentIntentId: getIdString(invAny.payment_intent),
-    chargeId: getIdString(invAny.charge),
-  };
+  // Fallback for upfront BRL installment PaymentIntents (no recurring Stripe invoice)
+  const metaPiId =
+    typeof sub.metadata?.payment_intent_id === "string"
+      ? sub.metadata.payment_intent_id.trim()
+      : null;
+  if (metaPiId && metaPiId.startsWith("pi_")) {
+    const pi = await stripe.paymentIntents.retrieve(metaPiId);
+    if (pi.status === "succeeded" && (pi.amount_received || pi.amount) > 0) {
+      return {
+        invoiceId: pi.id,
+        paidAtMs: pi.created * 1000,
+        amountCents: pi.amount_received || pi.amount,
+        currency: (pi.currency || "brl").toUpperCase(),
+        paymentIntentId: pi.id,
+        chargeId: getIdString(pi.latest_charge as string | { id: string } | null),
+      };
+    }
+  }
+
+  if (sub.stripe_customer_id) {
+    const pis = await stripe.paymentIntents.list({
+      customer: sub.stripe_customer_id,
+      limit: 10,
+    });
+    const succeededPi = pis.data
+      .filter((p) => p.status === "succeeded" && (p.amount_received || p.amount) > 0)
+      .sort((a, b) => a.created - b.created)[0];
+    if (succeededPi) {
+      return {
+        invoiceId: succeededPi.id,
+        paidAtMs: succeededPi.created * 1000,
+        amountCents: succeededPi.amount_received || succeededPi.amount,
+        currency: (succeededPi.currency || "brl").toUpperCase(),
+        paymentIntentId: succeededPi.id,
+        chargeId: getIdString(succeededPi.latest_charge as string | { id: string } | null),
+      };
+    }
+  }
+
+  return null;
 }
 
 async function loadSubscriptionRow(
@@ -446,12 +513,53 @@ export async function POST(req: NextRequest) {
       .eq("id", sub.id)
       .eq("organization_id", authz.ctx.organizationId);
 
-    // Cancel any pending affiliate commissions tied to this refunded organization
+    // Sync canceled state to organizations, profiles & tenants
+    const { data: orgRow } = await admin
+      .from("organizations")
+      .update({
+        is_active: false,
+        plan_status: "canceled",
+        updated_at: nowIso,
+      })
+      .eq("id", authz.ctx.organizationId)
+      .select("owner_id")
+      .maybeSingle();
+
+    if (orgRow?.owner_id) {
+      await admin
+        .from("profiles")
+        .update({
+          is_active: false,
+          plan_status: "canceled",
+          updated_at: nowIso,
+        })
+        .eq("id", orgRow.owner_id);
+    }
+
     await admin
-      .from("affiliate_commissions")
-      .update({ status: "canceled" })
-      .eq("referred_organization_id", authz.ctx.organizationId)
-      .eq("status", "pending");
+      .from("tenants")
+      .update({
+        ia_ativa: false,
+        plano: "canceled",
+        atualizado_em: nowIso,
+      })
+      .eq("organization_id", authz.ctx.organizationId);
+
+    // Cancel any pending affiliate commissions tied to this refunded organization
+    const { data: orgReferrals } = await admin
+      .from("affiliate_referrals")
+      .select("id")
+      .eq("referred_organization_id", authz.ctx.organizationId);
+    const referralIds = (orgReferrals || [])
+      .map((r) => String((r as { id?: string }).id || ""))
+      .filter(Boolean);
+    if (referralIds.length > 0) {
+      await admin
+        .from("affiliate_commissions")
+        .update({ status: "cancelled" })
+        .in("referral_id", referralIds)
+        .eq("status", "pending");
+    }
 
     // Refresh workspace entitlements cache immediately
     try {

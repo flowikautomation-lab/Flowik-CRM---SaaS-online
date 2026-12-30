@@ -109,6 +109,14 @@ export function FreeAdvisoryPromoModal({
   )
 
   const handleDismiss = () => {
+    try {
+      localStorage.setItem(
+        `flowik:advisory-promo-seen:${user?.id || 'anonymous'}`,
+        new Date().toISOString()
+      )
+    } catch {
+      // ignore storage errors
+    }
     void fetch('/api/onboarding/advisory-promo', { method: 'POST', credentials: 'include' }).catch(
       () => undefined
     )
@@ -149,6 +157,14 @@ export function FreeAdvisoryPromoModal({
       if (!res.ok || !data.ok) {
         setSubmitError(data.error || 'Não foi possível confirmar sua assessoria.')
         return
+      }
+      try {
+        localStorage.setItem(
+          `flowik:advisory-promo-seen:${user?.id || 'anonymous'}`,
+          new Date().toISOString()
+        )
+      } catch {
+        // ignore storage errors
       }
       void fetch('/api/onboarding/advisory-promo', { method: 'POST', credentials: 'include' }).catch(
         () => undefined

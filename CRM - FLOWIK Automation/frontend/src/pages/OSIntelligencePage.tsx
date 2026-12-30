@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTenant } from '@/contexts/TenantContext'
@@ -254,10 +254,11 @@ export function OSIntelligencePage() {
   const cancelRecordingRef = useRef(false)
   const recordingSecondsRef = useRef(0)
 
+  const prefersReduced = useReducedMotion()
   const [usage, setUsage] = useState<MonthlyUsage>({
     chars_used: 0,
-    chars_limit: 1000,
-    chars_remaining: 1000,
+    chars_limit: 500,
+    chars_remaining: 500,
     max_message_chars: 500,
     plan_slug: 'trial',
     plan_name: 'Trial',
@@ -279,7 +280,7 @@ export function OSIntelligencePage() {
     )('get_ai_monthly_usage', rpcArgs)
     if (!error && data && typeof data === 'object') {
       const u = data as unknown as MonthlyUsage
-      const limit = Number(u.chars_limit ?? 1000)
+      const limit = Number(u.chars_limit ?? 500)
       setUsage({
         chars_used: Number(u.chars_used ?? 0),
         chars_limit: limit,
@@ -1066,14 +1067,13 @@ export function OSIntelligencePage() {
         </div>
 
         <div ref={viewportRef} className="flex-1 overflow-y-auto min-h-0">
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence initial={false}>
           {loadingMessages ? (
             <motion.div
               key="loading"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
+              transition={{ duration: 0.18 }}
               className="max-w-3xl w-full mx-auto px-4 sm:px-6 py-8 space-y-5"
               aria-busy="true"
             >
@@ -1089,20 +1089,15 @@ export function OSIntelligencePage() {
           ) : messages.length === 0 ? (
             <motion.div
               key="welcome"
-              initial={{ opacity: 0, y: 10 }}
+              initial={prefersReduced ? false : { opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] } }}
-              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              className="min-h-full flex flex-col justify-center max-w-3xl w-full mx-auto px-6 py-10"
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              className="min-h-full flex flex-col justify-center max-w-3xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10"
             >
               <div className="space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-                  <motion.div
-                    exit={{ opacity: 0, y: 14, filter: 'blur(3px)' }}
-                    transition={{ duration: 0.42, ease: 'easeOut' }}
-                    className="space-y-2.5 flex-1 min-w-0"
-                  >
-                    <div className="flex items-center gap-2.5">
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
+                  <div className="space-y-2.5 flex-1 min-w-0">
+                    <div className="flex items-center gap-2.5 flex-wrap">
                       <img
                         src="/crm/flowik-mark.svg"
                         alt="Flowik"
@@ -1115,23 +1110,26 @@ export function OSIntelligencePage() {
                         Powered by Flowy AI
                       </span>
                     </div>
-                    <h1 className="text-[24px] leading-[31px] font-semibold tracking-[-0.015em] text-[var(--crm-text)]">
+                    <h1 className="text-[22px] sm:text-[24px] leading-[30px] sm:leading-[31px] font-semibold tracking-[-0.015em] text-[var(--crm-text)]">
                       Assistente Flowik
                     </h1>
                     <div className="rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] px-4 py-3 text-[13.5px] leading-[21px] text-[var(--crm-text)] shadow-xs max-w-xl transition-all duration-300">
                       Olá! Eu sou o <strong>Flowy AI</strong>. Posso editar seus agentes, criar fluxos de automação, resumir seus leads ou analisar campanhas. O que deseja fazer hoje?
                     </div>
-                  </motion.div>
+                  </div>
 
                   <motion.img
                     src={mascotSrc}
                     alt="Flowy AI"
-                    width={176}
-                    height={176}
-                    animate={{ y: [0, -6, 0] }}
-                    exit={{ x: -120, y: 60, scale: 0.45, opacity: 0.25 }}
-                    transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
-                    className="hidden sm:block w-32 sm:w-44 h-auto max-h-44 object-contain shrink-0 select-none transition-all duration-300 drop-shadow-[0_12px_26px_rgba(37,99,235,0.16)]"
+                    width={160}
+                    height={160}
+                    animate={prefersReduced ? undefined : { y: [0, -6, 0] }}
+                    transition={
+                      prefersReduced
+                        ? undefined
+                        : { y: { duration: 3.6, repeat: Infinity, ease: 'easeInOut' } }
+                    }
+                    className="block mx-auto sm:mx-0 w-24 sm:w-40 h-auto max-h-40 object-contain shrink-0 select-none drop-shadow-[0_12px_26px_rgba(37,99,235,0.16)]"
                   />
                 </div>
 
@@ -1142,21 +1140,20 @@ export function OSIntelligencePage() {
                       type="button"
                       disabled={sending || quotaDepleted}
                       onClick={() => setDraft(item.prompt)}
-                      initial={{ opacity: 0, y: 10 }}
+                      initial={prefersReduced ? false : { opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 20, scale: 0.96, filter: 'blur(3px)' }}
-                      transition={{ duration: 0.35, delay: idx * 0.04, ease: 'easeOut' }}
-                      className="text-left p-4 rounded-2xl bg-[var(--crm-surface)] hover:bg-[var(--crm-surface-2)] border border-[var(--crm-border)] hover:border-[var(--crm-border-strong)] hover:-translate-y-0.5 transition-all duration-300 cursor-pointer disabled:opacity-50 group"
+                      transition={{ duration: 0.28, delay: idx * 0.04, ease: 'easeOut' }}
+                      className="text-left p-4 rounded-2xl bg-[var(--crm-surface)] hover:bg-[var(--crm-surface-2)] border border-[var(--crm-border)] hover:border-[var(--crm-border-strong)] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer disabled:opacity-50 group"
                     >
                       <p className="text-[14px] font-semibold text-[var(--crm-text)] flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-2 min-w-0">
                           <span
-                            className="w-1.5 h-1.5 rounded-full bg-[var(--crm-accent)]/60 group-hover:bg-[var(--crm-accent)] group-hover:scale-125 transition-all duration-300 shrink-0"
+                            className="w-1.5 h-1.5 rounded-full bg-[var(--crm-accent)]/60 group-hover:bg-[var(--crm-accent)] group-hover:scale-125 transition-all duration-200 shrink-0"
                             aria-hidden="true"
                           />
                           <span className="truncate">{item.title}</span>
                         </span>
-                        <ArrowUpRight className="w-4 h-4 text-[var(--crm-text-subtle)] group-hover:text-[var(--crm-text)] shrink-0 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                        <ArrowUpRight className="w-4 h-4 text-[var(--crm-text-subtle)] group-hover:text-[var(--crm-text)] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                       </p>
                       <p className="text-[13px] text-[var(--crm-text-muted)] mt-1 line-clamp-2">
                         {item.prompt}
@@ -1169,21 +1166,32 @@ export function OSIntelligencePage() {
           ) : (
             <motion.div
               key="thread"
-              initial={{ opacity: 0, y: 14 }}
+              initial={prefersReduced ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
               className="max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6"
             >
               {messages.map((msg) =>
                 msg.role === 'user' ? (
-                  <div key={msg.id} className="flex justify-end">
-                    <div className="max-w-[82%] rounded-2xl bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] px-4 py-3 text-[14px] leading-[21px] whitespace-pre-wrap">
+                  <motion.div
+                    key={msg.id}
+                    initial={prefersReduced ? false : { opacity: 0, y: 8, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    className="flex justify-end"
+                  >
+                    <div className="max-w-[85%] sm:max-w-[82%] rounded-2xl bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] px-4 py-3 text-[14px] leading-[21px] whitespace-pre-wrap break-words">
                       {msg.conteudo}
                     </div>
-                  </div>
+                  </motion.div>
                 ) : (
-                  <div key={msg.id} className="flex items-start gap-3.5">
+                  <motion.div
+                    key={msg.id}
+                    initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                    className="flex items-start gap-3 sm:gap-3.5"
+                  >
                     <div className="shrink-0 w-10 h-10 rounded-full bg-[var(--crm-surface)] border border-[var(--crm-border)] flex items-center justify-center p-0.5 mt-0.5 overflow-hidden transition-all duration-300">
                       <img
                         src={mascotSrc}
@@ -1413,7 +1421,7 @@ export function OSIntelligencePage() {
                         )
                       })()}
                     </div>
-                  </div>
+                  </motion.div>
                 )
               )}
 

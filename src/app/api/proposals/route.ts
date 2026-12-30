@@ -123,7 +123,7 @@ export async function POST(req: NextRequest) {
 
   const { data: tenant } = await admin
     .from("tenants")
-    .select("nome, organization_id, business_address, payment_settings, proposal_settings")
+    .select("nome, organization_id, business_address, payment_settings, proposal_settings, plano, is_custom_plan")
     .eq("id", d.tenantId)
     .maybeSingle();
 
@@ -289,31 +289,69 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Create Activities card so a human tracks & confirms payment for every sent proposal
-    if (tenant?.organization_id) {
-      const activityTitle = `Confirmar pagamento da proposta - ${contactNameForActivity}`;
-      const { data: existingOpen } = await admin
-        .from("activities")
-        .select("id")
-        .eq("tenant_id", d.tenantId)
-        .eq("contact_id", d.contactId)
-        .eq("completed", false)
-        .eq("title", activityTitle)
-        .limit(1)
-        .maybeSingle();
+    // Create Activities card so a human tracks & confirms payment for every sent proposal (skip on trial)
+    if (tenant?.organization_id && !tenant.is_custom_plan) {
+      let isTrialWorkspace = false;
+      try {
+        const [{ data: orgRow }, { data: subRow }] = await Promise.all([
+          admin
+            .from("organizations")
+            .select("owner_id")
+            .eq("id", tenant.organization_id)
+            .maybeSingle(),
+          admin
+            .from("subscriptions")
+            .select("status")
+            .or(`tenant_id.eq.${d.tenantId},organization_id.eq.${tenant.organization_id}`)
+            .order("updated_at", { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+        ]);
+        let isSuperAdmin = false;
+        if (orgRow?.owner_id) {
+          const { data: ownerProf } = await admin
+            .from("profiles")
+            .select("is_super_admin")
+            .eq("id", orgRow.owner_id)
+            .maybeSingle();
+          isSuperAdmin = Boolean(ownerProf?.is_super_admin);
+        }
+        const subStatus = String(subRow?.status || "").toLowerCase().trim();
+        isTrialWorkspace =
+          !isSuperAdmin &&
+          subStatus !== "active" &&
+          (subStatus === "trialing" ||
+            subStatus === "trial" ||
+            String(tenant.plano || "").toLowerCase().trim() === "trial");
+      } catch {
+        isTrialWorkspace = false;
+      }
 
-      if (!existingOpen) {
-        await admin.from("activities").insert({
-          organization_id: tenant.organization_id,
-          tenant_id: d.tenantId,
-          contact_id: d.contactId,
-          activity_type: "transbordo_ajuda",
-          transbordo_tipo: "ajuda",
-          title: activityTitle,
-          description: `Proposta "${d.titulo}" (${totalFormatted}) enviada ao lead.\nLink: ${publicUrl}\nConfirme o recebimento do pagamento quando o cliente concluir para retomar o atendimento da IA.`,
-          motivo_ia: "Proposta comercial enviada. Aguardando confirmação de pagamento.",
-          completed: false,
-        });
+      if (!isTrialWorkspace) {
+        const activityTitle = `Confirmar pagamento da proposta - ${contactNameForActivity}`;
+        const { data: existingOpen } = await admin
+          .from("activities")
+          .select("id")
+          .eq("tenant_id", d.tenantId)
+          .eq("contact_id", d.contactId)
+          .eq("completed", false)
+          .eq("title", activityTitle)
+          .limit(1)
+          .maybeSingle();
+
+        if (!existingOpen) {
+          await admin.from("activities").insert({
+            organization_id: tenant.organization_id,
+            tenant_id: d.tenantId,
+            contact_id: d.contactId,
+            activity_type: "transbordo_ajuda",
+            transbordo_tipo: "ajuda",
+            title: activityTitle,
+            description: `Proposta "${d.titulo}" (${totalFormatted}) enviada ao lead.\nLink: ${publicUrl}\nConfirme o recebimento do pagamento quando o cliente concluir para retomar o atendimento da IA.`,
+            motivo_ia: "Proposta comercial enviada. Aguardando confirmação de pagamento.",
+            completed: false,
+          });
+        }
       }
     }
   }

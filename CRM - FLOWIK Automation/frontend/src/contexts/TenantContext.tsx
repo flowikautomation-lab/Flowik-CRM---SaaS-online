@@ -40,12 +40,13 @@ interface TenantContextType {
 const TenantContext = createContext<TenantContextType | undefined>(undefined)
 
 export function TenantProvider({ children }: { children: React.ReactNode }) {
-  const { user, profile } = useAuth()
+  const { user, profile, loading: authLoading } = useAuth()
   const [currentTenant, setCurrentTenant] = useState<Tenant | null>(null)
   const [tenants, setTenants] = useState<Tenant[]>([])
   const [rolesByTenant, setRolesByTenant] = useState<Map<string, MemberRole>>(() => new Map())
   const [subscription, setSubscription] = useState<TenantSubscription | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null)
 
   const loadSubscriptionForTenant = async (tenant: Tenant | null) => {
     if (!tenant?.organization_id) {
@@ -101,6 +102,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
       setTenants([])
       setCurrentTenant(null)
       setSubscription(null)
+      setLoadedUserId(null)
       setLoading(false)
       return
     }
@@ -108,7 +110,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
       if (!isSilent) {
         setLoading(true)
       }
-      const [tenantsRes, memberRes] = await Promise.all([
+      let [tenantsRes, memberRes] = await Promise.all([
         supabase
           .from('tenants')
           .select('*')
@@ -118,6 +120,26 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
           .select('tenant_id, role')
           .eq('user_id', user.id),
       ])
+
+      if (!tenantsRes.error && (tenantsRes.data || []).length === 0) {
+        try {
+          await supabase.rpc('ensure_workspace', {
+            p_nome: profile?.nome || user.email?.split('@')[0] || 'Meu workspace',
+          })
+          ;[tenantsRes, memberRes] = await Promise.all([
+            supabase
+              .from('tenants')
+              .select('*')
+              .order('criado_em', { ascending: true }),
+            supabase
+              .from('tenant_members')
+              .select('tenant_id, role')
+              .eq('user_id', user.id),
+          ])
+        } catch {
+          // Non-fatal recovery attempt
+        }
+      }
 
       if (tenantsRes.error) {
         console.warn('Aviso ao buscar tenants:', tenantsRes.error.message)
@@ -173,6 +195,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
       setCurrentTenant(null)
       setSubscription(null)
     } finally {
+      setLoadedUserId(user.id)
       if (!isSilent) {
         setLoading(false)
       }
@@ -180,9 +203,10 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
   }
 
   useEffect(() => {
-    fetchTenants()
+    if (authLoading) return
+    void fetchTenants()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id])
+  }, [user?.id, authLoading])
 
   const switchTenant = (tenantId: string) => {
     const found = tenants.find((t) => t.id === tenantId)
@@ -212,6 +236,9 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
     profile?.is_super_admin || currentRole === 'owner' || currentRole === 'admin'
   )
 
+  const effectiveLoading =
+    authLoading || loading || (Boolean(user?.id) && loadedUserId !== user?.id)
+
   return (
     <TenantContext.Provider
       value={{
@@ -221,7 +248,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
         canManageWorkspace,
         subscription,
         hasActiveSubscription,
-        loading,
+        loading: effectiveLoading,
         switchTenant,
         refreshTenants: (opts?: { silent?: boolean }) => fetchTenants({ silent: opts?.silent ?? true }),
       }}
