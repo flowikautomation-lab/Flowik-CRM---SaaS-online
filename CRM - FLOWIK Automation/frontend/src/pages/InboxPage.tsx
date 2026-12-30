@@ -10,6 +10,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import type { Tables } from '@/types/database'
 import { QuickFunnelsSection } from '@/components/funnel/QuickFunnelsSection'
 import { CnpjEnrichRow, CopilotBar, ProposalSection } from '@/components/inbox/InboxGrowthExtras'
+import { SensitiveValue } from '@/components/ui/SensitiveValue'
 import { toast } from 'sonner'
 import {
   EmptyStateCard,
@@ -24,6 +25,7 @@ import {
   Check,
   CheckCheck,
   Clock,
+  ExternalLink,
   FileText,
   Image as ImageIcon,
   Loader2,
@@ -37,6 +39,8 @@ import {
   RefreshCw,
   Search,
   Send,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Square,
   Tag,
@@ -346,6 +350,74 @@ export function InboxPage() {
   const [quickFunnels, setQuickFunnels] = useState<Array<{ id: string; nome: string; emoji: string; cor: string; descricao: string | null }>>([])
   const [firingFunnelId, setFiringFunnelId] = useState<string | null>(null)
   const [funnelModalOpen, setFunnelModalOpen] = useState(false)
+  const [scanModal, setScanModal] = useState<{
+    url: string
+    loading: boolean
+    safe?: boolean
+    level?: 'safe' | 'warning' | 'blocked'
+    reasons?: string[]
+  } | null>(null)
+  const handleSafeLinkClick = async (rawUrl: string) => {
+    const normalized = rawUrl.startsWith('http://') || rawUrl.startsWith('https://') ? rawUrl : `https://${rawUrl}`
+    setScanModal({ url: normalized, loading: true })
+    try {
+      const res = await fetch('/api/inbox/scan-link', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: normalized }),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        safe?: boolean
+        level?: 'safe' | 'warning' | 'blocked'
+        reasons?: string[]
+      }
+      setScanModal({
+        url: normalized,
+        loading: false,
+        safe: Boolean(json.safe),
+        level: json.level || (json.safe ? 'safe' : 'warning'),
+        reasons: Array.isArray(json.reasons) ? json.reasons : [],
+      })
+    } catch {
+      setScanModal({
+        url: normalized,
+        loading: false,
+        safe: false,
+        level: 'warning',
+        reasons: ['Não foi possível concluir a varredura de segurança agora.'],
+      })
+    }
+  }
+  const renderMessageWithSafeLinks = (text: string, isLeadBubble: boolean) => {
+    const parts = text.split(/(https?:\/\/[^\s<]+)/gi)
+    if (parts.length === 1) return text
+    return parts.map((part, idx) => {
+      if (/^https?:\/\//i.test(part)) {
+        const cleanUrl = part.replace(/[.,;!?)]+$/, '')
+        const trailing = part.slice(cleanUrl.length)
+        return (
+          <span key={idx}>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                void handleSafeLinkClick(cleanUrl)
+              }}
+              className={`inline-flex items-center gap-1 underline underline-offset-2 cursor-pointer break-all text-left ${
+                isLeadBubble ? 'text-[var(--crm-accent)]' : 'text-sky-300'
+              }`}
+            >
+              <ShieldCheck className="w-3 h-3 shrink-0 inline" />
+              <span>{cleanUrl}</span>
+            </button>
+            {trailing}
+          </span>
+        )
+      }
+      return <React.Fragment key={idx}>{part}</React.Fragment>
+    })
+  }
   const [pendingAttachment, setPendingAttachment] = useState<{
     file: File
     previewUrl: string
@@ -1403,17 +1475,31 @@ export function InboxPage() {
                       )}
                     </div>
                     <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                      {contact.comprou ? (
-                        <StatusBadge tone="success">Cliente</StatusBadge>
-                      ) : contact.lead_temperature === 'quente' ? (
-                        <StatusBadge tone="danger">Quente</StatusBadge>
-                      ) : contact.lead_temperature === 'morno' ? (
-                        <StatusBadge tone="warning">Morno</StatusBadge>
-                      ) : contact.lead_temperature === 'frio' ? (
-                        <StatusBadge tone="info">Frio</StatusBadge>
-                      ) : (
-                        <StatusBadge tone="neutral">{scoreInfo.tier === 'quente' ? 'Quente' : scoreInfo.tier === 'morno' ? 'Morno' : 'Frio'}</StatusBadge>
-                      )}
+                      {(() => {
+                        const matchedStage = contact.stage_id
+                          ? stages.find((s) => s.id === contact.stage_id)
+                          : null
+                        if (matchedStage) {
+                          return (
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[11px] font-medium text-[var(--crm-text)]">
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: matchedStage.cor || '#2563EB' }}
+                              />
+                              <span className="truncate max-w-[140px]">{matchedStage.nome}</span>
+                            </span>
+                          )
+                        }
+                        if (contact.comprou) return <StatusBadge tone="success">Cliente</StatusBadge>
+                        if (contact.lead_temperature === 'quente') return <StatusBadge tone="danger">Quente</StatusBadge>
+                        if (contact.lead_temperature === 'morno') return <StatusBadge tone="warning">Morno</StatusBadge>
+                        if (contact.lead_temperature === 'frio') return <StatusBadge tone="info">Frio</StatusBadge>
+                        return (
+                          <StatusBadge tone="neutral">
+                            {scoreInfo.tier === 'quente' ? 'Quente' : scoreInfo.tier === 'morno' ? 'Morno' : 'Frio'}
+                          </StatusBadge>
+                        )
+                      })()}
                     </div>
                   </div>
                 </button>
@@ -1439,9 +1525,9 @@ export function InboxPage() {
                       {selectedContact.ia_pausada ? 'Humano' : activeAgentLabel || 'IA ativa'}
                     </StatusBadge>
                   </div>
-                  <p className="text-[12px] text-[var(--crm-text-muted)] truncate tabular-nums">
-                    {selectedContact.empresa ? `${selectedContact.empresa} · ` : ''}
-                    {selectedContact.telefone || selectedContact.chat_id}
+                  <p className="text-[12px] text-[var(--crm-text-muted)] truncate tabular-nums flex items-center gap-1">
+                    {selectedContact.empresa ? <span>{selectedContact.empresa} ·</span> : null}
+                    <SensitiveValue value={selectedContact.telefone || selectedContact.chat_id} />
                   </p>
                 </div>
               </div>
@@ -1690,7 +1776,7 @@ export function InboxPage() {
 
                             {!isPlaceholder && (
                               <p className="text-[14px] leading-[21px] whitespace-pre-wrap break-words">
-                                {rawText || 'Mensagem sem conteúdo'}
+                                {rawText ? renderMessageWithSafeLinks(rawText, isLead) : 'Mensagem sem conteúdo'}
                               </p>
                             )}
 
@@ -1989,7 +2075,7 @@ export function InboxPage() {
                 </p>
                 <div className="flex items-center gap-2 text-[13px] text-[var(--crm-text-muted)] mt-0.5 tabular-nums truncate">
                   <Phone className="w-3.5 h-3.5 shrink-0" />
-                  <span>{selectedContact.telefone || selectedContact.chat_id}</span>
+                  <SensitiveValue value={selectedContact.telefone || selectedContact.chat_id} />
                 </div>
               </div>
             </div>
@@ -2608,6 +2694,81 @@ export function InboxPage() {
               </FintechButton>
             </div>
           </form>
+        </div>
+      )}
+
+      {scanModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Varredura de segurança do link"
+          onClick={() => setScanModal(null)}
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[15px] font-semibold text-[var(--crm-text)] flex items-center gap-2">
+                {scanModal.loading ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[var(--crm-accent)]" />
+                ) : scanModal.level === 'safe' ? (
+                  <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                ) : (
+                  <ShieldAlert className={`w-4 h-4 ${scanModal.level === 'blocked' ? 'text-rose-500' : 'text-amber-500'}`} />
+                )}
+                <span>
+                  {scanModal.loading
+                    ? 'Verificando link...'
+                    : scanModal.level === 'safe'
+                      ? 'Link verificado como seguro'
+                      : scanModal.level === 'blocked'
+                        ? 'Link bloqueado por segurança'
+                        : 'Atenção: link suspeito'}
+                </span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setScanModal(null)}
+                className="p-1 rounded hover:bg-[var(--crm-surface-2)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[12px] break-all rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-2.5 text-[var(--crm-text-muted)]">
+              {scanModal.url}
+            </p>
+            {!scanModal.loading && scanModal.reasons && scanModal.reasons.length > 0 && (
+              <ul className="space-y-1 text-[12.5px] text-[var(--crm-text)] list-disc pl-4">
+                {scanModal.reasons.map((r, i) => (
+                  <li key={i}>{r}</li>
+                ))}
+              </ul>
+            )}
+            {!scanModal.loading && scanModal.level === 'safe' && (
+              <p className="text-[12.5px] text-[var(--crm-text-muted)]">
+                Nenhum indício de phishing, IP interno ou protocolo perigoso foi encontrado.
+              </p>
+            )}
+            <div className="flex justify-end gap-2 pt-1">
+              <FintechButton variant="secondary" size="sm" onClick={() => setScanModal(null)}>
+                Fechar
+              </FintechButton>
+              {!scanModal.loading && scanModal.level !== 'blocked' && (
+                <a
+                  href={scanModal.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setScanModal(null)}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--crm-primary-pill)] text-[var(--crm-primary-pill-fg)] text-[12px] font-semibold hover:opacity-90"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>{scanModal.level === 'warning' ? 'Abrir por minha conta' : 'Abrir link'}</span>
+                </a>
+              )}
+            </div>
+          </div>
         </div>
       )}
 

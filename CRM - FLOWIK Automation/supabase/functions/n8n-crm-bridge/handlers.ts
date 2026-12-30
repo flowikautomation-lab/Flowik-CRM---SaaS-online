@@ -352,7 +352,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     await Promise.all([
       admin
         .from("tenants")
-        .select("id, organization_id, nome, plano, timezone, ia_ativa, ia_prompt")
+        .select("id, organization_id, nome, plano, timezone, ia_ativa, ia_prompt, payment_settings, proposal_settings")
         .eq("id", sess.tenant_id)
         .single(),
       admin
@@ -975,6 +975,48 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     );
   }
 
+  // Pix & Proposta Comercial Customizada directive
+  const paySettings = (tenant.payment_settings && typeof tenant.payment_settings === "object"
+    ? tenant.payment_settings
+    : {}) as Record<string, unknown>;
+  const propSettings = (tenant.proposal_settings && typeof tenant.proposal_settings === "object"
+    ? tenant.proposal_settings
+    : {}) as Record<string, unknown>;
+  const pixKey = str(paySettings.pix_key, 200);
+  const pixLink = str(paySettings.pix_link, 500);
+  const pixHolder = str(paySettings.pix_holder_name, 160);
+  const pixType = str(paySettings.pix_key_type, 40);
+  if (propSettings.ai_enabled === true) {
+    const pixInfo = [
+      pixKey ? `Chave Pix (${pixType || "chave"}): ${pixKey}` : "",
+      pixHolder ? `Titular: ${pixHolder}` : "",
+      pixLink ? `Link de pagamento: ${pixLink}` : "",
+    ]
+      .filter(Boolean)
+      .join(" | ");
+    parts.push(
+      [
+        "[PROPOSTA COMERCIAL CUSTOMIZADA E PIX — HABILITADO]",
+        pixInfo ? `Dados de pagamento configurados (incluídos automaticamente na proposta): ${pixInfo}.` : "O Pix ainda não foi configurado, mas a proposta pode ser gerada normalmente.",
+        propSettings.allow_discount === false
+          ? "Desconto: NÃO permitido (sempre use desconto 0)."
+          : "Desconto: permitido quando solicitado/negociado.",
+        "Quando o cliente pedir orçamento, proposta formal ou fechar um produto/serviço, inclua no final da resposta exatamente a tag [[PROPOSTA:{\"titulo\":\"Proposta comercial\",\"items\":[{\"nome\":\"Nome do item\",\"descricao\":\"Detalhes\",\"quantidade\":1,\"preco_unitario\":100}],\"desconto\":0,\"observacoes\":\"Condições\"}]] (ela é removida automaticamente e o link customizado da proposta com Pix é enviado no WhatsApp).",
+        "Quando o cliente ACEITAR a proposta ou confirmar o produto/pagamento escolhido, inclua no final da resposta a tag [[PROPOSTA_ACEITA]] (ou defina proposalAccepted=true). Isso pausa a IA e cria automaticamente um card em Activities para um humano confirmar o pagamento.",
+      ].join("\n")
+    );
+  } else if (pixKey || pixLink) {
+    parts.push(
+      `[DADOS DE PIX CONFIGURADOS]\n${[
+        pixKey ? `Chave Pix (${pixType || "chave"}): ${pixKey}` : "",
+        pixHolder ? `Titular: ${pixHolder}` : "",
+        pixLink ? `Link de pagamento: ${pixLink}` : "",
+      ]
+        .filter(Boolean)
+        .join(" | ")}`
+    );
+  }
+
   // Load quick funnels enabled for automatic AI triggering during qualification
   try {
     const { data: aiFunnels } = await admin
@@ -1205,11 +1247,79 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
 
   let finalReplyText = replyText;
   let triggeredFunnelId: string | null = str(b.triggeredFunnelId, 64) || null;
+  let extractedProposal: Record<string, unknown> | null =
+    b.proposalPayload && typeof b.proposalPayload === "object" && !Array.isArray(b.proposalPayload)
+      ? (b.proposalPayload as Record<string, unknown>)
+      : null;
+  if (!extractedProposal && typeof b.proposalPayload === "string" && b.proposalPayload.trim()) {
+    try {
+      const p = JSON.parse(b.proposalPayload);
+      if (p && typeof p === "object" && !Array.isArray(p)) extractedProposal = p as Record<string, unknown>;
+    } catch {
+      extractedProposal = null;
+    }
+  }
+  let proposalAccepted = Boolean(b.proposalAccepted);
+
   if (replyText) {
     const funnelMatch = finalReplyText.match(/\[\[FUNIL:([0-9a-f-]{36})\]\]/i);
     if (funnelMatch) {
       triggeredFunnelId = triggeredFunnelId || funnelMatch[1];
       finalReplyText = finalReplyText.replace(/\[\[FUNIL:[0-9a-f-]{36}\]\]/gi, "").trim();
+    }
+
+    if (/\[\[PROPOSTA_ACEITA\]\]/i.test(finalReplyText)) {
+      proposalAccepted = true;
+      finalReplyText = finalReplyText.replace(/\[\[PROPOSTA_ACEITA\]\]/gi, "").trim();
+    }
+
+    const propStart = finalReplyText.indexOf("[[PROPOSTA:");
+    if (propStart >= 0) {
+      const jsonStart = propStart + "[[PROPOSTA:".length;
+      let depth = 0;
+      let inStr = false;
+      let esc = false;
+      let endBrace = -1;
+      for (let i = jsonStart; i < finalReplyText.length; i++) {
+        const ch = finalReplyText[i];
+        if (esc) {
+          esc = false;
+          continue;
+        }
+        if (ch === "\\" && inStr) {
+          esc = true;
+          continue;
+        }
+        if (ch === '"') {
+          inStr = !inStr;
+          continue;
+        }
+        if (inStr) continue;
+        if (ch === "{") depth++;
+        else if (ch === "}") {
+          depth--;
+          if (depth === 0) {
+            endBrace = i;
+            break;
+          }
+        }
+      }
+      if (endBrace > jsonStart) {
+        const jsonStr = finalReplyText.slice(jsonStart, endBrace + 1);
+        const closeIdx = finalReplyText.indexOf("]]", endBrace + 1);
+        const cutEnd = closeIdx >= 0 ? closeIdx + 2 : endBrace + 1;
+        if (!extractedProposal) {
+          try {
+            const p = JSON.parse(jsonStr);
+            if (p && typeof p === "object" && !Array.isArray(p)) {
+              extractedProposal = p as Record<string, unknown>;
+            }
+          } catch {
+            extractedProposal = null;
+          }
+        }
+        finalReplyText = (finalReplyText.slice(0, propStart) + finalReplyText.slice(cutEnd)).trim();
+      }
     }
 
     const { data: recentOut } = await admin
@@ -1270,7 +1380,7 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
         .maybeSingle(),
       admin
         .from("tenants")
-        .select("timezone")
+        .select("timezone, proposal_settings")
         .eq("id", tenantId)
         .maybeSingle(),
       admin
@@ -1311,6 +1421,8 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
         .join("\n")
     : cc?.notas ?? null;
 
+  const shouldPauseForProposal = proposalAccepted;
+
   await admin
     .from("contacts")
     .update({
@@ -1322,13 +1434,79 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
       comprou: purchased ? true : Boolean(cc?.comprou),
       tags,
       notas,
-      ia_pausada: handoff ? true : Boolean(cc?.ia_pausada),
+      ia_pausada: handoff || shouldPauseForProposal ? true : Boolean(cc?.ia_pausada),
     })
     .eq("id", contactId)
     .eq("tenant_id", tenantId);
 
+  // Create custom commercial proposal via API if AI requested & tenant authorized
+  let createdProposalUrl: string | null = null;
+  const tenantPropSettings = (tenant?.proposal_settings && typeof tenant.proposal_settings === "object"
+    ? tenant.proposal_settings
+    : {}) as Record<string, unknown>;
+  if (extractedProposal && tenantPropSettings.ai_enabled === true) {
+    const secret = getBridgeSecret();
+    const rawItems = Array.isArray(extractedProposal.items) ? extractedProposal.items : [];
+    const validItems = rawItems
+      .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === "object"))
+      .map((it) => ({
+        nome: str(it.nome, 160),
+        descricao: str(it.descricao, 400) || undefined,
+        quantidade: Math.max(1, Number(it.quantidade) || 1),
+        preco_unitario: Math.max(0, Number(it.preco_unitario) || 0),
+      }))
+      .filter((it) => it.nome.length > 0);
+    if (secret && validItems.length > 0) {
+      const allowDisc = tenantPropSettings.allow_discount !== false;
+      try {
+        const pRes = await fetch(`${getAppBaseUrl()}/api/proposals`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-flowik-bridge-secret": secret,
+          },
+          body: JSON.stringify({
+            tenantId,
+            contactId,
+            titulo: str(extractedProposal.titulo, 160) || `Proposta comercial - ${cc?.nome || leadName || "Cliente"}`,
+            observacoes: str(extractedProposal.observacoes, 1500) || undefined,
+            allowDiscount: allowDisc && Number(extractedProposal.desconto || 0) > 0,
+            desconto: allowDisc ? Math.max(0, Number(extractedProposal.desconto || 0)) : 0,
+            items: validItems,
+            sendViaWhatsapp: true,
+          }),
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (pRes.ok) {
+          const pJson = (await pRes.json().catch(() => ({}))) as { publicUrl?: string };
+          if (typeof pJson.publicUrl === "string") createdProposalUrl = pJson.publicUrl;
+        }
+      } catch (err) {
+        console.warn("[ai-proposal] create error:", err instanceof Error ? err.name : "error");
+      }
+    }
+  }
+
+  // Create payment confirmation card in Activities when proposal is accepted
+  if (proposalAccepted && orgId) {
+    const contactDisplay = cc?.nome || leadName || cc?.telefone || "Lead WhatsApp";
+    await admin.from("activities").insert({
+      organization_id: orgId,
+      tenant_id: tenantId,
+      contact_id: contactId,
+      activity_type: "transbordo_ajuda",
+      transbordo_tipo: "ajuda",
+      title: `Confirmar pagamento da proposta - ${contactDisplay}`,
+      description:
+        "O lead aceitou a proposta comercial e escolheu o produto/serviço. Confirme o recebimento do pagamento (Pix/forma combinada) e depois devolva o atendimento para a IA se desejar.",
+      pergunta_lead: originalQuestion || null,
+      motivo_ia: "Proposta aceita pelo lead. Confirme o pagamento para retomar a IA.",
+      completed: false,
+    });
+  }
+
   // Create handoff card inside public.activities (Central de Transbordo)
-  if (handoff && orgId) {
+  if (handoff && orgId && !proposalAccepted) {
     const isUnknown = handoffCategoryRaw === "nao_soube_responder";
     const transbordoTipo = isUnknown ? "nao_soube_responder" : "ajuda";
     const activityType = isUnknown ? "transbordo_duvida" : "transbordo_ajuda";
@@ -1491,6 +1669,8 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
     recorded: true,
     appointmentId: createdAppointmentId ?? null,
     triggeredFunnelId,
+    createdProposalUrl,
+    proposalAccepted,
     cleanedReplyText: finalReplyText,
   });
 }

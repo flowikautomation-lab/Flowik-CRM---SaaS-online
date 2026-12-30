@@ -10,7 +10,12 @@ import {
   PageHeader,
   SkeletonBlock,
   StatusBadge,
+  ToggleSwitch,
 } from '@/components/ui/fintech'
+import {
+  setPrivacyMaskEnabled,
+  usePrivacyMaskEnabled,
+} from '@/components/ui/SensitiveValue'
 import {
   Download,
   Eye,
@@ -97,6 +102,7 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
   const [createdToken, setCreatedToken] = useState<string | null>(null)
   const [creatingKey, setCreatingKey] = useState(false)
   const [revokingUserId, setRevokingUserId] = useState<string | null>(null)
+  const privacyMaskEnabled = usePrivacyMaskEnabled()
 
   const buildHeaders = useCallback(
     (includeJson = false): Record<string, string> => {
@@ -371,6 +377,36 @@ export function SegurancaSection({ embedded = false }: { embedded?: boolean }) {
         >
           Gerenciar 2FA
         </FintechButton>
+      </FintechCard>
+
+      {/* Modo Privacidade (dados sensíveis com olhinho) */}
+      <FintechCard className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[var(--crm-surface-2)] border border-[var(--crm-border)] flex items-center justify-center text-[var(--crm-text)] shrink-0">
+            <Eye className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                Ocultar dados sensíveis (Modo Privacidade)
+              </h2>
+              <StatusBadge tone={privacyMaskEnabled ? 'success' : 'neutral'}>
+                {privacyMaskEnabled ? 'Ativo' : 'Desativado'}
+              </StatusBadge>
+            </div>
+            <p className="text-[13px] text-[var(--crm-text-muted)]">
+              Quando ativado, telefones, chaves Pix e dados sensíveis ficam mascarados com um ícone de olhinho para revelar sob demanda.
+            </p>
+          </div>
+        </div>
+        <ToggleSwitch
+          checked={privacyMaskEnabled}
+          label="Ocultar dados sensíveis"
+          onChange={(next) => {
+            setPrivacyMaskEnabled(next)
+            toast.success(next ? 'Modo Privacidade ativado.' : 'Dados sensíveis visíveis.')
+          }}
+        />
       </FintechCard>
 
       {/* Quem tem acesso ao painel */}

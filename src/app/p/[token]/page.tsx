@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PrintButton } from "./PrintButton";
+import { CopyPixButton } from "./CopyPixButton";
 
 export const dynamic = "force-dynamic";
 
@@ -17,18 +18,28 @@ export default async function PublicProposalPage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  if (!token || !/^[0-9a-f]{24,64}$/i.test(token)) {
+  if (!token || !/^[a-z0-9-]{4,80}$/i.test(token)) {
     notFound();
   }
 
   const admin = createSupabaseAdminClient();
   if (!admin) notFound();
 
-  const { data: proposal } = await admin
+  const { data: byToken } = await admin
     .from("proposals")
-    .select("id, tenant_id, contact_id, titulo, observacoes, validade_dias, items, subtotal, desconto, total, status, view_count, viewed_at, created_at")
+    .select("*")
     .eq("public_token", token)
     .maybeSingle();
+
+  const proposal =
+    byToken ||
+    (
+      await admin
+        .from("proposals")
+        .select("*")
+        .eq("custom_slug", token.toLowerCase())
+        .maybeSingle()
+    ).data;
 
   if (!proposal) notFound();
 
@@ -64,18 +75,54 @@ export default async function PublicProposalPage({
     });
   }
 
+  const branding = ((proposal.branding as Record<string, string | null>) || {});
+  const pix = ((proposal.pix_snapshot as {
+    pix_key?: string | null;
+    pix_key_type?: string | null;
+    pix_holder_name?: string | null;
+    pix_link?: string | null;
+    accepted_methods?: string[];
+    payment_notes?: string | null;
+  }) || {});
+
+  const primaryColor = branding.primary_color || "#0D0D12";
+  const accentColor = branding.accent_color || "#2563EB";
+  const bgColor = branding.bg_color || "#f4f6f8";
+  const companyName = branding.company_name || tenant?.nome || "Empresa";
+  const sellerName = branding.seller_name || null;
+  const logoUrl = branding.logo_url || null;
+  const showDiscount = proposal.allow_discount !== false && Number(proposal.desconto) > 0;
+
   const items = (Array.isArray(proposal.items) ? proposal.items : []) as ProposalItem[];
   const fmt = (v: number) =>
     Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
   return (
-    <main className="min-h-screen bg-[#f4f6f8] py-10 px-4 print:bg-white print:p-0">
+    <main
+      className="min-h-screen py-10 px-4 print:bg-white print:p-0"
+      style={{ backgroundColor: bgColor }}
+    >
       <div className="max-w-3xl mx-auto bg-white rounded-2xl shadow-sm border border-zinc-200 overflow-hidden print:shadow-none print:border-none">
-        <header className="px-8 py-7 bg-zinc-950 text-white flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs uppercase tracking-widest text-zinc-400">Proposta Comercial</p>
-            <h1 className="text-2xl font-bold mt-1">{proposal.titulo}</h1>
-            <p className="text-sm text-zinc-300 mt-1">{tenant?.nome || "Empresa"}</p>
+        <header
+          className="px-8 py-7 text-white flex flex-wrap items-center justify-between gap-4"
+          style={{ backgroundColor: primaryColor }}
+        >
+          <div className="flex items-center gap-4 min-w-0">
+            {logoUrl && (
+              <img
+                src={logoUrl}
+                alt={companyName}
+                className="w-12 h-12 rounded-xl object-contain bg-white p-1 shrink-0"
+              />
+            )}
+            <div className="min-w-0">
+              <p className="text-xs uppercase tracking-widest opacity-70">Proposta Comercial</p>
+              <h1 className="text-2xl font-bold mt-0.5 truncate">{proposal.titulo}</h1>
+              <p className="text-sm opacity-85 mt-0.5">
+                {companyName}
+                {sellerName ? ` | Consultor: ${sellerName}` : ""}
+              </p>
+            </div>
           </div>
           <PrintButton />
         </header>
@@ -130,18 +177,72 @@ export default async function PublicProposalPage({
               <span>Subtotal</span>
               <span className="tabular-nums">{fmt(proposal.subtotal)}</span>
             </div>
-            {Number(proposal.desconto) > 0 && (
+            {showDiscount && (
               <div className="flex justify-between w-64 text-emerald-700">
                 <span>Desconto</span>
                 <span className="tabular-nums">- {fmt(proposal.desconto)}</span>
               </div>
             )}
-            <div className="flex justify-between w-64 pt-2 border-t border-zinc-200 text-lg font-bold text-zinc-950">
+            <div
+              className="flex justify-between w-64 pt-2 border-t border-zinc-200 text-lg font-bold"
+              style={{ color: primaryColor }}
+            >
               <span>Total</span>
               <span className="tabular-nums">{fmt(proposal.total)}</span>
             </div>
           </div>
         </section>
+
+        {(pix.pix_key || pix.pix_link || (pix.accepted_methods && pix.accepted_methods.length > 0)) && (
+          <section className="mx-8 mb-6 p-5 rounded-xl border border-zinc-200 bg-zinc-50 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide" style={{ color: accentColor }}>
+                Pagamento via Pix e Formas Aceitas
+              </p>
+              {pix.accepted_methods && pix.accepted_methods.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {pix.accepted_methods.map((m) => (
+                    <span
+                      key={m}
+                      className="px-2 py-0.5 rounded-full bg-white border border-zinc-200 text-[11px] font-medium text-zinc-700"
+                    >
+                      {m}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {pix.pix_key && (
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-zinc-200 rounded-lg px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] text-zinc-500">
+                    Chave Pix ({pix.pix_key_type || "Pix"})
+                    {pix.pix_holder_name ? ` | ${pix.pix_holder_name}` : ""}
+                  </p>
+                  <p className="text-sm font-semibold text-zinc-900 break-all">{pix.pix_key}</p>
+                </div>
+                <CopyPixButton value={pix.pix_key} />
+              </div>
+            )}
+
+            {pix.pix_link && (
+              <a
+                href={pix.pix_link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center px-4 py-2 rounded-lg text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                style={{ backgroundColor: accentColor }}
+              >
+                Abrir link de pagamento Pix
+              </a>
+            )}
+
+            {pix.payment_notes && (
+              <p className="text-xs text-zinc-600 whitespace-pre-wrap">{pix.payment_notes}</p>
+            )}
+          </section>
+        )}
 
         {proposal.observacoes && (
           <section className="px-8 py-5 bg-zinc-50 border-t border-zinc-200 text-sm text-zinc-700 whitespace-pre-wrap">
@@ -153,7 +254,8 @@ export default async function PublicProposalPage({
         )}
 
         <footer className="px-8 py-4 text-center text-xs text-zinc-400 border-t border-zinc-200">
-          Gerado com Flowik CRM {tenant?.business_address ? `| ${tenant.business_address}` : ""}
+          {branding.footer_text || `Gerado com Flowik CRM`}
+          {tenant?.business_address ? ` | ${tenant.business_address}` : ""}
         </footer>
       </div>
     </main>

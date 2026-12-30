@@ -17,7 +17,7 @@ import {
 } from '@/components/dashboard/DashboardWidgets'
 import { DashboardExtraInsights } from '@/components/dashboard/DashboardExtraInsights'
 import { DashboardQuickOverview } from '@/components/dashboard/DashboardQuickOverview'
-import { QuickWinsAndSlaCard } from '@/components/dashboard/QuickWinsAndSlaCard'
+import { QuickWinsAndSlaCard, SlaRecoveryRow } from '@/components/dashboard/QuickWinsAndSlaCard'
 import {
   classifyLeadQualification,
   computePeriodDelta,
@@ -1038,7 +1038,10 @@ export function DashboardPage() {
         periodDays={effectiveDays}
       />
 
-      {/* Row 5: Resumo rápido — Activities, Agenda, Ofertas & Associados */}
+      {/* Row 5: SLA & Receita fechada acima dos 4 cards finais */}
+      <SlaRecoveryRow tenantId={currentTenant?.id} />
+
+      {/* Row 6: Resumo rápido — Activities, Agenda, Ofertas & Associados */}
       <DashboardQuickOverview
         tenantId={currentTenant?.id}
         organizationId={currentTenant?.organization_id}

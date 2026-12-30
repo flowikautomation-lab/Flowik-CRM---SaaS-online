@@ -284,13 +284,28 @@ export function useMessageNotifications({
           if (!row?.id || row.direction !== 'inbound') return
           const dedupeKey = `email:${row.id}`
           if (seenIdsRef.current.has(dedupeKey)) return
+          const emailSeenStorageKey = 'flowik:notif-seen-emails'
+          let seenEmails: string[] = []
           try {
-            if (window.sessionStorage.getItem(`flowik:notif-seen:${dedupeKey}`) === '1') return
-            window.sessionStorage.setItem(`flowik:notif-seen:${dedupeKey}`, '1')
+            const parsed = JSON.parse(window.localStorage.getItem(emailSeenStorageKey) || '[]')
+            if (Array.isArray(parsed)) seenEmails = parsed.map(String)
+          } catch {
+            seenEmails = []
+          }
+          if (seenEmails.includes(dedupeKey)) return
+          const nextSeen = [...seenEmails, dedupeKey].slice(-200)
+          try {
+            window.localStorage.setItem(emailSeenStorageKey, JSON.stringify(nextSeen))
           } catch {
             // ignore storage errors
           }
           seenIdsRef.current.add(dedupeKey)
+
+          // Ignore old inbound emails replayed on mount/reconnect (> 2 minutes old)
+          const createdMs = row.created_at ? Date.parse(row.created_at) : NaN
+          if (!Number.isNaN(createdMs) && Date.now() - createdMs > 120_000) {
+            return
+          }
 
           const prefs = prefsRef.current
           if (!prefs.general) return

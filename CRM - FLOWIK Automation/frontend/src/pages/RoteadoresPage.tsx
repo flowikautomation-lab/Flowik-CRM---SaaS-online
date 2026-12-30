@@ -17,6 +17,7 @@ import {
   type FaqEntry,
   type ObjecaoEntry,
 } from '@/components/agents/AgentSubsections'
+import { PixAndProposalSettingsCard } from '@/components/agents/PixAndProposalSettingsCard'
 import {
   EmptyStateCard,
   ErrorStateCard,
@@ -1899,6 +1900,9 @@ export function RoteadoresPage() {
               </FintechCard>
             )}
           </section>
+
+          {/* Pix e Proposta Comercial Customizada */}
+          <PixAndProposalSettingsCard tenantId={currentTenant?.id} />
 
           {/* Transferência para humano */}
           <section className="space-y-3">
