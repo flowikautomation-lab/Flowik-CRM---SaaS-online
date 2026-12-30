@@ -69,8 +69,16 @@ export async function POST(req: NextRequest) {
   const parsed = bodySchema.safeParse(await req.json().catch(() => ({})));
   const requestedTenantId = parsed.success ? parsed.data.tenantId : undefined;
 
-  const cronHeader = req.headers.get("x-cron-secret") || "";
-  const expectedCron = readServerEnv("CRON_SECRET") || readServerEnv("N8N_BRIDGE_SECRET") || "";
+  const cronHeader =
+    req.headers.get("x-cron-secret") ||
+    req.headers.get("x-flowik-bridge-secret") ||
+    req.headers.get("senha") ||
+    "";
+  const expectedCron =
+    readServerEnv("CRON_SECRET") ||
+    readServerEnv("N8N_BRIDGE_SECRET") ||
+    readServerEnv("N8N_WEBHOOK_SECRET") ||
+    "";
   const isCronAuth = Boolean(expectedCron && cronHeader && cronHeader === expectedCron);
 
   let targetTenantIds: string[] = [];
@@ -81,8 +89,19 @@ export async function POST(req: NextRequest) {
     } else {
       const { data: rows } = await admin
         .from("automation_settings")
-        .select("tenant_id");
+        .select("tenant_id")
+        .or(
+          "hot_lead_alert_enabled.eq.true,agenda_reminders_enabled.eq.true,weekly_report_enabled.eq.true,nps_enabled.eq.true,winback_enabled.eq.true"
+        )
+        .limit(100);
       targetTenantIds = (rows || []).map((r) => String(r.tenant_id));
+      if (targetTenantIds.length === 0) {
+        return NextResponse.json({
+          ok: true,
+          tenantsProcessed: 0,
+          skipped: "no_active_automations",
+        });
+      }
     }
   } else {
     const supabase = await createSupabaseServerClient();
@@ -193,9 +212,9 @@ export async function POST(req: NextRequest) {
         if (!appt.contact_id || appt.status === "cancelado") continue;
         const minsUntil = (new Date(appt.inicio).getTime() - now.getTime()) / 60_000;
         let slot: "24h" | "2h" | "15m" | null = null;
-        if (settings.agenda_remind_24h && minsUntil <= 24 * 60 + 20 && minsUntil > 23 * 60) slot = "24h";
-        else if (settings.agenda_remind_2h && minsUntil <= 130 && minsUntil > 95) slot = "2h";
-        else if (settings.agenda_remind_15m && minsUntil <= 20 && minsUntil > 5) slot = "15m";
+        if (settings.agenda_remind_24h && minsUntil <= 25 * 60 && minsUntil > 22 * 60) slot = "24h";
+        else if (settings.agenda_remind_2h && minsUntil <= 150 && minsUntil > 90) slot = "2h";
+        else if (settings.agenda_remind_15m && minsUntil <= 35 && minsUntil > 0) slot = "15m";
         if (!slot) continue;
 
         if (!(await claimDispatch(admin, tenantId, `agenda_${slot}`, appt.id))) continue;

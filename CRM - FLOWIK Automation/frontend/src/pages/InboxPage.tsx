@@ -346,6 +346,12 @@ export function InboxPage() {
   const [quickFunnels, setQuickFunnels] = useState<Array<{ id: string; nome: string; emoji: string; cor: string; descricao: string | null }>>([])
   const [firingFunnelId, setFiringFunnelId] = useState<string | null>(null)
   const [funnelModalOpen, setFunnelModalOpen] = useState(false)
+  const [pendingAttachment, setPendingAttachment] = useState<{
+    file: File
+    previewUrl: string
+    kind: 'imagem' | 'pdf' | 'documento' | 'audio'
+    caption: string
+  } | null>(null)
   const [attachMenuOpen, setAttachMenuOpen] = useState(false)
   const [locationModalOpen, setLocationModalOpen] = useState(false)
   const [locationUrlDraft, setLocationUrlDraft] = useState('')
@@ -1086,13 +1092,50 @@ export function InboxPage() {
     } finally {
       setSendingMedia(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
+      if (docInputRef.current) docInputRef.current.value = ''
+      if (audioFileInputRef.current) audioFileInputRef.current.value = ''
     }
+  }
+
+  const closePendingAttachment = () => {
+    setPendingAttachment((prev) => {
+      if (prev?.previewUrl) {
+        try {
+          URL.revokeObjectURL(prev.previewUrl)
+        } catch {
+          // ignore
+        }
+      }
+      return null
+    })
   }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
-    void handleSendMedia(file, draft)
+    const mime = (file.type || '').toLowerCase()
+    const isImage = mime.startsWith('image/')
+    const isAudio = mime.startsWith('audio/')
+    const isPdf = mime === 'application/pdf' || /\.pdf$/i.test(file.name)
+    const kind: 'imagem' | 'pdf' | 'documento' | 'audio' = isImage
+      ? 'imagem'
+      : isAudio
+        ? 'audio'
+        : isPdf
+          ? 'pdf'
+          : 'documento'
+    const previewUrl = URL.createObjectURL(file)
+    setPendingAttachment((prev) => {
+      if (prev?.previewUrl) {
+        try {
+          URL.revokeObjectURL(prev.previewUrl)
+        } catch {
+          // ignore
+        }
+      }
+      return { file, previewUrl, kind, caption: draft }
+    })
   }
 
   const stopRecordingTimer = () => {
@@ -2371,7 +2414,10 @@ export function InboxPage() {
                   Configurar Funis de Disparo Rápido
                 </h2>
                 <p className="text-[12px] text-[var(--crm-text-muted)]">
-                  Crie sequências como Oferta ou Apresentação com texto, imagem, PDF/documento e áudio pré-gravado.
+                  Crie sequências como Oferta ou Apresentação com texto, imagem, PDF/documento e áudio pré-gravado. 100% sincronizado com a{' '}
+                  <a href="/crm/funil" className="text-[var(--crm-accent)] hover:underline">
+                    página Funil
+                  </a>.
                 </p>
               </div>
               <button
@@ -2412,6 +2458,104 @@ export function InboxPage() {
               />
             </div>
           </div>
+        </div>
+      )}
+
+      {pendingAttachment && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={closePendingAttachment}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault()
+              const target = pendingAttachment
+              closePendingAttachment()
+              await handleSendMedia(target.file, target.caption)
+            }}
+            className="w-full max-w-lg rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+          >
+            <div className="px-5 py-3.5 border-b border-[var(--crm-border)] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-[15px] font-semibold text-[var(--crm-text)]">
+                  Pré-visualizar anexo
+                </h3>
+                <p className="text-[12px] text-[var(--crm-text-muted)] truncate">
+                  {pendingAttachment.file.name} ({(pendingAttachment.file.size / 1024).toFixed(0)} KB)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closePendingAttachment}
+                className="w-8 h-8 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[var(--crm-text-muted)] hover:text-[var(--crm-text)] inline-flex items-center justify-center cursor-pointer"
+                aria-label="Fechar pré-visualização"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 flex-1 overflow-auto flex items-center justify-center bg-[var(--crm-surface-2)]/40 min-h-[180px]">
+              {pendingAttachment.kind === 'imagem' && (
+                <img
+                  src={pendingAttachment.previewUrl}
+                  alt={pendingAttachment.file.name}
+                  className="max-h-[52vh] max-w-full rounded-xl object-contain border border-[var(--crm-border)]"
+                />
+              )}
+              {pendingAttachment.kind === 'pdf' && (
+                <iframe
+                  src={pendingAttachment.previewUrl}
+                  title={pendingAttachment.file.name}
+                  className="w-full h-[52vh] rounded-xl border border-[var(--crm-border)] bg-white"
+                />
+              )}
+              {pendingAttachment.kind === 'audio' && (
+                <div className="w-full max-w-sm space-y-3 text-center py-6">
+                  <div className="w-12 h-12 rounded-2xl bg-purple-500/10 text-purple-500 flex items-center justify-center mx-auto">
+                    <Mic className="w-6 h-6" />
+                  </div>
+                  <audio controls src={pendingAttachment.previewUrl} className="w-full" />
+                </div>
+              )}
+              {pendingAttachment.kind === 'documento' && (
+                <div className="w-full max-w-sm rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 text-center space-y-2">
+                  <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-500 flex items-center justify-center mx-auto">
+                    <FileText className="w-6 h-6" />
+                  </div>
+                  <p className="text-[14px] font-semibold text-[var(--crm-text)] break-all">
+                    {pendingAttachment.file.name}
+                  </p>
+                  <p className="text-[12px] text-[var(--crm-text-muted)]">
+                    {(pendingAttachment.file.size / 1024).toFixed(1)} KB
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-[var(--crm-border)] space-y-3">
+              {pendingAttachment.kind !== 'audio' && (
+                <input
+                  type="text"
+                  value={pendingAttachment.caption}
+                  onChange={(e) =>
+                    setPendingAttachment((prev) => (prev ? { ...prev, caption: e.target.value } : null))
+                  }
+                  placeholder="Adicionar legenda (opcional)..."
+                  className="w-full h-10 px-3.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13.5px] text-[var(--crm-text)]"
+                />
+              )}
+              <div className="flex items-center justify-end gap-2">
+                <FintechButton type="button" variant="secondary" size="sm" onClick={closePendingAttachment}>
+                  Cancelar
+                </FintechButton>
+                <FintechButton type="submit" variant="contrast" size="sm" disabled={sendingMedia}>
+                  <Send className="w-3.5 h-3.5" />
+                  Enviar agora
+                </FintechButton>
+              </div>
+            </div>
+          </form>
         </div>
       )}
 
