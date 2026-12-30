@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   CreditCard,
@@ -10,14 +11,23 @@ import {
   Link2,
   Loader2,
   Palette,
+  PenTool,
+  Plus,
   Save,
   ShieldCheck,
   Trash2,
   Type,
+  Wrench,
   X,
 } from "lucide-react";
 
-type SectionKey = "header" | "meta" | "pix" | "notes" | "footer";
+type SectionKey = "header" | "meta" | "services" | "pix" | "notes" | "signature" | "footer";
+
+interface ServiceItem {
+  nome: string;
+  descricao: string;
+  valor: number;
+}
 
 interface PaymentSettings {
   pix_key: string;
@@ -31,12 +41,21 @@ interface PaymentSettings {
 interface ProposalSettings {
   ai_enabled: boolean;
   ai_consent_accepted: boolean;
+  proposal_title: string;
   seller_name: string;
   company_name: string;
+  company_cnpj: string;
+  company_phone: string;
+  company_email: string;
+  company_address: string;
   logo_url: string;
   custom_route_prefix: string;
   validity_days: number;
   allow_discount: boolean;
+  show_signature: boolean;
+  payment_size: "compact" | "normal" | "large";
+  service_items: ServiceItem[];
+  clauses: string[];
   primary_color: string;
   accent_color: string;
   bg_color: string;
@@ -56,12 +75,21 @@ const DEFAULT_PAY: PaymentSettings = {
 const DEFAULT_PROP: ProposalSettings = {
   ai_enabled: false,
   ai_consent_accepted: false,
+  proposal_title: "Proposta Comercial",
   seller_name: "",
   company_name: "",
+  company_cnpj: "",
+  company_phone: "",
+  company_email: "",
+  company_address: "",
   logo_url: "",
   custom_route_prefix: "",
   validity_days: 7,
   allow_discount: true,
+  show_signature: false,
+  payment_size: "normal",
+  service_items: [],
+  clauses: [],
   primary_color: "#0D0D12",
   accent_color: "#2563EB",
   bg_color: "#f4f6f8",
@@ -95,10 +123,12 @@ function sanitizeSlugPreview(raw: string): string {
 }
 
 const SECTIONS: Array<{ key: SectionKey; label: string; icon: typeof Palette }> = [
-  { key: "header", label: "Logo e Cabeçalho", icon: Palette },
+  { key: "header", label: "Cabeçalho", icon: Palette },
   { key: "meta", label: "URL e Validade", icon: Link2 },
+  { key: "services", label: "Serviços", icon: Wrench },
   { key: "pix", label: "Pix e Pagamento", icon: CreditCard },
-  { key: "notes", label: "Condições", icon: FileText },
+  { key: "notes", label: "Cláusulas", icon: FileText },
+  { key: "signature", label: "Assinatura", icon: PenTool },
   { key: "footer", label: "Rodapé", icon: Type },
 ];
 
@@ -137,6 +167,17 @@ export function ProposalVisualEditor({ tenantId }: { tenantId: string }) {
         ...DEFAULT_PROP,
         company_name: json.tenantName || "",
         ...(json.proposal_settings || {}),
+        service_items: Array.isArray(json.proposal_settings?.service_items)
+          ? (json.proposal_settings.service_items as ServiceItem[])
+          : [],
+        clauses: Array.isArray(json.proposal_settings?.clauses)
+          ? (json.proposal_settings.clauses as string[])
+          : [],
+        payment_size:
+          json.proposal_settings?.payment_size === "compact" ||
+          json.proposal_settings?.payment_size === "large"
+            ? json.proposal_settings.payment_size
+            : "normal",
       });
       setDirty(false);
     } finally {
@@ -223,6 +264,17 @@ export function ProposalVisualEditor({ tenantId }: { tenantId: string }) {
   };
 
   const slugPreview = sanitizeSlugPreview(prop.custom_route_prefix) || "proposta-exemplo";
+  const servicesTotal = (prop.service_items || []).reduce((acc, s) => acc + (Number(s.valor) || 0), 0);
+  const previewSubtotal = 1200 + servicesTotal;
+  const previewTotal = prop.allow_discount ? Math.max(0, previewSubtotal - 100) : previewSubtotal;
+  const fmtBRL = (v: number) =>
+    Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const paymentPadClass =
+    prop.payment_size === "compact"
+      ? "p-3 space-y-2 text-xs"
+      : prop.payment_size === "large"
+        ? "p-7 space-y-4 text-base"
+        : "p-5 space-y-3 text-sm";
 
   const ringClass = (key: SectionKey) =>
     `relative cursor-pointer transition-all rounded-lg ${
@@ -326,10 +378,11 @@ export function ProposalVisualEditor({ tenantId }: { tenantId: string }) {
                   <div className="min-w-0">
                     <p className="text-xs uppercase tracking-widest opacity-70">Proposta Comercial</p>
                     <h2 className="text-2xl font-bold mt-0.5 truncate">
-                      Proposta comercial - Nome do Cliente
+                      {prop.proposal_title?.trim() || "Proposta Comercial"} - Nome do Cliente
                     </h2>
                     <p className="text-sm opacity-85 mt-0.5">
                       {prop.company_name || "Nome da sua empresa"}
+                      {prop.company_cnpj ? ` | CNPJ/CPF: ${prop.company_cnpj}` : ""}
                       {prop.seller_name ? ` | Consultor: ${prop.seller_name}` : " | Clique para adicionar consultor"}
                     </p>
                   </div>
@@ -373,12 +426,16 @@ export function ProposalVisualEditor({ tenantId }: { tenantId: string }) {
               )}
             </div>
 
-            {/* Sample Items Preview */}
-            <section className="px-8 py-6">
+            {/* Sample Items & Services Preview */}
+            <section
+              onClick={() => setActiveSection("services")}
+              className={`${ringClass("services")} rounded-none px-8 py-6`}
+              title="Clique para adicionar serviços / mão de obra"
+            >
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-zinc-200 text-left text-xs uppercase tracking-wide text-zinc-500">
-                    <th className="pb-2.5">Item</th>
+                    <th className="pb-2.5">Item / Serviço</th>
                     <th className="pb-2.5 text-center w-16">Qtd</th>
                     <th className="pb-2.5 text-right w-28">Unitário</th>
                     <th className="pb-2.5 text-right w-28">Subtotal</th>
@@ -394,13 +451,24 @@ export function ProposalVisualEditor({ tenantId }: { tenantId: string }) {
                     <td className="py-3 text-right text-zinc-700">R$ 1.200,00</td>
                     <td className="py-3 text-right font-semibold text-zinc-900">R$ 1.200,00</td>
                   </tr>
+                  {prop.service_items.map((svc, idx) => (
+                    <tr key={idx} className="bg-blue-50/40">
+                      <td className="py-3 pr-4">
+                        <p className="font-medium text-zinc-900">{svc.nome || "Serviço / Mão de obra"}</p>
+                        {svc.descricao && <p className="text-xs text-zinc-500">{svc.descricao}</p>}
+                      </td>
+                      <td className="py-3 text-center text-zinc-700">1</td>
+                      <td className="py-3 text-right text-zinc-700">{fmtBRL(svc.valor)}</td>
+                      <td className="py-3 text-right font-semibold text-zinc-900">{fmtBRL(svc.valor)}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
 
               <div className="mt-5 pt-4 border-t border-zinc-200 flex flex-col items-end gap-1 text-sm">
                 <div className="flex justify-between w-60 text-zinc-600">
                   <span>Subtotal</span>
-                  <span>R$ 1.200,00</span>
+                  <span>{fmtBRL(previewSubtotal)}</span>
                 </div>
                 {prop.allow_discount && (
                   <div className="flex justify-between w-60 text-emerald-700">
@@ -413,16 +481,21 @@ export function ProposalVisualEditor({ tenantId }: { tenantId: string }) {
                   style={{ color: prop.primary_color }}
                 >
                   <span>Total</span>
-                  <span>{prop.allow_discount ? "R$ 1.100,00" : "R$ 1.200,00"}</span>
+                  <span>{fmtBRL(previewTotal)}</span>
                 </div>
               </div>
+              {activeSection === "services" && (
+                <span className="absolute top-2 right-2 text-[10px] font-semibold bg-blue-600 text-white px-2 py-0.5 rounded">
+                  Editando serviços
+                </span>
+              )}
             </section>
 
             {/* Clickable Pix & Payment Section */}
             <div
               onClick={() => setActiveSection("pix")}
-              className={`${ringClass("pix")} mx-8 mb-6 p-5 rounded-xl border border-zinc-200 bg-zinc-50 space-y-3`}
-              title="Clique para editar chave Pix e formas de pagamento"
+              className={`${ringClass("pix")} mx-8 mb-6 ${paymentPadClass} rounded-xl border border-zinc-200 bg-zinc-50`}
+              title="Clique para editar chave Pix, formas de pagamento e tamanho do bloco"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p
@@ -474,23 +547,75 @@ export function ProposalVisualEditor({ tenantId }: { tenantId: string }) {
               )}
             </div>
 
-            {/* Clickable Conditions / Notes */}
+            {/* Clickable Conditions / Clauses */}
             <div
               onClick={() => setActiveSection("notes")}
-              className={`${ringClass("notes")} rounded-none px-8 py-5 bg-zinc-50 border-t border-zinc-200 text-sm text-zinc-700 whitespace-pre-wrap`}
-              title="Clique para editar condições e observações"
+              className={`${ringClass("notes")} rounded-none px-8 py-5 bg-zinc-50 border-t border-zinc-200 text-sm text-zinc-700 space-y-3`}
+              title="Clique para editar condições e cláusulas"
             >
-              <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 mb-1.5">
-                Condições e observações
+              <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                Condições, cláusulas e observações
               </p>
-              <p className={prop.default_notes ? "text-zinc-700" : "text-zinc-400 italic"}>
+              <p className={`whitespace-pre-wrap ${prop.default_notes ? "text-zinc-700" : "text-zinc-400 italic"}`}>
                 {prop.default_notes || "Clique aqui para escrever condições padrão, garantia, prazos ou observações."}
               </p>
+              {prop.clauses.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-zinc-200">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-600">
+                    Cláusulas contratuais
+                  </p>
+                  <ol className="list-decimal pl-5 space-y-1.5 text-xs text-zinc-700">
+                    {prop.clauses.map((cl, idx) => (
+                      <li key={idx} className="whitespace-pre-wrap">{cl}</li>
+                    ))}
+                  </ol>
+                </div>
+              )}
               {activeSection === "notes" && (
                 <span className="absolute top-2 right-2 text-[10px] font-semibold bg-blue-600 text-white px-2 py-0.5 rounded">
-                  Editando condições
+                  Editando cláusulas
                 </span>
               )}
+            </div>
+
+            {/* Clickable Signature Block */}
+            <div
+              onClick={() => setActiveSection("signature")}
+              className={`${ringClass("signature")} rounded-none px-8 py-6 border-t border-zinc-200 bg-white`}
+              title="Clique para ativar ou desativar os campos de assinatura"
+            >
+              {prop.show_signature ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 pt-6">
+                  <div className="text-center">
+                    <div className="border-t border-zinc-400 pt-2">
+                      <p className="text-xs font-semibold text-zinc-800">{prop.company_name || "Contratada"}</p>
+                      <p className="text-[11px] text-zinc-500">
+                        {prop.company_cnpj ? `CNPJ/CPF: ${prop.company_cnpj}` : "CPF / CNPJ"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-center">
+                    <div className="border-t border-zinc-400 pt-2">
+                      <p className="text-xs font-semibold text-zinc-800">Contratante / Cliente</p>
+                      <p className="text-[11px] text-zinc-500">Assinatura e CPF / CNPJ</p>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-center text-xs text-zinc-400 italic">
+                  Campos de assinatura desativados (clique aqui para ativar)
+                </p>
+              )}
+              {activeSection === "signature" && (
+                <span className="absolute top-2 right-2 text-[10px] font-semibold bg-blue-600 text-white px-2 py-0.5 rounded">
+                  Editando assinatura
+                </span>
+              )}
+            </div>
+
+            {/* Legal Notice (always visible) */}
+            <div className="px-8 py-3 bg-amber-50 border-t border-amber-200 text-[10.5px] leading-relaxed text-amber-900">
+              <strong>Aviso Legal:</strong> Os valores, serviços, cláusulas, condições e eventuais assinaturas presentes neste documento são de responsabilidade jurídica exclusiva do emissor ({prop.company_name || "empresa remetente"}). A plataforma Flowik CRM atua apenas como ferramenta tecnológica e não possui vínculo ou responsabilidade jurídica sobre o negócio firmado entre as partes.
             </div>
 
             {/* Clickable Footer */}
@@ -591,6 +716,18 @@ export function ProposalVisualEditor({ tenantId }: { tenantId: string }) {
                   <p className="text-[11px] text-zinc-500">
                     PNG, JPG, WEBP ou GIF até 3 MB. Fundo transparente recomendado.
                   </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-zinc-700">Título da proposta</label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={prop.proposal_title}
+                    onChange={(e) => updateProp({ proposal_title: e.target.value })}
+                    placeholder="Ex.: Proposta Comercial, Orçamento de Serviço..."
+                    className="w-full h-9 px-3 rounded-lg border border-zinc-300 bg-zinc-50 text-sm"
+                  />
                 </div>
 
                 <div className="space-y-1.5">
@@ -732,8 +869,135 @@ export function ProposalVisualEditor({ tenantId }: { tenantId: string }) {
               </>
             )}
 
+            {activeSection === "services" && (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900 flex gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                  <span>
+                    <strong>Responsabilidade legal:</strong> ao adicionar serviços, mão de obra ou cláusulas, você e sua empresa assumem integral responsabilidade jurídica pelo conteúdo. A Flowik CRM não se responsabiliza juridicamente por propostas emitidas.
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-zinc-700">
+                    Serviços e mão de obra
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateProp({
+                        service_items: [
+                          ...prop.service_items,
+                          { nome: "", descricao: "", valor: 0 },
+                        ],
+                      })
+                    }
+                    className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Adicionar serviço</span>
+                  </button>
+                </div>
+
+                {prop.service_items.length === 0 ? (
+                  <p className="text-xs text-zinc-500 border border-dashed border-zinc-300 rounded-xl p-4 text-center">
+                    Nenhum serviço fixo cadastrado ainda. Adicione mão de obra, instalação ou taxa de serviço.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {prop.service_items.map((svc, idx) => (
+                      <div key={idx} className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-zinc-500">Serviço #{idx + 1}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateProp({
+                                service_items: prop.service_items.filter((_, i) => i !== idx),
+                              })
+                            }
+                            className="text-red-500 hover:text-red-700 cursor-pointer"
+                            aria-label="Remover serviço"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          value={svc.nome}
+                          onChange={(e) =>
+                            updateProp({
+                              service_items: prop.service_items.map((item, i) =>
+                                i === idx ? { ...item, nome: e.target.value } : item
+                              ),
+                            })
+                          }
+                          placeholder="Ex.: Mão de obra / Instalação"
+                          className="w-full h-9 px-2.5 rounded-lg border border-zinc-300 bg-white text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={svc.descricao}
+                          onChange={(e) =>
+                            updateProp({
+                              service_items: prop.service_items.map((item, i) =>
+                                i === idx ? { ...item, descricao: e.target.value } : item
+                              ),
+                            })
+                          }
+                          placeholder="Descrição opcional"
+                          className="w-full h-9 px-2.5 rounded-lg border border-zinc-300 bg-white text-xs"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={svc.valor}
+                          onChange={(e) =>
+                            updateProp({
+                              service_items: prop.service_items.map((item, i) =>
+                                i === idx ? { ...item, valor: Number(e.target.value) || 0 } : item
+                              ),
+                            })
+                          }
+                          placeholder="Valor (R$)"
+                          className="w-full h-9 px-2.5 rounded-lg border border-zinc-300 bg-white text-xs"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {activeSection === "pix" && (
               <>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-zinc-700">Tamanho do bloco de pagamento</label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        ["compact", "Compacto"],
+                        ["normal", "Padrão"],
+                        ["large", "Grande"],
+                      ] as const
+                    ).map(([sz, label]) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => updateProp({ payment_size: sz })}
+                        className={`h-8 rounded-lg text-xs font-medium border cursor-pointer ${
+                          prop.payment_size === sz
+                            ? "bg-zinc-900 text-white border-transparent"
+                            : "bg-zinc-50 text-zinc-700 border-zinc-300"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-zinc-700">Tipo da chave Pix</label>
                   <select
@@ -828,17 +1092,117 @@ export function ProposalVisualEditor({ tenantId }: { tenantId: string }) {
             )}
 
             {activeSection === "notes" && (
-              <div className="space-y-2">
-                <label className="text-xs font-semibold text-zinc-700">
-                  Condições padrão, garantia e observações
+              <div className="space-y-4">
+                <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900 flex gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                  <span>
+                    <strong>Aviso jurídico:</strong> todas as cláusulas inseridas aqui são de responsabilidade exclusiva do usuário emissor. A Flowik CRM não valida nem assume responsabilidade jurídica sobre cláusulas contratuais criadas pelos usuários.
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-semibold text-zinc-700">
+                    Condições padrão, garantia e observações
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={prop.default_notes}
+                    onChange={(e) => updateProp({ default_notes: e.target.value })}
+                    placeholder="Escreva garantia, prazos de entrega, forma de faturamento e demais termos exibidos nas propostas."
+                    className="w-full p-3 rounded-lg border border-zinc-300 bg-zinc-50 text-sm leading-relaxed"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-zinc-700">Cláusulas editáveis</label>
+                    <button
+                      type="button"
+                      onClick={() => updateProp({ clauses: [...prop.clauses, ""] })}
+                      className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Adicionar cláusula</span>
+                    </button>
+                  </div>
+                  {prop.clauses.length === 0 ? (
+                    <p className="text-xs text-zinc-500 border border-dashed border-zinc-300 rounded-xl p-3 text-center">
+                      Nenhuma cláusula adicional. Clique em Adicionar cláusula para incluir termos personalizados.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {prop.clauses.map((cl, idx) => (
+                        <div key={idx} className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] text-zinc-500">
+                            <span>Cláusula {idx + 1}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateProp({ clauses: prop.clauses.filter((_, i) => i !== idx) })
+                              }
+                              className="text-red-500 hover:text-red-700 cursor-pointer"
+                              aria-label="Remover cláusula"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <textarea
+                            rows={3}
+                            maxLength={1200}
+                            value={cl}
+                            onChange={(e) =>
+                              updateProp({
+                                clauses: prop.clauses.map((item, i) =>
+                                  i === idx ? e.target.value : item
+                                ),
+                              })
+                            }
+                            placeholder="Descreva esta cláusula..."
+                            className="w-full p-2.5 rounded-lg border border-zinc-300 bg-zinc-50 text-xs"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeSection === "signature" && (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900 flex gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                  <span>
+                    <strong>Responsabilidade legal:</strong> o uso de campos de assinatura na proposta não substitui assinatura eletrônica qualificada nem assessoria jurídica. A responsabilidade pelo contrato é inteiramente do remetente.
+                  </span>
+                </div>
+
+                <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-zinc-200 bg-zinc-50 cursor-pointer">
+                  <div>
+                    <p className="text-xs font-semibold text-zinc-800">Exibir campos de assinatura</p>
+                    <p className="text-[11px] text-zinc-500">
+                      Adiciona linhas para Contratada e Contratante (com CPF/CNPJ) no final da proposta e PDF.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={prop.show_signature}
+                    onChange={(e) => updateProp({ show_signature: e.target.checked })}
+                    className="w-4 h-4 accent-zinc-900"
+                  />
                 </label>
-                <textarea
-                  rows={8}
-                  value={prop.default_notes}
-                  onChange={(e) => updateProp({ default_notes: e.target.value })}
-                  placeholder="Escreva garantia, prazos de entrega, forma de faturamento e demais termos exibidos nas propostas."
-                  className="w-full p-3 rounded-lg border border-zinc-300 bg-zinc-50 text-sm leading-relaxed"
-                />
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-zinc-700">Título da proposta (para contratos)</label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={prop.proposal_title}
+                    onChange={(e) => updateProp({ proposal_title: e.target.value })}
+                    placeholder="Ex.: Proposta e Contrato de Prestação de Serviço"
+                    className="w-full h-9 px-3 rounded-lg border border-zinc-300 bg-zinc-50 text-sm"
+                  />
+                </div>
               </div>
             )}
 

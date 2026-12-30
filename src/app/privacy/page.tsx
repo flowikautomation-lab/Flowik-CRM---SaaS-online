@@ -23,7 +23,7 @@ export default function PrivacyPage() {
             Política de Privacidade
           </h1>
           <p className="text-xs font-mono text-zinc-400">
-            Em conformidade com a LGPD (Lei nº 13.709/2018) e diretrizes da ANPD · Atualizada em 28 de dezembro de 2026
+            Em conformidade com a LGPD (Lei nº 13.709/2018) e diretrizes da ANPD · Atualizada em 30 de dezembro de 2026
           </p>
         </div>
 
@@ -188,7 +188,95 @@ export default function PrivacyPage() {
           </section>
 
           <section className="space-y-2.5">
-            <h2 className="text-base font-semibold text-white">7. Seus Direitos (LGPD, art. 18)</h2>
+            <h2 className="text-base font-semibold text-white">7. E-mail Marketing, Dados Sensíveis e Menores (LGPD art. 11 e 14)</h2>
+            <ul className="list-disc pl-5 space-y-1.5 text-zinc-400">
+              <li>
+                <strong className="text-zinc-200">E-mail marketing e comunicações:</strong> ao usar
+                campanhas, sequências de boas-vindas ou e-mails automatizados pelo CRM, a{" "}
+                <strong className="text-zinc-200">empresa cliente (Controladora)</strong> é
+                integralmente responsável por possuir base legal válida (como consentimento ou
+                legítimo interesse) para contatar seus destinatários e respeitar o link obrigatório
+                de descadastro (<em>opt-out</em>). A Flowik atua apenas como Operadora técnica.
+              </li>
+              <li>
+                <strong className="text-zinc-200">Dados pessoais sensíveis (art. 11):</strong> a
+                plataforma não solicita nem recomenda a coleta de dados sensíveis (saúde, biometria,
+                origem racial, religião, orientação sexual ou dados políticos). Caso o cliente decida
+                tratá-los dentro do CRM, assume responsabilidade exclusiva por coletar base legal
+                específica, consentimento destacado e medidas de segurança compatíveis.
+              </li>
+              <li>
+                <strong className="text-zinc-200">Crianças e adolescentes (art. 14):</strong> o
+                cadastro na plataforma é destinado exclusivamente a maiores de 18 anos. É vedado ao
+                cliente inserir ou abordar menores de idade sem o consentimento específico e em
+                destaque de ao menos um dos pais ou responsável legal, sendo essa verificação de
+                responsabilidade exclusiva do cliente Controlador.
+              </li>
+              <li>
+                <strong className="text-zinc-200">Propostas comerciais e cláusulas:</strong> todo o
+                conteúdo inserido em propostas, serviços, preços, cláusulas contratuais e campos de
+                assinatura é de inteira responsabilidade jurídica do emissor, sem qualquer vínculo
+                ou garantia jurídica por parte da Flowik.
+              </li>
+            </ul>
+          </section>
+
+          <section id="meta-politicas" className="space-y-2.5 scroll-mt-28">
+            <h2 className="text-base font-semibold text-white">8. Integração com a Meta (Meta Ads, Instagram e Facebook)</h2>
+            <p className="text-zinc-400">
+              Em conformidade com as <strong className="text-zinc-200">Políticas da Plataforma Meta</strong>,
+              quando você conecta sua conta Meta Ads, Página do Facebook ou Perfil Profissional do
+              Instagram ao Flowik CRM:
+            </p>
+            <ul className="list-disc pl-5 space-y-1.5 text-zinc-400">
+              <li>
+                <strong className="text-zinc-200">Dados acessados:</strong> apenas os dados
+                explicitamente autorizados no fluxo OAuth da Meta (identificadores da conta/página,
+                campanhas, conjuntos, anúncios, métricas de desempenho, mensagens do Inbox/Direct e
+                comentários públicos em publicações e lives).
+              </li>
+              <li>
+                <strong className="text-zinc-200">Finalidade estrita:</strong> exibir relatórios e
+                atribuição de funil no seu próprio workspace, responder mensagens e comentários por
+                meio das automações configuradas por você. Nunca vendemos dados da Meta nem os
+                utilizamos para treinar modelos públicos ou para fins de publicidade própria.
+              </li>
+              <li>
+                <strong className="text-zinc-200">Revogação de acesso:</strong> você pode desconectar
+                a integração a qualquer momento em <em>Integrações</em> dentro do CRM ou revogar o
+                aplicativo diretamente em{" "}
+                <a
+                  href="https://www.facebook.com/settings?tab=business_tools"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#C4B5FD] hover:underline"
+                >
+                  Configurações de Integrações Comerciais da Meta
+                </a>
+                .
+              </li>
+            </ul>
+            <div id="exclusao-meta" className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-1.5 scroll-mt-28">
+              <p className="text-xs font-semibold text-white">
+                Instruções de Exclusão de Dados da Meta (Data Deletion)
+              </p>
+              <p className="text-xs text-zinc-400">
+                Para excluir permanentemente os dados obtidos via Facebook, Instagram ou Meta Ads:
+                (1) acesse <em>Integrações</em> no Flowik CRM e desconecte a conta Meta (ou exclua
+                sua conta em <em>Configurações &gt; Meu Perfil &gt; Zona de perigo</em>); ou
+                (2) envie um e-mail para{" "}
+                <a href="mailto:support@flowik.online" className="text-[#C4B5FD] hover:underline">
+                  support@flowik.online
+                </a>{" "}
+                com o assunto <strong className="text-zinc-200">&quot;Exclusão de Dados Meta&quot;</strong>{" "}
+                informando o e-mail da conta. Todos os tokens e registros vinculados serão eliminados
+                em até 72 horas.
+              </p>
+            </div>
+          </section>
+
+          <section className="space-y-2.5">
+            <h2 className="text-base font-semibold text-white">9. Seus Direitos (LGPD, art. 18)</h2>
             <p className="text-zinc-400">
               Você pode solicitar confirmação de tratamento, acesso, correção, portabilidade
               (exportação em JSON dentro do CRM em{" "}
@@ -200,7 +288,7 @@ export default function PrivacyPage() {
           </section>
 
           <section className="space-y-2.5">
-            <h2 className="text-base font-semibold text-white">8. Contato e Encarregado de Dados (DPO)</h2>
+            <h2 className="text-base font-semibold text-white">10. Contato e Encarregado de Dados (DPO)</h2>
             <p className="text-zinc-400">
               Para exercer direitos, tirar dúvidas sobre esta Política, solicitar recuperação de
               acesso 2FA ou reportar qualquer incidente de segurança, fale diretamente com nosso

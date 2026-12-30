@@ -29,6 +29,9 @@ const registerSchema = z.object({
     .string()
     .min(12, "A senha deve ter no mínimo 12 caracteres.")
     .max(128, "A senha é muito longa."),
+  acceptedTerms: z.literal(true, {
+    error: "Você deve aceitar os Termos de Uso e a Política de Privacidade para criar sua conta.",
+  }),
   selectedPlan: z.string().trim().optional(),
   billingInterval: z.enum(["monthly", "annual", "biennial"]).optional(),
   checkoutMode: z.enum(["trial", "direct"]).optional(),
@@ -100,8 +103,12 @@ export async function POST(request: NextRequest) {
   const safePlan = isValidPlanSlug(parsed.data.selectedPlan ?? null)
     ? parsed.data.selectedPlan
     : undefined;
+  const acceptedAtIso = new Date().toISOString();
   const userMetadata: Record<string, unknown> = {
     full_name: parsed.data.fullName,
+    terms_accepted_at: acceptedAtIso,
+    privacy_accepted_at: acceptedAtIso,
+    age_18_confirmed: true,
     ...(safePlan ? { selected_plan: safePlan } : {}),
     ...(parsed.data.billingInterval ? { billing_interval: parsed.data.billingInterval } : {}),
   };

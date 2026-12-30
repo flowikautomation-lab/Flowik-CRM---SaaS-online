@@ -203,23 +203,109 @@ export function formatCleanEmailPlainText(raw: string | null | undefined): Forma
   return blocks
 }
 
+const ALLOWED_EMAIL_TAGS = new Set([
+  'P', 'DIV', 'SPAN', 'BR', 'HR',
+  'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+  'UL', 'OL', 'LI',
+  'A', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'SMALL', 'SUP', 'SUB',
+  'BLOCKQUOTE', 'PRE', 'CODE',
+  'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TH', 'TD',
+  'IMG',
+])
+
+const DROP_EMAIL_SUBTREE_TAGS = new Set([
+  'SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'FORM', 'INPUT',
+  'BUTTON', 'SELECT', 'TEXTAREA', 'META', 'LINK', 'BASE', 'SVG', 'MATH',
+  'TEMPLATE', 'NOSCRIPT',
+])
+
+function isSafeEmailUrl(raw: string, allowDataImage = false): boolean {
+  const cleaned = raw.replace(/[\u0000-\u0020\u007f]+/g, '').trim()
+  if (!cleaned) return false
+  if (/^https?:\/\//i.test(cleaned)) return true
+  if (!allowDataImage && /^(mailto:|tel:)/i.test(cleaned)) return true
+  if (allowDataImage && /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(cleaned)) return true
+  return false
+}
+
 /**
- * Strips scripts, iframes, forms, event handlers, and javascript: URIs
- * so HTML email bodies render safely with normal email typography.
+ * Sanitizes HTML email bodies using a strict DOMParser allowlist so untrusted
+ * inbound email HTML cannot execute scripts or bypass regex filters.
  */
 export function sanitizeEmailHtml(html: string | null | undefined): string {
   if (!html) return ''
-  let clean = String(html)
-  // Remove dangerous elements completely
-  clean = clean.replace(/<(script|style|iframe|object|embed|form|input|button|select|textarea|meta|link|base)[^>]*>[\s\S]*?<\/\1>/gi, '')
-  clean = clean.replace(/<(script|iframe|object|embed|form|input|button|meta|link|base)[^>]*\/?>/gi, '')
-  // Strip inline event handlers
-  clean = clean.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-  // Neutralize javascript: and data:text/html URLs
-  clean = clean.replace(/(href|src)\s*=\s*(["'])\s*(?:javascript:|vbscript:|data:text\/html)[^"']*\2/gi, '$1="#"')
-  // Force external links to open safely in a new tab
-  clean = clean.replace(/<a\s+([^>]*?)href=(["'])(https?:\/\/[^"']+)\2([^>]*)>/gi, '<a $1href="$3" target="_blank" rel="noopener noreferrer"$4>')
-  return clean.trim()
+  const raw = String(html)
+  if (typeof window === 'undefined' || typeof DOMParser === 'undefined') {
+    return raw.replace(/<[^>]+>/g, '').trim()
+  }
+
+  const doc = new DOMParser().parseFromString(raw, 'text/html')
+
+  const sanitizeNode = (node: Node): void => {
+    const children = Array.from(node.childNodes)
+    for (const child of children) {
+      if (child.nodeType === Node.COMMENT_NODE) {
+        child.parentNode?.removeChild(child)
+        continue
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) continue
+
+      const el = child as Element
+      const tag = el.tagName.toUpperCase()
+
+      if (DROP_EMAIL_SUBTREE_TAGS.has(tag)) {
+        el.parentNode?.removeChild(el)
+        continue
+      }
+
+      sanitizeNode(el)
+
+      if (!ALLOWED_EMAIL_TAGS.has(tag)) {
+        // Unwrap unknown containers while keeping sanitized children
+        const parent = el.parentNode
+        if (parent) {
+          while (el.firstChild) parent.insertBefore(el.firstChild, el)
+          parent.removeChild(el)
+        }
+        continue
+      }
+
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase()
+        if (tag === 'A' && name === 'href') {
+          if (!isSafeEmailUrl(attr.value, false)) {
+            el.removeAttribute(attr.name)
+          } else {
+            el.setAttribute('href', attr.value.trim())
+            el.setAttribute('target', '_blank')
+            el.setAttribute('rel', 'noopener noreferrer')
+          }
+          continue
+        }
+        if (tag === 'IMG' && name === 'src') {
+          if (!isSafeEmailUrl(attr.value, true)) {
+            el.removeAttribute(attr.name)
+          } else {
+            el.setAttribute('src', attr.value.trim())
+            el.setAttribute('loading', 'lazy')
+            el.setAttribute('referrerpolicy', 'no-referrer')
+          }
+          continue
+        }
+        if (tag === 'IMG' && (name === 'alt' || name === 'width' || name === 'height')) {
+          continue
+        }
+        if ((tag === 'TD' || tag === 'TH') && (name === 'colspan' || name === 'rowspan')) {
+          continue
+        }
+        // Drop all other attributes (on*, style, id, class, srcdoc, xlink:*, etc.)
+        el.removeAttribute(attr.name)
+      }
+    }
+  }
+
+  sanitizeNode(doc.body)
+  return doc.body.innerHTML.trim()
 }
 
 /**

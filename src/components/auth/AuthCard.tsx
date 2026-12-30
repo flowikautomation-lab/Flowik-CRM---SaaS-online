@@ -58,6 +58,7 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [lastLoginMethod, setLastLoginMethod] = useState<"google" | "email" | null>(null);
 
   useEffect(() => {
@@ -230,6 +231,12 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
     setErrorMsg(null);
     setInfoMsg(null);
     setShowUnconfirmedAction(false);
+    if (mode === "register" && !acceptedTerms) {
+      setErrorMsg(
+        "Você precisa aceitar os Termos de Uso, a Política de Privacidade e confirmar ser maior de 18 anos para criar sua conta."
+      );
+      return;
+    }
     setLoading(true);
     const supabase = createSupabaseBrowserClient();
 
@@ -451,6 +458,13 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
       }
 
       if (mode === "register") {
+        if (!acceptedTerms) {
+          setErrorMsg(
+            "Você precisa aceitar os Termos de Uso, a Política de Privacidade e confirmar ser maior de 18 anos para criar sua conta."
+          );
+          setLoading(false);
+          return;
+        }
         const cleanEmail = email.trim();
         const res = await fetch("/api/auth/register", {
           method: "POST",
@@ -459,6 +473,7 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
             fullName: fullName.trim(),
             email: cleanEmail,
             password,
+            acceptedTerms: true,
             selectedPlan: selectedPlan ?? undefined,
             billingInterval: selectedBilling,
             checkoutMode,
@@ -834,9 +849,42 @@ export function AuthCard({ mode: initialMode }: { mode: "login" | "register" }) 
               </div>
             )}
 
+            {mode === "register" && authView === "default" && (
+              <label className="flex items-start gap-2.5 text-[11.5px] leading-[17px] text-[#A4ABB8] cursor-pointer select-none pt-0.5">
+                <input
+                  type="checkbox"
+                  required
+                  checked={acceptedTerms}
+                  onChange={(e) => setAcceptedTerms(e.target.checked)}
+                  className="mt-0.5 w-3.5 h-3.5 rounded accent-[#2563EB] cursor-pointer shrink-0"
+                />
+                <span>
+                  Declaro ter 18 anos ou mais e concordo com os{" "}
+                  <Link
+                    href="/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#F8F9FB] underline hover:text-[#60A5FA]"
+                  >
+                    Termos de Uso
+                  </Link>{" "}
+                  e a{" "}
+                  <Link
+                    href="/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#F8F9FB] underline hover:text-[#60A5FA]"
+                  >
+                    Política de Privacidade
+                  </Link>{" "}
+                  (LGPD).
+                </span>
+              </label>
+            )}
+
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || (mode === "register" && authView === "default" && !acceptedTerms)}
               className="relative w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#F8F9FB] hover:bg-[#DFE1E6] disabled:opacity-60 py-2.5 px-4 text-[14px] font-semibold text-[#0D0D12] transition-colors cursor-pointer"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}

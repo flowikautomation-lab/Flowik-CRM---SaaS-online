@@ -202,6 +202,17 @@ export function MetaAdsManagerTab({
 
   return (
     <div className="space-y-4">
+      <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-4 py-2.5 text-[11.5px] text-[var(--crm-text-muted)] flex flex-wrap items-center justify-between gap-2">
+        <span>
+          <strong>Aviso Meta Ads:</strong> acessamos métricas e criativos autorizados via Meta Marketing API apenas para exibição e atribuição no seu workspace. Você pode revogar o acesso a qualquer momento em{' '}
+          <a href="https://www.facebook.com/settings?tab=business_tools" target="_blank" rel="noopener noreferrer" className="underline hover:text-[var(--crm-text)]">
+            Integrações Comerciais da Meta
+          </a>.
+        </span>
+        <a href="/privacy#meta-politicas" target="_blank" rel="noopener noreferrer" className="underline text-[var(--crm-text)] shrink-0">
+          Política de Dados Meta
+        </a>
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {(

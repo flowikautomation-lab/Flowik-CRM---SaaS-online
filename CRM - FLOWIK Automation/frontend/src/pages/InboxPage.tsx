@@ -586,13 +586,6 @@ export function InboxPage() {
     return stripped
   }, [activeAgentLabel])
 
-  const aiMascotSrc = useMemo(() => {
-    const low = aiSenderName.toLowerCase()
-    if (low.includes('suporte')) return '/images/flowy/agent-suporte-2.png'
-    if (low.includes('pós-venda') || low.includes('pos-venda')) return '/images/flowy/agent-posvenda-2.png'
-    return '/images/flowy/agent-atendimento-2.png'
-  }, [aiSenderName])
-
   const isAiTyping = useMemo(() => {
     if (!selectedContact || selectedContact.ia_pausada || messages.length === 0) return false
     const lastMsg = messages[messages.length - 1]
@@ -1786,11 +1779,7 @@ export function InboxPage() {
                                 >
                                   {idx === 0 && (
                                     <div className="flex items-center gap-1.5 flex-wrap text-[12px] font-medium opacity-85">
-                                      <img
-                                        src={aiMascotSrc}
-                                        alt={aiSenderName}
-                                        className="w-4 h-4 object-contain shrink-0"
-                                      />
+                                      <Bot className="w-3.5 h-3.5 shrink-0" />
                                       <span>{aiSenderName}</span>
                                       {originLabel && (
                                         <span className="inline-flex items-center rounded bg-[var(--crm-surface-3)] px-1.5 py-0 text-[10px] font-medium text-[var(--crm-text-muted)]">
@@ -1810,16 +1799,6 @@ export function InboxPage() {
                                   )}
                                 </div>
                               ))}
-                              <div className="flex items-end gap-2 pr-0.5 pt-1">
-                                <span className="text-[11px] font-medium text-[var(--crm-text-subtle)] pb-1">
-                                  {aiSenderName}
-                                </span>
-                                <img
-                                  src={aiMascotSrc}
-                                  alt={aiSenderName}
-                                  className="w-11 h-11 sm:w-12 sm:h-12 object-contain shrink-0 drop-shadow-[0_4px_10px_rgba(37,99,235,0.18)]"
-                                />
-                              </div>
                             </div>
                           </div>
                         )
@@ -1844,11 +1823,7 @@ export function InboxPage() {
                                 {!isLead && (
                                   isIA ? (
                                     <>
-                                      <img
-                                        src={aiMascotSrc}
-                                        alt={aiSenderName}
-                                        className="w-4 h-4 object-contain shrink-0"
-                                      />
+                                      <Bot className="w-3.5 h-3.5 shrink-0" />
                                       <span>{aiSenderName}</span>
                                     </>
                                   ) : (
@@ -1975,18 +1950,6 @@ export function InboxPage() {
                               {!isLead && renderMessageAck(msg.ack_status)}
                             </div>
                           </div>
-                          {isIA && (
-                            <div className="flex items-end gap-2 pr-0.5 pt-0.5">
-                              <span className="text-[11px] font-medium text-[var(--crm-text-subtle)] pb-1">
-                                {aiSenderName}
-                              </span>
-                              <img
-                                src={aiMascotSrc}
-                                alt={aiSenderName}
-                                className="w-11 h-11 sm:w-12 sm:h-12 object-contain shrink-0 drop-shadow-[0_4px_10px_rgba(37,99,235,0.18)]"
-                              />
-                            </div>
-                          )}
                         </div>
                       )
                     })}

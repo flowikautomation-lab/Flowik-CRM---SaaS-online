@@ -87,6 +87,15 @@ export default async function PublicProposalPage({
     const accentColor = String(pSet.accent_color || "#2563EB");
     const bgColor = String(pSet.bg_color || "#f4f6f8");
     const companyName = String(pSet.company_name || ownerTenant.nome || "Sua Empresa");
+    const companyCnpj = pSet.company_cnpj ? String(pSet.company_cnpj) : null;
+    const proposalTitle = pSet.proposal_title ? String(pSet.proposal_title) : "Proposta Demonstrativa";
+    const showSignature = Boolean(pSet.show_signature);
+    const paymentSize = pSet.payment_size === "compact" ? "compact" : pSet.payment_size === "large" ? "large" : "normal";
+    const demoPayPad = paymentSize === "compact" ? "p-3 space-y-2 text-xs" : paymentSize === "large" ? "p-7 space-y-4 text-base" : "p-5 space-y-2.5 text-sm";
+    const configuredServices = Array.isArray(pSet.service_items)
+      ? (pSet.service_items as Array<{ nome: string; descricao?: string; valor: number }>)
+      : [];
+    const configuredClauses = Array.isArray(pSet.clauses) ? (pSet.clauses as string[]) : [];
     const sellerName = pSet.seller_name ? String(pSet.seller_name) : "Consultor Exemplo";
     const logoUrl = sanitizeSafeImgSrc(pSet.logo_url ? String(pSet.logo_url) : null);
     const footerText = pSet.footer_text ? String(pSet.footer_text) : "Gerado com Flowik CRM";
@@ -109,8 +118,14 @@ export default async function PublicProposalPage({
         quantidade: 2,
         preco_unitario: 450,
       },
+      ...configuredServices.map((svc) => ({
+        nome: svc.nome || "Serviço / Mão de obra",
+        descricao: svc.descricao || "",
+        quantidade: 1,
+        preco_unitario: Number(svc.valor) || 0,
+      })),
     ];
-    const demoSubtotal = 2100;
+    const demoSubtotal = demoItems.reduce((acc, it) => acc + it.quantidade * it.preco_unitario, 0);
     const demoDiscount = allowDiscount ? 100 : 0;
     const demoTotal = demoSubtotal - demoDiscount;
     const fmtDemo = (v: number) =>
@@ -154,9 +169,9 @@ export default async function PublicProposalPage({
               )}
               <div className="min-w-0">
                 <p className="text-xs uppercase tracking-widest opacity-70">Proposta Comercial · Exemplo</p>
-                <h1 className="text-2xl font-bold mt-0.5 truncate">Proposta Demonstrativa</h1>
+                <h1 className="text-2xl font-bold mt-0.5 truncate">{proposalTitle}</h1>
                 <p className="text-sm opacity-85 mt-0.5">
-                  {companyName} | Consultor: {sellerName}
+                  {companyName}{companyCnpj ? ` | CNPJ/CPF: ${companyCnpj}` : ""} | Consultor: {sellerName}
                 </p>
               </div>
             </div>
@@ -229,7 +244,7 @@ export default async function PublicProposalPage({
             </div>
           </section>
 
-          <section className="mx-8 mb-6 p-5 rounded-xl border border-zinc-200 bg-zinc-50 space-y-2.5">
+          <section className={`mx-8 mb-6 ${demoPayPad} rounded-xl border border-zinc-200 bg-zinc-50`}>
             <p className="text-xs font-bold uppercase tracking-wide" style={{ color: accentColor }}>
               Pagamento via Pix (Demonstrativo)
             </p>
@@ -241,12 +256,45 @@ export default async function PublicProposalPage({
             </div>
           </section>
 
-          <section className="px-8 py-5 bg-zinc-50 border-t border-zinc-200 text-sm text-zinc-700 whitespace-pre-wrap">
-            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 mb-1.5">
+          <section className="px-8 py-5 bg-zinc-50 border-t border-zinc-200 text-sm text-zinc-700 space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
               Condições e observações
             </p>
-            {defaultNotes}
+            <p className="whitespace-pre-wrap">{defaultNotes}</p>
+            {configuredClauses.length > 0 && (
+              <div className="space-y-1.5 pt-2 border-t border-zinc-200">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-600">Cláusulas contratuais</p>
+                <ol className="list-decimal pl-5 space-y-1 text-xs text-zinc-700">
+                  {configuredClauses.map((cl, idx) => (
+                    <li key={idx} className="whitespace-pre-wrap">{cl}</li>
+                  ))}
+                </ol>
+              </div>
+            )}
           </section>
+
+          {showSignature && (
+            <section className="px-8 py-8 border-t border-zinc-200 bg-white">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 pt-6">
+                <div className="text-center">
+                  <div className="border-t border-zinc-400 pt-2">
+                    <p className="text-xs font-semibold text-zinc-800">{companyName}</p>
+                    <p className="text-[11px] text-zinc-500">{companyCnpj ? `CNPJ/CPF: ${companyCnpj}` : "CPF / CNPJ"}</p>
+                  </div>
+                </div>
+                <div className="text-center">
+                  <div className="border-t border-zinc-400 pt-2">
+                    <p className="text-xs font-semibold text-zinc-800">Contratante / Cliente</p>
+                    <p className="text-[11px] text-zinc-500">Assinatura e CPF / CNPJ</p>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          <div className="px-8 py-3 bg-amber-50 border-t border-amber-200 text-[10.5px] leading-relaxed text-amber-900">
+            <strong>Aviso Legal:</strong> Os valores, serviços, cláusulas, condições e assinaturas apresentados neste documento são de responsabilidade exclusiva do emissor ({companyName}). A plataforma Flowik CRM atua apenas como ferramenta tecnológica e não possui responsabilidade jurídica sobre o conteúdo ou contrato firmado entre as partes.
+          </div>
 
           <footer className="px-8 py-4 text-center text-xs text-zinc-400 border-t border-zinc-200">
             {footerText}{ownerTenant.business_address ? ` | ${ownerTenant.business_address}` : ""}
@@ -319,14 +367,51 @@ export default async function PublicProposalPage({
   const accentColor = String(liveProposalSettings.accent_color || savedBranding.accent_color || "#2563EB");
   const bgColor = String(liveProposalSettings.bg_color || savedBranding.bg_color || "#f4f6f8");
   const companyName = String(liveProposalSettings.company_name || savedBranding.company_name || tenant?.nome || "Empresa");
+  const companyCnpj = liveProposalSettings.company_cnpj ? String(liveProposalSettings.company_cnpj) : null;
+  const companyAddress = liveProposalSettings.company_address ? String(liveProposalSettings.company_address) : tenant?.business_address || null;
   const sellerName = (liveProposalSettings.seller_name ? String(liveProposalSettings.seller_name) : null) || savedBranding.seller_name || null;
   const logoUrl = sanitizeSafeImgSrc((liveProposalSettings.logo_url ? String(liveProposalSettings.logo_url) : null) || savedBranding.logo_url || null);
   const safePixLink = sanitizeSafeHref(pix.pix_link);
   const footerText = (liveProposalSettings.footer_text ? String(liveProposalSettings.footer_text) : null) || savedBranding.footer_text || "Gerado com Flowik CRM";
   const showDiscount = proposal.allow_discount !== false && Number(proposal.desconto) > 0;
   const notesToShow = proposal.observacoes || (liveProposalSettings.default_notes ? String(liveProposalSettings.default_notes) : "");
+  const showSignature = Boolean(liveProposalSettings.show_signature);
+  const clauses = Array.isArray(liveProposalSettings.clauses)
+    ? (liveProposalSettings.clauses as string[]).filter((c) => typeof c === "string" && c.trim().length > 0)
+    : [];
+  const configuredServices = Array.isArray(liveProposalSettings.service_items)
+    ? (liveProposalSettings.service_items as Array<{ nome: string; descricao?: string; valor: number }>)
+    : [];
+  const paymentSize =
+    liveProposalSettings.payment_size === "compact"
+      ? "compact"
+      : liveProposalSettings.payment_size === "large"
+        ? "large"
+        : "normal";
+  const payPadClass =
+    paymentSize === "compact"
+      ? "p-3 space-y-2 text-xs"
+      : paymentSize === "large"
+        ? "p-7 space-y-4 text-base"
+        : "p-5 space-y-3 text-sm";
 
-  const items = (Array.isArray(proposal.items) ? proposal.items : []) as ProposalItem[];
+  const baseItems = (Array.isArray(proposal.items) ? proposal.items : []) as ProposalItem[];
+  const items: ProposalItem[] = [
+    ...baseItems,
+    ...configuredServices
+      .filter((svc) => !baseItems.some((it) => it.nome.trim().toLowerCase() === (svc.nome || "").trim().toLowerCase()))
+      .map((svc) => ({
+        nome: svc.nome || "Serviço / Mão de obra",
+        descricao: svc.descricao || "",
+        quantidade: 1,
+        preco_unitario: Number(svc.valor) || 0,
+      })),
+  ];
+  const computedSubtotal = items.reduce((acc, it) => acc + Number(it.quantidade || 0) * Number(it.preco_unitario || 0), 0);
+  const displaySubtotal = configuredServices.length > 0 ? computedSubtotal : Number(proposal.subtotal || computedSubtotal);
+  const displayTotal = showDiscount
+    ? Math.max(0, displaySubtotal - Number(proposal.desconto || 0))
+    : displaySubtotal;
   const fmt = (v: number) =>
     Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -353,6 +438,7 @@ export default async function PublicProposalPage({
               <h1 className="text-2xl font-bold mt-0.5 truncate">{proposal.titulo}</h1>
               <p className="text-sm opacity-85 mt-0.5">
                 {companyName}
+                {companyCnpj ? ` | CNPJ/CPF: ${companyCnpj}` : ""}
                 {sellerName ? ` | Consultor: ${sellerName}` : ""}
               </p>
             </div>
@@ -408,7 +494,7 @@ export default async function PublicProposalPage({
           <div className="mt-6 pt-5 border-t border-zinc-200 flex flex-col items-end gap-1.5 text-sm">
             <div className="flex justify-between w-64 text-zinc-600">
               <span>Subtotal</span>
-              <span className="tabular-nums">{fmt(proposal.subtotal)}</span>
+              <span className="tabular-nums">{fmt(displaySubtotal)}</span>
             </div>
             {showDiscount && (
               <div className="flex justify-between w-64 text-emerald-700">
@@ -421,13 +507,13 @@ export default async function PublicProposalPage({
               style={{ color: primaryColor }}
             >
               <span>Total</span>
-              <span className="tabular-nums">{fmt(proposal.total)}</span>
+              <span className="tabular-nums">{fmt(displayTotal)}</span>
             </div>
           </div>
         </section>
 
         {(pix.pix_key || pix.pix_link || (pix.accepted_methods && pix.accepted_methods.length > 0)) && (
-          <section className="mx-8 mb-6 p-5 rounded-xl border border-zinc-200 bg-zinc-50 space-y-3">
+          <section className={`mx-8 mb-6 ${payPadClass} rounded-xl border border-zinc-200 bg-zinc-50`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold uppercase tracking-wide" style={{ color: accentColor }}>
                 Pagamento via Pix e Formas Aceitas
@@ -477,18 +563,51 @@ export default async function PublicProposalPage({
           </section>
         )}
 
-        {notesToShow && (
-          <section className="px-8 py-5 bg-zinc-50 border-t border-zinc-200 text-sm text-zinc-700 whitespace-pre-wrap">
-            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 mb-1.5">
+        {(notesToShow || clauses.length > 0) && (
+          <section className="px-8 py-5 bg-zinc-50 border-t border-zinc-200 text-sm text-zinc-700 space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
               Condições e observações
             </p>
-            {notesToShow}
+            {notesToShow && <p className="whitespace-pre-wrap">{notesToShow}</p>}
+            {clauses.length > 0 && (
+              <div className="space-y-1.5 pt-2 border-t border-zinc-200">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-600">Cláusulas contratuais</p>
+                <ol className="list-decimal pl-5 space-y-1 text-xs text-zinc-700">
+                  {clauses.map((cl, idx) => (
+                    <li key={idx} className="whitespace-pre-wrap">{cl}</li>
+                  ))}
+                </ol>
+              </div>
+            )}
           </section>
         )}
 
+        {showSignature && (
+          <section className="px-8 py-8 border-t border-zinc-200 bg-white">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 pt-6">
+              <div className="text-center">
+                <div className="border-t border-zinc-400 pt-2">
+                  <p className="text-xs font-semibold text-zinc-800">{companyName}</p>
+                  <p className="text-[11px] text-zinc-500">{companyCnpj ? `CNPJ/CPF: ${companyCnpj}` : "CPF / CNPJ"}</p>
+                </div>
+              </div>
+              <div className="text-center">
+                <div className="border-t border-zinc-400 pt-2">
+                  <p className="text-xs font-semibold text-zinc-800">{contact?.nome || "Contratante / Cliente"}</p>
+                  <p className="text-[11px] text-zinc-500">Assinatura e CPF / CNPJ</p>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        <div className="px-8 py-3 bg-amber-50 border-t border-amber-200 text-[10.5px] leading-relaxed text-amber-900">
+          <strong>Aviso Legal:</strong> Os valores, serviços, cláusulas, condições e assinaturas apresentados neste documento são de responsabilidade jurídica exclusiva do emissor ({companyName}). A plataforma Flowik CRM atua apenas como ferramenta tecnológica e não possui vínculo ou responsabilidade jurídica sobre o negócio ou contrato firmado entre as partes.
+        </div>
+
         <footer className="px-8 py-4 text-center text-xs text-zinc-400 border-t border-zinc-200">
           {footerText}
-          {tenant?.business_address ? ` | ${tenant.business_address}` : ""}
+          {companyAddress ? ` | ${companyAddress}` : ""}
         </footer>
       </div>
     </main>

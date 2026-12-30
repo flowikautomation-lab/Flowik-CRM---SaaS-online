@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { sendTenantEmail } from "@/lib/email/provider";
@@ -23,7 +24,7 @@ function parseSenderEmail(raw: string): { email: string; name: string | null } {
  */
 export async function POST(req: NextRequest) {
   const token = (req.nextUrl.searchParams.get("token") || "").trim();
-  if (!token) {
+  if (!token || token.length < 16 || token.length > 256) {
     return NextResponse.json({ error: "Missing webhook token" }, { status: 401 });
   }
 
@@ -36,7 +37,14 @@ export async function POST(req: NextRequest) {
     .eq("webhook_secret_token", token)
     .maybeSingle();
 
-  if (!domain) {
+  const storedToken = String(domain?.webhook_secret_token || "");
+  const tokenBuf = Buffer.from(token);
+  const storedBuf = Buffer.from(storedToken);
+  if (
+    !domain ||
+    storedBuf.length !== tokenBuf.length ||
+    !timingSafeEqual(tokenBuf, storedBuf)
+  ) {
     return NextResponse.json({ error: "Invalid webhook token" }, { status: 403 });
   }
 

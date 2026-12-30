@@ -22,7 +22,7 @@ export default function TermsPage() {
           <h1 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">
             Termos de Uso
           </h1>
-          <p className="text-xs font-mono text-zinc-400">Última atualização: 22 de dezembro de 2026</p>
+          <p className="text-xs font-mono text-zinc-400">Última atualização: 30 de dezembro de 2026</p>
         </div>
 
         <div className="space-y-7 text-sm text-zinc-300 leading-relaxed">
@@ -151,7 +151,39 @@ export default function TermsPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-semibold text-white">9. Privacidade e Proteção de Dados (LGPD)</h2>
+            <h2 className="text-base font-semibold text-white">9. Propostas Comerciais, E-mail Marketing e Dados de Terceiros</h2>
+            <ul className="list-disc pl-5 space-y-1.5 text-zinc-400">
+              <li>
+                <strong className="text-zinc-200">Propostas, serviços, cláusulas e assinaturas:</strong>{" "}
+                o cliente é o único e exclusivo responsável jurídico pelos valores, descrições de
+                serviços/mão de obra, cláusulas contratuais e eventuais campos de assinatura
+                inseridos nas propostas emitidas pela plataforma. A Flowik CRM atua exclusivamente
+                como ferramenta tecnológica e não presta consultoria jurídica nem responde por
+                litígios entre o cliente e seus compradores.
+              </li>
+              <li>
+                <strong className="text-zinc-200">E-mail marketing e leads:</strong> o cliente
+                atua como <strong className="text-zinc-200">Controlador</strong> dos dados de seus
+                leads e compromete-se a obter base legal válida antes de disparar campanhas ou
+                automações, respeitar pedidos de descadastro (<em>opt-out</em>), não coletar dados
+                sensíveis (LGPD art. 11) sem autorização legal específica e não tratar dados de
+                crianças ou adolescentes (LGPD art. 14) sem consentimento expresso dos responsáveis
+                legais.
+              </li>
+              <li>
+                <strong className="text-zinc-200">Políticas da Meta:</strong> ao conectar Meta Ads,
+                Instagram ou Facebook, o cliente concorda também com os Termos da Plataforma Meta e
+                pode revogar o acesso e solicitar a exclusão dos dados conforme descrito na{" "}
+                <Link href="/privacy#meta-politicas" className="text-[#C4B5FD] hover:underline">
+                  Política de Privacidade
+                </Link>
+                .
+              </li>
+            </ul>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base font-semibold text-white">10. Privacidade e Proteção de Dados (LGPD)</h2>
             <p>
               O tratamento de dados pessoais segue integralmente a Lei Geral de Proteção de Dados
               (Lei nº 13.709/2018) e está detalhado em nossa{" "}
@@ -164,7 +196,7 @@ export default function TermsPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-semibold text-white">10. Alterações, Foro e Contato Oficial</h2>
+            <h2 className="text-base font-semibold text-white">11. Alterações, Foro e Contato Oficial</h2>
             <p>
               Estes Termos podem ser atualizados periodicamente para refletir evoluções do produto
               ou exigências legais; alterações relevantes serão comunicadas por e-mail ou aviso na
@@ -177,7 +209,7 @@ export default function TermsPage() {
               <a href="mailto:support@flowik.online" className="text-[#C4B5FD] hover:underline">
                 support@flowik.online
               </a>{" "}
-              · WhatsApp oficial: +55 41 9885-0821.
+              · WhatsApp oficial: +55 41 98785-0821.
             </p>
           </section>
         </div>

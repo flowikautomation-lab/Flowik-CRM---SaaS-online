@@ -627,10 +627,10 @@ export function PipelinePage() {
         </>
       )}
 
-      {/* Modal: Detalhes / Edição do lead */}
+      {/* Drawer lateral direito: Detalhes / Edição do lead */}
       {editingLead && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 bg-black/50 flex justify-end backdrop-blur-sm"
           onClick={() => setEditingLead(null)}
         >
           <form
@@ -639,9 +639,9 @@ export function PipelinePage() {
             aria-label="Detalhes do lead"
             onSubmit={handleSaveLeadEdit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[460px] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-4"
+            className="h-full w-full max-w-[440px] border-l border-[var(--crm-border)] bg-[var(--crm-surface)] shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-right duration-200"
           >
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-3 px-6 py-5 border-b border-[var(--crm-border)] shrink-0">
               <div className="min-w-0">
                 <h2 className="text-[18px] font-semibold text-[var(--crm-text)] truncate">
                   {editingLead.nome || editingLead.telefone || 'Detalhes do lead'}
@@ -653,14 +653,14 @@ export function PipelinePage() {
               <button
                 type="button"
                 onClick={() => setEditingLead(null)}
-                className="p-1 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] cursor-pointer"
+                className="p-1.5 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] hover:bg-[var(--crm-surface-2)] cursor-pointer transition-colors"
                 aria-label="Fechar"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-3">
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
               <div className="space-y-1">
                 <label className="text-[13px] font-medium text-[var(--crm-text)]">Nome</label>
                 <input
@@ -669,7 +669,7 @@ export function PipelinePage() {
                   className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="text-[13px] font-medium text-[var(--crm-text)]">Telefone</label>
                   <input
@@ -687,24 +687,24 @@ export function PipelinePage() {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[13px] font-medium text-[var(--crm-text)]">Valor (R$)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={editLeadValue}
-                    onChange={(e) => setEditLeadValue(e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
-                  />
-                </div>
+              <div className="space-y-1">
+                <label className="text-[13px] font-medium text-[var(--crm-text)]">Valor (R$)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={editLeadValue}
+                  onChange={(e) => setEditLeadValue(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="text-[13px] font-medium text-[var(--crm-text)]">Etapa</label>
                   <select
                     value={editLeadStageId}
                     onChange={(e) => setEditLeadStageId(e.target.value)}
-                    className="w-full h-10 px-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                    className="w-full h-10 px-2.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
                   >
                     {stages.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -718,7 +718,7 @@ export function PipelinePage() {
                   <select
                     value={editLeadTemp}
                     onChange={(e) => setEditLeadTemp(e.target.value as LeadTemperature)}
-                    className="w-full h-10 px-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                    className="w-full h-10 px-2.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
                   >
                     <option value="quente">Quente</option>
                     <option value="morno">Morno</option>
@@ -728,7 +728,7 @@ export function PipelinePage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--crm-border)]">
+            <div className="flex items-center justify-between gap-2 px-6 py-4 border-t border-[var(--crm-border)] bg-[var(--crm-surface)] shrink-0">
               <FintechButton
                 type="button"
                 variant="secondary"

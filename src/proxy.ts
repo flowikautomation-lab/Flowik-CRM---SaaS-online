@@ -113,6 +113,8 @@ function applySecurityHeaders(
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  response.headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  response.headers.set("X-Permitted-Cross-Domain-Policies", "none");
   response.headers.set(
     "Permissions-Policy",
     "camera=(), microphone=(self), geolocation=(), payment=(self), usb=()"
@@ -300,8 +302,12 @@ export async function proxy(request: NextRequest) {
         return request.cookies.getAll();
       },
       setAll(cookiesToSet) {
+        const previousCookies = response.cookies.getAll();
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
         response = NextResponse.next({ request: { headers: requestHeaders } });
+        previousCookies.forEach((c) => {
+          response.cookies.set(c);
+        });
         cookiesToSet.forEach(({ name, value, options }) =>
           response.cookies.set(name, value, options)
         );

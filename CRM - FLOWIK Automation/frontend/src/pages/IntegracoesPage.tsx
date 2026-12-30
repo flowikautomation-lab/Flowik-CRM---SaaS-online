@@ -1403,6 +1403,18 @@ export function IntegracoesPage() {
                     ? 'Suas contas estão sincronizadas e com webhooks prontos para Automações Sociais (posts, Reels e Lives).'
                     : 'Conecte o Instagram sozinho, apenas o Facebook ou os dois juntos sem colar tokens.'}
                 </p>
+                <p className="text-[11px] text-[var(--crm-text-subtle)] mt-1">
+                  Ao conectar, o Flowik acessa apenas permissões de mensagens, comentários e anúncios autorizadas por você na Meta. Você pode revogar o acesso a qualquer momento nas configurações da Meta ou desconectando aqui.{' '}
+                  <a
+                    href="/privacy#meta-politicas"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline hover:text-[var(--crm-text)]"
+                  >
+                    Ver política Meta &amp; exclusão de dados
+                  </a>
+                  .
+                </p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">

@@ -194,6 +194,11 @@ export function ConfiguracoesPage() {
 
   // Conta
   const [workspaceName, setWorkspaceName] = useState('')
+  const [companyLegalName, setCompanyLegalName] = useState('')
+  const [companyCnpj, setCompanyCnpj] = useState('')
+  const [companyPhone, setCompanyPhone] = useState('')
+  const [companyEmail, setCompanyEmail] = useState('')
+  const [companyAddress, setCompanyAddress] = useState('')
   const [membersCount, setMembersCount] = useState(1)
 
   // Notificações & Localização
@@ -246,12 +251,26 @@ export function ConfiguracoesPage() {
         })
       }
       const savedLoc = prefs.business_location as { address?: string; google_maps_url?: string } | undefined
+      const savedCompany = (prefs.company_info || {}) as {
+        legal_name?: string
+        cnpj?: string
+        phone?: string
+        email?: string
+        address?: string
+      }
       const tenantAny = currentTenant as unknown as {
         business_address?: string | null
         google_maps_url?: string | null
+        proposal_settings?: Record<string, unknown> | null
       }
+      const propSet = (tenantAny.proposal_settings || {}) as Record<string, unknown>
       setBusinessAddress(tenantAny.business_address || savedLoc?.address || '')
       setGoogleMapsUrl(tenantAny.google_maps_url || savedLoc?.google_maps_url || '')
+      setCompanyLegalName(savedCompany.legal_name || String(propSet.company_name || currentTenant.nome || ''))
+      setCompanyCnpj(savedCompany.cnpj || String(propSet.company_cnpj || ''))
+      setCompanyPhone(savedCompany.phone || String(propSet.company_phone || ''))
+      setCompanyEmail(savedCompany.email || String(propSet.company_email || ''))
+      setCompanyAddress(savedCompany.address || String(propSet.company_address || tenantAny.business_address || savedLoc?.address || ''))
 
       const [mRes, cRes, msgRes, pRes] = await Promise.all([
         supabase
@@ -392,23 +411,75 @@ export function ConfiguracoesPage() {
     try {
       const currentPrefs = (currentTenant.crm_preferences || {}) as Record<string, unknown>
       writeLocalNotificationPrefs(notifPrefs)
-      const cleanAddress = businessAddress.trim()
+      const cleanAddress = businessAddress.trim() || companyAddress.trim()
       const cleanMapsUrl = googleMapsUrl.trim()
+      const cleanCnpjDigits = companyCnpj.replace(/\D/g, '')
+      const cleanLegalName = companyLegalName.trim()
+      const cleanPhone = companyPhone.trim()
+      const cleanEmail = companyEmail.trim()
+      const cleanCompanyAddr = companyAddress.trim()
+
+      if (tab === 'conta') {
+        if (!cleanLegalName) {
+          toast.error('Informe a Razão Social / Nome da empresa (obrigatório).')
+          setSaving(false)
+          return
+        }
+        if (cleanCnpjDigits.length !== 11 && cleanCnpjDigits.length !== 14) {
+          toast.error('Informe um CNPJ (14 dígitos) ou CPF (11 dígitos) válido (obrigatório).')
+          setSaving(false)
+          return
+        }
+        if (!cleanPhone) {
+          toast.error('Informe o telefone comercial da empresa (obrigatório).')
+          setSaving(false)
+          return
+        }
+        if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+          toast.error('Informe um e-mail comercial válido da empresa (obrigatório).')
+          setSaving(false)
+          return
+        }
+        if (!cleanCompanyAddr) {
+          toast.error('Informe o endereço completo da empresa (obrigatório).')
+          setSaving(false)
+          return
+        }
+      }
+
       if (cleanMapsUrl && !/^https?:\/\//i.test(cleanMapsUrl)) {
         toast.error('Informe um link válido do Google Maps começando com https://')
         setSaving(false)
         return
       }
+      const currentPropSettings = (
+        ((currentTenant as unknown as { proposal_settings?: Record<string, unknown> | null }).proposal_settings) || {}
+      ) as Record<string, unknown>
       const baseUpdate: Record<string, unknown> = {
         nome: workspaceName.trim() || currentTenant.nome,
         crm_preferences: {
           ...currentPrefs,
           notifications: notifPrefs,
           localization: locPrefs,
+          company_info: {
+            legal_name: cleanLegalName,
+            cnpj: companyCnpj.trim(),
+            phone: cleanPhone,
+            email: cleanEmail,
+            address: cleanCompanyAddr,
+          },
           business_location: {
             address: cleanAddress || null,
             google_maps_url: cleanMapsUrl || null,
           },
+        },
+        proposal_settings: {
+          ...currentPropSettings,
+          ...(cleanLegalName ? { company_name: cleanLegalName } : {}),
+          ...(companyCnpj.trim() ? { company_cnpj: companyCnpj.trim() } : {}),
+          ...(cleanPhone ? { company_phone: cleanPhone } : {}),
+          ...(cleanEmail ? { company_email: cleanEmail } : {}),
+          ...(cleanCompanyAddr ? { company_address: cleanCompanyAddr } : {}),
         },
       }
       const extendedUpdate: Record<string, unknown> = {
@@ -620,9 +691,23 @@ export function ConfiguracoesPage() {
           <UsuarioPage embedded />
           <div className="space-y-5 max-w-4xl">
           <FintechCard className="space-y-4">
-            <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
-              Dados do workspace
-            </h2>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[var(--crm-text)]">
+                  Dados do workspace e da empresa
+                </h2>
+                <p className="text-[12.5px] text-[var(--crm-text-muted)]">
+                  Campos marcados com <span className="text-red-500 font-semibold">*</span> são obrigatórios para emissão de propostas e conformidade legal.
+                </p>
+              </div>
+              {(!companyCnpj.trim() || !companyLegalName.trim() || !companyAddress.trim()) && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/35 px-2.5 py-1 text-[11px] font-semibold text-amber-600 dark:text-amber-300">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  Cadastro empresarial pendente
+                </span>
+              )}
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label htmlFor="workspace-active-select" className="block text-[13px] font-medium text-[var(--crm-text)]">
@@ -653,6 +738,81 @@ export function ConfiguracoesPage() {
                   type="text"
                   value={workspaceName}
                   onChange={(e) => setWorkspaceName(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="company-legal-name" className="block text-[13px] font-medium text-[var(--crm-text)]">
+                  Razão Social / Nome da empresa <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="company-legal-name"
+                  type="text"
+                  required
+                  value={companyLegalName}
+                  onChange={(e) => setCompanyLegalName(e.target.value)}
+                  placeholder="Ex.: Minha Empresa Serviços Ltda"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="company-cnpj" className="block text-[13px] font-medium text-[var(--crm-text)]">
+                  CNPJ ou CPF <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="company-cnpj"
+                  type="text"
+                  required
+                  value={companyCnpj}
+                  onChange={(e) => setCompanyCnpj(e.target.value)}
+                  placeholder="00.000.000/0001-00"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] font-mono focus:outline-none focus:border-[var(--crm-accent)]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="company-phone" className="block text-[13px] font-medium text-[var(--crm-text)]">
+                  Telefone comercial <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="company-phone"
+                  type="tel"
+                  required
+                  value={companyPhone}
+                  onChange={(e) => setCompanyPhone(e.target.value)}
+                  placeholder="+55 41 99999-9999"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="company-email" className="block text-[13px] font-medium text-[var(--crm-text)]">
+                  E-mail comercial <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="company-email"
+                  type="email"
+                  required
+                  value={companyEmail}
+                  onChange={(e) => setCompanyEmail(e.target.value)}
+                  placeholder="contato@suaempresa.com.br"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
+                />
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2">
+                <label htmlFor="company-address" className="block text-[13px] font-medium text-[var(--crm-text)]">
+                  Endereço completo da empresa <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="company-address"
+                  type="text"
+                  required
+                  value={companyAddress}
+                  onChange={(e) => setCompanyAddress(e.target.value)}
+                  placeholder="Rua, número, bairro, cidade - UF, CEP"
                   className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] focus:outline-none focus:border-[var(--crm-accent)]"
                 />
               </div>

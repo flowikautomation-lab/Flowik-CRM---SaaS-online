@@ -34,12 +34,30 @@ const patchSchema = z.object({
       ai_enabled: z.boolean().optional(),
       ai_consent_accepted: z.boolean().optional(),
       ai_consent_at: z.string().nullable().optional(),
+      proposal_title: z.string().max(120).optional(),
       seller_name: z.string().max(80).optional(),
       company_name: z.string().max(80).optional(),
+      company_cnpj: z.string().max(32).optional(),
+      company_phone: z.string().max(40).optional(),
+      company_email: z.string().max(160).optional(),
+      company_address: z.string().max(240).optional(),
       logo_url: z.string().max(600).optional(),
       custom_route_prefix: z.string().max(32).optional(),
       validity_days: z.number().int().min(1).max(90).optional(),
       allow_discount: z.boolean().optional(),
+      show_signature: z.boolean().optional(),
+      payment_size: z.enum(["compact", "normal", "large"]).optional(),
+      service_items: z
+        .array(
+          z.object({
+            nome: z.string().trim().min(1).max(120),
+            descricao: z.string().trim().max(400).optional().default(""),
+            valor: z.number().min(0).max(1_000_000_000),
+          })
+        )
+        .max(30)
+        .optional(),
+      clauses: z.array(z.string().trim().min(1).max(1200)).max(25).optional(),
       primary_color: z.string().max(16).optional(),
       accent_color: z.string().max(16).optional(),
       bg_color: z.string().max(16).optional(),
