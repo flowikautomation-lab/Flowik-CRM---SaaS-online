@@ -65,6 +65,7 @@ const RequestSchema = z.discriminatedUnion("action", [
         startIso: z.string().optional(),
         durationMinutes: z.number().optional(),
         notes: z.string().optional(),
+        appointmentType: z.enum(["reuniao", "horario"]).optional(),
       })
       .optional(),
   }),
@@ -309,12 +310,22 @@ export async function POST(req: NextRequest) {
       if (contactInfo.length > 0) descParts.push(contactInfo.join(" | "));
       descParts.push("Agendado automaticamente pelo Agente de IA.");
 
+      const aptTitle = appointment.title?.trim() || `Reunião — ${leadName || "Lead"}`;
+      const isOnlineMeeting =
+        appointment.appointmentType === "reuniao"
+          ? true
+          : appointment.appointmentType === "horario"
+            ? false
+            : /(reuni[aã]o|call|online|meet|v[ií]deo|videoconfer|demo|apresenta[cç][aã]o)/i.test(aptTitle) &&
+              !/(presencial|loja|instala[cç][aã]o|retirada|oficina|cl[ií]nica|visita)/i.test(aptTitle);
+
       const gEvent = await createGoogleCalendarEventForOrg(admin, organizationId, {
-        summary: appointment.title?.trim() || `Reunião — ${leadName || "Lead"}`,
+        summary: aptTitle,
         description: descParts.join("\n\n"),
         startIso: new Date(startMs).toISOString(),
         endIso: new Date(startMs + durationMs).toISOString(),
         timeZone: timeZone || "America/Sao_Paulo",
+        createMeetLink: isOnlineMeeting,
       }).catch(() => null);
 
       if (gEvent) {
@@ -322,7 +333,11 @@ export async function POST(req: NextRequest) {
         if (appointmentId) {
           await admin
             .from("appointments")
-            .update({ google_event_id: gEvent.googleEventId })
+            .update({
+              google_event_id: gEvent.googleEventId,
+              meeting_url: gEvent.meetLink || null,
+              appointment_type: isOnlineMeeting ? "reuniao" : "horario",
+            })
             .eq("id", appointmentId)
             .eq("tenant_id", parsed.data.tenantId);
         }

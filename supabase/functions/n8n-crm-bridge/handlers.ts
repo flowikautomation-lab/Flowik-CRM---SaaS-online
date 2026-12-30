@@ -874,7 +874,7 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
       busyLines.length > 0
         ? `Horários já ocupados nos próximos 7 dias (evite conflitos):\n${busyLines.join("\n")}`
         : "Nenhum horário ocupado nos próximos 7 dias.",
-      "Regras para agendar: antes de marcar, confirme data, horário e assunto com o lead. Quando confirmado, preencha `appointment` com `shouldBook: true`, `title` (nome claro do agendamento com nome do lead e assunto), `notes` (descrição completa da reunião e necessidade do lead), `startIso` em ISO 8601 com offset do fuso do workspace e `durationMinutes` (padrão 60).",
+      "Regras para agendar: antes de marcar, confirme data, horário e assunto com o lead. Identifique se é uma **reunião online** (`type: \"reuniao\"`, ex.: reunião por vídeo, call, apresentação online, Google Meet, demonstração) ou uma **marcação de horário presencial/serviço** (`type: \"horario\"`, ex.: visita na loja, instalação, atendimento presencial, retirada). Para `reuniao`, o Google Meet será gerado automaticamente; para `horario`, NÃO é criado link de reunião. Quando confirmado, preencha `appointment` com `shouldBook: true`, `type` (`\"reuniao\"` ou `\"horario\"`), `title` (nome claro do agendamento com nome do lead e assunto), `notes` (descrição completa da reunião e necessidade do lead), `startIso` em ISO 8601 com offset do fuso do workspace e `durationMinutes` (padrão 60).",
     ].join("\n")
   );
 
@@ -1680,6 +1680,15 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
     if (!Number.isNaN(startMs)) {
       const durationMs =
         Math.max(15, Math.min(240, Number(appointmentRaw.durationMinutes || 60))) * 60_000;
+      const rawType = String((appointmentRaw as { type?: string }).type || "").toLowerCase();
+      const titleLow = appointmentTitle.toLowerCase();
+      const isOnlineMeeting =
+        rawType === "reuniao"
+          ? true
+          : rawType === "horario"
+            ? false
+            : /(reuni[aã]o|call|online|meet|v[ií]deo|videoconfer|demo|apresenta[cç][aã]o)/i.test(titleLow) &&
+              !/(presencial|loja|instala[cç][aã]o|retirada|oficina|cl[ií]nica|visita)/i.test(titleLow);
       const { data: apt } = await admin
         .from("appointments")
         .insert({
@@ -1691,6 +1700,7 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
           fim: new Date(startMs + durationMs).toISOString(),
           status: "agendado",
           origem: "ia",
+          appointment_type: isOnlineMeeting ? "reuniao" : "horario",
         })
         .select("id")
         .single();
@@ -1727,6 +1737,12 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
               ...appointmentRaw,
               title: appointmentTitle,
               notes: appointmentDescription || appointmentRaw?.notes || intentSummary,
+              appointmentType:
+                String((appointmentRaw as { type?: string }).type || "").toLowerCase() === "reuniao"
+                  ? "reuniao"
+                  : String((appointmentRaw as { type?: string }).type || "").toLowerCase() === "horario"
+                    ? "horario"
+                    : undefined,
             }
           : undefined,
       });

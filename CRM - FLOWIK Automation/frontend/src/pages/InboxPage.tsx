@@ -44,7 +44,6 @@ import {
   Sparkles,
   Square,
   Tag,
-  User,
   UserCheck,
   X,
 } from 'lucide-react'
@@ -265,12 +264,21 @@ function ContactAvatar({
       className={`${dim} rounded-full object-cover border border-[var(--crm-border)] shrink-0 ${bg}`}
     />
   ) : (
-    <div
-      className={`${dim} rounded-full ${bg} border border-[var(--crm-border)] flex items-center justify-center text-[var(--crm-text-subtle)] shrink-0`}
+    <svg
+      viewBox="0 0 96 96"
+      className={`${dim} rounded-full shrink-0`}
+      role="img"
       aria-label="Avatar vazio"
     >
-      <User className={size === 'lg' ? 'w-6 h-6' : 'w-4 h-4'} />
-    </div>
+      <circle cx="48" cy="48" r="48" fill="#BDBDBD" />
+      <clipPath id={`inbox-empty-av-${contact.id}`}>
+        <circle cx="48" cy="48" r="48" />
+      </clipPath>
+      <g clipPath={`url(#inbox-empty-av-${contact.id})`} fill="#8E8E8E">
+        <circle cx="48" cy="36" r="16" />
+        <path d="M16 86c0-17.673 14.327-32 32-32s32 14.327 32 32v14H16V86z" />
+      </g>
+    </svg>
   )
 
   if (!showChannelBadge) return avatarEl
@@ -1802,12 +1810,14 @@ export function InboxPage() {
                                   )}
                                 </div>
                               ))}
-                              <div className="flex items-center gap-1.5 pr-1 pt-0.5">
-                                <span className="text-[10.5px] text-[var(--crm-text-subtle)]">{aiSenderName}</span>
+                              <div className="flex items-end gap-2 pr-0.5 pt-1">
+                                <span className="text-[11px] font-medium text-[var(--crm-text-subtle)] pb-1">
+                                  {aiSenderName}
+                                </span>
                                 <img
                                   src={aiMascotSrc}
                                   alt={aiSenderName}
-                                  className="w-7 h-7 rounded-full object-contain bg-[var(--crm-surface)] border border-[var(--crm-border)] p-0.5 shadow-xs"
+                                  className="w-11 h-11 sm:w-12 sm:h-12 object-contain shrink-0 drop-shadow-[0_4px_10px_rgba(37,99,235,0.18)]"
                                 />
                               </div>
                             </div>
@@ -1966,12 +1976,14 @@ export function InboxPage() {
                             </div>
                           </div>
                           {isIA && (
-                            <div className="flex items-center gap-1.5 pr-1">
-                              <span className="text-[10.5px] text-[var(--crm-text-subtle)]">{aiSenderName}</span>
+                            <div className="flex items-end gap-2 pr-0.5 pt-0.5">
+                              <span className="text-[11px] font-medium text-[var(--crm-text-subtle)] pb-1">
+                                {aiSenderName}
+                              </span>
                               <img
                                 src={aiMascotSrc}
                                 alt={aiSenderName}
-                                className="w-7 h-7 rounded-full object-contain bg-[var(--crm-surface)] border border-[var(--crm-border)] p-0.5 shadow-xs"
+                                className="w-11 h-11 sm:w-12 sm:h-12 object-contain shrink-0 drop-shadow-[0_4px_10px_rgba(37,99,235,0.18)]"
                               />
                             </div>
                           )}

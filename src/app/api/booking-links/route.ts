@@ -6,6 +6,16 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 const slugRegex = /^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/;
 const hhmmRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+const designSchema = z.object({
+  company_name: z.string().trim().max(120).optional().nullable(),
+  logo_url: z.string().trim().max(600).optional().nullable(),
+  primary_color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  accent_color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  bg_color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  footer_text: z.string().trim().max(200).optional().nullable(),
+  button_label: z.string().trim().max(80).optional().nullable(),
+});
+
 const createSchema = z.object({
   slug: z.string().trim().toLowerCase().regex(slugRegex, "Slug deve ter letras minúsculas, números e hífens (3 a 64 caracteres)."),
   titulo: z.string().trim().min(2).max(120),
@@ -18,6 +28,7 @@ const createSchema = z.object({
   accent_color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#0066FF"),
   is_active: z.boolean().default(true),
   send_whatsapp_confirmation: z.boolean().default(true),
+  design: designSchema.optional(),
 });
 
 const patchSchema = createSchema.partial().extend({

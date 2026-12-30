@@ -134,7 +134,11 @@ export default async function PublicProposalPage({
     .eq("id", proposal.id);
 
   const [{ data: tenant }, { data: contact }] = await Promise.all([
-    admin.from("tenants").select("nome, business_address, google_maps_url").eq("id", proposal.tenant_id).maybeSingle(),
+    admin
+      .from("tenants")
+      .select("nome, business_address, google_maps_url, proposal_settings, payment_settings")
+      .eq("id", proposal.tenant_id)
+      .maybeSingle(),
     admin.from("contacts").select("nome, empresa").eq("id", proposal.contact_id).maybeSingle(),
   ]);
 
@@ -152,8 +156,10 @@ export default async function PublicProposalPage({
     });
   }
 
-  const branding = ((proposal.branding as Record<string, string | null>) || {});
-  const pix = ((proposal.pix_snapshot as {
+  const savedBranding = ((proposal.branding as Record<string, string | null>) || {});
+  const liveProposalSettings = ((tenant?.proposal_settings as Record<string, unknown>) || {});
+  const livePaymentSettings = ((tenant?.payment_settings as Record<string, unknown>) || {});
+  const pixSnapshot = ((proposal.pix_snapshot as {
     pix_key?: string | null;
     pix_key_type?: string | null;
     pix_holder_name?: string | null;
@@ -162,13 +168,26 @@ export default async function PublicProposalPage({
     payment_notes?: string | null;
   }) || {});
 
-  const primaryColor = branding.primary_color || "#0D0D12";
-  const accentColor = branding.accent_color || "#2563EB";
-  const bgColor = branding.bg_color || "#f4f6f8";
-  const companyName = branding.company_name || tenant?.nome || "Empresa";
-  const sellerName = branding.seller_name || null;
-  const logoUrl = branding.logo_url || null;
+  const pix = {
+    pix_key: (livePaymentSettings.pix_key as string | null) || pixSnapshot.pix_key || null,
+    pix_key_type: (livePaymentSettings.pix_key_type as string | null) || pixSnapshot.pix_key_type || null,
+    pix_holder_name: (livePaymentSettings.pix_holder_name as string | null) || pixSnapshot.pix_holder_name || null,
+    pix_link: (livePaymentSettings.pix_link as string | null) || pixSnapshot.pix_link || null,
+    accepted_methods: Array.isArray(livePaymentSettings.accepted_methods) && livePaymentSettings.accepted_methods.length > 0
+      ? (livePaymentSettings.accepted_methods as string[])
+      : (pixSnapshot.accepted_methods || []),
+    payment_notes: (livePaymentSettings.payment_notes as string | null) || pixSnapshot.payment_notes || null,
+  };
+
+  const primaryColor = String(liveProposalSettings.primary_color || savedBranding.primary_color || "#0D0D12");
+  const accentColor = String(liveProposalSettings.accent_color || savedBranding.accent_color || "#2563EB");
+  const bgColor = String(liveProposalSettings.bg_color || savedBranding.bg_color || "#f4f6f8");
+  const companyName = String(liveProposalSettings.company_name || savedBranding.company_name || tenant?.nome || "Empresa");
+  const sellerName = (liveProposalSettings.seller_name ? String(liveProposalSettings.seller_name) : null) || savedBranding.seller_name || null;
+  const logoUrl = (liveProposalSettings.logo_url ? String(liveProposalSettings.logo_url) : null) || savedBranding.logo_url || null;
+  const footerText = (liveProposalSettings.footer_text ? String(liveProposalSettings.footer_text) : null) || savedBranding.footer_text || "Gerado com Flowik CRM";
   const showDiscount = proposal.allow_discount !== false && Number(proposal.desconto) > 0;
+  const notesToShow = proposal.observacoes || (liveProposalSettings.default_notes ? String(liveProposalSettings.default_notes) : "");
 
   const items = (Array.isArray(proposal.items) ? proposal.items : []) as ProposalItem[];
   const fmt = (v: number) =>
@@ -321,17 +340,17 @@ export default async function PublicProposalPage({
           </section>
         )}
 
-        {proposal.observacoes && (
+        {notesToShow && (
           <section className="px-8 py-5 bg-zinc-50 border-t border-zinc-200 text-sm text-zinc-700 whitespace-pre-wrap">
             <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 mb-1.5">
               Condições e observações
             </p>
-            {proposal.observacoes}
+            {notesToShow}
           </section>
         )}
 
         <footer className="px-8 py-4 text-center text-xs text-zinc-400 border-t border-zinc-200">
-          {branding.footer_text || `Gerado com Flowik CRM`}
+          {footerText}
           {tenant?.business_address ? ` | ${tenant.business_address}` : ""}
         </footer>
       </div>

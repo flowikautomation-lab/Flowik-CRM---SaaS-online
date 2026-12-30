@@ -974,6 +974,14 @@ export function IntegracoesPage() {
         return false
       }
       return true
+    }).sort((a, b) => {
+      const sa = getAppState(a)
+      const sb = getAppState(b)
+      if (sa.connected !== sb.connected) return sa.connected ? -1 : 1
+      if ((a.availability === 'coming_soon') !== (b.availability === 'coming_soon')) {
+        return a.availability === 'coming_soon' ? 1 : -1
+      }
+      return 0
     })
   }, [categoryFilter, getAppState, planFilter, search, tab])
 

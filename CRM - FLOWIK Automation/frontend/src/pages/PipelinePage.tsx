@@ -46,12 +46,14 @@ function PipelineCardContent({
   stageColor,
   temperature,
   onOpenChat,
+  onOpenDetail,
   floating = false,
 }: {
   contact: Contact
   stageColor: string
   temperature: LeadTemperature
   onOpenChat: (id: string) => void
+  onOpenDetail?: (contact: Contact) => void
   floating?: boolean
 }) {
   const meta = TEMP_META[temperature]
@@ -67,10 +69,23 @@ function PipelineCardContent({
   })
   return (
     <div
+      onClick={!floating && onOpenDetail ? () => onOpenDetail(contact) : undefined}
+      role={!floating && onOpenDetail ? 'button' : undefined}
+      tabIndex={!floating && onOpenDetail ? 0 : undefined}
+      onKeyDown={
+        !floating && onOpenDetail
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                onOpenDetail(contact)
+              }
+            }
+          : undefined
+      }
       className={`rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-3.5 space-y-2.5 transition-colors ${
         floating
           ? 'w-[272px] shadow-2xl ring-2 ring-[var(--crm-accent)] rotate-[1deg] cursor-grabbing pointer-events-none'
-          : 'cursor-grab active:cursor-grabbing hover:border-[var(--crm-border-strong)]'
+          : 'cursor-pointer active:cursor-grabbing hover:border-[var(--crm-border-strong)]'
       }`}
     >
       <div className="flex items-start justify-between gap-2">
@@ -110,7 +125,10 @@ function PipelineCardContent({
         <button
           type="button"
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => onOpenChat(contact.id)}
+          onClick={(e) => {
+            e.stopPropagation()
+            onOpenChat(contact.id)
+          }}
           className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--crm-accent)] hover:underline cursor-pointer"
         >
           <MessageSquare className="w-3.5 h-3.5" />
@@ -126,11 +144,13 @@ function PipelineCard({
   stageColor,
   temperature,
   onOpenChat,
+  onOpenDetail,
 }: {
   contact: Contact
   stageColor: string
   temperature: LeadTemperature
   onOpenChat: (id: string) => void
+  onOpenDetail: (contact: Contact) => void
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: contact.id,
@@ -148,6 +168,7 @@ function PipelineCard({
         stageColor={stageColor}
         temperature={temperature}
         onOpenChat={onOpenChat}
+        onOpenDetail={onOpenDetail}
       />
     </div>
   )
@@ -158,11 +179,13 @@ function PipelineColumn({
   items,
   stageMap,
   onOpenChat,
+  onOpenDetail,
 }: {
   stage: Stage
   items: Contact[]
   stageMap: Map<string, Stage>
   onOpenChat: (id: string) => void
+  onOpenDetail: (contact: Contact) => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage.id })
   const totalValor = items.reduce((acc, c) => acc + (Number(c.valor_estimado) || 0), 0)
@@ -209,6 +232,7 @@ function PipelineColumn({
               stageColor={stage.cor}
               temperature={classifyLeadQualification(c, stageMap)}
               onOpenChat={onOpenChat}
+              onOpenDetail={onOpenDetail}
             />
           ))
         )}
@@ -263,6 +287,56 @@ export function PipelinePage() {
   const [newStageName, setNewStageName] = useState('')
   const [newStageColor, setNewStageColor] = useState('#246BFF')
   const [saving, setSaving] = useState(false)
+
+  const [editingLead, setEditingLead] = useState<Contact | null>(null)
+  const [editLeadName, setEditLeadName] = useState('')
+  const [editLeadPhone, setEditLeadPhone] = useState('')
+  const [editLeadCompany, setEditLeadCompany] = useState('')
+  const [editLeadValue, setEditLeadValue] = useState('')
+  const [editLeadStageId, setEditLeadStageId] = useState('')
+  const [editLeadTemp, setEditLeadTemp] = useState<LeadTemperature>('morno')
+
+  const openLeadDetail = (contact: Contact) => {
+    setEditingLead(contact)
+    setEditLeadName(contact.nome || '')
+    setEditLeadPhone(contact.telefone || '')
+    setEditLeadCompany(contact.empresa || '')
+    setEditLeadValue(contact.valor_estimado != null ? String(contact.valor_estimado) : '')
+    setEditLeadStageId(contact.stage_id || stages[0]?.id || '')
+    setEditLeadTemp(classifyLeadQualification(contact, stageMap))
+  }
+
+  const handleSaveLeadEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!currentTenant || !editingLead) return
+    setSaving(true)
+    try {
+      const numericVal = editLeadValue.trim() ? Number(editLeadValue.replace(',', '.')) : null
+      const payload = {
+        nome: editLeadName.trim() || null,
+        telefone: editLeadPhone.trim() || null,
+        empresa: editLeadCompany.trim() || null,
+        valor_estimado: numericVal !== null && Number.isFinite(numericVal) ? numericVal : null,
+        stage_id: editLeadStageId || null,
+        lead_temperature: editLeadTemp,
+      }
+      const { error: updErr } = await supabase
+        .from('contacts')
+        .update(payload)
+        .eq('id', editingLead.id)
+        .eq('tenant_id', currentTenant.id)
+      if (updErr) throw updErr
+      setContacts((prev) =>
+        prev.map((c) => (c.id === editingLead.id ? { ...c, ...payload } : c))
+      )
+      toast.success('Lead atualizado!')
+      setEditingLead(null)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao atualizar lead.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const loadData = useCallback(async () => {
     if (!currentTenant) return
@@ -518,6 +592,7 @@ export function PipelinePage() {
                       items={stageContacts}
                       stageMap={stageMap}
                       onOpenChat={(id) => navigate(`/inbox?contato=${id}`)}
+                      onOpenDetail={openLeadDetail}
                     />
                   )
                 })}
@@ -550,6 +625,129 @@ export function PipelinePage() {
             </DndContext>
           )}
         </>
+      )}
+
+      {/* Modal: Detalhes / Edição do lead */}
+      {editingLead && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-md"
+          onClick={() => setEditingLead(null)}
+        >
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-label="Detalhes do lead"
+            onSubmit={handleSaveLeadEdit}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[460px] rounded-2xl border border-[var(--crm-border)] bg-[var(--crm-surface)] p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-[18px] font-semibold text-[var(--crm-text)] truncate">
+                  {editingLead.nome || editingLead.telefone || 'Detalhes do lead'}
+                </h2>
+                <p className="text-[12px] text-[var(--crm-text-muted)]">
+                  Canal: {editingLead.canal || 'WhatsApp'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingLead(null)}
+                className="p-1 rounded-lg text-[var(--crm-text-subtle)] hover:text-[var(--crm-text)] cursor-pointer"
+                aria-label="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <label className="text-[13px] font-medium text-[var(--crm-text)]">Nome</label>
+                <input
+                  value={editLeadName}
+                  onChange={(e) => setEditLeadName(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[13px] font-medium text-[var(--crm-text)]">Telefone</label>
+                  <input
+                    value={editLeadPhone}
+                    onChange={(e) => setEditLeadPhone(e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[13px] font-medium text-[var(--crm-text)]">Empresa</label>
+                  <input
+                    value={editLeadCompany}
+                    onChange={(e) => setEditLeadCompany(e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[13px] font-medium text-[var(--crm-text)]">Valor (R$)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={editLeadValue}
+                    onChange={(e) => setEditLeadValue(e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[13px] font-medium text-[var(--crm-text)]">Etapa</label>
+                  <select
+                    value={editLeadStageId}
+                    onChange={(e) => setEditLeadStageId(e.target.value)}
+                    className="w-full h-10 px-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                  >
+                    {stages.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[13px] font-medium text-[var(--crm-text)]">Status</label>
+                  <select
+                    value={editLeadTemp}
+                    onChange={(e) => setEditLeadTemp(e.target.value as LeadTemperature)}
+                    className="w-full h-10 px-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
+                  >
+                    <option value="quente">Quente</option>
+                    <option value="morno">Morno</option>
+                    <option value="frio">Frio</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--crm-border)]">
+              <FintechButton
+                type="button"
+                variant="secondary"
+                onClick={() => navigate(`/inbox?contato=${editingLead.id}`)}
+              >
+                <MessageSquare className="w-4 h-4" />
+                <span>Abrir conversa</span>
+              </FintechButton>
+              <div className="flex items-center gap-2">
+                <FintechButton type="button" variant="secondary" onClick={() => setEditingLead(null)}>
+                  Cancelar
+                </FintechButton>
+                <FintechButton type="submit" variant="contrast" loading={saving}>
+                  Salvar
+                </FintechButton>
+              </div>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Modal: Novo lead */}

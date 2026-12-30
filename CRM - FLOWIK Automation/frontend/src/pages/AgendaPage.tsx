@@ -35,11 +35,14 @@ import {
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
+  Copy,
+  ExternalLink,
   Link2,
   MessageSquare,
   Plus,
   RefreshCw,
   SlidersHorizontal,
+  Video,
   X,
 } from 'lucide-react'
 
@@ -47,7 +50,10 @@ const BookingLinksModal = lazy(() =>
   import('@/components/agenda/BookingLinksModal').then((m) => ({ default: m.BookingLinksModal }))
 )
 
-type Appointment = Tables<'appointments'>
+type Appointment = Tables<'appointments'> & {
+  meeting_url?: string | null
+  appointment_type?: string | null
+}
 type Contact = Tables<'contacts'>
 
 const STATUS_META: Record<Appointment['status'], { label: string; tone: BadgeTone; pill: string }> = {
@@ -169,9 +175,14 @@ export function AgendaPage() {
     setLoadError(null)
     try {
       const [aRes, cRes] = await Promise.all([
-        supabase
-          .from('appointments')
-          .select('id, tenant_id, contact_id, titulo, descricao, inicio, fim, status, origem, google_event_id, criado_em, atualizado_em')
+        (supabase.from('appointments') as unknown as {
+          select: (cols: string) => {
+            eq: (c: string, v: string) => {
+              order: (c2: string, opts: { ascending: boolean }) => Promise<{ data: Appointment[] | null; error: unknown }>
+            }
+          }
+        })
+          .select('id, tenant_id, contact_id, titulo, descricao, inicio, fim, status, origem, google_event_id, meeting_url, appointment_type, criado_em, atualizado_em')
           .eq('tenant_id', currentTenant.id)
           .order('inicio', { ascending: true }),
         supabase
@@ -853,6 +864,51 @@ export function AgendaPage() {
                   className="w-full px-3 py-2 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[14px] text-[var(--crm-text)] resize-none"
                 />
               </div>
+
+              {(editing.meeting_url || editing.appointment_type === 'reuniao') && (
+                <div className="rounded-xl border border-[var(--crm-accent)]/30 bg-[var(--crm-accent-soft)] p-3.5 space-y-2">
+                  <div className="flex items-center gap-2 text-[12px] font-semibold text-[var(--crm-accent)]">
+                    <Video className="w-4 h-4 shrink-0" />
+                    <span>Link da reunião</span>
+                  </div>
+                  {editing.meeting_url ? (
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={editing.meeting_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 truncate text-[12.5px] font-medium text-[var(--crm-text)] underline underline-offset-2"
+                      >
+                        {editing.meeting_url}
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(editing.meeting_url || '')
+                          toast.success('Link da reunião copiado!')
+                        }}
+                        className="h-8 px-2.5 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface)] text-[12px] font-medium text-[var(--crm-text)] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copiar</span>
+                      </button>
+                      <a
+                        href={editing.meeting_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="h-8 px-2.5 rounded-lg bg-[var(--crm-accent)] text-white text-[12px] font-medium inline-flex items-center gap-1"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Entrar</span>
+                      </a>
+                    </div>
+                  ) : (
+                    <p className="text-[12px] text-[var(--crm-text-muted)]">
+                      Nenhum link de vídeo salvo neste evento ainda.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-[var(--crm-border)]">

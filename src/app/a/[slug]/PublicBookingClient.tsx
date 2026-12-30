@@ -10,7 +10,12 @@ export interface PublicBookingConfig {
   duracao_minutos: number;
   dias_semana: number[];
   accent_color: string;
+  primary_color?: string;
+  bg_color?: string;
   company_name: string;
+  logo_url?: string | null;
+  footer_text?: string;
+  button_label?: string;
 }
 
 const WEEKDAY_NAMES = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -113,8 +118,11 @@ export function PublicBookingClient({ config }: { config: PublicBookingConfig })
   if (confirmed) {
     const brDate = confirmed.date.split("-").reverse().join("/");
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+      <div className="min-h-screen flex items-center justify-center p-4" style={{ backgroundColor: config.bg_color || "#f8fafc" }}>
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm space-y-4">
+          {config.logo_url && (
+            <img src={config.logo_url} alt={config.company_name} className="mx-auto w-14 h-14 rounded-xl object-contain bg-white border border-slate-200 p-1" />
+          )}
           <div
             className="mx-auto w-14 h-14 rounded-full flex items-center justify-center text-white"
             style={{ backgroundColor: config.accent_color }}
@@ -135,27 +143,36 @@ export function PublicBookingClient({ config }: { config: PublicBookingConfig })
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 py-10 px-4">
+    <div className="min-h-screen py-10 px-4" style={{ backgroundColor: config.bg_color || "#f8fafc" }}>
       <div className="mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
         <div
-          className="px-6 py-5 text-white"
-          style={{ backgroundColor: config.accent_color }}
+          className="px-6 py-5 text-white flex items-center gap-4"
+          style={{ backgroundColor: config.primary_color || config.accent_color }}
         >
-          <p className="text-xs font-medium opacity-90">{config.company_name}</p>
-          <h1 className="text-2xl font-semibold mt-0.5">{config.titulo}</h1>
-          <div className="flex items-center gap-4 mt-2 text-xs opacity-95">
-            <span className="inline-flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5" />
-              {config.duracao_minutos} minutos
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5" />
-              Horário de Brasília (GMT-3)
-            </span>
-          </div>
-          {config.descricao && (
-            <p className="text-sm opacity-90 mt-2">{config.descricao}</p>
+          {config.logo_url && (
+            <img
+              src={config.logo_url}
+              alt={config.company_name}
+              className="w-12 h-12 rounded-xl object-contain bg-white p-1 shrink-0"
+            />
           )}
+          <div className="min-w-0">
+            <p className="text-xs font-medium opacity-90">{config.company_name}</p>
+            <h1 className="text-2xl font-semibold mt-0.5 truncate">{config.titulo}</h1>
+            <div className="flex flex-wrap items-center gap-4 mt-2 text-xs opacity-95">
+              <span className="inline-flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5" />
+                {config.duracao_minutos} minutos
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="w-3.5 h-3.5" />
+                Horário de Brasília (GMT-3)
+              </span>
+            </div>
+            {config.descricao && (
+              <p className="text-sm opacity-90 mt-2">{config.descricao}</p>
+            )}
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
@@ -283,11 +300,11 @@ export function PublicBookingClient({ config }: { config: PublicBookingConfig })
             style={{ backgroundColor: config.accent_color }}
           >
             {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-            Confirmar agendamento
+            {config.button_label || "Confirmar agendamento"}
           </button>
 
           <p className="text-center text-[11px] text-slate-400">
-            Agendamento inteligente via Flowik CRM
+            {config.footer_text || "Agendamento inteligente via Flowik CRM"}
           </p>
         </form>
       </div>

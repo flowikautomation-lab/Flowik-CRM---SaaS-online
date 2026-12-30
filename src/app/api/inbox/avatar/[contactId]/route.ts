@@ -23,7 +23,7 @@ function getInitials(name: string | null, phone: string | null): string {
 }
 
 function buildInitialsSvgResponse(_initials: string): NextResponse {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="Avatar vazio"><rect width="96" height="96" rx="48" fill="#E5E7EB"/><circle cx="48" cy="36" r="16" fill="#9CA3AF"/><path d="M18 82c4-16 16-24 30-24s26 8 30 24" fill="#9CA3AF"/></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="Avatar vazio"><defs><clipPath id="c"><circle cx="48" cy="48" r="48"/></clipPath></defs><circle cx="48" cy="48" r="48" fill="#BDBDBD"/><g clip-path="url(#c)" fill="#8E8E8E"><circle cx="48" cy="36" r="16"/><path d="M16 86c0-17.673 14.327-32 32-32s32 14.327 32 32v14H16V86z"/></g></svg>`;
   return new NextResponse(svg, {
     status: 200,
     headers: {

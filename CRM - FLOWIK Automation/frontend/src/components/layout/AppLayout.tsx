@@ -1756,6 +1756,23 @@ export function AppLayout() {
         open={advisoryPromoOpen}
         onClose={() => setAdvisoryPromoOpen(false)}
       />
+      {/* Botão flutuante lateral direito de Suporte Flowik (WhatsApp) */}
+      <a
+        href={SUPPORT_WHATSAPP_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Suporte Flowik no WhatsApp"
+        aria-label="Falar com o Suporte Flowik no WhatsApp"
+        className="fixed right-0 top-1/2 -translate-y-1/2 z-40 flex flex-col items-center gap-1.5 rounded-l-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-2 py-3 shadow-lg border border-r-0 border-[#1D4ED8]/40 transition-all hover:pr-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA]"
+      >
+        <Headphones className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <span
+          className="text-[11px] font-semibold tracking-wide select-none"
+          style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
+        >
+          Suporte
+        </span>
+      </a>
     </ShellHeaderContext.Provider>
   )
 }

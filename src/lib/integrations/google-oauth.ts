@@ -326,7 +326,7 @@ export async function getValidGoogleTokenForOrg(
 }
 
 export type GoogleCalendarEventResult =
-  | { ok: true; googleEventId: string; htmlLink: string | null }
+  | { ok: true; googleEventId: string; htmlLink: string | null; meetLink?: string | null }
   | { ok: false; error: string; notConnected?: boolean };
 
 async function recordCalendarSyncStatus(
@@ -375,6 +375,7 @@ export async function createGoogleCalendarEventDetailed(
     startIso: string;
     endIso: string;
     timeZone?: string;
+    createMeetLink?: boolean;
   }
 ): Promise<GoogleCalendarEventResult> {
   const auth = await getValidGoogleTokenForOrg(admin, organizationId, "google_calendar");
@@ -382,12 +383,13 @@ export async function createGoogleCalendarEventDetailed(
     return {
       ok: false,
       notConnected: true,
-      error: "Google Calendar nÃ£o estÃ¡ conectado ou o token expirou.",
+      error: "Google Calendar não está conectado ou o token expirou.",
     };
   }
 
   const calendarId = String(auth.publicConfig.calendarId || "primary").trim() || "primary";
-  const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`;
+  const baseEndpoint = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`;
+  const endpoint = opts.createMeetLink ? `${baseEndpoint}?conferenceDataVersion=1` : baseEndpoint;
 
   let res: Response;
   try {
@@ -408,6 +410,16 @@ export async function createGoogleCalendarEventDetailed(
           dateTime: opts.endIso,
           timeZone: opts.timeZone || "America/Sao_Paulo",
         },
+        ...(opts.createMeetLink
+          ? {
+              conferenceData: {
+                createRequest: {
+                  requestId: crypto.randomUUID(),
+                  conferenceSolutionKey: { type: "hangoutsMeet" },
+                },
+              },
+            }
+          : {}),
       }),
     });
   } catch {
@@ -429,15 +441,32 @@ export async function createGoogleCalendarEventDetailed(
     return { ok: false, error: msg };
   }
 
-  const data = (await res.json()) as { id?: string; htmlLink?: string };
+  const data = (await res.json()) as {
+    id?: string;
+    htmlLink?: string;
+    hangoutLink?: string;
+    conferenceData?: { entryPoints?: Array<{ entryPointType?: string; uri?: string }> };
+  };
   if (!data.id) {
-    const msg = "Google Calendar nÃ£o retornou o ID do evento criado.";
+    const msg = "Google Calendar não retornou o ID do evento criado.";
     await recordCalendarSyncStatus(admin, organizationId, msg);
     return { ok: false, error: msg };
   }
 
+  const meetEntry = (data.conferenceData?.entryPoints || []).find(
+    (ep) => ep?.entryPointType === "video" && typeof ep.uri === "string"
+  );
+  const meetLink = opts.createMeetLink
+    ? data.hangoutLink || meetEntry?.uri || null
+    : null;
+
   await recordCalendarSyncStatus(admin, organizationId, null);
-  return { ok: true, googleEventId: data.id, htmlLink: data.htmlLink || null };
+  return {
+    ok: true,
+    googleEventId: data.id,
+    htmlLink: data.htmlLink || null,
+    meetLink,
+  };
 }
 
 export async function createGoogleCalendarEventForOrg(
@@ -449,11 +478,12 @@ export async function createGoogleCalendarEventForOrg(
     startIso: string;
     endIso: string;
     timeZone?: string;
+    createMeetLink?: boolean;
   }
-): Promise<{ googleEventId: string; htmlLink: string | null } | null> {
+): Promise<{ googleEventId: string; htmlLink: string | null; meetLink: string | null } | null> {
   const result = await createGoogleCalendarEventDetailed(admin, organizationId, opts);
   if (!result.ok) return null;
-  return { googleEventId: result.googleEventId, htmlLink: result.htmlLink };
+  return { googleEventId: result.googleEventId, htmlLink: result.htmlLink, meetLink: result.meetLink || null };
 }
 
 export async function updateGoogleCalendarEventForOrg(

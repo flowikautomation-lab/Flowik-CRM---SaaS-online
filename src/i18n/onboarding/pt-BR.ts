@@ -78,16 +78,16 @@ export const onboardingPtBR = {
       welcome:
         "Escolha seu objetivo principal e segmento. Eu ajusto os modelos de qualificação e funil para você em segundos.",
       whatsapp:
-        "Escaneie o QR code e deixe o resto com a gente. Use um número dedicado e só responda leads que iniciarem contato.",
+        "Dica: se possível, separe um chip exclusivo para atendimento comercial e ative o aviso de identificação como IA.",
       knowledge:
         "Quanto mais claros seus PDFs e FAQs, mais certeira fica a primeira resposta da sua IA no WhatsApp.",
       qualification:
         "De 3 a 5 perguntas diretas bastam para separar curiosos de compradores prontos no funil.",
       funnel:
-        "Organize as etapas na ordem exata do seu processo comercial. Você pode arrastar ou usar os botões.",
+        "Menos etapas funcionam melhor: comece com 4 a 6 colunas claras (ex.: Novo, Qualificado, Proposta, Ganho).",
       team: "Convide quem vai assumir as oportunidades quentes quando a IA fizer a passagem com 1 clique.",
       sandbox:
-        "Sua IA já está pronta. Vamos testar? Envie mensagens como se fosse um cliente real para ver a nota ao vivo.",
+        "Experimente enviar uma objeção real (ex.: preço ou prazo) para conferir como a IA responde.",
       launch:
         "Revise o aviso de transparência como IA e o horário comercial. Um clique e sua equipe vende 24/7.",
       bonus_flows:
@@ -100,7 +100,7 @@ export const onboardingPtBR = {
     welcome: {
       navTitle: "Boas-vindas",
       title: "Boas-vindas à FLOWIK",
-      subtitle: "Vamos colocar seu atendimento no ar em poucos minutos.",
+      subtitle: "Configure o idioma, faturamento e perfil da sua operação.",
       goalLabel: "Qual é seu foco principal agora?",
       goals: {
         attend: "Responder rápido 24/7 no WhatsApp",
