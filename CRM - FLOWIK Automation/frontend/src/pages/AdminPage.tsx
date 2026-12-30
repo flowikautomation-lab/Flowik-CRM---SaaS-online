@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { AdminAffiliatesPanel } from '@/components/admin/AdminAffiliatesPanel'
 import { AdminSystemErrorsPanel } from '@/components/admin/AdminSystemErrorsPanel'
 import { AdminReset2faPanel } from '@/components/admin/AdminReset2faPanel'
+import { AdminWahaHealthPanel } from '@/components/admin/AdminWahaHealthPanel'
 import {
   ShieldAlert,
   Handshake,
@@ -618,6 +619,7 @@ export function AdminPage() {
       {/* Aba 1: Visão Geral */}
       {tab === 'overview' && (
         <div className="space-y-6">
+          <AdminWahaHealthPanel />
           {adminAlerts.length > 0 && (
             <div className="p-4 rounded-2xl bg-[var(--crm-danger-soft)] border border-[var(--crm-danger)]/30 space-y-2.5">
               <div className="flex items-center justify-between gap-2">

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { GrowthAutomationsPanel } from '@/components/automations/GrowthAutomationsPanel'
 import { toast } from 'sonner'
 import {
   Bot,
@@ -878,6 +879,10 @@ export function FollowUpPage() {
           </div>
         </div>
       )}
+
+      <div className="pt-6 border-t border-[var(--crm-border)]">
+        <GrowthAutomationsPanel tenantId={currentTenant?.id} />
+      </div>
     </div>
   )
 }

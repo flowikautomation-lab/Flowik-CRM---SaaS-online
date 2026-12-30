@@ -17,6 +17,7 @@ import {
 } from '@/components/dashboard/DashboardWidgets'
 import { DashboardExtraInsights } from '@/components/dashboard/DashboardExtraInsights'
 import { DashboardQuickOverview } from '@/components/dashboard/DashboardQuickOverview'
+import { QuickWinsAndSlaCard } from '@/components/dashboard/QuickWinsAndSlaCard'
 import {
   classifyLeadQualification,
   computePeriodDelta,
@@ -378,6 +379,8 @@ export function DashboardPage() {
         title="Dashboard"
         subtitle="Visão geral do atendimento e do funil"
       />
+
+      <QuickWinsAndSlaCard tenantId={currentTenant?.id} onTemplateApplied={() => void loadMetrics()} />
 
       {isOffline && (
         <div className="rounded-xl border border-[rgba(255,189,76,0.28)] bg-[var(--crm-warning-soft)] px-4 py-2.5 flex items-center justify-between gap-3 text-[13px] text-[var(--crm-warning)]">

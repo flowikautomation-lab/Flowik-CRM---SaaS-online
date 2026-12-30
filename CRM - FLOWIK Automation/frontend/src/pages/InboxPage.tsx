@@ -9,6 +9,7 @@ import { useTenant } from '@/contexts/TenantContext'
 import { useAuth } from '@/contexts/AuthContext'
 import type { Tables } from '@/types/database'
 import { QuickFunnelsSection } from '@/components/funnel/QuickFunnelsSection'
+import { CnpjEnrichRow, CopilotBar, ProposalSection } from '@/components/inbox/InboxGrowthExtras'
 import { toast } from 'sonner'
 import {
   EmptyStateCard,
@@ -1912,9 +1913,13 @@ export function InboxPage() {
                   </>
                 )}
               </div>
-              <p className="text-[12px] text-[var(--crm-text-subtle)]">
-                Ao responder manualmente, a IA é pausada neste contato.
-              </p>
+              {currentTenant && (
+                <CopilotBar
+                  tenantId={currentTenant.id}
+                  contactId={selectedContact.id}
+                  onPickSuggestion={(text) => setDraft(text)}
+                />
+              )}
             </form>
           </>
         ) : (
@@ -1960,7 +1965,23 @@ export function InboxPage() {
                 className="w-full h-9 px-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)]"
               />
             </div>
+            {currentTenant && (
+              <CnpjEnrichRow
+                tenantId={currentTenant.id}
+                contactId={selectedContact.id}
+                initialCnpj={(selectedContact as unknown as { cnpj?: string | null }).cnpj}
+                onEnriched={(emp) => setEmpresaDraft(emp)}
+              />
+            )}
           </div>
+
+          {currentTenant && (
+            <ProposalSection
+              tenantId={currentTenant.id}
+              contactId={selectedContact.id}
+              contactName={selectedContact.nome || selectedContact.telefone || 'Cliente'}
+            />
+          )}
 
           <div className="p-5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">

@@ -975,6 +975,28 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
     );
   }
 
+  // Load quick funnels enabled for automatic AI triggering during qualification
+  try {
+    const { data: aiFunnels } = await admin
+      .from("quick_funnels")
+      .select("id, nome, descricao, ai_trigger_hint")
+      .eq("tenant_id", tenant.id)
+      .eq("ai_enabled", true)
+      .order("ordem", { ascending: true })
+      .limit(8);
+    if (Array.isArray(aiFunnels) && aiFunnels.length > 0) {
+      const funnelLines = aiFunnels.map((f) => {
+        const hint = String(f.ai_trigger_hint || f.descricao || "quando fizer sentido na conversa").replace(/\s+/g, " ").trim();
+        return `- id="${f.id}" nome="${f.nome}" quando_enviar="${hint}"`;
+      });
+      parts.push(
+        `[FUNIS DE DISPARO RÁPIDO DISPONÍVEIS]\nQuando a conversa corresponder claramente a um dos momentos abaixo, você pode disparar 1 funil (texto/imagem/PDF/áudio) incluindo exatamente a tag [[FUNIL:<id>]] no final da resposta (a tag é removida automaticamente antes de chegar ao lead).\n${funnelLines.join("\n")}`
+      );
+    }
+  } catch {
+    // non-fatal if table not ready
+  }
+
   const identityFingerprint = fnv1aHex(
     `${agent?.id || "none"}|${agent?.nome || ""}|${agent?.personalidade || ""}|${effectivePrompt}|${empLines.length}|${validFaq.length}|${validObj.length}|${(kn || []).length}|${(sk || []).length}|${(stages || []).length}`
   );
@@ -1182,7 +1204,14 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
   const nowIso = new Date().toISOString();
 
   let finalReplyText = replyText;
+  let triggeredFunnelId: string | null = str(b.triggeredFunnelId, 64) || null;
   if (replyText) {
+    const funnelMatch = finalReplyText.match(/\[\[FUNIL:([0-9a-f-]{36})\]\]/i);
+    if (funnelMatch) {
+      triggeredFunnelId = triggeredFunnelId || funnelMatch[1];
+      finalReplyText = finalReplyText.replace(/\[\[FUNIL:[0-9a-f-]{36}\]\]/gi, "").trim();
+    }
+
     const { data: recentOut } = await admin
       .from("messages")
       .select("direcao, enviada_em, conteudo")
@@ -1192,18 +1221,43 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
       .order("enviada_em", { ascending: false })
       .limit(3);
     if (hasRecentOutboundReply(recentOut || [])) {
-      finalReplyText = stripDuplicateGreeting(replyText, true);
+      finalReplyText = stripDuplicateGreeting(finalReplyText, true);
     }
 
-    await admin.from("messages").insert({
-      tenant_id: tenantId,
-      contact_id: contactId,
-      direcao: "out",
-      remetente: "ia",
-      tipo: "texto",
-      conteudo: finalReplyText,
-      enviada_em: nowIso,
-    });
+    if (finalReplyText) {
+      await admin.from("messages").insert({
+        tenant_id: tenantId,
+        contact_id: contactId,
+        direcao: "out",
+        remetente: "ia",
+        tipo: "texto",
+        conteudo: finalReplyText,
+        enviada_em: nowIso,
+      });
+    }
+
+    if (triggeredFunnelId) {
+      const secret = getBridgeSecret();
+      if (secret) {
+        try {
+          await fetch(`${getAppBaseUrl()}/api/funnels/dispatch`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-flowik-bridge-secret": secret,
+            },
+            body: JSON.stringify({
+              tenant_id: tenantId,
+              contact_id: contactId,
+              funnel_id: triggeredFunnelId,
+            }),
+            signal: AbortSignal.timeout(15_000),
+          });
+        } catch (err) {
+          console.warn("[quick-funnel] dispatch error:", err instanceof Error ? err.name : "error");
+        }
+      }
+    }
   }
 
   const [{ data: cc }, { data: tenant }, { data: stages }, { data: activeAgent }] =
@@ -1432,7 +1486,13 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
       p_error_message: null,
     });
   }
-  return json({ ok: true, recorded: true, appointmentId: createdAppointmentId ?? null });
+  return json({
+    ok: true,
+    recorded: true,
+    appointmentId: createdAppointmentId ?? null,
+    triggeredFunnelId,
+    cleanedReplyText: finalReplyText,
+  });
 }
 
 export async function handleErrorLog(admin: AdminClient, b: Record<string, unknown>) {

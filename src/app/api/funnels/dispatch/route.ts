@@ -5,6 +5,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { assertPinnedWahaUrl, buildCfAccessHeaders, getWahaRuntimeConfig } from "@/lib/whatsapp/waha-config";
 import { resolveWahaOutboundChatId } from "@/lib/whatsapp/types";
 import { verifyCsrfOrigin } from "@/lib/security/session";
+import { readServerEnv } from "@/lib/env";
 
 const bodySchema = z.object({
   tenant_id: z.string().uuid(),
@@ -39,28 +40,44 @@ async function loadMediaAsBase64(
 }
 
 export async function POST(req: NextRequest) {
-  if (!verifyCsrfOrigin(req)) {
+  const admin = createSupabaseAdminClient();
+  if (!admin) return NextResponse.json({ error: "Serviço indisponível." }, { status: 503 });
+
+  const bridgeHeader = req.headers.get("x-flowik-bridge-secret") || "";
+  const expectedBridge =
+    readServerEnv("N8N_BRIDGE_SECRET") ||
+    readServerEnv("FLOWIK_INTERNAL_DISPATCH_SECRET") ||
+    readServerEnv("N8N_WEBHOOK_SECRET") ||
+    "";
+  const isBridgeCall = Boolean(expectedBridge && bridgeHeader && bridgeHeader === expectedBridge);
+
+  if (!isBridgeCall && !verifyCsrfOrigin(req)) {
     return NextResponse.json({ error: "CSRF validation failed." }, { status: 403 });
   }
-  const supabase = await createSupabaseServerClient();
-  const admin = createSupabaseAdminClient();
-  if (!supabase || !admin) return NextResponse.json({ error: "Serviço indisponível." }, { status: 503 });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+  let userId: string | null = null;
+  if (!isBridgeCall) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) return NextResponse.json({ error: "Serviço indisponível." }, { status: 503 });
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+    userId = user.id;
+  }
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
   const { tenant_id: tenantId, contact_id: contactId, funnel_id: funnelId } = parsed.data;
 
-  const [{ data: member }, { data: profile }] = await Promise.all([
-    admin.from("tenant_members").select("ativo").eq("tenant_id", tenantId).eq("user_id", user.id).maybeSingle(),
-    admin.from("profiles").select("is_super_admin").eq("id", user.id).maybeSingle(),
-  ]);
-  if (!profile?.is_super_admin && (!member || member.ativo === false)) {
-    return NextResponse.json({ error: "Sem permissão." }, { status: 403 });
+  if (!isBridgeCall && userId) {
+    const [{ data: member }, { data: profile }] = await Promise.all([
+      admin.from("tenant_members").select("ativo").eq("tenant_id", tenantId).eq("user_id", userId).maybeSingle(),
+      admin.from("profiles").select("is_super_admin").eq("id", userId).maybeSingle(),
+    ]);
+    if (!profile?.is_super_admin && (!member || member.ativo === false)) {
+      return NextResponse.json({ error: "Sem permissão." }, { status: 403 });
+    }
   }
 
   const [{ data: contact }, { data: funnel }, { data: items }, { data: sessions }] = await Promise.all([

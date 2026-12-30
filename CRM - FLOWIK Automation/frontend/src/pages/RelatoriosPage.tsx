@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { AgencyHealthPanel } from '@/components/agency/AgencyHealthPanel'
 import {
   Area,
   AreaChart,
@@ -908,6 +909,10 @@ export function RelatoriosPage() {
           )}
         </motion.div>
       </AnimatePresence>
+
+      <div className="pt-6 border-t border-[var(--crm-border)]">
+        <AgencyHealthPanel tenantId={currentTenant?.id} />
+      </div>
     </div>
   )
 }
