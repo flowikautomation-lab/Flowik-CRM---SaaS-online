@@ -21,13 +21,15 @@ export interface FunnelStageDatum {
   cor: string
   leads: number
   qualificados: number
+  quentes: number
+  iaAtiva: number
   valor: number
 }
 
-function truncateStage(name: string): string {
+function formatStageAxisLabel(name: string): string {
   const clean = name.trim()
-  if (clean.length <= 12) return clean
-  return `${clean.slice(0, 11)}…`
+  if (clean.length <= 15) return clean
+  return `${clean.slice(0, 14)}…`
 }
 
 function RevenueTooltip({
@@ -44,7 +46,7 @@ function RevenueTooltip({
   if (!active || !payload || payload.length === 0) return null
   const item = payload[0].payload
   return (
-    <div className="rounded-xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)]/95 backdrop-blur-md px-3.5 py-2.5 shadow-xl text-[12px] space-y-1.5 min-w-[180px]">
+    <div className="rounded-xl border border-[var(--crm-border-strong)] bg-[var(--crm-surface)]/95 backdrop-blur-md px-3.5 py-2.5 shadow-xl text-[12px] space-y-1.5 min-w-[190px]">
       <div className="flex items-center justify-between gap-3 border-b border-[var(--crm-border)] pb-1.5">
         <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--crm-text)]">
           <span
@@ -66,14 +68,14 @@ function RevenueTooltip({
       </div>
       <div className="flex items-center justify-between gap-4 tabular-nums">
         <span className="inline-flex items-center gap-1.5 text-[var(--crm-text-muted)]">
-          <span className="w-2 h-2 rounded-full bg-[#22D3EE]" />
-          Qualificados
+          <span className="w-2 h-2 rounded-full bg-[#4ADE80]" />
+          Leads quentes
         </span>
-        <span className="font-semibold text-[var(--crm-text)]">{item.qualificados}</span>
+        <span className="font-semibold text-[var(--crm-text)]">{item.quentes}</span>
       </div>
       <div className="flex items-center justify-between gap-4 tabular-nums">
         <span className="inline-flex items-center gap-1.5 text-[var(--crm-text-muted)]">
-          <span className="w-2 h-2 rounded-full bg-[#4ADE80]" />
+          <span className="w-2 h-2 rounded-full bg-[#22D3EE]" />
           Valor estimado
         </span>
         <span className="font-semibold text-[var(--crm-text)]">
@@ -101,19 +103,19 @@ export function DashboardRevenueFunnelChart({
     () =>
       stages.map((s) => ({
         ...s,
-        shortName: truncateStage(s.nome),
+        shortName: formatStageAxisLabel(s.nome),
         pct: totalLeads > 0 ? Math.round((s.leads / totalLeads) * 100) : 0,
       })),
     [stages, totalLeads]
   )
 
-  const totalQualificados = useMemo(
-    () => stages.reduce((sum, s) => sum + s.qualificados, 0),
+  const totalQuentes = useMemo(
+    () => stages.reduce((sum, s) => sum + s.quentes, 0),
     [stages]
   )
 
   const maxLeads = useMemo(
-    () => Math.max(1, ...stages.map((s) => Math.max(s.leads, s.qualificados))),
+    () => Math.max(1, ...stages.map((s) => Math.max(s.leads, s.quentes))),
     [stages]
   )
 
@@ -133,10 +135,38 @@ export function DashboardRevenueFunnelChart({
     return lastStage ? `${lastStage.pct}%` : '0%'
   }, [chartData, totalValue])
 
+  const lastIdx = chartData.length - 1
+  const strokeBlue = isDark ? '#4F8BFF' : '#2563EB'
+  const strokeCyan = isDark ? '#38BDF8' : '#0891B2'
+  const strokeGreen = isDark ? '#6EE75F' : '#16A34A'
   const axisColor = isDark ? '#8B95A7' : '#64748B'
-  const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)'
-  const dotBorder = isDark ? '#14161F' : '#FFFFFF'
+  const gridColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)'
+  const dotBorder = isDark ? '#11131A' : '#FFFFFF'
   const cardEase = [0.22, 1, 0.36, 1] as const
+
+  const renderEndArrowLabel = (props: {
+    x?: number | string
+    y?: number | string
+    index?: number
+  }) => {
+    if (props.index !== lastIdx) return null
+    const x = Number(props.x ?? 0)
+    const y = Number(props.y ?? 0)
+    return (
+      <g transform={`translate(${x + 10}, ${y})`}>
+        <text
+          x={0}
+          y={4}
+          fill={strokeGreen}
+          fontSize={12}
+          fontWeight={700}
+          className="tabular-nums select-none"
+        >
+          {`→ ${calloutLabel}`}
+        </text>
+      </g>
+    )
+  }
 
   return (
     <motion.div
@@ -159,15 +189,15 @@ export function DashboardRevenueFunnelChart({
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex flex-wrap items-center gap-3 text-[11.5px] font-medium text-[var(--crm-text-muted)] tabular-nums">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#3B82F6]" />
+                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: strokeBlue }} />
                 Leads ({totalLeads})
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#22D3EE]" />
-                Qualificados ({totalQualificados})
+                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: strokeGreen }} />
+                Quentes ({totalQuentes})
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#4ADE80]" />
+                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: strokeCyan }} />
                 Valor estimado
               </span>
             </div>
@@ -188,27 +218,27 @@ export function DashboardRevenueFunnelChart({
           </div>
         ) : (
           <>
-            <div className="relative h-[250px] w-full">
+            <div className="relative h-[260px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
                   data={chartData}
-                  margin={{ top: 18, right: 68, left: -12, bottom: 4 }}
+                  margin={{ top: 20, right: 78, left: -10, bottom: 8 }}
                 >
                   <defs>
                     <linearGradient id="funnelBlueFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#3B82F6" stopOpacity={isDark ? 0.36 : 0.22} />
-                      <stop offset="100%" stopColor="#3B82F6" stopOpacity={0} />
+                      <stop offset="0%" stopColor={strokeBlue} stopOpacity={isDark ? 0.34 : 0.2} />
+                      <stop offset="100%" stopColor={strokeBlue} stopOpacity={0.01} />
                     </linearGradient>
                     <linearGradient id="funnelCyanFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#22D3EE" stopOpacity={isDark ? 0.28 : 0.16} />
-                      <stop offset="100%" stopColor="#22D3EE" stopOpacity={0} />
+                      <stop offset="0%" stopColor={strokeCyan} stopOpacity={isDark ? 0.24 : 0.14} />
+                      <stop offset="100%" stopColor={strokeCyan} stopOpacity={0.01} />
                     </linearGradient>
                     <linearGradient id="funnelGreenFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#4ADE80" stopOpacity={isDark ? 0.28 : 0.18} />
-                      <stop offset="100%" stopColor="#4ADE80" stopOpacity={0} />
+                      <stop offset="0%" stopColor={strokeGreen} stopOpacity={isDark ? 0.24 : 0.14} />
+                      <stop offset="100%" stopColor={strokeGreen} stopOpacity={0.01} />
                     </linearGradient>
                     <filter id="funnelLineGlow" x="-10%" y="-20%" width="120%" height="150%">
-                      <feGaussianBlur stdDeviation="2.2" result="blur" />
+                      <feGaussianBlur stdDeviation="1.8" result="blur" />
                       <feMerge>
                         <feMergeNode in="blur" />
                         <feMergeNode in="SourceGraphic" />
@@ -218,25 +248,25 @@ export function DashboardRevenueFunnelChart({
 
                   <CartesianGrid
                     stroke={gridColor}
-                    strokeDasharray="3 4"
+                    strokeWidth={1}
                     vertical
                     horizontal
                   />
 
                   <XAxis
                     dataKey="shortName"
-                    axisLine={false}
+                    axisLine={{ stroke: gridColor }}
                     tickLine={false}
                     tick={{ fill: axisColor, fontSize: 11.5 }}
-                    dy={8}
+                    dy={10}
                   />
 
                   <YAxis
                     yAxisId="left"
                     allowDecimals={false}
-                    axisLine={false}
+                    axisLine={{ stroke: gridColor }}
                     tickLine={false}
-                    domain={[0, Math.ceil(maxLeads * 1.2)]}
+                    domain={[0, Math.ceil(maxLeads * 1.25)]}
                     tick={{ fill: axisColor, fontSize: 11.5 }}
                   />
 
@@ -250,67 +280,64 @@ export function DashboardRevenueFunnelChart({
                   <Tooltip
                     content={<RevenueTooltip totalLeads={totalLeads} />}
                     cursor={{
-                      stroke: isDark ? 'rgba(96,165,250,0.35)' : 'rgba(37,99,235,0.25)',
+                      stroke: isDark ? 'rgba(96,165,250,0.4)' : 'rgba(37,99,235,0.28)',
                       strokeWidth: 1,
-                      strokeDasharray: '4 4',
                     }}
                   />
 
+                  {/* Valor estimado (Cyan straight polygonal line) */}
                   <Area
-                    yAxisId="left"
-                    type="monotone"
-                    dataKey="leads"
-                    name="Leads"
-                    stroke="#3B82F6"
-                    strokeWidth={2.5}
-                    fill="url(#funnelBlueFill)"
-                    filter={isDark ? 'url(#funnelLineGlow)' : undefined}
-                    dot={{ r: 4.5, fill: '#3B82F6', stroke: dotBorder, strokeWidth: 2 }}
-                    activeDot={{ r: 6.5, fill: '#60A5FA', stroke: dotBorder, strokeWidth: 2 }}
-                    isAnimationActive={!prefersReducedMotion}
-                    animationDuration={700}
-                  />
-
-                  <Area
-                    yAxisId="left"
-                    type="monotone"
-                    dataKey="qualificados"
-                    name="Qualificados"
-                    stroke="#22D3EE"
-                    strokeWidth={2.25}
+                    yAxisId="right"
+                    type="linear"
+                    dataKey="valor"
+                    name="Valor estimado"
+                    stroke={strokeCyan}
+                    strokeWidth={2}
+                    strokeLinejoin="miter"
                     fill="url(#funnelCyanFill)"
                     filter={isDark ? 'url(#funnelLineGlow)' : undefined}
-                    dot={{ r: 4, fill: '#22D3EE', stroke: dotBorder, strokeWidth: 2 }}
-                    activeDot={{ r: 6, fill: '#67E8F9', stroke: dotBorder, strokeWidth: 2 }}
+                    dot={{ r: 4.5, fill: strokeCyan, stroke: dotBorder, strokeWidth: 2 }}
+                    activeDot={{ r: 6.5, fill: strokeCyan, stroke: dotBorder, strokeWidth: 2 }}
+                    isAnimationActive={!prefersReducedMotion}
+                    animationDuration={650}
+                  />
+
+                  {/* Leads quentes (Green/Lime straight polygonal line) */}
+                  <Area
+                    yAxisId="left"
+                    type="linear"
+                    dataKey="quentes"
+                    name="Leads quentes"
+                    stroke={strokeGreen}
+                    strokeWidth={2}
+                    strokeLinejoin="miter"
+                    fill="url(#funnelGreenFill)"
+                    filter={isDark ? 'url(#funnelLineGlow)' : undefined}
+                    dot={{ r: 4.5, fill: strokeGreen, stroke: dotBorder, strokeWidth: 2 }}
+                    activeDot={{ r: 6.5, fill: strokeGreen, stroke: dotBorder, strokeWidth: 2 }}
+                    label={renderEndArrowLabel}
+                    isAnimationActive={!prefersReducedMotion}
+                    animationDuration={750}
+                  />
+
+                  {/* Total de leads na etapa (Primary Blue straight polygonal line on top) */}
+                  <Area
+                    yAxisId="left"
+                    type="linear"
+                    dataKey="leads"
+                    name="Leads"
+                    stroke={strokeBlue}
+                    strokeWidth={2.5}
+                    strokeLinejoin="miter"
+                    fill="url(#funnelBlueFill)"
+                    filter={isDark ? 'url(#funnelLineGlow)' : undefined}
+                    dot={{ r: 5, fill: strokeBlue, stroke: dotBorder, strokeWidth: 2 }}
+                    activeDot={{ r: 7, fill: strokeBlue, stroke: dotBorder, strokeWidth: 2 }}
                     isAnimationActive={!prefersReducedMotion}
                     animationDuration={850}
                   />
-
-                  <Area
-                    yAxisId="right"
-                    type="monotone"
-                    dataKey="valor"
-                    name="Valor estimado"
-                    stroke="#4ADE80"
-                    strokeWidth={2.25}
-                    fill="url(#funnelGreenFill)"
-                    filter={isDark ? 'url(#funnelLineGlow)' : undefined}
-                    dot={{ r: 4, fill: '#4ADE80', stroke: dotBorder, strokeWidth: 2 }}
-                    activeDot={{ r: 6, fill: '#86EFAC', stroke: dotBorder, strokeWidth: 2 }}
-                    isAnimationActive={!prefersReducedMotion}
-                    animationDuration={1000}
-                  />
                 </AreaChart>
               </ResponsiveContainer>
-
-              {/* Right-edge callout pill matching Revenue reference */}
-              <div
-                className="pointer-events-none absolute right-1 top-3 inline-flex items-center gap-1 rounded-full border border-[#4ADE80]/35 bg-[#4ADE80]/10 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-[#16A34A] dark:text-[#4ADE80]"
-                aria-hidden="true"
-              >
-                <span>→</span>
-                <span>{calloutLabel}</span>
-              </div>
             </div>
 
             {/* Compact interactive stage strip preserving exact per-stage breakdown */}

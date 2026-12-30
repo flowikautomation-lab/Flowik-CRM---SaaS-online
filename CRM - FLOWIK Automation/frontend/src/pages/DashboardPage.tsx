@@ -270,6 +270,8 @@ export function DashboardPage() {
         qualificados: inStage.filter(
           (c) => c.temperature === 'quente' || c.temperature === 'morno'
         ).length,
+        quentes: inStage.filter((c) => c.temperature === 'quente').length,
+        iaAtiva: inStage.filter((c) => !c.ia_pausada).length,
         valor: inStage.reduce((sum, c) => sum + Number(c.valor_estimado || 0), 0),
       }
     })
