@@ -870,11 +870,32 @@ export function OSIntelligencePage() {
               ok?: boolean
               text?: string
               error?: string
+              code?: string
+              billed_chars?: number
+              usage?: Partial<typeof usage> | null
+            }
+            if (json.usage) {
+              setUsage((prev) => ({
+                ...prev,
+                ...json.usage,
+                max_message_chars: Number(json.usage?.max_message_chars ?? prev.max_message_chars),
+                plan_slug: String(json.usage?.plan_slug || prev.plan_slug),
+                plan_name: String(json.usage?.plan_name || prev.plan_name),
+              }))
             }
             if (!res.ok || !json.ok || !json.text) {
               throw new Error(json.error || 'Não foi possível transcrever o áudio.')
             }
-            await sendMessage(json.text)
+            const remainingAfter = Number(json.usage?.chars_remaining ?? usage.chars_remaining)
+            const transcriptLen = [...json.text].length
+            if (remainingAfter < transcriptLen) {
+              setDraft(json.text)
+              toast.info(
+                'Áudio transcrito e contabilizado na cota mensal. Ajuste o texto para caber no saldo restante antes de enviar.'
+              )
+            } else {
+              await sendMessage(json.text)
+            }
           } catch (err) {
             const msg = err instanceof Error ? err.message : 'Erro ao transcrever áudio.'
             setErrorBanner(msg)

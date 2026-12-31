@@ -329,3 +329,23 @@ describe("Plaque zoom modal, varied AI mascots, and About storytelling", () => {
     expect(about).not.toContain("Tenho interesse");
   });
 });
+
+describe("Flowy AI voice transcription fallback and monthly quota accounting", () => {
+  it("checks and deducts monthly quota and delegates to crm-ai-assistant when Cloudflare keys are absent", () => {
+    const api = read("src/app/api/assistant/transcribe/route.ts");
+    expect(api).toContain('supabase.rpc("get_ai_monthly_usage"');
+    expect(api).toContain('admin.rpc("consume_ai_monthly_quota"');
+    expect(api).toContain("/functions/v1/crm-ai-assistant");
+    expect(api).toContain('action: "transcribe_audio"');
+
+    const fn = read("CRM - FLOWIK Automation/supabase/functions/crm-ai-assistant/index.ts");
+    expect(fn).toContain("if (actionType === 'transcribe_audio')");
+    expect(fn).toContain("transcribeAudioWithProvider");
+    expect(fn).toContain("userClient.rpc('get_ai_monthly_usage'");
+    expect(fn).toContain("admin.rpc('consume_ai_monthly_quota'");
+
+    const ui = read("CRM - FLOWIK Automation/frontend/src/pages/OSIntelligencePage.tsx");
+    expect(ui).toContain("if (json.usage)");
+    expect(ui).toContain("setDraft(json.text)");
+  });
+});

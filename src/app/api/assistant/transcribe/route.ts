@@ -6,6 +6,7 @@ import { buildRateLimitResponse, checkRateLimit } from "@/lib/security/rate-limi
 import { verifyCsrfOrigin } from "@/lib/security/session";
 
 const MAX_AUDIO_BYTES = 12 * 1024 * 1024;
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 async function transcribeWithOpenAi(
   apiKey: string,
@@ -51,37 +52,56 @@ async function transcribeWithGemini(
   apiKey: string,
   audioBlob: Blob
 ): Promise<string | null> {
-  const model = (readServerEnv("GEMINI_MODEL") || "gemini-2.0-flash").trim();
   const mimeType = (audioBlob.type || "audio/webm").split(";")[0].trim() || "audio/webm";
   const base64 = Buffer.from(await audioBlob.arrayBuffer()).toString("base64");
-
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [
-              {
-                text: "Transcreva fielmente em português do Brasil o que foi falado neste áudio. Retorne APENAS o texto transcrito, sem aspas, sem introduções e sem explicações.",
-              },
-              { inlineData: { mimeType, data: base64 } },
-            ],
-          },
-        ],
-        generationConfig: { temperature: 0, maxOutputTokens: 1024 },
-      }),
-      signal: AbortSignal.timeout(25000),
-    }
+  const models = Array.from(
+    new Set(
+      [
+        readServerEnv("GEMINI_MODEL") || "",
+        "gemini-2.5-flash",
+        "gemini-flash-lite-latest",
+        "gemini-2.0-flash",
+      ]
+        .map((m) => m.replace(/^models\//, "").trim())
+        .filter(Boolean)
+    )
   );
-  if (!res.ok) return null;
-  const json = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  return json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
+
+  for (const model of models) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    text: "Transcreva fielmente em português do Brasil o que foi falado neste áudio. Retorne APENAS o texto transcrito, sem aspas, sem introduções e sem explicações.",
+                  },
+                  { inline_data: { mime_type: mimeType, data: base64 } },
+                ],
+              },
+            ],
+            generationConfig: { temperature: 0, maxOutputTokens: 1024 },
+          }),
+          signal: AbortSignal.timeout(25000),
+        }
+      );
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+      if (text) return text;
+    } catch {
+      continue;
+    }
+  }
+  return null;
 }
 
 /**
@@ -148,7 +168,31 @@ export async function POST(req: NextRequest) {
   ]);
 
   if (!(member && member.ativo !== false) && !profile?.is_super_admin) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    return NextResponse.json({ error: "Forbidden" }, { status: 403, headers: NO_STORE_HEADERS });
+  }
+
+  // Enforce monthly Flowy AI quota before calling any transcription provider
+  const { data: currentUsage } = await supabase.rpc("get_ai_monthly_usage", {
+    p_tenant_id: tenantId,
+  });
+  const charsLimit = Number((currentUsage as { chars_limit?: unknown } | null)?.chars_limit ?? 0);
+  const charsRemaining = Number(
+    (currentUsage as { chars_remaining?: unknown } | null)?.chars_remaining ?? 0
+  );
+  const maxMsgChars = Number(
+    (currentUsage as { max_message_chars?: unknown } | null)?.max_message_chars ?? charsLimit
+  );
+
+  if (charsLimit <= 0 || charsRemaining <= 0) {
+    return NextResponse.json(
+      {
+        code: "QUOTA_EXCEEDED",
+        usage: currentUsage,
+        error:
+          "Limite mensal do Assistente Flowik atingido. Atualize seu plano ou aguarde a renovação para transcrever áudios.",
+      },
+      { status: 429, headers: NO_STORE_HEADERS }
+    );
   }
 
   const fileName = audio instanceof File && audio.name ? audio.name : "audio.webm";
@@ -177,27 +221,89 @@ export async function POST(req: NextRequest) {
     if (transcript) provider = "gemini";
   }
 
+  // Fallback to Supabase Edge Function `crm-ai-assistant` (uses platform_ai_settings / Supabase secrets)
   if (!transcript) {
+    const supabaseUrl = (
+      readServerEnv("NEXT_PUBLIC_SUPABASE_URL") ||
+      readServerEnv("SUPABASE_URL") ||
+      ""
+    ).replace(/\/+$/, "");
+    const anonKey =
+      readServerEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY") ||
+      readServerEnv("SUPABASE_ANON_KEY") ||
+      "";
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+
+    if (supabaseUrl && anonKey && session?.access_token) {
+      try {
+        const mimeType = (audio.type || "audio/webm").split(";")[0].trim() || "audio/webm";
+        const audioBase64 = Buffer.from(await audio.arrayBuffer()).toString("base64");
+        const fnRes = await fetch(`${supabaseUrl}/functions/v1/crm-ai-assistant`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+            apikey: anonKey,
+          },
+          body: JSON.stringify({
+            action: "transcribe_audio",
+            tenant_id: tenantId,
+            audio_base64: audioBase64,
+            mime_type: mimeType,
+            duration_seconds: durationSeconds,
+          }),
+          signal: AbortSignal.timeout(30_000),
+        });
+        const fnJson = (await fnRes.json().catch(() => ({}))) as Record<string, unknown>;
+        if (fnRes.ok && fnJson.ok && typeof fnJson.text === "string" && fnJson.text.trim()) {
+          return NextResponse.json(fnJson, { status: 200, headers: NO_STORE_HEADERS });
+        }
+        if (fnRes.status === 429) {
+          return NextResponse.json(fnJson, { status: 429, headers: NO_STORE_HEADERS });
+        }
+      } catch {
+        // fall through to clean 503 below
+      }
+    }
+
     return NextResponse.json(
       {
         error:
           "Serviço de transcrição de áudio indisponível no momento. Configure uma chave OpenAI, Groq ou Gemini no servidor.",
       },
-      { status: 503 }
+      { status: 503, headers: NO_STORE_HEADERS }
     );
   }
+
+  const rawChars = Math.max(20, [...transcript].length);
+  const charsToBill = Math.max(1, Math.min(rawChars, charsRemaining, Math.max(1, maxMsgChars)));
+  const { data: quotaData } = await admin.rpc("consume_ai_monthly_quota", {
+    p_user_id: user.id,
+    p_chars: charsToBill,
+    p_tenant_id: tenantId,
+  });
+  const updatedUsage = (quotaData as { allowed?: boolean } | null)?.allowed
+    ? quotaData
+    : currentUsage;
 
   await admin.from("assistant_audio_logs").insert({
     tenant_id: tenantId,
     user_id: user.id,
     provider,
     duration_seconds: durationSeconds,
-    transcript_chars: transcript.length,
+    transcript_chars: [...transcript].length,
   });
 
-  return NextResponse.json({
-    ok: true,
-    text: transcript,
-    provider,
-  });
+  return NextResponse.json(
+    {
+      ok: true,
+      text: transcript,
+      provider,
+      billed_chars: charsToBill,
+      usage: updatedUsage,
+    },
+    { headers: NO_STORE_HEADERS }
+  );
 }

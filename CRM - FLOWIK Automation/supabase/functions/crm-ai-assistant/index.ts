@@ -2354,6 +2354,151 @@ async function runLlmWithTools(params: {
   }
 }
 
+function base64ToUint8Array(base64: string): Uint8Array {
+  const clean = base64.includes(',') ? base64.split(',')[1] || '' : base64
+  const binary = atob(clean)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return bytes
+}
+
+function guessAudioExtFromMime(mimeType: string): string {
+  const m = mimeType.toLowerCase()
+  if (m.includes('mp4') || m.includes('m4a')) return 'm4a'
+  if (m.includes('mpeg') || m.includes('mp3')) return 'mp3'
+  if (m.includes('wav')) return 'wav'
+  if (m.includes('ogg') || m.includes('opus')) return 'ogg'
+  return 'webm'
+}
+
+async function transcribeAudioWithProvider(params: {
+  llmConfig: LlmConfig | null
+  audioBase64: string
+  mimeType: string
+}): Promise<{ text: string; provider: string } | null> {
+  const { llmConfig, audioBase64, mimeType } = params
+  const cleanMime = (mimeType || 'audio/webm').split(';')[0].trim().toLowerCase() || 'audio/webm'
+  const cleanBase64 = audioBase64.includes(',') ? (audioBase64.split(',')[1] || '').trim() : audioBase64.trim()
+  const ext = guessAudioExtFromMime(cleanMime)
+  const prompt =
+    'Transcreva fielmente em português do Brasil o que foi falado neste áudio. Retorne APENAS o texto transcrito, sem aspas, sem introduções e sem explicações.'
+
+  // 1. Groq Whisper (fast path when configured in Supabase secrets)
+  const groqKey = (Deno.env.get('GROQ_API_KEY') || Deno.env.get('LLM_GROQ_API_KEY') || '').trim()
+  if (groqKey) {
+    try {
+      const bytes = base64ToUint8Array(cleanBase64)
+      const form = new FormData()
+      form.append('file', new Blob([bytes], { type: cleanMime }), `audio.${ext}`)
+      form.append('model', 'whisper-large-v3-turbo')
+      form.append('language', 'pt')
+      form.append('response_format', 'json')
+      const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${groqKey}` },
+        body: form,
+        signal: AbortSignal.timeout(20000),
+      })
+      if (res.ok) {
+        const json = await res.json() as { text?: string }
+        const text = String(json.text || '').trim()
+        if (text) return { text, provider: 'groq_whisper' }
+      }
+    } catch {
+      // fallback below
+    }
+  }
+
+  // 2. OpenAI Whisper
+  const openaiKey = (
+    (llmConfig?.provider === 'openai' ? llmConfig.apiKey : '') ||
+    Deno.env.get('OPENAI_API_KEY') ||
+    Deno.env.get('LLM_OPENAI_API_KEY_PRIMARY') ||
+    ''
+  ).trim()
+  if (openaiKey) {
+    try {
+      const bytes = base64ToUint8Array(cleanBase64)
+      const form = new FormData()
+      form.append('file', new Blob([bytes], { type: cleanMime }), `audio.${ext}`)
+      form.append('model', 'whisper-1')
+      form.append('language', 'pt')
+      const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${openaiKey}` },
+        body: form,
+        signal: AbortSignal.timeout(25000),
+      })
+      if (res.ok) {
+        const json = await res.json() as { text?: string }
+        const text = String(json.text || '').trim()
+        if (text) return { text, provider: 'openai_whisper' }
+      }
+    } catch {
+      // fallback below
+    }
+  }
+
+  // 3. Gemini native audio transcription
+  const geminiKey = (
+    (llmConfig?.provider === 'gemini' ? llmConfig.apiKey : '') ||
+    Deno.env.get('GEMINI_API_KEY') ||
+    Deno.env.get('GOOGLE_AI_API_KEY') ||
+    Deno.env.get('LLM_GOOGLE_API_KEY_PRIMARY') ||
+    ''
+  ).trim()
+  if (geminiKey) {
+    const models = Array.from(
+      new Set(
+        [
+          llmConfig?.provider === 'gemini' ? llmConfig.model : '',
+          'gemini-2.5-flash',
+          'gemini-flash-lite-latest',
+          'gemini-2.0-flash',
+        ]
+          .map((m) => String(m || '').replace(/^models\//, '').trim())
+          .filter(Boolean)
+      )
+    )
+    for (const model of models) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: 'user',
+                  parts: [
+                    { text: prompt },
+                    { inline_data: { mime_type: cleanMime, data: cleanBase64 } },
+                  ],
+                },
+              ],
+              generationConfig: { temperature: 0, maxOutputTokens: 1024 },
+            }),
+            signal: AbortSignal.timeout(25000),
+          }
+        )
+        if (!res.ok) continue
+        const json = await res.json() as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+        }
+        const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || ''
+        if (text) return { text, provider: 'gemini' }
+      } catch {
+        continue
+      }
+    }
+  }
+
+  return null
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
@@ -2387,6 +2532,85 @@ Deno.serve(async (req) => {
     }
 
     const admin = createClient(supabaseUrl, serviceKey)
+
+    // Voice transcription billed against the user's monthly Flowy AI quota
+    if (actionType === 'transcribe_audio') {
+      const audioBase64 = typeof body.audio_base64 === 'string' ? body.audio_base64.trim() : ''
+      const mimeType = typeof body.mime_type === 'string' && body.mime_type.trim()
+        ? body.mime_type.trim()
+        : 'audio/webm'
+      const durationRaw = Number(body.duration_seconds ?? 0)
+      const durationSeconds = Number.isFinite(durationRaw) && durationRaw > 0 ? durationRaw : null
+
+      if (!audioBase64) {
+        return jsonResponse({ error: 'Arquivo de áudio ausente.' }, 400)
+      }
+      if (audioBase64.length > 16_500_000) {
+        return jsonResponse({ error: 'O áudio excede o limite máximo de 12 MB.' }, 413)
+      }
+
+      const { data: currentUsage } = await userClient.rpc('get_ai_monthly_usage', {
+        p_tenant_id: tenantId,
+      })
+      const charsLimit = Number(currentUsage?.chars_limit ?? 0)
+      const charsRemaining = Number(currentUsage?.chars_remaining ?? 0)
+      const maxMsgChars = Number(currentUsage?.max_message_chars ?? charsLimit)
+
+      if (charsLimit <= 0 || charsRemaining <= 0) {
+        return jsonResponse(
+          {
+            code: 'QUOTA_EXCEEDED',
+            usage: currentUsage,
+            error:
+              'Limite mensal do Assistente Flowik atingido. Atualize seu plano ou aguarde a renovação para transcrever áudios.',
+          },
+          429
+        )
+      }
+
+      const llmConfig = await resolveLlmConfig(admin)
+      const result = await transcribeAudioWithProvider({
+        llmConfig,
+        audioBase64,
+        mimeType,
+      })
+
+      if (!result?.text) {
+        return jsonResponse(
+          {
+            error:
+              'Não foi possível transcrever o áudio no momento. Tente novamente em instantes.',
+          },
+          503
+        )
+      }
+
+      const rawChars = Math.max(20, [...result.text].length)
+      const charsToBill = Math.max(1, Math.min(rawChars, charsRemaining, Math.max(1, maxMsgChars)))
+
+      const { data: quotaData } = await admin.rpc('consume_ai_monthly_quota', {
+        p_user_id: userId,
+        p_chars: charsToBill,
+        p_tenant_id: tenantId,
+      })
+      const updatedUsage = quotaData?.allowed ? quotaData : currentUsage
+
+      await admin.from('assistant_audio_logs').insert({
+        tenant_id: tenantId,
+        user_id: userId,
+        provider: result.provider,
+        duration_seconds: durationSeconds,
+        transcript_chars: [...result.text].length,
+      })
+
+      return jsonResponse({
+        ok: true,
+        text: result.text,
+        provider: result.provider,
+        billed_chars: charsToBill,
+        usage: updatedUsage,
+      })
+    }
 
     // Handle explicit user approval or rejection of a pending CRM change
     if (actionType === 'approve_action' || actionType === 'reject_action') {
