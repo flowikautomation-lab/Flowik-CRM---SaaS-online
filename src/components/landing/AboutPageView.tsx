@@ -76,40 +76,41 @@ export function AboutPageView() {
           titleLine2: "Comercial com IA",
           subtitle:
             "Na Flowik, devolvemos tempo, clareza e velocidade às equipes comerciais para que nenhuma grande oportunidade morra esperando resposta.",
-          storyEyebrow: "COMO A FLOWIK NASCEU",
+          storyEyebrow: "A HISTÓRIA POR TRÁS DO FLOWIK CRM",
           storyHeadline:
-            "Tudo começou em uma segunda-feira às 8h, diante de 47 leads que esfriaram no domingo à noite.",
+            "A ideia que nasceu dentro da nossa equipe para aposentar o chatbot convencional e colocar um Agente de IA no atendimento.",
           storyLead:
-            "Não faltava produto bom nem esforço de marketing. O que quebrava as vendas era o abismo entre o segundo em que o cliente demonstrava interesse e a hora em que alguém conseguia responder.",
+            "O Flowik CRM é uma criação da equipe da Flowik Automation. A ideia surgiu nos bastidores de dezenas de operações reais, quando percebemos que empresas sérias não precisavam de mais um robô de menu fixo, mas de inteligência artificial trabalhando dentro do próprio CRM.",
           chapters: [
             {
               step: "01",
-              tag: "A Faísca",
-              title: "O dinheiro invisível ficando na mesa",
-              body: "Vimos empresas sérias investindo alto em anúncios no Google e Instagram, mas deixando metade das mensagens sem resposta após as 18h ou nos fins de semana. Na segunda de manhã, o cliente já havia fechado com quem atendeu primeiro.",
+              tag: "A Origem da Ideia",
+              title: "Uma equipe inconformada com leads esperando resposta",
+              body: "Nossa equipe de engenharia, automação e vendas observava empresas investindo alto em anúncios no Google e Instagram, mas perdendo clientes à noite e nos fins de semana por falta de atendimento imediato. Enquanto o lead esperava, o concorrente fechava.",
             },
             {
               step: "02",
-              tag: "A Frustração",
-              title: "Cansados de robôs frios e planilhas manuais",
-              body: "Tentamos ligar chatbots comuns em CRMs tradicionais. O resultado era frustrante: clientes presos em menus de \"digite 1\", áudios ignorados e vendedores perdendo horas copiando resumos do WhatsApp para dentro do funil.",
+              tag: "O Fim do Chatbot Convencional",
+              title: "Por que decidimos tirar o \"digite 1\" de cena",
+              body: "Quando o mercado tentava automatizar o WhatsApp com chatbots convencionais de árvore rígida, o resultado era frustrante: respostas robóticas, áudios ignorados e clientes desistindo no meio da conversa. Nossa equipe decidiu romper com esse modelo e substituir o chatbot engessado por um verdadeiro Agente de IA.",
             },
             {
               step: "03",
-              tag: "A Virada",
-              title: "E se a IA morasse dentro do próprio CRM?",
-              body: "Reconstruímos a experiência do zero. Criamos um CRM em que a inteligência artificial lê conversas, áudios, imagens e PDFs em menos de 5 segundos, qualifica com naturalidade, move etapas sozinha e entrega o contexto mastigado.",
+              tag: "IA Nativa no Coração do CRM",
+              title: "Do primeiro \"oi\" ao fechamento no mesmo lugar",
+              body: "Em vez de remendar ferramentas soltas, desenhamos o Flowik CRM do zero para que o Agente de IA converse com naturalidade, interprete texto, áudio, imagens e PDFs em segundos, faça a qualificação do lead, agende reuniões e atualize o funil sozinho.",
             },
             {
               step: "04",
-              tag: "O Movimento Hoje",
-              title: "Tecnologia fazendo o peso, humanos fechando relações",
-              body: "Hoje, a Flowik opera 24/7 em múltiplos idiomas pelo WhatsApp, SMS e ligações para que times comerciais parem de apagar incêndio e voltem a fazer o que fazem de melhor: construir confiança e fechar grandes negócios.",
+              tag: "Criação da Flowik Automation",
+              title: "Nossa engenharia transformada em SaaS para sua operação",
+              body: "O Flowik CRM nasceu como uma criação própria da Flowik Automation, reunindo nossa experiência em automação e inteligência artificial aplicada em uma plataforma pronta para qualquer time comercial atender e vender 24/7.",
             },
           ],
           manifestoQuote:
-            "\"Não criamos a Flowik para substituir vendedores. Criamos para que nenhum vendedor brilhante perca o melhor negócio do mês porque estava ocupado demais respondendo perguntas repetidas.\"",
-          manifestoAuthor: "Rafael Mendes · Fundador da Flowik CRM",
+            "\"Não criamos o Flowik CRM para colocar mais um chatbot robótico no WhatsApp. Nossa equipe construiu um Agente de IA dentro do CRM para que cada cliente seja atendido com inteligência em segundos e o time humano foque no que importa: fechar negócios.\"",
+          manifestoAuthor: "Equipe Fundadora · Flowik Automation",
+          createdByLabel: "Uma criação da",
           storyCta: "Começar minha história com a Flowik",
           backedBy: "Apoiado por",
           mindsTitle: "Conheça as mentes por trás da Flowik",
@@ -122,40 +123,41 @@ export function AboutPageView() {
           titleLine2: "Comercial con IA",
           subtitle:
             "En Flowik devolvemos velocidad, claridad y foco a los equipos de ventas para que ninguna buena oportunidad se pierda esperando respuesta.",
-          storyEyebrow: "CÓMO NACIÓ FLOWIK",
+          storyEyebrow: "LA HISTORIA DETRÁS DE FLOWIK CRM",
           storyHeadline:
-            "Todo comenzó un lunes a las 8:00 AM, frente a 47 leads que se enfriaron el domingo por la noche.",
+            "La idea que nació en nuestro equipo para jubilar al chatbot convencional y poner un Agente de IA en la atención.",
           storyLead:
-            "No faltaba buen producto ni inversión en marketing. Lo que rompía las ventas era la brecha entre el segundo en que un cliente mostraba interés y la hora en que alguien podía contestarle.",
+            "Flowik CRM es una creación del equipo de Flowik Automation. Surgió tras decenas de operaciones reales, al ver que las empresas no necesitaban otro menú automático rígido, sino inteligencia artificial nativa dentro del propio CRM.",
           chapters: [
             {
               step: "01",
-              tag: "La Chispa",
-              title: "El ingreso invisible perdido cada noche",
-              body: "Vimos empresas excelentes pagando caro por anuncios, pero dejando la mitad de los mensajes sin atender después de las 6 PM o los fines de semana. El lunes, el comprador ya había elegido a otro proveedor.",
+              tag: "El Origen de la Idea",
+              title: "Un equipo inconforme con leads esperando respuesta",
+              body: "Nuestro equipo de ingeniería, automatización y ventas veía empresas invirtiendo fuerte en anuncios, pero perdiendo clientes de noche y fines de semana por falta de atención inmediata.",
             },
             {
               step: "02",
-              tag: "La Frustración",
-              title: "Harto de bots robóticos y carga manual",
-              body: "Probamos conectar chatbots externos a CRMs clásicos. Los clientes quedaban atrapados en menús rígidos y los asesores perdían horas copiando chats de WhatsApp a mano.",
+              tag: "El Fin del Chatbot Convencional",
+              title: "Por qué reemplazamos el clásico \"presiona 1\"",
+              body: "Los chatbots convencionales atrapaban a los compradores en menús robóticos e ignoraban audios. Nuestro equipo decidió romper con ese modelo y sustituirlo por un verdadero Agente de IA conversacional.",
             },
             {
               step: "03",
-              tag: "El Punto de Inflexión",
-              title: "¿Y si la IA viviera dentro del corazón del CRM?",
-              body: "Rediseñamos todo desde cero para que la IA escuche notas de voz, lea PDFs, atienda WhatsApp, SMS y llamadas en menos de 5 segundos y actualice el embudo sola.",
+              tag: "IA Nativa en el CRM",
+              title: "Del primer mensaje al cierre en el mismo lugar",
+              body: "Construimos Flowik CRM desde cero para que el Agente de IA entienda texto, audio, imágenes y PDFs en segundos, califique leads, agende reuniones y actualice el embudo solo.",
             },
             {
               step: "04",
-              tag: "Hoy",
-              title: "La IA hace el filtro, las personas cierran acuerdos",
-              body: "Hoy Flowik acompaña operaciones comerciales 24/7 en varios idiomas para que los equipos dejen de perseguir mensajes atrasados y se concentren en cerrar negocios reales.",
+              tag: "Creación de Flowik Automation",
+              title: "Nuestra ingeniería transformada en SaaS",
+              body: "Flowik CRM nació como una creación propia de Flowik Automation, reuniendo nuestra experiencia en automatización e IA aplicada en una plataforma lista para atender y vender 24/7.",
             },
           ],
           manifestoQuote:
-            "\"No creamos Flowik para reemplazar vendedores. La creamos para que ningún gran vendedor pierda la mejor venta del mes por estar saturado respondiendo lo básico.\"",
-          manifestoAuthor: "Rafael Mendes · Fundador de Flowik CRM",
+            "\"No creamos Flowik CRM para poner otro chatbot robótico en WhatsApp. Nuestro equipo construyó un Agente de IA dentro del CRM para que cada cliente reciba atención inteligente en segundos y el equipo humano se enfoque en cerrar ventas.\"",
+          manifestoAuthor: "Equipo Fundador · Flowik Automation",
+          createdByLabel: "Una creación de",
           storyCta: "Probar Flowik 3 días gratis",
           backedBy: "Respaldado por",
           mindsTitle: "Conoce al equipo detrás de Flowik",
@@ -167,40 +169,41 @@ export function AboutPageView() {
           titleLine2: "Engagement with AI",
           subtitle:
             "At Flowik, we give revenue teams speed, clarity, and 24/7 coverage so high-intent opportunities never go cold waiting for a reply.",
-          storyEyebrow: "HOW FLOWIK BEGAN",
+          storyEyebrow: "THE STORY BEHIND FLOWIK CRM",
           storyHeadline:
-            "It started on a Monday at 8 AM, staring at 47 leads that went cold on Sunday night.",
+            "The idea our team built to retire conventional chatbots and put a real AI Agent inside customer support.",
           storyLead:
-            "The bottleneck wasn't demand or marketing spend. Deals were slipping away in the gap between the moment a buyer reached out and the hours it took someone to reply.",
+            "Flowik CRM is a creation of the Flowik Automation team. It began inside dozens of real-world sales operations, where we realized growing businesses didn't need another rigid menu bot — they needed native AI living inside their CRM.",
           chapters: [
             {
               step: "01",
-              tag: "The Spark",
-              title: "The hidden revenue slipping away after hours",
-              body: "We watched great companies pour budgets into ads only to leave half their inquiries waiting after 6 PM and on weekends. By Monday morning, eager buyers had already booked with a faster competitor.",
+              tag: "The Origin",
+              title: "A team tired of watching leads wait",
+              body: "Our engineering, automation, and sales team saw companies spending heavily on ads only to lose buyers after hours and on weekends because nobody could reply in time.",
             },
             {
               step: "02",
-              tag: "The Frustration",
-              title: "Tired of robotic menus and manual data entry",
-              body: "Bolting external chatbots onto legacy CRMs only created friction: prospects hated \"press 1\" trees, voice notes went ignored, and sales reps wasted half their week copying WhatsApp chats into CRM fields.",
+              tag: "Ending Conventional Chatbots",
+              title: "Why we replaced rigid \"press 1\" trees",
+              body: "Traditional chatbots trapped prospects in robotic menus and ignored voice notes. We decided to leave that model behind and replace the scripted chatbot with an intelligent, conversational AI Agent.",
             },
             {
               step: "03",
-              tag: "The Breakthrough",
-              title: "What if AI lived inside the CRM core?",
-              body: "We rebuilt the workflow from the ground up so native AI reads texts, voice notes, images, and PDFs in under 5 seconds, qualifies buyers naturally across WhatsApp, SMS, and calls, and updates the pipeline automatically.",
+              tag: "Native AI Inside the CRM",
+              title: "From the first message to closing in one place",
+              body: "Instead of stitching disconnected tools together, we built Flowik CRM from the ground up so the AI Agent understands text, audio, images, and PDFs in seconds, qualifies leads, books meetings, and updates the pipeline automatically.",
             },
             {
               step: "04",
-              tag: "The Movement",
-              title: "Automation handles the busywork. People close deals.",
-              body: "Today, Flowik runs 24/7 across languages so commercial teams stop firefighting queues and focus on what humans do best: building trust and closing high-value relationships.",
+              tag: "Built by Flowik Automation",
+              title: "Our automation expertise turned into a SaaS",
+              body: "Flowik CRM was created by Flowik Automation, bringing our hands-on experience in AI and process automation into a ready-to-use platform for commercial teams operating 24/7.",
             },
           ],
           manifestoQuote:
-            "\"We didn't build Flowik to replace salespeople. We built it so no great closer ever loses their best deal of the month because they couldn't reply in five seconds.\"",
-          manifestoAuthor: "Rafael Mendes · Founder of Flowik CRM",
+            "\"We didn't build Flowik CRM to put another robotic chatbot on WhatsApp. Our team built an AI Agent inside the CRM so every customer gets intelligent replies in seconds and humans focus on closing deals.\"",
+          manifestoAuthor: "Founding Team · Flowik Automation",
+          createdByLabel: "A creation by",
           storyCta: "Start your 3-day free trial",
           backedBy: "Backed by",
           mindsTitle: "Meet the Minds Behind Flowik",
@@ -290,6 +293,18 @@ export function AboutPageView() {
                   {copy.manifestoQuote}
                 </p>
                 <p className="mt-3 text-xs font-mono text-[#C4B5FD]">{copy.manifestoAuthor}</p>
+                <p className="mt-2 text-xs text-zinc-400">
+                  {copy.createdByLabel}{" "}
+                  <span className="text-zinc-200 font-medium">Flowik Automation</span> ·{" "}
+                  <a
+                    href="https://flowik.com.br"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#C4B5FD] hover:text-white underline underline-offset-2 transition-colors"
+                  >
+                    flowik.com.br
+                  </a>
+                </p>
               </div>
               <Link
                 href="/pricing"
@@ -299,60 +314,6 @@ export function AboutPageView() {
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Flowik.com.br Services Section */}
-      <section className="py-20 border-t border-white/[0.06]">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-10">
-          <div className="max-w-2xl space-y-3">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#8B5CF6]/30 bg-[#8B5CF6]/10 px-3 py-1 text-[11px] font-medium text-[#E9D5FF]">
-              <span>Flowik.com.br</span>
-            </div>
-            <h2 className="text-2xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">
-              Soluções sob medida além do CRM
-            </h2>
-            <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">
-              Também operamos o site <strong className="text-white">Flowik.com.br</strong>, onde
-              oferecemos serviços especializados de automação de processos com IA, desenvolvimento
-              de sites com IA integrada e consultoria de implementação de IA para empresas.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {[
-              {
-                title: "Automação de Processos com IA",
-                desc: "Eliminamos tarefas manuais em vendas, atendimento, financeiro e operações com fluxos inteligentes integrados às ferramentas da sua empresa.",
-              },
-              {
-                title: "Desenvolvimento de Sites com IA Integrada",
-                desc: "Sites rápidos, orientados à conversão e conectados desde o primeiro dia a assistentes de IA, qualificação automática e rastreamento de funil.",
-              },
-              {
-                title: "Consultoria de Implementação de IA para Empresas",
-                desc: "Diagnóstico completo, arquitetura segura e acompanhamento técnico para implementar inteligência artificial no dia a dia da sua equipe.",
-              },
-            ].map((service) => (
-              <div
-                key={service.title}
-                className="rounded-2xl border border-white/[0.10] bg-[#0B0B0F] p-6 flex flex-col justify-between gap-6"
-              >
-                <div className="space-y-2.5">
-                  <h3 className="text-lg font-semibold text-white leading-snug">
-                    {service.title}
-                  </h3>
-                  <p className="text-sm text-zinc-400 leading-relaxed">{service.desc}</p>
-                </div>
-                <button
-                  type="button"
-                  className="w-full inline-flex items-center justify-center rounded-xl border border-white/[0.14] bg-white/[0.06] hover:bg-white/[0.12] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors"
-                >
-                  Tenho interesse
-                </button>
-              </div>
-            ))}
           </div>
         </div>
       </section>

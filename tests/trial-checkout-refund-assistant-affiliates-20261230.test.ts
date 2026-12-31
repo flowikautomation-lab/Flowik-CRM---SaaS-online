@@ -294,3 +294,38 @@ describe("Inbox clean header and contact archiving", () => {
     expect(inbox).toContain("<SensitiveValue value={selectedContact.telefone || selectedContact.chat_id} />");
   });
 });
+
+describe("Plaque zoom modal, varied AI mascots, and About storytelling", () => {
+  it("adds transparent eye zoom button and Escape-closable lightbox modal on AssociatesPageView", () => {
+    const pub = read("src/components/landing/AssociatesPageView.tsx");
+    expect(pub).toContain("previewPlaque");
+    expect(pub).toContain("<Eye className=\"w-4 h-4\" />");
+    expect(pub).toContain('e.key === "Escape"');
+    expect(pub).toContain("setPreviewPlaque(null)");
+    expect(pub).toContain("Ampliar imagem da");
+  });
+
+  it("uses varied Flowy AI mascots on AiCrmPageView including flowy-acai without duplicating flowy-success", () => {
+    const ai = read("src/components/landing/AiCrmPageView.tsx");
+    for (const img of [
+      "flowy-acai.png",
+      "flowy-ai-glasses.png",
+      "flowy-coffee.png",
+      "flowy-tablet.png",
+      "flowy-books-wave.png",
+    ]) {
+      expect(fs.existsSync(path.join(root, "public/images/flowy", img))).toBe(true);
+      expect(ai).toContain(`/images/flowy/${img}`);
+    }
+    expect(ai).not.toContain("/images/flowy/flowy-success.png");
+  });
+
+  it("updates AboutPageView with team storytelling replacing conventional chatbots and subtle Flowik Automation link", () => {
+    const about = read("src/components/landing/AboutPageView.tsx");
+    expect(about).toContain("chatbot convencional");
+    expect(about).toContain("Agente de IA");
+    expect(about).toContain("Flowik Automation");
+    expect(about).toContain('href="https://flowik.com.br"');
+    expect(about).not.toContain("Tenho interesse");
+  });
+});

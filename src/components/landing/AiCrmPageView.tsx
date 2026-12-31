@@ -208,7 +208,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
         title: "Linha de frente 24/7 para atendimento e qualificação de leads",
         subtitle:
           "Cada agente assume o nome, o tom de voz, os produtos, o FAQ e as objeções da sua empresa para responder com naturalidade em todos os canais.",
-        image: "/images/flowy/flowy-ai-glasses.png",
+        image: "/images/flowy/flowy-tablet.png",
         badge: "Atendimento 24/7",
         bullets: [
           "Responde texto, áudio, fotos e PDFs no WhatsApp, Instagram, Facebook e E-mail.",
@@ -222,17 +222,17 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
     galleryTitle: "Onde o Flowy AI entra em ação todos os dias",
     galleryItems: [
       {
-        image: "/images/flowy/flowy-tour.png",
+        image: "/images/flowy/flowy-acai.png",
         title: "Ensina e guia sua equipe",
         desc: "Onboarding e tour interativo passo a passo para ninguém perder tempo aprendendo ferramenta.",
       },
       {
-        image: "/images/flowy/flowy-offers.png",
+        image: "/images/flowy/flowy-ai-glasses.png",
         title: "Acompanha cada campanha",
         desc: "Ajuda você a entender qual anúncio trouxe mais leads qualificados e onde otimizar.",
       },
       {
-        image: "/images/flowy/flowy-success.png",
+        image: "/images/flowy/flowy-coffee.png",
         title: "Acelera suas vendas",
         desc: "Garante atendimento de qualidade sem atrasos para sua equipe focar apenas em fechar negócios.",
       },
@@ -452,7 +452,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
         title: "24/7 front line for support and lead qualification",
         subtitle:
           "Each agent adopts your company name, tone, products, FAQ, and objection handling to reply naturally across every channel.",
-        image: "/images/flowy/flowy-ai-glasses.png",
+        image: "/images/flowy/flowy-tablet.png",
         badge: "24/7 Support",
         bullets: [
           "Handles text, audio, images & PDFs on WhatsApp, Instagram, Facebook & Email.",
@@ -466,17 +466,17 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
     galleryTitle: "Where Flowy AI helps every day",
     galleryItems: [
       {
-        image: "/images/flowy/flowy-tour.png",
+        image: "/images/flowy/flowy-acai.png",
         title: "Guides your team",
         desc: "Step-by-step onboarding and interactive tour so everyone gets productive fast.",
       },
       {
-        image: "/images/flowy/flowy-offers.png",
+        image: "/images/flowy/flowy-ai-glasses.png",
         title: "Tracks your campaigns",
         desc: "Shows which ads bring the best leads and where to improve follow-through.",
       },
       {
-        image: "/images/flowy/flowy-success.png",
+        image: "/images/flowy/flowy-coffee.png",
         title: "Speeds up sales",
         desc: "Delivers fast, high-quality care so your team spends time closing deals.",
       },
@@ -680,7 +680,7 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
         title: "Primera línea 24/7 para atención y calificación de leads",
         subtitle:
           "Cada agente usa el nombre, tono, productos, FAQ y objeciones de tu empresa para responder de forma natural.",
-        image: "/images/flowy/flowy-ai-glasses.png",
+        image: "/images/flowy/flowy-tablet.png",
         badge: "Atención 24/7",
         bullets: [
           "Responde texto, audio, fotos y PDF en WhatsApp, Instagram, Facebook y E-mail.",
@@ -694,17 +694,17 @@ const COPY: Record<"pt-BR" | "es" | "en", AiCopy> = {
     galleryTitle: "Dónde te acompaña Flowy AI todos los días",
     galleryItems: [
       {
-        image: "/images/flowy/flowy-tour.png",
+        image: "/images/flowy/flowy-acai.png",
         title: "Guía a tu equipo",
         desc: "Onboarding y tour paso a paso para empezar rápido sin perder tiempo.",
       },
       {
-        image: "/images/flowy/flowy-offers.png",
+        image: "/images/flowy/flowy-ai-glasses.png",
         title: "Monitorea campañas",
         desc: "Muestra qué anuncios generan leads calificados y dónde optimizar.",
       },
       {
-        image: "/images/flowy/flowy-success.png",
+        image: "/images/flowy/flowy-coffee.png",
         title: "Acelera tus ventas",
         desc: "Garantiza atención de calidad sin demoras para enfocarte en cerrar.",
       },
@@ -1329,9 +1329,9 @@ export function AiCrmPageView() {
       <section className="py-20 border-t border-white/[0.06]">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 text-center">
           <img
-            src="/images/flowy/flowy-success.png"
-            alt="Flowy AI Sucesso"
-            className="w-24 h-24 object-contain mx-auto mb-4"
+            src="/images/flowy/flowy-books-wave.png"
+            alt="Flowy AI com livros pronta para começar"
+            className="w-28 h-28 object-contain mx-auto mb-4"
           />
           <h2 className="text-2xl sm:text-4xl font-semibold tracking-[-0.025em] text-white">
             {copy.launchTitle}

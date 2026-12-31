@@ -1,13 +1,14 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   Award,
   BadgeDollarSign,
   CheckCircle2,
+  Eye,
   GitBranch,
   Link2,
   Medal,
@@ -15,6 +16,7 @@ import {
   Sparkles,
   Trophy,
   Wallet,
+  X,
 } from "lucide-react";
 import { Navbar } from "./Navbar";
 import { FooterSection } from "./FooterSection";
@@ -152,6 +154,21 @@ const FAQS = [
 
 export function AssociatesPageView() {
   const prefersReducedMotion = useReducedMotion();
+  const [previewPlaque, setPreviewPlaque] = useState<(typeof PLAQUES)[number] | null>(null);
+
+  useEffect(() => {
+    if (!previewPlaque) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPreviewPlaque(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [previewPlaque]);
 
   return (
     <div className="min-h-screen bg-[#060609] text-[#F5F5F7]">
@@ -368,13 +385,26 @@ export function AssociatesPageView() {
                       src={plaque.image}
                       alt={plaque.imageAlt}
                       loading="lazy"
-                      className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
+                      onClick={() => setPreviewPlaque(plaque)}
+                      className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03] cursor-zoom-in"
                     />
                     <span
                       className={`absolute top-3 right-3 rounded-full px-3 py-1 text-xs font-semibold backdrop-blur-md ${plaque.badge}`}
                     >
                       {plaque.milestone}
                     </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPreviewPlaque(plaque);
+                      }}
+                      aria-label={`Ampliar imagem da ${plaque.title}`}
+                      title={`Ver ${plaque.title} ampliada`}
+                      className="absolute bottom-3 right-3 w-9 h-9 rounded-full border border-white/25 bg-black/30 hover:bg-black/60 text-white/90 hover:text-white backdrop-blur-md inline-flex items-center justify-center transition-all cursor-pointer shadow-lg"
+                    >
+                      <Eye className="w-4 h-4" />
+                    </button>
                   </div>
                   <div>
                     <h3 className="text-xl font-semibold text-white">{plaque.title}</h3>
@@ -460,6 +490,50 @@ export function AssociatesPageView() {
         </section>
       </main>
       <FooterSection />
+
+      <AnimatePresence>
+        {previewPlaque ? (
+          <motion.div
+            key="plaque-lightbox"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => setPreviewPlaque(null)}
+            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 sm:p-8"
+          >
+            <motion.div
+              initial={prefersReducedMotion ? false : { scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { scale: 0.96, opacity: 0 }}
+              transition={{ duration: 0.22 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-w-3xl w-full flex flex-col items-center gap-4"
+            >
+              <button
+                type="button"
+                onClick={() => setPreviewPlaque(null)}
+                aria-label="Fechar visualização da placa"
+                className="absolute -top-2 -right-2 sm:top-0 sm:right-0 z-10 w-10 h-10 rounded-full border border-white/25 bg-[#0B0B11]/90 hover:bg-white/15 text-white inline-flex items-center justify-center transition-colors cursor-pointer shadow-xl"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <img
+                src={previewPlaque.image}
+                alt={previewPlaque.imageAlt}
+                className="max-h-[78vh] w-auto max-w-full rounded-2xl border border-white/15 object-contain shadow-[0_32px_90px_rgba(0,0,0,0.9)]"
+              />
+              <div className="flex flex-wrap items-center justify-center gap-3 rounded-full border border-white/15 bg-[#0B0B11]/85 backdrop-blur-md px-5 py-2.5 text-center">
+                <span className="text-sm font-semibold text-white">{previewPlaque.title}</span>
+                <span className="text-xs text-zinc-400">{previewPlaque.subtitle}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${previewPlaque.badge}`}>
+                  {previewPlaque.milestone}
+                </span>
+              </div>
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }
