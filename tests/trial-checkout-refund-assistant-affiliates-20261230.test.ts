@@ -191,6 +191,27 @@ describe("Affiliates 20% of 4 monthly installments rule, UI clarity & larger mas
     expect(pub).toContain("R$ 4.840");
     expect(pub).not.toContain("Lei nº");
     expect(pub).not.toContain("LGPD");
+    // Plaque images exist and are rendered in the cards
+    for (const file of [
+      "placa-silver-25.webp",
+      "placa-gold-50.webp",
+      "placa-black-diamond-100.webp",
+    ]) {
+      expect(fs.existsSync(path.join(root, "public/images/placas", file))).toBe(true);
+      expect(pub).toContain(`/images/placas/${file}`);
+    }
+    // Parenthetical disclaimers live ONLY in FAQS, not in hero/steps/cards
+    const faqIdx = pub.indexOf("const FAQS = [");
+    const heroIdx = pub.indexOf("export function AssociatesPageView()");
+    const beforeFaq = pub.slice(0, faqIdx);
+    const afterHero = pub.slice(heroIdx);
+    const faqSection = pub.slice(faqIdx, heroIdx);
+    expect(beforeFaq).not.toContain("não sobre o valor inteiro");
+    expect(beforeFaq).not.toContain("limitado a 4 mensalidades");
+    expect(afterHero).not.toContain("não sobre o valor inteiro");
+    expect(afterHero).not.toContain("também limitado a 4 mensalidades");
+    expect(faqSection).toContain("e não 20% do valor total de um contrato anual ou bienal");
+    expect(faqSection).toContain("também limitado a 4 mensalidades");
   });
 });
 

@@ -30,7 +30,7 @@ const STEPS = [
     step: "02",
     icon: GitBranch,
     title: "Comissão dupla: 20% de 4 mensalidades + 5% na rede",
-    desc: "Cada empresa indicada pelo seu link gera 20% do valor de 4 mensalidades do plano contratado (não sobre o valor inteiro anual/bienal), e vendas feitas pelos seus indicados geram +5% extra limitado a 4 mensalidades.",
+    desc: "Cada empresa indicada pelo seu link gera 20% do valor de 4 mensalidades do plano contratado, e vendas feitas pelos seus indicados geram +5% extra na sua rede.",
   },
   {
     step: "03",
@@ -100,8 +100,10 @@ const PLAQUES = [
     milestone: "25 vendas",
     title: "Placa Silver",
     subtitle: "Acabamento escovado premium",
+    image: "/images/placas/placa-silver-25.webp",
+    imageAlt: "Placa Silver oficial Flowik CRM — marco de 25 vendas",
     accent: "from-slate-200/20 via-white/5 to-transparent border-slate-300/30",
-    badge: "text-slate-200 bg-slate-400/15",
+    badge: "text-slate-100 bg-[#0B0B11]/80 border border-slate-300/30",
     desc: "Reconhecimento físico personalizado com o seu nome e marco de 25 empresas trazidas para o Flowik CRM, enviado com rastreio até o seu escritório.",
     extra: "Envio gratuito com código de rastreio no painel",
   },
@@ -109,8 +111,10 @@ const PLAQUES = [
     milestone: "50 vendas",
     title: "Placa Gold",
     subtitle: "Metal dourado + selo de parceiro",
+    image: "/images/placas/placa-gold-50.webp",
+    imageAlt: "Placa Gold oficial Flowik CRM — marco de 50 vendas",
     accent: "from-amber-400/20 via-amber-500/5 to-transparent border-amber-400/35",
-    badge: "text-amber-300 bg-amber-400/15",
+    badge: "text-amber-200 bg-[#0B0B11]/80 border border-amber-400/40",
     desc: "Peça metálica em acabamento Gold gravada a laser para destacar sua autoridade em vídeos, reuniões e no escritório, acompanhada de destaque oficial.",
     extra: "Kit de boas-vindas Gold + prioridade comercial",
   },
@@ -118,8 +122,10 @@ const PLAQUES = [
     milestone: "100 vendas",
     title: "Placa Black Diamond",
     subtitle: "Edição numerada de colecionador",
+    image: "/images/placas/placa-black-diamond-100.webp",
+    imageAlt: "Placa Black Diamond oficial Flowik CRM — marco de 100 vendas",
     accent: "from-[#8B5CF6]/25 via-[#22D3EE]/10 to-transparent border-[#8B5CF6]/45",
-    badge: "text-[#E9D5FF] bg-[#8B5CF6]/20",
+    badge: "text-[#E9D5FF] bg-[#0B0B11]/80 border border-[#8B5CF6]/45",
     desc: "Nosso troféu máximo em acrílico preto espelhado com gravação exclusiva, acompanhado de uma sessão estratégica individual com os fundadores.",
     extra: "Edição numerada + acesso direto à diretoria",
   },
@@ -172,8 +178,7 @@ export function AssociatesPageView() {
             <p className="text-sm sm:text-base text-zinc-400 max-w-2xl mx-auto leading-relaxed">
               Transforme sua audiência, consultoria ou carteira de clientes em renda previsível.
               Receba <strong className="text-zinc-200">20% do valor de 4 mensalidades</strong> em
-              cada assinatura direta (não sobre o valor inteiro da venda anual/bienal), +5% sobre
-              vendas geradas pela sua rede (também limitado a 4 mensalidades) e placas oficiais.
+              cada assinatura direta, +5% sobre vendas geradas pela sua rede e placas oficiais.
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
@@ -235,9 +240,8 @@ export function AssociatesPageView() {
               </h2>
               <p className="text-sm text-zinc-400 leading-relaxed">
                 Cada comissão é transparente: você recebe uma porcentagem sobre o valor de{" "}
-                <strong className="text-zinc-200">4 mensalidades do plano vendido</strong> (não
-                sobre o valor integral de contratos anuais ou bienais). E quando um parceiro
-                trazido por você também indica, você ganha +5% automático.
+                <strong className="text-zinc-200">4 mensalidades do plano vendido</strong>. E quando
+                um parceiro trazido por você também indica, você ganha +5% automático.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -259,8 +263,8 @@ export function AssociatesPageView() {
                   <p className="text-2xl font-bold text-white">+5% automático</p>
                   <p className="text-xs text-zinc-300 leading-relaxed">
                     Seu indicado fecha um cliente? Ele recebe os 20% de 4 mensalidades e você ganha{" "}
-                    <strong className="text-white">+5% extra</strong> (também sobre 4 mensalidades)
-                    sem precisar participar da venda.
+                    <strong className="text-white">+5% extra</strong> sem precisar participar da
+                    venda.
                   </p>
                 </div>
               </div>
@@ -281,8 +285,8 @@ export function AssociatesPageView() {
                 <p>
                   2. Esse indicado fecha novos clientes → ele ganha{" "}
                   <strong className="text-emerald-300">20%</strong> e você recebe{" "}
-                  <strong className="text-[#C4B5FD]">+5%</strong> sobre até 4 mensalidades de cada
-                  venda.
+                  <strong className="text-[#C4B5FD]">+5%</strong> automático sobre cada venda da
+                  sua rede.
                 </p>
               </div>
             </div>
@@ -356,12 +360,19 @@ export function AssociatesPageView() {
             {PLAQUES.map((plaque) => (
               <div
                 key={plaque.title}
-                className={`rounded-3xl border bg-gradient-to-b ${plaque.accent} bg-[#0B0B11] p-6 flex flex-col justify-between gap-5`}
+                className={`group overflow-hidden rounded-3xl border bg-gradient-to-b ${plaque.accent} bg-[#0B0B11] p-5 sm:p-6 flex flex-col justify-between gap-5`}
               >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Trophy className="w-7 h-7 text-white" />
-                    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${plaque.badge}`}>
+                <div className="space-y-4">
+                  <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl border border-white/[0.1] bg-[#07070B]">
+                    <img
+                      src={plaque.image}
+                      alt={plaque.imageAlt}
+                      loading="lazy"
+                      className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
+                    />
+                    <span
+                      className={`absolute top-3 right-3 rounded-full px-3 py-1 text-xs font-semibold backdrop-blur-md ${plaque.badge}`}
+                    >
                       {plaque.milestone}
                     </span>
                   </div>
