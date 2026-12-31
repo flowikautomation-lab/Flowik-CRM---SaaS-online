@@ -29,7 +29,7 @@ import {
   StatusBadge,
   type BadgeTone,
 } from '@/components/ui/fintech'
-import { Kanban, List, MessageSquare, Plus, Search, X } from 'lucide-react'
+import { Kanban, List, MessageSquare, Plus, Search, Sparkles, X } from 'lucide-react'
 
 type Contact = Tables<'contacts'>
 type Stage = Tables<'pipeline_stages'>
@@ -295,6 +295,7 @@ export function PipelinePage() {
   const [editLeadValue, setEditLeadValue] = useState('')
   const [editLeadStageId, setEditLeadStageId] = useState('')
   const [editLeadTemp, setEditLeadTemp] = useState<LeadTemperature>('morno')
+  const [editLeadNotes, setEditLeadNotes] = useState('')
 
   const openLeadDetail = (contact: Contact) => {
     setEditingLead(contact)
@@ -304,6 +305,7 @@ export function PipelinePage() {
     setEditLeadValue(contact.valor_estimado != null ? String(contact.valor_estimado) : '')
     setEditLeadStageId(contact.stage_id || stages[0]?.id || '')
     setEditLeadTemp(classifyLeadQualification(contact, stageMap))
+    setEditLeadNotes(contact.notas || '')
   }
 
   const handleSaveLeadEdit = async (e: React.FormEvent) => {
@@ -319,6 +321,7 @@ export function PipelinePage() {
         valor_estimado: numericVal !== null && Number.isFinite(numericVal) ? numericVal : null,
         stage_id: editLeadStageId || null,
         lead_temperature: editLeadTemp,
+        notas: editLeadNotes.trim() || null,
       }
       const { error: updErr } = await supabase
         .from('contacts')
@@ -351,7 +354,7 @@ export function PipelinePage() {
           .order('ordem', { ascending: true }),
         supabase
           .from('contacts')
-          .select('id, tenant_id, nome, telefone, empresa, canal, stage_id, valor_estimado, lead_temperature, comprou, ultima_msg_em, nao_lidas, tags, criado_em')
+          .select('id, tenant_id, nome, telefone, empresa, canal, stage_id, valor_estimado, lead_temperature, comprou, ultima_msg_em, ultima_msg_preview, nao_lidas, tags, criado_em, atualizado_em, intent_summary, notas, ia_pausada')
           .eq('tenant_id', currentTenant.id)
           .order('criado_em', { ascending: false }),
       ])
@@ -661,6 +664,79 @@ export function PipelinePage() {
             </div>
 
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+              {(() => {
+                const scoreInfo = computeLeadScore({
+                  lead_temperature: editingLead.lead_temperature,
+                  comprou: editingLead.comprou,
+                  valor_estimado: editingLead.valor_estimado,
+                  ultima_msg_em: editingLead.ultima_msg_em,
+                  nao_lidas: editingLead.nao_lidas,
+                  empresa: editingLead.empresa,
+                  canal: editingLead.canal,
+                  tags: editingLead.tags,
+                })
+                const tempMeta = TEMP_META[classifyLeadQualification(editingLead, stageMap)]
+                return (
+                  <div className="space-y-3 pb-4 border-b border-[var(--crm-border)]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge tone={tempMeta.tone}>{tempMeta.label}</StatusBadge>
+                      <span
+                        title={scoreInfo.reasons.join(' · ') || 'Lead score automático'}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${scoreInfo.badgeClass}`}
+                      >
+                        Score {scoreInfo.score}
+                      </span>
+                      <StatusBadge tone={editingLead.ia_pausada ? 'warning' : 'success'}>
+                        {editingLead.ia_pausada ? 'IA pausada / Transbordo' : 'IA ativa'}
+                      </StatusBadge>
+                    </div>
+
+                    <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface-2)] p-3.5 space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--crm-text)]">
+                        <Sparkles className="w-3.5 h-3.5 text-[var(--crm-accent)]" />
+                        <span>Resumo da IA</span>
+                      </div>
+                      <p className="text-[12.5px] leading-relaxed text-[var(--crm-text-muted)] whitespace-pre-line">
+                        {editingLead.intent_summary?.trim() ||
+                          'A IA ainda não gerou um resumo para este lead.'}
+                      </p>
+                    </div>
+
+                    {editingLead.ultima_msg_preview && (
+                      <div className="rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)]/60 px-3 py-2">
+                        <p className="text-[11px] font-medium text-[var(--crm-text-subtle)] mb-0.5">
+                          Última mensagem
+                          {editingLead.ultima_msg_em
+                            ? ` · ${new Date(editingLead.ultima_msg_em).toLocaleString('pt-BR', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}`
+                            : ''}
+                        </p>
+                        <p className="text-[12px] text-[var(--crm-text)] line-clamp-3">
+                          {editingLead.ultima_msg_preview}
+                        </p>
+                      </div>
+                    )}
+
+                    {Array.isArray(editingLead.tags) && editingLead.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {editingLead.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="inline-flex items-center rounded-md border border-[var(--crm-border)] bg-[var(--crm-surface-2)] px-2 py-0.5 text-[11px] text-[var(--crm-text-muted)]"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })()}
+
               <div className="space-y-1">
                 <label className="text-[13px] font-medium text-[var(--crm-text)]">Nome</label>
                 <input
@@ -725,6 +801,18 @@ export function PipelinePage() {
                     <option value="frio">Frio</option>
                   </select>
                 </div>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[13px] font-medium text-[var(--crm-text)]">
+                  Nota / Anotações internas
+                </label>
+                <textarea
+                  rows={4}
+                  value={editLeadNotes}
+                  onChange={(e) => setEditLeadNotes(e.target.value)}
+                  placeholder="Adicione observações, histórico ou contexto comercial deste lead..."
+                  className="w-full p-3 rounded-lg border border-[var(--crm-border)] bg-[var(--crm-surface-2)] text-[13px] text-[var(--crm-text)] placeholder:text-[var(--crm-text-subtle)] resize-y focus:outline-none focus:border-[var(--crm-accent)]"
+                />
               </div>
             </div>
 

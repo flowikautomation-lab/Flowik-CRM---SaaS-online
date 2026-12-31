@@ -4,7 +4,10 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimit, buildRateLimitResponse } from "@/lib/security/rate-limit";
 import { normalizeEventName } from "@/lib/offers/funnel-metrics";
 import { matchOfferStage } from "@/lib/offers/stage-matcher";
-import { triggerOfferAiOutreach } from "@/lib/offers/auto-outreach";
+import {
+  ensureOfferLeadContact,
+  triggerOfferAiOutreach,
+} from "@/lib/offers/auto-outreach";
 import { triggerWelcomeEmailForLead } from "@/lib/email/ai-email-agent";
 import { decryptChannelSecrets } from "@/lib/integrations/channels";
 import { forwardEventToMetaCapi } from "@/lib/integrations/meta-ads-pixel";
@@ -167,34 +170,23 @@ export async function POST(request: NextRequest) {
   const stageList = stages || [];
   const matchedStage = matchOfferStage(stageList, normalizedEvent, pageUrl);
 
-  // Auto-link to existing contact strictly inside the same tenant
+  // Auto-link to existing contact strictly inside the same tenant (by phone — contacts has no email column)
   let matchedContactId: string | null = null;
-  if (leadEmail || leadTelefone) {
-    if (leadEmail) {
-      const { data: byEmail } = await supabase
+  if (leadTelefone) {
+    const digits = normalizePhoneDigits(leadTelefone);
+    if (digits) {
+      const suffix = digits.slice(-8);
+      const { data: byPhone } = await supabase
         .from("contacts")
-        .select("id")
+        .select("id, telefone")
         .eq("tenant_id", offer.tenant_id)
-        .ilike("email", leadEmail)
-        .limit(1)
-        .maybeSingle();
-      if (byEmail?.id) matchedContactId = byEmail.id;
-    }
-    if (!matchedContactId && leadTelefone) {
-      const digits = normalizePhoneDigits(leadTelefone);
-      if (digits) {
-        const suffix = digits.slice(-8);
-        const { data: byPhone } = await supabase
-          .from("contacts")
-          .select("id, telefone")
-          .eq("tenant_id", offer.tenant_id)
-          .ilike("telefone", `%${suffix}%`)
-          .limit(5);
-        const exact = (byPhone || []).find(
-          (c) => (c.telefone || "").replace(/\D/g, "").endsWith(digits.slice(-9))
-        );
-        if (exact?.id) matchedContactId = exact.id;
-      }
+        .ilike("telefone", `%${suffix}%`)
+        .limit(5);
+      const exact = (byPhone || []).find((c) => {
+        const cd = (c.telefone || "").replace(/\D/g, "");
+        return cd.endsWith(digits.slice(-9)) || cd.endsWith(digits.slice(-8));
+      });
+      if (exact?.id) matchedContactId = exact.id;
     }
   }
 
@@ -341,6 +333,29 @@ export async function POST(request: NextRequest) {
       leadTelefone || (existingSession.lead_telefone as string | null) || null;
   }
 
+  const resolvedLeadNome = leadNome || (existingSession?.lead_nome as string | null) || null;
+  const resolvedLeadEmail = leadEmail || (existingSession?.lead_email as string | null) || null;
+  const resolvedExistingContactId =
+    matchedContactId || (existingSession?.contact_id as string | null) || null;
+
+  // Guarantee contact + Pipeline card creation whenever form/lead data arrives
+  const ensuredContactId =
+    resolvedLeadTelefone || resolvedLeadNome || resolvedLeadEmail
+      ? await ensureOfferLeadContact({
+          admin: supabase,
+          tenantId: offer.tenant_id,
+          offerName: offer.nome || "Oferta",
+          sessionId,
+          existingContactId: resolvedExistingContactId,
+          leadNome: resolvedLeadNome,
+          leadEmail: resolvedLeadEmail,
+          leadTelefone: resolvedLeadTelefone,
+          campaign: campaignId || utmCampaign,
+          adId,
+          pageUrl,
+        }).catch(() => resolvedExistingContactId)
+      : resolvedExistingContactId;
+
   const outreachResult = await triggerOfferAiOutreach({
     admin: supabase,
     offer: {
@@ -353,21 +368,23 @@ export async function POST(request: NextRequest) {
     },
     sessionId,
     alreadySentAt: existingAutoOutreachSentAt,
+    existingContactId: ensuredContactId,
     matchedStageId: matchedStage?.id || null,
-    leadNome,
-    leadEmail,
+    leadNome: resolvedLeadNome,
+    leadEmail: resolvedLeadEmail,
     leadTelefone: resolvedLeadTelefone,
     campaign: campaignId || utmCampaign,
     adId,
-  }).catch(() => ({ triggered: false, status: "error" }));
+    pageUrl,
+  }).catch(() => ({ triggered: false, status: "error", contactId: ensuredContactId }));
 
   if (leadEmail) {
     void triggerWelcomeEmailForLead(supabase, offer.tenant_id, {
       source: "form",
       email: leadEmail,
-      nome: leadNome,
+      nome: resolvedLeadNome,
       oferta: offer.nome || "Oferta",
-      contactId: matchedContactId,
+      contactId: outreachResult.contactId || ensuredContactId,
       origin: request.nextUrl.origin,
     }).catch(() => undefined);
   }
@@ -456,6 +473,7 @@ export async function POST(request: NextRequest) {
       event_id: insertedEvent.id,
       stage_id: matchedStage?.id || null,
       matched_stage_name: matchedStage?.nome || null,
+      contact_id: outreachResult.contactId || ensuredContactId || null,
       auto_outreach_status: outreachResult.status,
     },
     { status: 201, headers: CORS_HEADERS }

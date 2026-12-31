@@ -12,6 +12,7 @@ interface TestimonialCardItem {
   author: string;
   role: string;
   initials: string;
+  avatar: string;
 }
 
 export function TestimonialsSection() {
@@ -24,20 +25,21 @@ export function TestimonialsSection() {
           title: "Construído para times, amado por líderes comerciais",
           subtitle:
             "Veja como operações B2B, agências e clínicas unificam WhatsApp, Instagram, Facebook e pipeline no FLOWIK.",
-          videoAuthor: "Rafael Mendes",
-          videoRole: "Founder • Nexa Comercial",
+          videoAuthor: "Mateus H. Costa",
+          videoRole: "Founder • Flowik CRM",
           modalTitle: "Tour da Plataforma FLOWIK CRM",
           modalBody:
             "Inbox Multicanal, qualificação automática com IA em segundos, follow-up 24h/48h, agendamento no Google Calendar, Flowy AI e isolamento multi-tenant PostgreSQL RLS em uma única interface.",
           modalCta: "Explorar recursos",
           cards: [
             {
-              company: "Nexa Comercial",
+              company: "Flowik CRM",
               quote:
                 "Unificar WhatsApp, Instagram, Facebook e Ofertas Meta Ads em um único pipeline reduziu nossa triagem manual de horas para segundos. O time comercial só foca em fechar.",
               author: "Juliana Alencar",
               role: "Head de Operações",
               initials: "JA",
+              avatar: "/images/testimonials/juliana.webp",
             },
             {
               company: "Andes",
@@ -46,6 +48,7 @@ export function TestimonialsSection() {
               author: "Mateo Silva",
               role: "Diretor Comercial",
               initials: "MS",
+              avatar: "/images/testimonials/mateo.webp",
             },
             {
               company: "Veloce",
@@ -54,6 +57,7 @@ export function TestimonialsSection() {
               author: "Camila Duarte",
               role: "VP de Vendas",
               initials: "CD",
+              avatar: "/images/testimonials/camila.webp",
             },
             {
               company: "StudioSol",
@@ -62,6 +66,7 @@ export function TestimonialsSection() {
               author: "Lucas Ferreira",
               role: "CTO",
               initials: "LF",
+              avatar: "/images/testimonials/lucas.webp",
             },
             {
               company: "BellaVita",
@@ -70,6 +75,7 @@ export function TestimonialsSection() {
               author: "Mariana Rocha",
               role: "Gestora de Operações",
               initials: "MR",
+              avatar: "/images/testimonials/mariana.webp",
             },
             {
               company: "ApexFlow",
@@ -78,6 +84,7 @@ export function TestimonialsSection() {
               author: "Diego Costa",
               role: "Operations Director",
               initials: "DC",
+              avatar: "/images/testimonials/diego.webp",
             },
           ] as TestimonialCardItem[],
         }
@@ -86,20 +93,21 @@ export function TestimonialsSection() {
           title: "Creado para equipos, elegido por líderes de ingresos",
           subtitle:
             "Descubre cómo equipos B2B, agencias y clínicas unifican WhatsApp, Instagram, Facebook y embudos en FLOWIK.",
-          videoAuthor: "Rafael Mendes",
-          videoRole: "Founder • Nexa Comercial",
+          videoAuthor: "Mateus H. Costa",
+          videoRole: "Founder • Flowik CRM",
           modalTitle: "Recorrido por FLOWIK CRM",
           modalBody:
             "Bandeja multicanal, calificación automática con IA, seguimiento 24h/48h, agenda en Google Calendar, Flowy AI y aislamiento PostgreSQL RLS en un solo lugar.",
           modalCta: "Explorar funciones",
           cards: [
             {
-              company: "Nexa Comercial",
+              company: "Flowik CRM",
               quote:
                 "Unificar WhatsApp, Instagram, Facebook y Ofertas Meta Ads en un solo embudo redujo nuestro triaje manual de horas a segundos.",
               author: "Juliana Alencar",
               role: "Head de Operaciones",
               initials: "JA",
+              avatar: "/images/testimonials/juliana.webp",
             },
             {
               company: "Andes",
@@ -108,6 +116,7 @@ export function TestimonialsSection() {
               author: "Mateo Silva",
               role: "Director Comercial",
               initials: "MS",
+              avatar: "/images/testimonials/mateo.webp",
             },
             {
               company: "Veloce",
@@ -116,6 +125,7 @@ export function TestimonialsSection() {
               author: "Camila Duarte",
               role: "VP de Ventas",
               initials: "CD",
+              avatar: "/images/testimonials/camila.webp",
             },
             {
               company: "StudioSol",
@@ -124,6 +134,7 @@ export function TestimonialsSection() {
               author: "Lucas Ferreira",
               role: "CTO",
               initials: "LF",
+              avatar: "/images/testimonials/lucas.webp",
             },
             {
               company: "BellaVita",
@@ -132,6 +143,7 @@ export function TestimonialsSection() {
               author: "Mariana Rocha",
               role: "Gerente de Operaciones",
               initials: "MR",
+              avatar: "/images/testimonials/mariana.webp",
             },
             {
               company: "ApexFlow",
@@ -140,6 +152,7 @@ export function TestimonialsSection() {
               author: "Diego Costa",
               role: "Operations Director",
               initials: "DC",
+              avatar: "/images/testimonials/diego.webp",
             },
           ] as TestimonialCardItem[],
         }
@@ -147,20 +160,21 @@ export function TestimonialsSection() {
           title: "Built for creators, loved by revenue teams",
           subtitle:
             "How modern B2B teams, agencies, and service operations unify WhatsApp, Instagram, Facebook, and structured pipelines.",
-          videoAuthor: "Rafael Mendes",
-          videoRole: "Founder • Nexa Comercial",
+          videoAuthor: "Mateus H. Costa",
+          videoRole: "Founder • Flowik CRM",
           modalTitle: "FLOWIK CRM Platform Tour",
           modalBody:
             "Unified multichannel Inbox, sub-5-second AI lead qualification, automated 24h/48h follow-ups, Google Calendar booking, Flowy AI, and strict PostgreSQL RLS tenant isolation.",
           modalCta: "Explore features",
           cards: [
             {
-              company: "Nexa Comercial",
+              company: "Flowik CRM",
               quote:
                 "Consolidating WhatsApp, Instagram, Facebook, and Meta Ads offers cut manual lead triage from hours to seconds. Our sales reps focus strictly on closing qualified opportunities.",
               author: "Juliana Alencar",
               role: "Head of Operations",
               initials: "JA",
+              avatar: "/images/testimonials/juliana.webp",
             },
             {
               company: "Andes",
@@ -169,6 +183,7 @@ export function TestimonialsSection() {
               author: "Mateo Silva",
               role: "Commercial Director",
               initials: "MS",
+              avatar: "/images/testimonials/mateo.webp",
             },
             {
               company: "Veloce",
@@ -177,6 +192,7 @@ export function TestimonialsSection() {
               author: "Camila Duarte",
               role: "VP of Sales",
               initials: "CD",
+              avatar: "/images/testimonials/camila.webp",
             },
             {
               company: "StudioSol",
@@ -185,6 +201,7 @@ export function TestimonialsSection() {
               author: "Lucas Ferreira",
               role: "CTO",
               initials: "LF",
+              avatar: "/images/testimonials/lucas.webp",
             },
             {
               company: "BellaVita",
@@ -193,6 +210,7 @@ export function TestimonialsSection() {
               author: "Mariana Rocha",
               role: "Operations Lead",
               initials: "MR",
+              avatar: "/images/testimonials/mariana.webp",
             },
             {
               company: "ApexFlow",
@@ -201,6 +219,7 @@ export function TestimonialsSection() {
               author: "Diego Costa",
               role: "Operations Director",
               initials: "DC",
+              avatar: "/images/testimonials/diego.webp",
             },
           ] as TestimonialCardItem[],
         };
@@ -223,9 +242,12 @@ export function TestimonialsSection() {
       </div>
 
       <div className="flex items-center gap-3">
-        <div className="w-8 h-8 rounded-full bg-[#18181F] border border-white/15 flex items-center justify-center text-[11px] font-semibold text-white shrink-0">
-          {card.initials}
-        </div>
+        <img
+          src={card.avatar}
+          alt={card.author}
+          loading="lazy"
+          className="w-9 h-9 rounded-full object-cover object-top border border-white/15 shrink-0 bg-[#18181F]"
+        />
         <div className="min-w-0">
           <p className="text-xs font-semibold text-white truncate">{card.author}</p>
           <p className="text-[11px] text-zinc-500 truncate">{card.role}</p>
@@ -259,9 +281,9 @@ export function TestimonialsSection() {
           >
             <div className="relative flex-1 rounded-xl overflow-hidden bg-[#0E0E13]">
               <img
-                src="/images/testimonial-video.png"
+                src="/images/founder-mateus.webp"
                 alt={copy.videoAuthor}
-                className="w-full h-full object-cover min-h-[300px]"
+                className="w-full h-full object-cover object-top min-h-[300px]"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
               <button
@@ -274,9 +296,11 @@ export function TestimonialsSection() {
               </button>
 
               <div className="absolute bottom-3 left-3 right-3 flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-full bg-white/15 backdrop-blur border border-white/25 flex items-center justify-center text-[10px] font-semibold text-white">
-                  RM
-                </div>
+                <img
+                  src="/images/founder-mateus.webp"
+                  alt={copy.videoAuthor}
+                  className="w-7 h-7 rounded-full object-cover object-top border border-white/25 shrink-0"
+                />
                 <div>
                   <p className="text-xs font-semibold text-white">{copy.videoAuthor}</p>
                   <p className="text-[10px] text-zinc-300">{copy.videoRole}</p>

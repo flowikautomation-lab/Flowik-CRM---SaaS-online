@@ -60,10 +60,12 @@ export async function POST(
   const tenantId = String(offer.tenant_id);
   const { data: waSession } = await admin
     .from("whatsapp_sessions")
-    .select("session_name, waha_session_name, status")
+    .select("session_name, waha_session_name, status, connection_status")
     .eq("tenant_id", tenantId)
-    .in("status", ["WORKING", "connected", "CONNECTED", "ONLINE"])
-    .order("atualizado_em", { ascending: false })
+    .or(
+      "connection_status.eq.connected,status.eq.WORKING,status.eq.connected,status.eq.CONNECTED,status.eq.ONLINE,status.eq.open"
+    )
+    .order("atualizado_em", { ascending: false, nullsFirst: false })
     .limit(1)
     .maybeSingle();
 
@@ -137,7 +139,12 @@ export async function POST(
         ];
 
   const normalizedDigits = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
-  const chatId = resolveWahaOutboundChatId(null, normalizedDigits);
+  const candidateChatIds: string[] = [resolveWahaOutboundChatId(null, normalizedDigits)];
+  if (normalizedDigits.startsWith("55") && normalizedDigits.length === 13 && normalizedDigits[4] === "9") {
+    candidateChatIds.push(`${normalizedDigits.slice(0, 4)}${normalizedDigits.slice(5)}@c.us`);
+  } else if (normalizedDigits.startsWith("55") && normalizedDigits.length === 12) {
+    candidateChatIds.push(`${normalizedDigits.slice(0, 4)}9${normalizedDigits.slice(4)}@c.us`);
+  }
   const config = getWahaRuntimeConfig();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -149,22 +156,30 @@ export async function POST(
   let lastError: string | null = null;
   for (let i = 0; i < bubbles.length; i++) {
     if (i > 0) await new Promise((r) => setTimeout(r, 700));
-    try {
-      const res = await fetch(`${config.baseUrl}/api/sendText`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          session: resolvedSessionName,
-          chatId,
-          text: bubbles[i],
-        }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (res.ok) sentCount += 1;
-      else lastError = `HTTP ${res.status}`;
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : "Erro de rede";
+    let bubbleOk = false;
+    for (const chatId of candidateChatIds) {
+      try {
+        const res = await fetch(`${config.baseUrl}/api/sendText`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            session: resolvedSessionName,
+            chatId,
+            text: bubbles[i],
+          }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (res.ok) {
+          bubbleOk = true;
+          sentCount += 1;
+          break;
+        }
+        lastError = `HTTP ${res.status}`;
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : "Erro de rede";
+      }
     }
+    if (!bubbleOk && sentCount === 0 && i === 0) break;
   }
 
   if (sentCount === 0) {

@@ -12,6 +12,10 @@ import { ingestWahaInboundMessage } from "@/lib/whatsapp/inbound-ingest";
 import { runDirectAiReplyFallback } from "@/lib/whatsapp/ai-fallback";
 import { isSuperAdminWhatsAppSender } from "@/lib/whatsapp/super-admin-sender";
 import {
+  isUninformedContactOrNumber,
+  isVerificationCodeOrSystemMessage,
+} from "@/lib/whatsapp/inbound-safety";
+import {
   computeTimeToConnectMs,
   recordWebhookFailureAndCheckAlert,
 } from "@/lib/whatsapp/observability";
@@ -497,6 +501,48 @@ export async function POST(req: NextRequest) {
               severity: "info",
               ipAddress,
               metadata: { sessionId: waSession.id },
+            });
+            return;
+          }
+
+          // Security guard: never let AI answer "não informado", system OTP numbers, or verification codes
+          const pushName =
+            typeof (msgPayload._data as { notifyName?: unknown } | undefined)?.notifyName === "string"
+              ? String((msgPayload._data as { notifyName?: unknown }).notifyName)
+              : typeof msgPayload.pushName === "string"
+                ? msgPayload.pushName
+                : null;
+          const bodyText = typeof msgPayload.body === "string" ? msgPayload.body : "";
+          const fromJid = typeof msgPayload.from === "string" ? msgPayload.from : null;
+          const altJid = dataObj?.key?.remoteJidAlt ?? dataObj?.key?.participantAlt ?? null;
+          let existingContactName: string | null = null;
+          if (ingestedContactId) {
+            const { data: cRow } = await supaAdmin
+              .from("contacts")
+              .select("nome")
+              .eq("id", ingestedContactId)
+              .eq("tenant_id", waSession.tenant_id)
+              .maybeSingle();
+            existingContactName = cRow?.nome ? String(cRow.nome) : null;
+          }
+          if (
+            isUninformedContactOrNumber({
+              contactName: existingContactName,
+              pushName,
+              phone: altJid || fromJid,
+              chatId: fromJid,
+            }) ||
+            isVerificationCodeOrSystemMessage(bodyText)
+          ) {
+            await emitSecurityEvent({
+              organizationId: waSession.workspace_id,
+              requestId,
+              actorType: "webhook",
+              eventType: "waha_unsafe_or_otp_ai_skipped",
+              resource: "api:webhooks:waha",
+              severity: "info",
+              ipAddress,
+              metadata: { sessionId: waSession.id, contactId: ingestedContactId ?? null },
             });
             return;
           }

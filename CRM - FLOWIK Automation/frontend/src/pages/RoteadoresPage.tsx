@@ -403,12 +403,35 @@ function AgentConfigModal({
       setNewObjecao({ objecao: '', resposta: '' })
     }
 
+    const rawEmpInfo =
+      agent.empresa_info && typeof agent.empresa_info === 'object'
+        ? (agent.empresa_info as Record<string, unknown>)
+        : {}
+    const existingFormCfg =
+      rawEmpInfo.site_form_config && typeof rawEmpInfo.site_form_config === 'object'
+        ? (rawEmpInfo.site_form_config as { splitMessages?: boolean; messages?: string[] })
+        : null
+    const flushedEmpresaInfo =
+      !existingFormCfg && (agent.tipo === 'atendimento' || tab === 'formulario')
+        ? ({
+            ...rawEmpInfo,
+            site_form_config: {
+              splitMessages: true,
+              messages: [
+                'Olá, {nome}! Recebi seu contato pelo nosso site.',
+                'Me conta rapidinho como posso te ajudar hoje?',
+              ],
+            },
+          } as unknown as NonNullable<Json>)
+        : agent.empresa_info
+
     const flushedAgent: Agent = {
       ...agent,
       conhecimentos: flushedKnow,
       skills: flushedSkills,
       faq: flushedFaq as unknown as NonNullable<Json>,
       objecoes: flushedObjecoes as unknown as NonNullable<Json>,
+      empresa_info: flushedEmpresaInfo,
     }
     onChange(flushedAgent)
     onSave(flushedAgent)

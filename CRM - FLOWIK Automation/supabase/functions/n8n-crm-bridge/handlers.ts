@@ -25,6 +25,91 @@ export const eqConst = (a: string, b: string) => {
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
+const SYSTEM_VERIFICATION_PHONES = new Set([
+  "447710173736",
+  "16505434800",
+  "16505361212",
+]);
+
+function normalizeSafetyText(val: string | null | undefined): string {
+  return String(val || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function isUninformedContactOrNumber(params: {
+  contactName?: string | null;
+  pushName?: string | null;
+  phone?: string | null;
+  chatId?: string | null;
+}): boolean {
+  const names = [params.contactName, params.pushName].map(normalizeSafetyText);
+  if (names.some((n) => n === "nao informado")) return true;
+  const rawTargets = [params.phone, params.chatId].map(normalizeSafetyText);
+  if (rawTargets.some((t) => t === "nao informado")) return true;
+  const phoneDigits = String(params.phone || "").split("@")[0].replace(/\D/g, "");
+  const chatDigits = String(params.chatId || "").split("@")[0].replace(/\D/g, "");
+  const primaryDigits = phoneDigits || chatDigits;
+  if (primaryDigits.length < 8) return true;
+  if (
+    SYSTEM_VERIFICATION_PHONES.has(phoneDigits) ||
+    SYSTEM_VERIFICATION_PHONES.has(chatDigits)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+const OTP_SYSTEM_PHRASE_RE =
+  /(?:c[oó]digo\s+(?:do|da|de)\s+(?:instagram|facebook|whatsapp|google|verifica[cç][aã]o|seguran[cç]a|acesso|login)|n[aã]o\s+o\s+partilhes|n[aã]o\s+compartilhe(?:\s+este\s+c[oó]digo)?|verification\s+code|security\s+code|one[- ]time\s+password|do\s+not\s+share\s+(?:this\s+)?code|no\s+lo\s+compartas|conta\s+do\s+whatsapp\s+foi\s+associada|portef[oó]lio\s+de\s+neg[oó]cios|portf[oó]lio\s+de\s+neg[oó]cios|tu\s+c[oó]digo\s+es|your\s+(?:login\s+|security\s+|verification\s+)?code\s+is)/i;
+const OTP_CODE_DIGITS_RE = /\b\d{4,8}\b/;
+const OTP_KEYWORD_RE =
+  /\b(c[oó]digo|code|pin|otp|token|verifica[cç][aã]o|verification|seguran[cç]a|security|autentica[cç][aã]o|2fa|instagram|facebook|whatsapp)\b/i;
+
+function isVerificationCodeOrSystemMessage(text: string | null | undefined): boolean {
+  const s = String(text || "").trim();
+  if (!s) return false;
+  if (OTP_SYSTEM_PHRASE_RE.test(s)) return true;
+  if (OTP_CODE_DIGITS_RE.test(s) && OTP_KEYWORD_RE.test(s)) return true;
+  return false;
+}
+
+const IMPLICIT_REPLY_HANDOFF_RE =
+  /(?:vou\s+transferir|transferindo\s+voc[eê]|encaminhar\s+para\s+um\s+atendente|atendente\s+humano|equipe\s+humana|n[aã]o\s+tenho\s+essa\s+informa[cç][aã]o|n[aã]o\s+consigo\s+(?:ajudar|responder)|houve\s+uma\s+confus[aã]o\s+de\s+sistemas)/i;
+const OTHER_BOT_INBOUND_RE =
+  /(?:mensagem\s+autom[aá]tica\s+referente\s+a\s+outra\s+plataforma|trabalhamos\s+exclusivamente\s+com\s+a\s+venda\s+de)/i;
+
+function detectImplicitHandoffFromText(
+  replyText: string | null | undefined,
+  inboundText?: string | null
+): { shouldPause: boolean; category: "nao_soube_responder" | "ajuda"; reason: string } {
+  const reply = String(replyText || "").trim();
+  const inbound = String(inboundText || "").trim();
+  if (inbound && OTHER_BOT_INBOUND_RE.test(inbound)) {
+    return {
+      shouldPause: true,
+      category: "nao_soube_responder",
+      reason: "Mensagem automática de outro negócio/robô detectada; IA pausada para evitar loop.",
+    };
+  }
+  if (reply && IMPLICIT_REPLY_HANDOFF_RE.test(reply)) {
+    const isUnknown =
+      /(?:n[aã]o\s+tenho\s+essa\s+informa[cç][aã]o|n[aã]o\s+consigo\s+(?:ajudar|responder)|houve\s+uma\s+confus[aã]o\s+de\s+sistemas)/i.test(
+        reply
+      );
+    return {
+      shouldPause: true,
+      category: isUnknown ? "nao_soube_responder" : "ajuda",
+      reason: isUnknown
+        ? "A IA indicou que não sabe responder ou detectou confusão de contexto."
+        : "A IA indicou transferência para atendimento humano.",
+    };
+  }
+  return { shouldPause: false, category: "ajuda", reason: "" };
+}
+
 async function isTenantOnTrial(
   admin: AdminClient,
   tenantId: string,
@@ -649,6 +734,20 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   // Only Super Admin: persist welcome/congrats message in Inbox, never auto-reply with customer's AI agent
   if (await isSuperAdminWhatsAppSender(admin, [phone, chatId, senderAlt])) {
     return await skip("super_admin_sender");
+  }
+  // Security guard: never auto-reply to "não informado", system OTP numbers, or verification codes
+  if (
+    isUninformedContactOrNumber({
+      contactName: (existingC as { nome?: string | null } | null)?.nome ?? null,
+      pushName,
+      phone: phone || senderAlt,
+      chatId,
+    })
+  ) {
+    return await skip("uninformed_contact_blocked");
+  }
+  if (isVerificationCodeOrSystemMessage(rawBody)) {
+    return await skip("verification_code_blocked");
   }
   if (!tenant.ia_ativa || ing.ia_pausada) return await skip("ai_paused");
 
@@ -1389,7 +1488,11 @@ export async function handleIngest(admin: AdminClient, b: Record<string, unknown
   );
   if (tenantIsTrial) {
     parts.push(
-      "[RESTRIÇÃO DE PERÍODO TRIAL]\nEste workspace está no período de teste gratuito (trial) e a Central de Transbordo (Activities) ainda não está liberada. Não acione transbordo humano (mantenha shouldHandoffHuman=false). Ajude o lead da melhor forma possível usando os dados disponíveis e, se algo depender da equipe humana, informe educadamente que o time entrará em contato por aqui."
+      "[RESTRIÇÃO DE PERÍODO TRIAL]\nEste workspace está no período de teste gratuito (trial) e a Central de Transbordo (Activities) ainda não está liberada. Não solicite abertura de card em Activities. Ainda assim, se você não souber responder com segurança, se o cliente pedir humano, ou se identificar outro robô/assunto completamente fora do nicho da empresa, defina shouldHandoffHuman=true com handoffReason para pausar o atendimento da IA e evitar respostas incorretas."
+    );
+  } else {
+    parts.push(
+      '[REGRA OBRIGATÓRIA DE TRANSBORDO E PARADA DA IA]\nSe você não souber responder com segurança com base nas informações da empresa/FAQ/produtos, se o cliente pedir atendimento humano, ou se identificar outro robô/assunto completamente fora do nicho da empresa: defina obrigatoriamente shouldHandoffHuman=true, handoffCategory="nao_soube_responder" (ou "ajuda") e preencha handoffReason. Avise brevemente que um especialista humano assumirá e encerre a resposta sem continuar o loop.'
     );
   }
 
@@ -1771,17 +1874,25 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
     }
   }
 
+  const implicitHandoff = detectImplicitHandoffFromText(replyText, originalQuestion);
+  const resolvedHandoff = handoff || implicitHandoff.shouldPause;
+  const resolvedHandoffReason = handoffReason || implicitHandoff.reason;
+  const resolvedHandoffCategory =
+    handoffCategoryRaw === "nao_soube_responder" || implicitHandoff.category === "nao_soube_responder"
+      ? "nao_soube_responder"
+      : "ajuda";
+
   const tags = (Array.isArray(cc?.tags) ? cc.tags : []).filter((t) => !String(t).startsWith("temp:"));
   if (temp !== "nao_classificado") tags.push(`temp:${temp}`);
-  const notas = handoffReason
-    ? [cc?.notas || "", `[IA Transbordo ${nowIso}] ${handoffReason}`]
+  const notas = resolvedHandoffReason
+    ? [cc?.notas || "", `[IA Transbordo ${nowIso}] ${resolvedHandoffReason}`]
         .filter(Boolean)
         .join("\n")
     : cc?.notas ?? null;
 
   const tenantIsTrial = await isTenantOnTrial(admin, tenantId, orgId);
-  const effectiveHandoff = tenantIsTrial ? false : handoff;
-  const shouldPauseForProposal = tenantIsTrial ? false : proposalAccepted;
+  const effectiveHandoff = resolvedHandoff;
+  const shouldPauseForProposal = proposalAccepted;
 
   await admin
     .from("contacts")
@@ -1867,7 +1978,7 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
 
   // Create handoff card inside public.activities (Central de Transbordo — skipped on trial)
   if (!tenantIsTrial && effectiveHandoff && orgId && !proposalAccepted) {
-    const isUnknown = handoffCategoryRaw === "nao_soube_responder";
+    const isUnknown = resolvedHandoffCategory === "nao_soube_responder";
     const transbordoTipo = isUnknown ? "nao_soube_responder" : "ajuda";
     const activityType = isUnknown ? "transbordo_duvida" : "transbordo_ajuda";
     const contactDisplay = cc?.nome || leadName || cc?.telefone || "Lead WhatsApp";
@@ -1882,11 +1993,11 @@ export async function handleOutbound(admin: AdminClient, b: Record<string, unkno
         ? `IA não soube responder — ${contactDisplay}`
         : `IA precisa de ajuda — ${contactDisplay}`,
       description:
-        handoffReason ||
+        resolvedHandoffReason ||
         intentSummary ||
         "O agente solicitou intervenção humana para dar continuidade.",
       pergunta_lead: originalQuestion || null,
-      motivo_ia: handoffReason || null,
+      motivo_ia: resolvedHandoffReason || null,
       completed: false,
     });
   }

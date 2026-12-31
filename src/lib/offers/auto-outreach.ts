@@ -15,12 +15,28 @@ export interface OfferAutoOutreachInput {
   };
   sessionId: string;
   alreadySentAt?: string | null;
+  existingContactId?: string | null;
   matchedStageId: string | null;
   leadNome: string | null;
   leadEmail: string | null;
   leadTelefone: string | null;
   campaign: string | null;
   adId: string | null;
+  pageUrl?: string | null;
+}
+
+export interface EnsureOfferLeadContactInput {
+  admin: SupabaseClient;
+  tenantId: string;
+  offerName: string;
+  sessionId: string;
+  existingContactId?: string | null;
+  leadNome: string | null;
+  leadEmail: string | null;
+  leadTelefone: string | null;
+  campaign: string | null;
+  adId: string | null;
+  pageUrl?: string | null;
 }
 
 export interface OfferAutoOutreachResult {
@@ -31,6 +47,152 @@ export interface OfferAutoOutreachResult {
 
 function normalizePhoneDigits(phone: string | null | undefined): string {
   return String(phone || "").replace(/\D/g, "");
+}
+
+function buildBrazilWahaCandidates(digits: string): string[] {
+  const normalized = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+  const list = [resolveWahaOutboundChatId(null, normalized)];
+  if (normalized.startsWith("55") && normalized.length === 13 && normalized[4] === "9") {
+    list.push(`${normalized.slice(0, 4)}${normalized.slice(5)}@c.us`);
+  } else if (normalized.startsWith("55") && normalized.length === 12) {
+    list.push(`${normalized.slice(0, 4)}9${normalized.slice(4)}@c.us`);
+  }
+  return Array.from(new Set(list));
+}
+
+/**
+ * Creates or updates a valid `public.contacts` record (appearing in both Contatos & Pipeline)
+ * using strictly existing schema columns so form leads are never dropped silently.
+ */
+export async function ensureOfferLeadContact(
+  input: EnsureOfferLeadContactInput
+): Promise<string | null> {
+  const { admin, tenantId, offerName, sessionId } = input;
+  const digits = normalizePhoneDigits(input.leadTelefone);
+  const normalizedBrazilPhone =
+    digits.length >= 8
+      ? digits.length === 10 || digits.length === 11
+        ? `55${digits}`
+        : digits
+      : null;
+
+  if (!normalizedBrazilPhone && !input.leadNome && !input.leadEmail) {
+    return input.existingContactId || null;
+  }
+
+  let matchedContact: {
+    id: string;
+    nome?: string | null;
+    stage_id?: string | null;
+    notas?: string | null;
+    tags?: string[] | null;
+    intent_summary?: string | null;
+  } | null = null;
+
+  if (input.existingContactId) {
+    const { data: byId } = await admin
+      .from("contacts")
+      .select("id, nome, stage_id, notas, tags, intent_summary")
+      .eq("tenant_id", tenantId)
+      .eq("id", input.existingContactId)
+      .maybeSingle();
+    if (byId?.id) matchedContact = byId;
+  }
+
+  if (!matchedContact && digits.length >= 8) {
+    const suffix = digits.slice(-8);
+    const { data: existingContacts } = await admin
+      .from("contacts")
+      .select("id, telefone, nome, stage_id, notas, tags, intent_summary")
+      .eq("tenant_id", tenantId)
+      .ilike("telefone", `%${suffix}%`)
+      .limit(5);
+
+    const exact = (existingContacts || []).find((c) => {
+      const cDigits = normalizePhoneDigits(c.telefone);
+      return cDigits.endsWith(digits.slice(-9)) || cDigits.endsWith(digits.slice(-8));
+    });
+    if (exact?.id) matchedContact = exact;
+  }
+
+  const { data: initialStages } = await admin
+    .from("pipeline_stages")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .order("is_inicial", { ascending: false, nullsFirst: false })
+    .order("ordem", { ascending: true })
+    .limit(1);
+  const initialStageId = initialStages?.[0]?.id ? String(initialStages[0].id) : null;
+
+  const metaParts = [
+    `[Tráfego & Funil - ${offerName}]`,
+    input.leadEmail ? `E-mail: ${input.leadEmail}` : "",
+    input.campaign ? `Campanha: ${input.campaign}` : "",
+    input.adId ? `Anúncio: ${input.adId}` : "",
+    input.pageUrl ? `Página: ${input.pageUrl}` : "",
+  ].filter(Boolean);
+  const metaNote = metaParts.join(" | ");
+  const intentSummary = `Lead capturado via formulário (${offerName})${input.pageUrl ? ` em ${input.pageUrl}` : ""}.`;
+  const baseTags = [
+    "trafego-funil",
+    "oferta",
+    ...(input.campaign ? [`camp:${input.campaign.slice(0, 32)}`] : []),
+  ];
+
+  let contactId: string | null = null;
+  if (matchedContact?.id) {
+    contactId = matchedContact.id;
+    const prevTags = Array.isArray(matchedContact.tags) ? matchedContact.tags : [];
+    const mergedTags = Array.from(new Set([...prevTags, ...baseTags]));
+    const prevNotes = String(matchedContact.notas || "");
+    const nextNotes = prevNotes.includes(metaNote)
+      ? prevNotes
+      : [prevNotes, metaNote].filter(Boolean).join("\n");
+
+    const patch: Record<string, unknown> = {
+      tags: mergedTags,
+      notas: nextNotes || null,
+    };
+    if (!matchedContact.nome && input.leadNome) patch.nome = input.leadNome;
+    if (!matchedContact.stage_id && initialStageId) patch.stage_id = initialStageId;
+    if (!matchedContact.intent_summary) patch.intent_summary = intentSummary;
+
+    await admin
+      .from("contacts")
+      .update(patch)
+      .eq("id", contactId)
+      .eq("tenant_id", tenantId);
+  } else {
+    const { data: createdContact } = await admin
+      .from("contacts")
+      .insert({
+        tenant_id: tenantId,
+        nome:
+          input.leadNome ||
+          (input.leadEmail ? input.leadEmail.split("@")[0] : `Lead ${offerName}`),
+        telefone: normalizedBrazilPhone,
+        chat_id: normalizedBrazilPhone ? `${normalizedBrazilPhone}@c.us` : `offer_${sessionId}`,
+        canal: "Tráfego & Funil",
+        stage_id: initialStageId,
+        lead_temperature: "quente",
+        intent_summary: intentSummary,
+        notas: metaNote,
+        tags: baseTags,
+      })
+      .select("id")
+      .maybeSingle();
+    contactId = createdContact?.id ?? null;
+  }
+
+  if (contactId) {
+    await admin
+      .from("offer_sessions")
+      .update({ contact_id: contactId })
+      .eq("id", sessionId)
+      .eq("tenant_id", tenantId);
+  }
+
+  return contactId;
 }
 
 async function generateOutreachMessage(params: {
@@ -172,97 +334,40 @@ export async function triggerOfferAiOutreach(
   input: OfferAutoOutreachInput
 ): Promise<OfferAutoOutreachResult> {
   const { admin, offer } = input;
-  if (!offer.auto_ai_outreach_enabled) {
-    return { triggered: false, status: "disabled" };
-  }
+  const tenantId = offer.tenant_id;
+
+  // Always ensure lead appears in Pipeline & Contatos when lead details exist
+  const contactId = await ensureOfferLeadContact({
+    admin,
+    tenantId,
+    offerName: offer.nome,
+    sessionId: input.sessionId,
+    existingContactId: input.existingContactId ?? null,
+    leadNome: input.leadNome,
+    leadEmail: input.leadEmail,
+    leadTelefone: input.leadTelefone,
+    campaign: input.campaign,
+    adId: input.adId,
+    pageUrl: input.pageUrl ?? null,
+  });
+
   if (input.alreadySentAt) {
-    return { triggered: false, status: "already_sent" };
+    return { triggered: false, status: "already_sent", contactId };
   }
 
   const digits = normalizePhoneDigits(input.leadTelefone);
   if (digits.length < 10) {
-    return { triggered: false, status: "missing_phone" };
+    return { triggered: false, status: "missing_phone", contactId };
   }
 
   if (
     offer.auto_ai_outreach_stage_id &&
     input.matchedStageId !== offer.auto_ai_outreach_stage_id
   ) {
-    return { triggered: false, status: "stage_mismatch" };
+    return { triggered: false, status: "stage_mismatch", contactId };
   }
 
   const nowIso = new Date().toISOString();
-  const tenantId = offer.tenant_id;
-
-  // Ensure contact exists inside same tenant
-  let contactId: string | null = null;
-  const suffix = digits.slice(-8);
-  const { data: existingContacts } = await admin
-    .from("contacts")
-    .select("id, telefone, nome")
-    .eq("tenant_id", tenantId)
-    .ilike("telefone", `%${suffix}%`)
-    .limit(5);
-
-  const matchedContact = (existingContacts || []).find((c) =>
-    normalizePhoneDigits(c.telefone).endsWith(digits.slice(-9))
-  );
-
-  if (matchedContact?.id) {
-    contactId = matchedContact.id;
-  } else {
-    const normalizedBrazilPhone =
-      digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
-    const { data: createdContact } = await admin
-      .from("contacts")
-      .insert({
-        tenant_id: tenantId,
-        nome: input.leadNome || `Lead ${offer.nome}`,
-        email: input.leadEmail || null,
-        telefone: normalizedBrazilPhone,
-        chat_id: `${normalizedBrazilPhone}@c.us`,
-        origem: "meta_ads_oferta",
-        temperatura: "quente",
-        tags: ["oferta", ...(input.campaign ? [`camp:${input.campaign.slice(0, 32)}`] : [])],
-      })
-      .select("id")
-      .maybeSingle();
-    contactId = createdContact?.id ?? null;
-  }
-
-  if (contactId) {
-    await admin
-      .from("offer_sessions")
-      .update({ contact_id: contactId })
-      .eq("id", input.sessionId)
-      .eq("tenant_id", tenantId);
-  }
-
-  // Find active WhatsApp session for this tenant
-  const { data: waSession } = await admin
-    .from("whatsapp_sessions")
-    .select("session_name, waha_session_name, status")
-    .eq("tenant_id", tenantId)
-    .in("status", ["WORKING", "connected", "CONNECTED", "ONLINE"])
-    .order("atualizado_em", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const resolvedSessionName = String(
-    (waSession as { waha_session_name?: string | null; session_name?: string | null } | null)
-      ?.waha_session_name ||
-      waSession?.session_name ||
-      ""
-  ).trim();
-
-  if (!resolvedSessionName) {
-    await admin
-      .from("offer_sessions")
-      .update({ auto_outreach_status: "no_whatsapp_session" })
-      .eq("id", input.sessionId)
-      .eq("tenant_id", tenantId);
-    return { triggered: false, status: "no_whatsapp_session", contactId };
-  }
 
   const [{ data: tenantRow }, { data: agentRows }] = await Promise.all([
     admin.from("tenants").select("nome, ia_prompt").eq("id", tenantId).maybeSingle(),
@@ -309,9 +414,43 @@ export async function triggerOfferAiOutreach(
     ? siteFormCfg.messages.map((m) => interpolate(String(m || ""))).filter(Boolean)
     : [];
 
+  // Trigger if EITHER offer auto outreach is enabled OR the user configured "Sequência inicial"
+  if (!offer.auto_ai_outreach_enabled && customBubbles.length === 0) {
+    return { triggered: false, status: "disabled", contactId };
+  }
+
+  // Find active WhatsApp session for this tenant (matches WORKING or connection_status='connected')
+  const { data: waSession } = await admin
+    .from("whatsapp_sessions")
+    .select("session_name, waha_session_name, status, connection_status")
+    .eq("tenant_id", tenantId)
+    .or(
+      "connection_status.eq.connected,status.eq.WORKING,status.eq.connected,status.eq.CONNECTED,status.eq.ONLINE,status.eq.open"
+    )
+    .order("atualizado_em", { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle();
+
+  const resolvedSessionName = String(
+    (waSession as { waha_session_name?: string | null; session_name?: string | null } | null)
+      ?.waha_session_name ||
+      waSession?.session_name ||
+      ""
+  ).trim();
+
+  if (!resolvedSessionName) {
+    await admin
+      .from("offer_sessions")
+      .update({ auto_outreach_status: "no_whatsapp_session" })
+      .eq("id", input.sessionId)
+      .eq("tenant_id", tenantId);
+    return { triggered: false, status: "no_whatsapp_session", contactId };
+  }
+
   let bubblesToSend: string[] = [];
   if (customBubbles.length > 0) {
-    bubblesToSend = siteFormCfg?.splitMessages === false ? [customBubbles.join("\n\n")] : customBubbles;
+    bubblesToSend =
+      siteFormCfg?.splitMessages === false ? [customBubbles.join("\n\n")] : customBubbles;
   } else {
     const replyText = await generateOutreachMessage({
       tenantName: tenantRow?.nome || "nossa equipe",
@@ -343,9 +482,7 @@ export async function triggerOfferAiOutreach(
   };
   if (config.apiKey) headers["X-Api-Key"] = config.apiKey;
 
-  const normalizedDigits =
-    digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
-  const chatId = resolveWahaOutboundChatId(null, normalizedDigits);
+  const candidateChatIds = buildBrazilWahaCandidates(digits);
 
   for (let i = 0; i < bubblesToSend.length; i++) {
     const bubble = bubblesToSend[i];
@@ -355,29 +492,38 @@ export async function triggerOfferAiOutreach(
     }
     let bubbleSent = false;
     let bubbleExtId: string | null = null;
-    try {
-      const res = await fetch(`${config.baseUrl}/api/sendText`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          session: resolvedSessionName,
-          chatId,
-          text: bubble,
-        }),
-        signal: AbortSignal.timeout(10000),
-      });
-      bubbleSent = res.ok;
-      if (res.ok) {
-        const json = (await res.json().catch(() => null)) as { id?: string | { _serialized?: string } } | null;
-        if (typeof json?.id === "string") bubbleExtId = json.id;
-        else if (json?.id && typeof json.id === "object" && typeof json.id._serialized === "string") {
-          bubbleExtId = json.id._serialized;
+    for (const chatId of candidateChatIds) {
+      try {
+        const res = await fetch(`${config.baseUrl}/api/sendText`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            session: resolvedSessionName,
+            chatId,
+            text: bubble,
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (res.ok) {
+          bubbleSent = true;
+          const json = (await res.json().catch(() => null)) as
+            | { id?: string | { _serialized?: string } }
+            | null;
+          if (typeof json?.id === "string") bubbleExtId = json.id;
+          else if (
+            json?.id &&
+            typeof json.id === "object" &&
+            typeof json.id._serialized === "string"
+          ) {
+            bubbleExtId = json.id._serialized;
+          }
+          sentCount += 1;
+          lastSentExternalId = bubbleExtId;
+          break;
         }
-        sentCount += 1;
-        lastSentExternalId = bubbleExtId;
+      } catch {
+        bubbleSent = false;
       }
-    } catch {
-      bubbleSent = false;
     }
 
     if (contactId) {

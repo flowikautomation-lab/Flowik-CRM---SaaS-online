@@ -12,6 +12,11 @@ import {
   stripDuplicateGreeting,
 } from "@/lib/whatsapp/greeting-guard";
 import { isSuperAdminWhatsAppSender } from "@/lib/whatsapp/super-admin-sender";
+import {
+  detectImplicitHandoffFromText,
+  isUninformedContactOrNumber,
+  isVerificationCodeOrSystemMessage,
+} from "@/lib/whatsapp/inbound-safety";
 
 export interface DirectAiFallbackResult {
   handled: boolean;
@@ -245,12 +250,12 @@ export async function runDirectAiReplyFallback(params: {
   const [{ data: tenant }, { data: contact }] = await Promise.all([
     params.admin
       .from("tenants")
-      .select("id, nome, timezone, ia_ativa, ia_prompt, business_address, google_maps_url, crm_preferences")
+      .select("id, organization_id, nome, timezone, ia_ativa, ia_prompt, business_address, google_maps_url, crm_preferences")
       .eq("id", params.tenantId)
       .maybeSingle(),
     params.admin
       .from("contacts")
-      .select("id, nome, empresa, telefone, chat_id, ia_pausada")
+      .select("id, nome, empresa, telefone, chat_id, ia_pausada, notas")
       .eq("id", params.contactId)
       .eq("tenant_id", params.tenantId)
       .maybeSingle(),
@@ -258,6 +263,19 @@ export async function runDirectAiReplyFallback(params: {
 
   if (!tenant || !contact) {
     return { handled: false, reason: "tenant_or_contact_not_found" };
+  }
+  if (
+    isUninformedContactOrNumber({
+      contactName: contact.nome,
+      pushName: extracted.nome,
+      phone: contact.telefone || extracted.telefone,
+      chatId: contact.chat_id || extracted.chatId,
+    })
+  ) {
+    return { handled: false, reason: "uninformed_contact_blocked" };
+  }
+  if (isVerificationCodeOrSystemMessage(extracted.conteudo)) {
+    return { handled: false, reason: "verification_code_blocked" };
   }
   if (!tenant.ia_ativa || contact.ia_pausada) {
     return { handled: false, reason: "ai_paused" };
@@ -318,9 +336,12 @@ export async function runDirectAiReplyFallback(params: {
   ];
   if (alreadyGreetedRecently) {
     contextParts.push(
-      'REGRA OBRIGATÓRIA DE CONTINUIDADE: você já respondeu/cumprimentou este cliente recentemente. NÃO repita saudações ("Bom dia", "Boa tarde", "Boa noite", "Olá", "Oi", "Tudo bem?"). Vá direto ao ponto da resposta.'
+      'REGRA DE CONTINUIDADE: você já respondeu/cumprimentou este cliente recentemente. NÃO repita saudações ("Bom dia", "Boa tarde", "Boa noite", "Olá", "Oi", "Tudo bem?"). Vá direto ao ponto da resposta.'
     );
   }
+  contextParts.push(
+    "REGRA DE TRANSBORDO E PARADA DA IA: se você não souber responder com certeza usando as informações acima, se o cliente pedir atendimento humano, ou se identificar outro robô/assunto fora do nicho da empresa, avise brevemente que um especialista humano vai assumir e termine sua resposta exatamente com [[TRANSBORDO:motivo curto]]."
+  );
   if (agent?.personalidade) contextParts.push(`Tom/Personalidade: ${agent.personalidade}`);
   if (agent?.prompt) contextParts.push(`Instruções: ${agent.prompt}`);
   else if (tenant.ia_prompt) contextParts.push(`Instruções: ${tenant.ia_prompt}`);
@@ -399,7 +420,28 @@ export async function runDirectAiReplyFallback(params: {
     return { handled: false, reason: "llm_unavailable_admin_notified" };
   }
 
-  const replyText = stripDuplicateGreeting(llmReply.text, alreadyGreetedRecently);
+  let rawReply = stripDuplicateGreeting(llmReply.text, alreadyGreetedRecently);
+  let handoffReason = "";
+  let handoffCategory: "nao_soube_responder" | "ajuda" = "nao_soube_responder";
+  let shouldPauseForHandoff = false;
+
+  const tagMatch = rawReply.match(/\[\[TRANSBORDO:([\s\S]*?)\]\]/i);
+  if (tagMatch) {
+    shouldPauseForHandoff = true;
+    handoffReason = tagMatch[1].trim().slice(0, 280) || "A IA solicitou atendimento humano.";
+    rawReply = rawReply.replace(tagMatch[0], "").trim();
+  }
+
+  const implicit = detectImplicitHandoffFromText(rawReply, extracted.conteudo);
+  if (!shouldPauseForHandoff && implicit.shouldPause) {
+    shouldPauseForHandoff = true;
+    handoffCategory = implicit.category;
+    handoffReason = implicit.reason;
+  }
+
+  const replyText =
+    rawReply ||
+    "Vou transferir você para um especialista da nossa equipe continuar o atendimento por aqui.";
   const provider = llmReply.provider;
 
   // Send via WAHA directly (resolving @lid to canonical @c.us via telefone)
@@ -465,14 +507,54 @@ export async function runDirectAiReplyFallback(params: {
     conteudo: replyText,
   });
 
+  const contactUpdate: Record<string, unknown> = {
+    ultima_msg_em: new Date().toISOString(),
+    ultima_msg_preview: replyText.slice(0, 120),
+  };
+  if (shouldPauseForHandoff) {
+    contactUpdate.ia_pausada = true;
+    contactUpdate.notas = [
+      (contact as { notas?: string | null }).notas || "",
+      `[IA Transbordo ${new Date().toISOString()}] ${handoffReason}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
   await params.admin
     .from("contacts")
-    .update({
-      ultima_msg_em: new Date().toISOString(),
-      ultima_msg_preview: replyText.slice(0, 120),
-    })
+    .update(contactUpdate)
     .eq("id", params.contactId)
     .eq("tenant_id", params.tenantId);
+
+  if (shouldPauseForHandoff && tenant.organization_id) {
+    try {
+      const { data: access } = await params.admin.rpc("tenant_access_internal", {
+        p_tenant: params.tenantId,
+      });
+      if (access !== "trial") {
+        const contactDisplay = contact.nome || contact.telefone || "Lead WhatsApp";
+        await params.admin.from("activities").insert({
+          organization_id: tenant.organization_id,
+          tenant_id: params.tenantId,
+          contact_id: params.contactId,
+          activity_type:
+            handoffCategory === "nao_soube_responder" ? "transbordo_duvida" : "transbordo_ajuda",
+          transbordo_tipo: handoffCategory,
+          title:
+            handoffCategory === "nao_soube_responder"
+              ? `IA não soube responder — ${contactDisplay}`
+              : `IA precisa de ajuda — ${contactDisplay}`,
+          description: handoffReason || "A IA pausou o atendimento e solicitou intervenção humana.",
+          pergunta_lead: extracted.conteudo.slice(0, 600),
+          motivo_ia: handoffReason || null,
+          completed: false,
+        });
+      }
+    } catch {
+      // Non-fatal: AI is already paused on the contact
+    }
+  }
 
   return { handled: true, provider, sent };
 }
